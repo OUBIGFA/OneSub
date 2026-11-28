@@ -15,6 +15,10 @@ func studioTheme(base *ui.Theme, highContrast bool) (ui.Theme, studio) {
 	}
 	t := *tokens.Theme()
 	t.Font, t.FontSize = base.Font, bodySize*base.FontSize/14
+	t.Text, t.TextMuted = ui.Hex("#181818"), ui.Hex("#6A6A6A")
+	if base.Dark {
+		t.Text, t.TextMuted = ui.Hex("#F2F2F2"), ui.Hex("#B8B8B8")
+	}
 	blue := ui.LightTheme()
 	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = blue.Accent, blue.AccentHover, blue.AccentPressed, blue.AccentText
 	t.Selection, t.Focus = blue.Selection, blue.Focus
@@ -33,6 +37,13 @@ func studioTheme(base *ui.Theme, highContrast bool) (ui.Theme, studio) {
 		t.Border, t.TextMuted, t.Focus = t.Text, t.Text, t.Accent
 	}
 	return t, surfaceColors(&t, highContrast)
+}
+
+func navigationInk(t *ui.Theme) ui.Color {
+	if t.Dark {
+		return t.Accent.Mix(t.Text, 0.48)
+	}
+	return t.Accent
 }
 
 // Content, elevation and rules keep Lobe's surface roles in both appearances.

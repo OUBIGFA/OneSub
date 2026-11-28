@@ -118,7 +118,7 @@ func (a *NativeApp) translationFindingsView(c *ui.Context, candidate *translatio
 				}
 			})
 		})
-		ui.Column(c).Fill().MinWidth(0).MinHeight(0).Gap(em(c, 12)).Padding(em(c, 16)).Background(modalInsetSurface(c)).Border(1, studioColors(c).hairline).Radius(c.Theme().Radius).Label(locales.ReviewFindingDetail()).Children(func() {
+		ui.Column(c).Fill().MinWidth(0).MinHeight(0).Gap(em(c, fieldGap)).Label(locales.ReviewFindingDetail()).Children(func() {
 			text := empty
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
 				if selected >= 0 && selected < len(findings) {
@@ -131,7 +131,7 @@ func (a *NativeApp) translationFindingsView(c *ui.Context, candidate *translatio
 					icon(c, "triangle-alert").TextColor(color)
 					ui.Text(c, label).TextColor(color).FontWeight(500)
 				}
-				ui.Text(c, locales.ReviewFindingDetail()).FontWeight(500)
+				designHeading(c, locales.ReviewFindingDetail(), headingSize, 2)
 			})
 			muted(c, locales.ReviewBatchScope()).Shrink(0).Tooltip(locales.ReviewChecksScope())
 			separator(c)

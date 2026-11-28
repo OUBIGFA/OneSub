@@ -27,8 +27,8 @@ func (a *NativeApp) compressView(c *ui.Context) {
 			width, _ := c.MeasureText(0, ui.Span{Text: q.Label})
 			qualityWidth = max(qualityWidth, width)
 		}
-		ui.Form(c, func() {
-			ui.Fieldset(c, locales.MediaOutputGroup(), func() {
+		formSection(c, locales.MediaOutputGroup(), 2, nil, func() {
+			ui.Grid(c).Columns(2).GapX(em(c, panelPad)).Children(func() {
 				ui.Field(c, locales.MediaProcessMode(), func() {
 					idSelect(c, &a.settings.MediaProcessMode, []option{{"compress", locales.MediaCompressVideo()}, {"audio", locales.MediaExtractAudio()}}).Label(locales.MediaProcessMode()).OnChange(a.saveSettings)
 				})
@@ -39,17 +39,18 @@ func (a *NativeApp) compressView(c *ui.Context) {
 						idSelect(c, &a.settings.AudioFormat, []option{{"mp3", "MP3"}, {"m4a", "M4A (AAC)"}, {"aac", "AAC"}, {"wav", "WAV"}, {"flac", "FLAC"}, {"ogg", "OGG (Vorbis)"}, {"opus", "Opus"}}).Label(locales.CompressFormat()).OnChange(a.saveSettings)
 					})
 				})
-				encoder := ui.Field(c, locales.ComposeEncoder(), func() {
+			})
+			encoding := ui.Grid(c).Columns(2).GapX(em(c, panelPad)).Children(func() {
+				ui.Field(c, locales.ComposeEncoder(), func() {
 					idSelect(c, &a.settings.CompressionEncoder, encoders).MinWidth(encoderWidth + 48).Label(locales.ComposeEncoder()).OnChange(a.saveSettings)
 				})
-				quality := ui.Field(c, locales.ComposeQuality(), func() {
+				ui.Field(c, locales.ComposeQuality(), func() {
 					idSelect(c, a.settings.VideoQuality(true), qualities).MinWidth(qualityWidth + 48).Label(locales.ComposeQuality()).OnChange(a.saveSettings)
 				})
-				if audio {
-					encoder.Invisible()
-					quality.Invisible()
-				}
 			})
+			if audio {
+				encoding.Invisible()
+			}
 		})
 		note := locales.CompressAv1Note()
 		if a.settings.CompressionEncoder == videoencoding.EncoderGPU {
@@ -61,9 +62,7 @@ func (a *NativeApp) compressView(c *ui.Context) {
 			note = locales.AudioExtractNote()
 		}
 		stableDialogNote(c, note, false, locales.CompressAv1Note(), locales.CompressGpuNote(), locales.CompressH264Note(), locales.AudioExtractNote())
-		separator(c)
-		folderField(c, a.settings.OutputDir, locales.RecognitionBesideMedia(), a.busy, a.pickComposeDir, func() { a.settings.OutputDir = ""; a.saveSettings() })
-		lobeCheckbox(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings)
+		a.outputDestination(c)
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.compressOpen = false })
 		audio := a.settings.MediaProcessMode == "audio"

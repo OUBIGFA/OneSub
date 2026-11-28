@@ -49,7 +49,9 @@ Do not describe unperformed Windows tests as passed.
 Use `build/test.ps1 -CoreOnly -Packages './internal/media' -TestName '^TestH264'`
 for a focused backend change. `-CoreOnly` without a package filter also runs
 an explicit list of non-window application tests, including local MCP file
-workflows, update checks and dependency boundaries. Use exact test names when
+workflows, update checks and dependency boundaries. It also checks contrast,
+heading semantics, settings columns and output-field alignment using the
+in-memory renderer, without opening a window. Use exact test names when
 selecting tests in the application package; similarly named view tests may
 require the optional native scope.
 

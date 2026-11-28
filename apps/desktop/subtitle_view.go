@@ -404,12 +404,12 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 		fixedTiming := readonly || a.snapshot.Document.Format == "ass" || a.snapshot.Document.Format == "ssa"
 		// Allocate the remaining space in this frame, as the recognition
 		// queue does. TextArea owns scrolling; no Bounds feedback resizes it.
-		ui.Column(c).Grow(1).MinHeight(0).Padding(em(c, 8), em(c, 14), em(c, 10), em(c, 14)).Gap(em(c, 8)).Children(func() {
+		ui.Column(c).Grow(1).MinHeight(0).Padding(em(c, 8), em(c, 16)).Gap(em(c, controlGap)).Children(func() {
 			// Cue number and duration are peer metadata at opposite edges.
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Justify(ui.SpaceBetween).Shrink(0).Children(func() {
 				muted(c, locales.EditorCueNumber(cue.Position+1)).FontFeatures("tnum").SingleLine().Shrink(0)
 				if !cue.ReadOnly {
-					lobeButton(c, locales.SpeakerTitle()).Disabled(a.busy).OnClick(a.openSpeakers).Tooltip(speakerText(cue, a.activeDocument().Speakers))
+					lobeQuietButton(c, locales.SpeakerTitle()).Disabled(a.busy).OnClick(a.openSpeakers).Tooltip(speakerText(cue, a.activeDocument().Speakers))
 				}
 				muted(c, locales.EditorSeconds(math.Max(0, a.end-a.start))).Label(locales.EditorDuration()).FontFeatures("tnum").NoWrap().Shrink(0)
 			})

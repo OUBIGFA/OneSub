@@ -28,7 +28,7 @@ func (a *NativeApp) view(c *ui.Context) {
 			return
 		}
 		a.topBar(c, look)
-		ui.Box(c).Height(1).Shrink(0)
+		separator(c).Height(1).Shrink(0)
 		// Three independent columns: preview/style, subtitles/editor, workflow.
 		// Native splitters retain pointer, keyboard and same-frame layout.
 		panelSplit(c, false, &x, func() {
@@ -174,9 +174,7 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 	// inspector's fixed action and title. User proportions stay unchanged.
 	workflowMinimum := em(c, 250)
 	titleWidth, _ := c.MeasureText(0, ui.Span{Text: locales.TranslationOptimizeTimeline(), Size: em(c, bodySize), Weight: 500})
-	// Include both panel and toggle padding plus its two one-DIP borders.
-	// Round up so SingleLine never ellipsizes a subpixel overflow.
-	workflowMinimum = max(workflowMinimum, float32(math.Ceil(float64(titleWidth+em(c, 2*panelPad+24)+2))))
+	workflowMinimum = max(workflowMinimum, float32(math.Ceil(float64(titleWidth+em(c, 2*panelPad+iconSize+controlGap)))))
 	for _, label := range []string{locales.WorkflowStartRecognize(), locales.WorkflowStartTranslate()} {
 		w, _ := c.MeasureText(0, ui.Span{Text: label, Weight: 500})
 		workflowMinimum = max(workflowMinimum, float32(math.Ceil(float64(w+em(c, 2*panelPad+32+iconSize+8)+2))))
@@ -221,7 +219,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 	}
 	hasMedia := a.snapshot != nil && a.snapshot.Manifest.MediaPath != ""
 	hasCues := a.snapshot != nil && len(a.snapshot.Document.Cues) > 0
-	ui.Row(c).Height(em(c, toolbarSize)).Shrink(0).AlignItems(ui.Center).Gap(em(c, 8)).Padding(0, em(c, 16)).Background(look.chrome).Label(locales.A11yToolbar()).Children(func() {
+	ui.Row(c).Height(em(c, toolbarSize)).Shrink(0).AlignItems(ui.Center).Gap(em(c, fieldGap)).Padding(0, em(c, panelPad)).Background(look.panel).Label(locales.A11yToolbar()).Children(func() {
 		ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
 			iconButton(c, locales.ActionAddFiles(), "folder-open").MinHeight(em(c, 36)).Disabled(a.busy).OnClick(a.pickFiles)
 			toolIcon(c, locales.ActionClearWorkbench(), "eraser").Size(em(c, 36), em(c, 36)).Disabled(a.busy || a.snapshot == nil).OnClick(a.requestClear)
@@ -238,9 +236,9 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 		if path != "" {
 			separator(c).Height(em(c, 18)).AlignSelf(ui.Center).Shrink(0)
 		}
-		ui.Row(c).Grow(1).MinWidth(0).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).MinWidth(0).Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
 			if path != "" {
-				ui.Icon(c, icons[docIcon]).Size(em(c, 15), em(c, 15)).TextColor(c.Theme().TextMuted).Shrink(0)
+				icon(c, docIcon).TextColor(c.Theme().TextMuted).Shrink(0)
 				elidedText(c, filepath.Base(path)).MinWidth(0).Shrink(1).FontWeight(500)
 			}
 		})

@@ -30,7 +30,7 @@ func TestInterfaceTextContrast(t *testing.T) {
 		return 0.2126*linear(color.R) + 0.7152*linear(color.G) + 0.0722*linear(color.B)
 	}
 	for _, base := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
-		theme, _ := studioTheme(base, false)
+		theme, surfaces := studioTheme(base, false)
 		for _, pair := range []struct {
 			name                   string
 			foreground, background ui.Color
@@ -42,6 +42,8 @@ func TestInterfaceTextContrast(t *testing.T) {
 			{"error and unsaved", theme.Danger, theme.Surface},
 			{"warning", theme.Warning, theme.Surface},
 			{"primary action", theme.AccentText, theme.Accent},
+			{"panel navigation", navigationInk(&theme), surfaces.panel},
+			{"status caption", theme.TextMuted, surfaces.chrome},
 		} {
 			// Lobe uses translucent control fills. Contrast is measured after
 			// compositing them over the actual canvas, as the renderer does.

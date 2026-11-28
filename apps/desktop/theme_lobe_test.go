@@ -178,7 +178,11 @@ func TestLobePaletteKeepsBlueAndTextScaling(t *testing.T) {
 			}
 			base.Font, base.FontSize = "system-test-font", 14*scale
 			got, _ := studioTheme(&base, false)
-			if got.Background != tokens.BgLayout || got.Surface != tokens.FillTertiary || got.Border != tokens.FillBorder() || got.Radius != tokens.BorderRadius || got.Text != tokens.Text {
+			ink, secondary := ui.Hex("#181818"), ui.Hex("#6A6A6A")
+			if dark {
+				ink, secondary = ui.Hex("#F2F2F2"), ui.Hex("#B8B8B8")
+			}
+			if got.Background != tokens.BgLayout || got.Surface != tokens.FillTertiary || got.Border != tokens.FillBorder() || got.Radius != tokens.BorderRadius || got.Text != ink || got.TextMuted != secondary {
 				t.Fatalf("not the Lobe palette: dark=%v %+v", dark, got)
 			}
 			if got.Accent != ui.Hex("#2563eb") || got.AccentHover != ui.Hex("#1d4ed8") || got.AccentPressed != ui.Hex("#1e40af") || got.AccentText != ui.Hex("#ffffff") {

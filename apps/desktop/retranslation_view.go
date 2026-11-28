@@ -458,49 +458,49 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 				progress := r.progress
 				muted(c, progress).FontSize(em(c, captionSize)).Shrink(0)
 			})
-			lobeSearchField(c, &r.query, func() { r.list.ScrollTo(0, ui.Start) }).Label(locales.RetranslateSearch()).Placeholder(locales.RetranslateSearch())
-			rows := r.filteredRows()
-			selected := slices.Index(rows, r.selected)
-			r.list.Selected = &selected
-			r.list.Key = func(i int) any { return r.rows[rows[i]].cue.ID }
-			r.list.OnRowClick = func(i int, _ bool) {
-				if i >= 0 && i < len(rows) {
-					r.selected = rows[i]
-					selected = i
-				}
-			}
-			ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
-				muted(c, locales.RetranslateVisible(len(rows), len(r.rows))).FontSize(em(c, captionSize)).Grow(1).Tooltip(locales.RetranslateFilterScope())
+			var rows []int
+			ui.Row(c).Wrap().Gap(em(c, fieldGap)).AlignItems(ui.Center).Children(func() {
+				lobeSearchField(c, &r.query, func() { r.list.ScrollTo(0, ui.Start) }, func(frame ui.Element) { frame.Grow(1).Basis(em(c, 240)).MinWidth(0) }).Label(locales.RetranslateSearch()).Placeholder(locales.RetranslateSearch())
+				rows = r.filteredRows()
+				muted(c, locales.RetranslateVisible(len(rows), len(r.rows))).FontSize(em(c, captionSize)).Tooltip(locales.RetranslateFilterScope())
 				ui.Toolbar(c, func() {
 					toolIcon(c, locales.ListTop(), "arrow-up-to-line").Disabled(len(rows) == 0).OnClick(func() { r.list.ScrollTo(0, ui.Start) })
 					toolIcon(c, locales.ListBottom(), "arrow-down-to-line").Disabled(len(rows) == 0).OnClick(r.list.ScrollToEnd)
 				}).Padding(0)
 			})
+			selected := slices.Index(rows, r.selected)
+			r.list.Selected = &selected
+			r.list.Key = func(i int) any { return r.rows[rows[i]].cue.ID }
+			r.list.OnRowClick = func(i int, _ bool) {
+				if i >= 0 && i < len(rows) {
+					r.selected, selected = rows[i], i
+				}
+			}
 			ui.Column(c).Grow(1).Basis(0).MinHeight(0).Gap(em(c, 8)).Label(locales.RetranslateCompare()).Children(func() {
 				ui.Column(c).Grow(1).MinHeight(0).Background(modalInsetSurface(c)).Border(1, studioColors(c).hairline).Radius(c.Theme().Radius).Clip().Children(func() {
 					list := ui.List(c, &r.list, len(rows), func(i int) {
 						chosen := i == selected
 						index := rows[i]
 						row := &r.rows[index]
-						ui.Column(c).Padding(em(c, 12), em(c, 16)).Gap(em(c, 10)).Children(func() {
+						ui.Column(c).Padding(em(c, fieldGap), em(c, panelPad)).Children(func() {
 							ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Start).Children(func() {
-								ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 10)).Children(func() {
+								ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, controlGap)).Children(func() {
 									ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
 										ui.Text(c, fmt.Sprintf("# %d", row.cue.Position+1)).FontSize(em(c, captionSize)).FontFeatures("tnum").Grow(1)
 										rowMuted(c, stamp(float64(row.cue.StartMs)/1000)+" – "+stamp(float64(row.cue.EndMs)/1000), chosen).FontFeatures("tnum").FontSize(em(c, captionSize)).NoWrap().Shrink(0)
 										rowMuted(c, row.status(), chosen).FontSize(em(c, captionSize)).SingleLine().Shrink(0)
 									})
-									ui.Column(c).Gap(em(c, 2)).Children(func() {
+									ui.Column(c).Gap(em(c, 4)).Children(func() {
 										rowMuted(c, locales.TabSource(), chosen).FontSize(em(c, captionSize)).Shrink(0)
-										ui.Text(c, subtitle.SourceText(row.cue)).FontSize(em(c, captionSize)).LineHeight(1.45)
+										ui.Text(c, subtitle.SourceText(row.cue)).FontSize(em(c, bodySize)).LineHeight(1.5)
 									})
-									ui.Column(c).Gap(em(c, 2)).Children(func() {
+									ui.Column(c).Gap(em(c, 4)).Children(func() {
 										rowMuted(c, locales.RetranslateCandidate(), chosen).FontSize(em(c, captionSize)).Shrink(0)
 										if row.result != nil && row.result.text != "" {
 											ui.Text(c, row.result.text).Selectable().FontSize(em(c, subtitleSize)).LineHeight(1.5)
 										}
 									})
-									ui.Column(c).Gap(em(c, 2)).Children(func() {
+									ui.Column(c).Gap(em(c, 4)).Children(func() {
 										rowMuted(c, locales.RetranslateExisting(), chosen).FontSize(em(c, captionSize)).Shrink(0)
 										existing := cueDisplayText(row.cue, 1)
 										if existing != "" {
@@ -523,7 +523,10 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 									if row.ignored {
 										ignore = locales.RetranslateUnignore()
 									}
-									lobeButton(c, ignore).Disabled(a.busy || stale || row.result == nil || !row.result.valid || row.applied).OnClick(func() { a.toggleRetranslationIgnore(index) })
+									ignoreButton := lobeQuietButton(c, ignore).Disabled(a.busy || stale || row.result == nil || !row.result.valid || row.applied).OnClick(func() { a.toggleRetranslationIgnore(index) })
+									if chosen {
+										ignoreButton.TextColor(c.Theme().AccentText)
+									}
 								})
 							})
 						})

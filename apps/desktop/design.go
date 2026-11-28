@@ -11,7 +11,6 @@ import (
 	lobeDisplay "github.com/lobehub/lobe-mygo/pkg/display"
 	lobeFeedback "github.com/lobehub/lobe-mygo/pkg/feedback"
 	lobeField "github.com/lobehub/lobe-mygo/pkg/field"
-	lobeForm "github.com/lobehub/lobe-mygo/pkg/form"
 	lobeNav "github.com/lobehub/lobe-mygo/pkg/nav"
 	lobeTheme "github.com/lobehub/lobe-mygo/pkg/theme"
 )
@@ -29,6 +28,10 @@ const (
 	iconSize       = 16 // Fluent and Spectrum's icon beside 14–15 text
 	subtitleSize   = 17
 	editSize       = 20
+	controlGap     = 8
+	fieldGap       = 12
+	sectionGap     = 24
+	formInset      = 24
 )
 
 // studio holds the colors the theme has no field for.
@@ -106,6 +109,10 @@ func toolIcon(c *ui.Context, label, name string) ui.Element {
 // later upstream kit updates do not require editing every view.
 func lobeButton(c *ui.Context, label string) ui.Element {
 	return lobeAction.Button(c, label, lobeAction.ButtonProps{})
+}
+
+func lobeQuietButton(c *ui.Context, label string) ui.Element {
+	return lobeAction.Button(c, label, lobeAction.ButtonProps{Variant: lobeAction.Text})
 }
 
 func lobePrimaryButton(c *ui.Context, label string) ui.Element {
@@ -195,7 +202,13 @@ func lobeTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
 	for i, label := range labels {
 		items[i] = lobeNav.TabItem{Label: label}
 	}
-	return lobeNav.Tabs(c, selected, lobeNav.TabsProps{Items: items, Variant: lobeNav.TabsRounded}, nil)
+	theme := *c.Theme()
+	theme.Accent = navigationInk(&theme)
+	var tabs ui.Element
+	ui.Themed(c, &theme).MinWidth(0).Background(ui.Transparent).Children(func() {
+		tabs = lobeNav.Tabs(c, selected, lobeNav.TabsProps{Items: items, Variant: lobeNav.TabsSquare}, nil)
+	})
+	return tabs
 }
 
 func lobeProgress(c *ui.Context, fraction float64) ui.Element {
@@ -261,15 +274,17 @@ func (a *NativeApp) panelDisclosure(c *ui.Context, collapsed *bool, height float
 	trigger.Children(func() { icon(c, "chevron-down").Rotate(angle) })
 }
 
-// panelTitle is a panel's name: body size, semibold, as Fluent's Body
-// Strong titles confined areas.
+func designHeading(c *ui.Context, text string, size float32, level int) ui.Element {
+	return ui.Text(c, text).Role(ui.RoleHeading).Level(level).FontSize(em(c, size)).FontWeight(600)
+}
+
 func panelTitle(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).FontSize(em(c, 16)).FontWeight(600).SingleLine()
+	return designHeading(c, text, headingSize, 2).SingleLine()
 }
 
 // dialogTitle opens every dialog.
 func dialogTitle(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).FontSize(em(c, titleSize)).FontWeight(500)
+	return designHeading(c, text, titleSize, 1)
 }
 
 // Forms take their natural content height. A positive height is reserved for
@@ -282,31 +297,35 @@ func fixedDialog(c *ui.Context, open *bool, title string, width, height float32,
 	lobeFeedback.Modal(c, open, lobeFeedback.ModalProps{Width: min(em(c, width+40), vw-em(c, 40)), NoFooter: true, Instant: true, Panel: func(panel ui.Element) {
 		// The Lobe modal sizes all fields in this frame, without wrapping the
 		// whole form in a scroll view or leaving a dismissing panel mounted.
-		shell := panel.Column().MinWidth(min(em(c, width+40), vw-em(c, 40))).MaxWidth(vw - em(c, 40)).Border(1, look.hairline).Label(title)
+		shell := panel.Column().MinWidth(min(em(c, width+40), vw-em(c, 40))).MaxWidth(vw-em(c, 40)).Radius(em(c, 16)).Border(1, look.hairline).Label(title)
+		shell.NoShadow()
+		if !c.Preferences().HighContrast {
+			shell.Shadow(0, em(c, 4), em(c, 16), 0, ui.RGB(0, 0, 0).Alpha(0.12))
+		}
 		if height > 0 {
 			shell.Height(min(em(c, height+40), vh-em(c, 40)))
 		}
 		shell.Children(func() {
-			ui.Row(c).Padding(em(c, 14), em(c, 24)).Gap(em(c, 16)).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Text(c, title).FontSize(em(c, 20)).FontWeight(500).Grow(1)
+			ui.Row(c).Padding(em(c, 12), em(c, formInset)).Gap(em(c, 16)).AlignItems(ui.Center).Shrink(0).Children(func() {
+				dialogTitle(c, title).Grow(1).MinWidth(0)
 				if actions == nil {
 					lobeButton(c, locales.ActionClose()).OnClick(func() { *open = false })
 				}
 			})
 			separator(c)
-			content := ui.Column(c).Gap(em(c, 12))
+			content := ui.Column(c).Gap(em(c, fieldGap))
 			if height > 0 {
 				content.Grow(1).MinHeight(0)
 			}
 			if actions != nil {
-				content.Padding(em(c, 16), em(c, 24))
+				content.Padding(em(c, 16), em(c, formInset))
 			}
 			content.Children(body)
 			if actions != nil {
 				separator(c)
 				// Flush surfaces inherit the modal's outer clipping, so their
 				// corners cannot disagree with its border or the divider above.
-				ui.Row(c).Padding(em(c, 14), em(c, 24)).Gap(em(c, 8)).Justify(ui.End).AlignItems(ui.Center).Shrink(0).Background(look.chrome).Children(actions)
+				ui.Row(c).Padding(em(c, 12), em(c, formInset)).Gap(em(c, controlGap)).Justify(ui.End).AlignItems(ui.Center).Shrink(0).Background(look.chrome).Children(actions)
 			}
 		})
 	}}, nil)
@@ -408,15 +427,21 @@ func panelSplit(c *ui.Context, vertical bool, share *float32, first, second, cha
 // A section heading leads one flat native settings panel. There are no
 // nested cards; optional management actions belong to the section heading.
 func parameterGroup(c *ui.Context, title string, action, fields func()) {
-	lobeGroup(c, title, action, fields)
+	formSection(c, title, 3, action, fields)
 }
 
-// Use Lobe's borderless form section, without introducing a second preference
-// store: the existing application remains the owner of values and validation.
-func lobeGroup(c *ui.Context, title string, action, fields func()) ui.Element {
-	var form lobeForm.Form[struct{}]
-	return lobeForm.Group(c, &form, lobeForm.GroupProps{Title: title, Extra: action, Fixed: true}, func() {
-		ui.Column(c).Gap(em(c, 14)).Padding(em(c, 12), 0, 0, 0).Children(fields)
+func formSection(c *ui.Context, title string, level int, action, fields func()) ui.Element {
+	return ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, fieldGap)).Children(func() {
+		ui.Row(c).MinWidth(0).Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
+			designHeading(c, title, headingSize, level).Grow(1).MinWidth(0)
+			if action != nil {
+				action()
+			}
+		})
+		if level == 3 {
+			separator(c)
+		}
+		ui.Column(c).MinWidth(0).Gap(em(c, fieldGap)).Children(fields)
 	})
 }
 

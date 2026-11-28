@@ -88,17 +88,8 @@ func (a *NativeApp) composeView(c *ui.Context) {
 			qualityWidth = max(qualityWidth, width)
 		}
 		ui.Form(c, func() {
-			ui.Fieldset(c, locales.OutputTrackGroup(), func() {
-				fields := a.outputFields(c, true)
-				fields[0]()
-				// Keep related short choices beside each other so the error
-				// list and footer fit the minimum window without form scrolling.
-				ui.Grid(c).Columns(2).GapX(em(c, 20)).Children(func() {
-					fields[1]()
-					fields[2]()
-				})
-			}).Gap(em(c, 8))
-			ui.Fieldset(c, locales.ComposeEncodingGroup(), func() {
+			formSection(c, locales.OutputTrackGroup(), 2, nil, func() { a.outputTrackFields(c) })
+			formSection(c, locales.ComposeEncodingGroup(), 2, nil, func() {
 				ui.Field(c, locales.ComposeMode(), func() {
 					// Reserve every mode's label in this frame, plus the normal
 					// Lobe Select insets and arrow. A shorter selected label must
@@ -113,8 +104,8 @@ func (a *NativeApp) composeView(c *ui.Context) {
 						idSelect(c, a.settings.VideoQuality(false), qualities).MinWidth(qualityWidth + 48).Label(locales.ComposeQuality()).Disabled(!hard).OnChange(a.saveSettings)
 					})
 				})
-			}).Gap(em(c, 8)).Margin(em(c, 8), 0, 0, 0)
-		}).Gap(em(c, 8))
+			})
+		}).Gap(em(c, fieldGap))
 		var potentialIssues []composeSubtitleIssue
 		if a.snapshot != nil {
 			options := a.settings.SubtitleOutput
@@ -159,15 +150,21 @@ func (a *NativeApp) composeView(c *ui.Context) {
 		} else {
 			normalNote()
 		}
-		separator(c)
-		ui.Column(c).Gap(em(c, 12)).Children(func() {
-			folderField(c, a.settings.OutputDir, locales.RecognitionBesideMedia(), a.busy, a.pickComposeDir, func() { a.settings.OutputDir = ""; a.saveSettings() })
-			lobeCheckbox(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings)
-		})
+		a.outputDestination(c)
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.composeOpen = false })
 		lobeButton(c, locales.ComposeSample()).Disabled(outputErr != nil).OnClick(func() { a.composeOpen = false; a.startCompose(true) })
 		lobePrimaryButton(c, locales.ComposeStart()).Disabled(outputErr != nil).OnClick(func() { a.composeOpen = false; a.startCompose(false) })
+	})
+}
+
+func (a *NativeApp) outputDestination(c *ui.Context) {
+	ui.Column(c).Role(ui.RoleGroup).Label(locales.RecognitionDirectory()).Gap(em(c, 4)).Children(func() {
+		ui.Row(c).Wrap().Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.RecognitionDirectory()).FontWeight(500).Grow(1)
+			lobeCheckbox(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings)
+		})
+		folderControls(c, a.settings.OutputDir, locales.RecognitionBesideMedia(), a.busy, a.pickComposeDir, func() { a.settings.OutputDir = ""; a.saveSettings() })
 	})
 }
 

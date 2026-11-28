@@ -59,7 +59,7 @@ func (a *NativeApp) playerSurface(c *ui.Context) {
 // side controls. Narrow panes put those controls below the centered transport.
 func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 	disabled := !a.playbackAvailable()
-	ui.Column(c).Padding(em(c, 8), em(c, 14), em(c, 10), em(c, 14)).Gap(em(c, 6)).Shrink(0).Background(studioColors(c).panel).Label(locales.A11yPlayerControls()).Children(func() {
+	ui.Column(c).Padding(em(c, 8), em(c, 16)).Gap(em(c, controlGap)).Shrink(0).Background(studioColors(c).panel).Label(locales.A11yPlayerControls()).Children(func() {
 		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, stamp(a.position)).FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(c.Theme().TextMuted).NoWrap().Shrink(0)
 			value := a.position

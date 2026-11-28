@@ -75,29 +75,31 @@ func (a *NativeApp) storageSettingsView(c *ui.Context) {
 			muted(c, locales.StoragePreserved()).Grow(1)
 			lobeButton(c, locales.StorageRefresh()).Disabled(a.storageUnavailable()).OnClick(a.refreshStorage)
 		})
-		for _, row := range []struct{ kind, title string }{
-			{"worker", locales.StorageWorker()}, {"fonts", locales.StorageFonts()}, {"translation", locales.StorageTranslation()},
-			{"downloads", locales.StorageDownloads()}, {"logs", locales.StorageLogs()}, {"projects", locales.StorageProjects()},
-		} {
-			group := a.storage.groups[row.kind]
-			settingsRow(c, row.title, func() ui.Element {
-				return ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-					value := "—"
-					if a.storage.groups != nil {
-						value = storageBytes(group.Bytes)
-					}
-					ui.Text(c, value).Grow(1)
-					lobeButton(c, locales.StorageClean()).Label(row.title + " / " + locales.StorageClean()).Disabled(a.storageUnavailable() || len(group.Items) == 0).OnClick(func() {
-						a.storage.confirm = row.kind
-						a.storage.items = append([]storageItem(nil), group.Items...)
+		ui.Column(c).Children(func() {
+			for _, row := range []struct{ kind, title string }{
+				{"worker", locales.StorageWorker()}, {"fonts", locales.StorageFonts()}, {"translation", locales.StorageTranslation()},
+				{"downloads", locales.StorageDownloads()}, {"logs", locales.StorageLogs()}, {"projects", locales.StorageProjects()},
+			} {
+				group := a.storage.groups[row.kind]
+				settingsRow(c, row.title, func() ui.Element {
+					return ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+						value := "—"
+						if a.storage.groups != nil {
+							value = storageBytes(group.Bytes)
+						}
+						ui.Text(c, value).Grow(1)
+						lobeButton(c, locales.StorageClean()).Label(row.title + " / " + locales.StorageClean()).Disabled(a.storageUnavailable() || len(group.Items) == 0).OnClick(func() {
+							a.storage.confirm = row.kind
+							a.storage.items = append([]storageItem(nil), group.Items...)
+						})
 					})
 				})
-			})
-		}
-		settingsRowLast(c, locales.StoragePlayer(), func() ui.Element {
-			return ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-				muted(c, locales.StorageManaged()).Grow(1)
-				lobeButton(c, locales.StorageClean()).Label(locales.StoragePlayer() + " / " + locales.StorageClean()).Disabled(a.storageUnavailable()).OnClick(func() { a.storage.confirm = "player"; a.storage.items = nil })
+			}
+			settingsRowLast(c, locales.StoragePlayer(), func() ui.Element {
+				return ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+					muted(c, locales.StorageManaged()).Grow(1)
+					lobeButton(c, locales.StorageClean()).Label(locales.StoragePlayer() + " / " + locales.StorageClean()).Disabled(a.storageUnavailable()).OnClick(func() { a.storage.confirm = "player"; a.storage.items = nil })
+				})
 			})
 		})
 		muted(c, locales.StorageProjectProtection())

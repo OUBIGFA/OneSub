@@ -55,7 +55,7 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 			return
 		}
 		ui.Scroll(c.Key(a.workflowTab)).Grow(1).MinHeight(0).TrackScroll(&a.workflowScroll).Children(func() {
-			ui.Column(c).Padding(em(c, 14), em(c, panelPad), em(c, 20), em(c, panelPad)).Gap(em(c, 20)).Children(func() {
+			ui.Column(c).Padding(em(c, 16), em(c, panelPad), em(c, sectionGap), em(c, panelPad)).Gap(em(c, sectionGap)).Children(func() {
 				if a.workflowTab == 0 {
 					a.recognizeTab(c)
 				} else {
@@ -123,13 +123,17 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 		})
 	})
 	parameterGroup(c, locales.WorkflowOutput(), nil, func() {
-		a.speakerSettings(c)
-		lobeButton(c, locales.SpeakerDownload()).Disabled(a.busy).OnClick(a.downloadSpeakerModels)
-		lobeCheckbox(c, &a.settings.ShowSpeakers, locales.SpeakerShow()).OnChange(a.saveSettings)
 		ui.Field(c, locales.ExportFormat(), func() {
 			idSelect(c, &a.settings.RecognitionFormat, []option{{"srt", "SRT"}, {"vtt", "VTT"}, {"ass", "ASS"}}).Label(locales.ExportFormat()).OnChange(a.saveSettings)
 		})
 		folderField(c, a.settings.RecognitionDir, locales.RecognitionBesideMedia(), a.busy, a.pickRecognitionDir, func() { a.settings.RecognitionDir = ""; a.saveSettings() })
+		lobeCheckbox(c, &a.settings.ShowSpeakers, locales.SpeakerShow()).OnChange(a.saveSettings)
+	})
+	parameterGroup(c, locales.SpeakerTitle(), nil, func() {
+		a.speakerSettings(c, false)
+		if a.settings.Diarize {
+			lobeButton(c, locales.SpeakerDownload()).Disabled(a.busy).OnClick(a.downloadSpeakerModels)
+		}
 	})
 	// Backend, chunks and tokens are OneAsr's options; a sherpa-onnx model
 	// runs on the CPU in inputs of its own length. Smart routing may choose
@@ -160,17 +164,21 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 
 func folderField(c *ui.Context, dir, fallback string, busy bool, choose, reset func()) {
 	ui.Field(c, locales.RecognitionDirectory(), func() {
-		ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
-			if dir == "" {
-				muted(c, fallback).Grow(1).Basis(em(c, 180)).MinWidth(0)
-			} else {
-				lobeTextInput(c, &dir).ReadOnly(true).Grow(1).Basis(em(c, 180)).MinWidth(0).Label(locales.RecognitionDirectory()).Tooltip(dir)
-			}
-			// The actions are direct items of the wrapping row: in a narrow
-			// pane each long translated label takes its own line; neither is cut.
-			lobeButton(c, locales.RecognitionChooseFolder()).Shrink(0).Disabled(busy).OnClick(choose)
-			lobeButton(c, locales.RecognitionResetFolder()).Shrink(0).Disabled(busy || dir == "").OnClick(reset)
-		})
+		folderControls(c, dir, fallback, busy, choose, reset)
+	})
+}
+
+func folderControls(c *ui.Context, dir, fallback string, busy bool, choose, reset func()) {
+	ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
+		if dir == "" {
+			muted(c, fallback).Grow(1).Basis(em(c, 180)).MinWidth(0)
+		} else {
+			lobeTextInput(c, &dir).ReadOnly(true).Grow(1).Basis(em(c, 180)).MinWidth(0).Label(locales.RecognitionDirectory()).Tooltip(dir)
+		}
+		// The actions are direct items of the wrapping row: in a narrow
+		// pane each long translated label takes its own line; neither is cut.
+		lobeButton(c, locales.RecognitionChooseFolder()).Shrink(0).Disabled(busy).OnClick(choose)
+		lobeButton(c, locales.RecognitionResetFolder()).Shrink(0).Disabled(busy || dir == "").OnClick(reset)
 	})
 }
 
@@ -231,35 +239,12 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 	})
 }
 
-// This is a native toggle with a prominent pressed state, not a second submit
-// button. Native focus, keyboard and accessibility semantics remain intact.
 func (a *NativeApp) timelineRebuildChoice(c *ui.Context) {
-	t := c.Theme()
 	hint := locales.TranslationOptimizeTimelineHint(locales.TabRebuilt())
-	choice := lobeToggle(c, &a.settings.OptimizeTimeline, "").Label(locales.TranslationOptimizeTimeline()).Description(hint).
-		MinHeight(em(c, 88)).Padding(em(c, 12)).Gap(em(c, 8)).
-		Justify(ui.Start).AlignItems(ui.Center).Disabled(a.busy).OnChange(a.saveSettings)
-	choice.TextColor(t.Text)
-	dotColor, iconColor := t.Border, t.TextMuted
-	if a.settings.OptimizeTimeline {
-		dotColor, iconColor = t.Accent, t.Accent
-		choice.Background(studioColors(c).selected).Border(1, t.Accent)
-		if choice.Hovered() && !a.busy {
-			choice.Background(t.Accent.Alpha(0.18))
-		}
-	} else {
-		choice.Border(1, studioColors(c).hairline)
-	}
-	if a.busy {
-		iconColor = t.TextMuted
-	}
-	choice.Children(func() {
-		ui.Box(c).Absolute().Top(em(c, 10)).Left(em(c, 10)).Size(em(c, 6), em(c, 6)).Radius(em(c, 3)).Background(dotColor).IgnoreInput(true)
-		icon(c, "scissors").TextColor(iconColor).Shrink(0)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.TranslationOptimizeTimeline()).FontSize(em(c, bodySize)).FontWeight(500).SingleLine()
-			muted(c, hint).FontSize(em(c, captionSize)).TextAlign(ui.Center)
-		})
+	ui.Column(c).Gap(em(c, 4)).Children(func() {
+		lobeCheckbox(c, &a.settings.OptimizeTimeline, locales.TranslationOptimizeTimeline()).Description(hint).
+			AlignSelf(ui.Stretch).Justify(ui.Center).MinHeight(em(c, 40)).Disabled(a.busy).OnChange(a.saveSettings)
+		muted(c, hint).FontSize(em(c, captionSize)).TextAlign(ui.Center)
 	})
 }
 

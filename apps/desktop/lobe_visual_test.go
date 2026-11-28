@@ -17,7 +17,7 @@ import (
 func TestLobeVisualAudit(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
-			pages := []string{"workbench", "translate", "style-appearance", "style-layout", "settings-0", "settings-1", "settings-2", "settings-3", "settings-4", "settings-5", "settings-6", "provider-connection", "compress", "audio", "compose", "export", "insert", "candidates", "model", "review", "retranslation"}
+			pages := []string{"workbench", "translate", "queue", "style-appearance", "style-layout", "settings-0", "settings-1", "settings-2", "settings-3", "settings-4", "settings-5", "settings-6", "settings-7", "provider-connection", "compress", "audio", "compose", "export", "insert", "candidates", "model", "speakers", "find-replace", "review", "retranslation"}
 			for _, page := range pages {
 				t.Run(language+"/"+page, func(t *testing.T) {
 					a := withStyleCatalog(t)
@@ -44,6 +44,12 @@ func TestLobeVisualAudit(t *testing.T) {
 						a.loadDraft()
 					case "translate":
 						a.workflowTab = 1
+					case "queue":
+						a.recognitionMode = 1
+					case "speakers":
+						a.speakers.open = true
+					case "find-replace":
+						a.findReplace.open = true
 					case "style-appearance":
 						a.styleTab = 1
 					case "style-layout":

@@ -15,7 +15,7 @@ import (
 // Settings share the same native fieldset hierarchy as the workbench. The
 // section heading and spacing do the grouping; no nested cards or extra rules.
 func settingsGroup(c *ui.Context, title string, content func()) {
-	lobeGroup(c, title, nil, content)
+	formSection(c, title, 2, nil, content)
 }
 
 // Settings are read as rows: a stable label edge and a stable control edge.
@@ -30,7 +30,7 @@ func settingsRowLast(c *ui.Context, label string, control func() ui.Element) {
 
 func settingsRowItem(c *ui.Context, label string, divided bool, control func() ui.Element) {
 	ui.Field(c, label, func() { control().Width(em(c, 260)) }).Row().Justify(ui.SpaceBetween).
-		AlignItems(ui.Center).Gap(em(c, 24)).Padding(em(c, 10), 0).MinHeight(em(c, 52))
+		AlignItems(ui.Center).Gap(em(c, 16)).Padding(em(c, 8), 0).MinHeight(em(c, 48))
 	if divided {
 		separator(c)
 	}
@@ -77,9 +77,9 @@ func (a *NativeApp) settingsView(c *ui.Context) {
 			// All pages occupy one native grid cell. Invisible pages still
 			// contribute their intrinsic size, but cannot paint or take focus.
 			// The largest page therefore sets the shell in this same frame.
-			ui.Grid(c).Columns(1).Grow(1).MinWidth(0).Padding(em(c, 24)).Children(func() {
+			ui.Grid(c).Columns(1).Grow(1).MinWidth(0).Padding(em(c, formInset)).Children(func() {
 				for _, tab := range order {
-					page := ui.Column(c.Key(tab)).ColumnStart(1).RowStart(1).Gap(em(c, 28))
+					page := ui.Column(c.Key(tab)).ColumnStart(1).RowStart(1).MinWidth(0).Gap(em(c, sectionGap))
 					if tab != a.settingsTab {
 						page.Invisible()
 					} else {
@@ -111,42 +111,45 @@ func interfaceLanguages() []option {
 func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 	switch tab {
 	case 0:
-		settingsGroup(c, locales.SettingsInterface(), func() {
-			behavior := "exit"
-			if a.settings.CloseToTray {
-				behavior = "tray"
-			}
-			ui.Column(c).Children(func() {
-				settingsRow(c, locales.SettingsLanguage(), func() ui.Element {
-					return idSelect(c, &a.settings.UILanguage, interfaceLanguages()).Label(locales.SettingsLanguage()).OnChange(func() {
-						mygo.App.SetLocale(a.settings.UILanguage)
-						a.saveSettings()
+		parameterGrid(c, 448, 2, func() {
+			settingsGroup(c, locales.SettingsInterface(), func() {
+				behavior := "exit"
+				if a.settings.CloseToTray {
+					behavior = "tray"
+				}
+				ui.Column(c).Children(func() {
+					settingsRow(c, locales.SettingsLanguage(), func() ui.Element {
+						return idSelect(c, &a.settings.UILanguage, interfaceLanguages()).Label(locales.SettingsLanguage()).OnChange(func() {
+							mygo.App.SetLocale(a.settings.UILanguage)
+							a.saveSettings()
+						})
 					})
-				})
-				settingsRow(c, locales.SettingsAppearance(), func() ui.Element {
-					return idSelect(c, &a.settings.Appearance, appearances()).Label(locales.SettingsAppearance()).OnChange(func() {
-						mygo.Theme.SetSource(mygo.ThemeSource(a.settings.Appearance))
-						a.saveSettings()
+					settingsRow(c, locales.SettingsAppearance(), func() ui.Element {
+						return idSelect(c, &a.settings.Appearance, appearances()).Label(locales.SettingsAppearance()).OnChange(func() {
+							mygo.Theme.SetSource(mygo.ThemeSource(a.settings.Appearance))
+							a.saveSettings()
+						})
 					})
-				})
-				settingsRowLast(c, locales.SettingsCloseWindow(), func() ui.Element {
-					return idSelect(c, &behavior, []option{{"tray", locales.SettingsCloseTray()}, {"exit", locales.SettingsCloseExit()}}).Label(locales.SettingsCloseWindow()).OnChange(func() {
-						a.settings.CloseToTray = behavior == "tray"
-						a.saveSettings()
+					settingsRowLast(c, locales.SettingsCloseWindow(), func() ui.Element {
+						return idSelect(c, &behavior, []option{{"tray", locales.SettingsCloseTray()}, {"exit", locales.SettingsCloseExit()}}).Label(locales.SettingsCloseWindow()).OnChange(func() {
+							a.settings.CloseToTray = behavior == "tray"
+							a.saveSettings()
+						})
 					})
 				})
 			})
-		})
-		settingsGroup(c, locales.SettingsPlayback(), func() {
-			ui.Column(c).Children(func() {
-				settingsRow(c, locales.SettingsSingleClick(), func() ui.Element {
-					return idSelect(c, &a.settings.SingleClickAction, subtitleActions()).Label(locales.SettingsSingleClick()).OnChange(a.saveSettings)
-				})
-				settingsRowLast(c, locales.SettingsDoubleClick(), func() ui.Element {
-					return idSelect(c, &a.settings.DoubleClickAction, subtitleActions()).Label(locales.SettingsDoubleClick()).OnChange(a.saveSettings)
-				})
-				ui.Row(c).Padding(em(c, 12), 0).AlignItems(ui.Center).Children(func() {
-					lobeCheckbox(c, &a.settings.FollowPlayback, locales.SettingsFollowPlayback()).OnChange(func() { a.activeCue = -1; a.saveSettings() })
+		}, func() {
+			settingsGroup(c, locales.SettingsPlayback(), func() {
+				ui.Column(c).Children(func() {
+					settingsRow(c, locales.SettingsSingleClick(), func() ui.Element {
+						return idSelect(c, &a.settings.SingleClickAction, subtitleActions()).Label(locales.SettingsSingleClick()).OnChange(a.saveSettings)
+					})
+					settingsRowLast(c, locales.SettingsDoubleClick(), func() ui.Element {
+						return idSelect(c, &a.settings.DoubleClickAction, subtitleActions()).Label(locales.SettingsDoubleClick()).OnChange(a.saveSettings)
+					})
+					ui.Row(c).Padding(em(c, 12), 0).AlignItems(ui.Center).Children(func() {
+						lobeCheckbox(c, &a.settings.FollowPlayback, locales.SettingsFollowPlayback()).OnChange(func() { a.activeCue = -1; a.saveSettings() })
+					})
 				})
 			})
 		})

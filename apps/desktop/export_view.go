@@ -92,12 +92,13 @@ func (a *NativeApp) outputFields(c *ui.Context, keepRoom bool) []func() {
 	})
 }
 
-// outputColumn joins the native Form's aligned label/control columns.
-func (a *NativeApp) outputColumn(c *ui.Context) {
-	for _, cell := range a.outputFields(c, true) {
-		cell()
-	}
-	lobeCheckbox(c, &a.settings.SubtitleOutput.ShowSpeakers, locales.SpeakerShow()).OnChange(func() { a.saveSettings(); a.previewPending = true })
+func (a *NativeApp) outputTrackFields(c *ui.Context) {
+	fields := a.outputFields(c, true)
+	fields[0]()
+	ui.Grid(c).Columns(2).GapX(em(c, panelPad)).Children(func() {
+		fields[1]()
+		fields[2]()
+	})
 }
 
 // exportView separates content, format and line selection, with an anchored
@@ -115,11 +116,12 @@ func (a *NativeApp) exportView(c *ui.Context) {
 		_, outputErr = subtitle.SelectOutput(document, options)
 	}
 	fixedDialog(c, &a.exportOpen, locales.MenuExportSubtitles(), 620, 0, func() {
-		ui.Form(c, func() {
-			ui.Fieldset(c, locales.OutputTrackGroup(), func() {
-				a.outputColumn(c)
-			}).Gap(em(c, 8))
-			ui.Fieldset(c, locales.ExportFileOptions(), func() {
+		formSection(c, locales.OutputTrackGroup(), 2, nil, func() {
+			a.outputTrackFields(c)
+			lobeCheckbox(c, &a.settings.SubtitleOutput.ShowSpeakers, locales.SpeakerShow()).OnChange(func() { a.saveSettings(); a.previewPending = true })
+		})
+		formSection(c, locales.ExportFileOptions(), 2, nil, func() {
+			ui.Grid(c).ColumnTracks(ui.Fr(3), ui.Fr(2)).GapX(em(c, panelPad)).Children(func() {
 				ui.Field(c, locales.ExportFormat(), func() {
 					formats := []string{"srt", "vtt", "ass"}
 					if a.snapshot != nil && a.snapshot.Document.Format == "ssa" {
@@ -140,8 +142,8 @@ func (a *NativeApp) exportView(c *ui.Context) {
 				ui.Field(c, locales.ExportLines(), func() {
 					idSelect(c, &a.exportLines, []option{{"all", locales.ExportAllLines()}, {"upper", locales.ExportUpperLine()}, {"lower", locales.ExportLowerLine()}}).Label(locales.ExportLines())
 				})
-			}).Gap(em(c, 8)).Margin(em(c, 8), 0, 0, 0)
-		}).Gap(em(c, 8))
+			})
+		})
 		note, warning := "", false
 		switch {
 		case outputErr != nil:

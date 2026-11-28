@@ -167,21 +167,31 @@ func TestTimelineFeatureToggleIsProminentAndNative(t *testing.T) {
 						if tt.HasText(locales.TranslationTimelineOn()) || tt.HasText(locales.TranslationTimelineOff()) {
 							t.Fatal("timeline state still uses visible text")
 						}
-						indicatorX, indicatorY := int(feature.X+13*scale), int(feature.Y+13*scale)
-						indicatorBefore := tt.Image().RGBAAt(indicatorX, indicatorY)
+						checked := func() bool {
+							for _, node := range tt.AccessAll() {
+								if node.Name == locales.TranslationOptimizeTimeline() && node.Role == ui.RoleCheckBox {
+									return node.Checked
+								}
+							}
+							t.Fatal("timeline setting is not a native checkbox")
+							return false
+						}
 						start, _ := tt.Find(locales.WorkflowStartTranslate())
 						service, _ := tt.Find(locales.WorkflowAIService())
-						if !ok || feature.X < 0 || feature.X+feature.W > float32(w) || feature.W < float32(w)*0.85 || feature.H < 80*scale || feature.Y <= start.Y || feature.Y+feature.H >= service.Y {
+						if !ok || feature.X < 0 || feature.X+feature.W > float32(w) || feature.W < float32(w)*0.85 || feature.H < 40*scale || feature.Y <= start.Y || feature.Y+feature.H >= service.Y {
 							t.Fatal("feature is not prominently before secondary parameters", feature, start, service)
 						}
 						// The output track name is visible beside the choice, in either
 						// state, rather than hidden in a tooltip or changed by a toggle.
 						hintLabel := locales.TranslationOptimizeTimelineHint(locales.TabRebuilt())
 						hint, found := tt.Find(hintLabel)
-						if !found || hint.W <= 0 || hint.H <= 0 || hint.X < feature.X || hint.X+hint.W > feature.X+feature.W || hint.Y < feature.Y || hint.Y+hint.H > feature.Y+feature.H {
+						if !found || hint.W <= 0 || hint.H <= 0 || hint.X < feature.X-1 || hint.X+hint.W > feature.X+feature.W+1 || hint.Y < feature.Y+feature.H-1 || hint.Y+hint.H > service.Y {
 							t.Fatal("result explanation is missing or clipped", hint, feature, service)
 						}
 						before := a.settings.OptimizeTimeline
+						if checked() != before {
+							t.Fatal("checkbox does not reflect the stored preference")
+						}
 						if err := tt.Click(locales.TranslationOptimizeTimeline()); err != nil {
 							t.Fatal(err)
 						}
@@ -189,7 +199,7 @@ func TestTimelineFeatureToggleIsProminentAndNative(t *testing.T) {
 							t.Fatal("feature label did not toggle or lost the result explanation")
 						}
 						tt.Advance(250 * time.Millisecond)
-						if after := tt.Image().RGBAAt(indicatorX, indicatorY); after == indicatorBefore {
+						if checked() == before {
 							t.Fatal("timeline state indicator did not change with the toggle")
 						}
 						tt.Key(0, ui.KeySpace)

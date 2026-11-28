@@ -57,9 +57,10 @@ if ($CoreOnly) {
         if ($LASTEXITCODE -ne 0) { throw 'Core unit tests failed' }
         if ($defaultCorePackages -and -not $TestName) {
             # Exact names avoid accidentally opting in a future native view
-            # test with a similar prefix. These use state, local HTTP and MCP.
+            # test with a similar prefix. The design checks use software rendering only.
             $applicationTests = @(
                 'BusinessPackagesDoNotImportViews', 'VideoEncodingChoices',
+                'DesignAlignment', 'InterfaceTextContrast', 'ViewsDoNotLayOutFromEarlierFrames',
                 'ElapsedTimeUsesReadableUnits', 'TaskTimingExcludesPausedAndFinishedWait',
                 'FinishTaskFreezesPreviousModuleBeforeStartingNext',
                 'MCPServerTools', 'MCPPreflightAvoidsExpensiveWork',

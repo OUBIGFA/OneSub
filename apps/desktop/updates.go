@@ -277,7 +277,7 @@ var aboutLogo = sync.OnceValue(func() *ui.Bitmap {
 // page: labels on the left, actions on the right, hairlines between rows and
 // no bordered cards. Update states share geometry.
 func (a *NativeApp) aboutSettingsView(c *ui.Context) {
-	ui.Column(c).Gap(em(c, 28)).Children(func() {
+	ui.Column(c).Gap(em(c, sectionGap)).Children(func() {
 		version := a.updates.productVersion
 		if version == "" {
 			version = productVersion
@@ -285,7 +285,7 @@ func (a *NativeApp) aboutSettingsView(c *ui.Context) {
 		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Children(func() {
 			lobeDisplay.Image(c, aboutLogo(), lobeDisplay.ImageProps{Size: em(c, 48), Contain: true, Variant: lobeDisplay.ImageBorderless, NoPreview: true, Alt: "OneSub"})
 			ui.Column(c).Gap(em(c, 4)).Grow(1).Children(func() {
-				ui.Text(c, "OneSub").FontSize(em(c, 24)).FontWeight(500)
+				designHeading(c, "OneSub", titleSize, 2)
 				muted(c, locales.AboutVersion(version))
 			})
 		})
