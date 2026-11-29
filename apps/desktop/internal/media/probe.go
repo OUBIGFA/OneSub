@@ -22,6 +22,7 @@ type Stream struct {
 	Width         int               `json:"width"`
 	Height        int               `json:"height"`
 	Channels      int               `json:"channels"`
+	ExtraDataSize int64             `json:"extradata_size"`
 	TimeBase      string            `json:"time_base"`
 	StartTime     string            `json:"start_time"`
 	Tags          map[string]string `json:"tags"`

@@ -56,6 +56,7 @@ func (a *NativeApp) finishTask(label string, apply func(), err error) {
 	}
 	a.busy = false
 	a.composeRunning, a.composeInBackground, a.compressRunning, a.audioExtractRunning = false, false, false, false
+	a.sizeExportRunning = false
 	a.recognitionRunning = false
 	if a.translationRunning && err != nil && a.translationLive != nil {
 		a.translationLive.stopped = err.Error()

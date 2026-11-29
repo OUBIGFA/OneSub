@@ -98,6 +98,7 @@ type Settings struct {
 	CompressionEncoder     string                 `json:"compressionEncoder"`
 	MediaProcessMode       string                 `json:"mediaProcessMode"` // compress or audio
 	AudioFormat            string                 `json:"audioFormat"`
+	SizeExport             SizeExportPreferences  `json:"sizeExport"`
 	Volume                 float64                `json:"volume"` // percent
 	Muted                  bool                   `json:"muted"`
 	SingleClickAction      string                 `json:"singleClickAction"`
@@ -178,6 +179,7 @@ func Default() Settings {
 		CompressionEncoder:     videoencoding.EncoderCPU,
 		MediaProcessMode:       "compress",
 		AudioFormat:            "mp3",
+		SizeExport:             defaultSizeExport(),
 		Volume:                 50,
 		SingleClickAction:      "seek-pause",
 		DoubleClickAction:      "seek-play",

@@ -30,18 +30,22 @@ const (
 	StageEncode       = "encode"
 	StageMux          = "mux"
 	StageVerifyOutput = "verify-output"
+	StageSizePass1    = "size-pass-1"
+	StageSizePass2    = "size-pass-2"
+	StageSizeQuality  = "size-quality"
 )
 
 // ComposeOptions is frozen before execution. It follows SmartSub's separation
 // between subtitle mode, stream mapping and encoder options, without its UI or
 // its final-target -y overwrite behavior.
 type ComposeOptions struct {
-	Source      string  `json:"source"`
-	Destination string  `json:"destination"`
-	Mode        string  `json:"mode"`                  // hard, soft, compress or audio (no added subtitles)
-	Quality     string  `json:"quality"`               // perceptual targets, or crf18/crf20/crf23 for cpu-h264
-	Encoder     string  `json:"encoder,omitempty"`     // cpu (SVT-AV1 default), cpu-h264 or gpu
-	ResolvedCRF float64 `json:"resolvedCrf,omitempty"` // CRF, or the hardware encoder's quality value
+	Source      string             `json:"source"`
+	Destination string             `json:"destination"`
+	Mode        string             `json:"mode"`                  // hard, soft, compress, size or audio
+	Quality     string             `json:"quality"`               // perceptual targets, or crf18/crf20/crf23 for cpu-h264
+	Encoder     string             `json:"encoder,omitempty"`     // cpu (SVT-AV1 default), cpu-h264 or gpu
+	ResolvedCRF float64            `json:"resolvedCrf,omitempty"` // CRF, or the hardware encoder's quality value
+	Size        *SizeExportOptions `json:"size,omitempty"`        // independent target-size policy
 	// hardware is the detected GPU encoder; set by Compose, never by callers.
 	hardware *hardwareEncoder
 	Sample   bool   `json:"sample"`
@@ -63,6 +67,7 @@ type ComposeReport struct {
 	Streams      map[string]int     `json:"streams"`
 	Chapters     int                `json:"chapters"`
 	Compression  *CompressionReport `json:"compression,omitempty"`
+	SizeExport   *SizeExportReport  `json:"sizeExport,omitempty"`
 	Checks       []string           `json:"checks"`
 }
 
@@ -138,7 +143,7 @@ type streamPlan struct {
 }
 
 func planCompositionStreams(options ComposeOptions, info Info) (streamPlan, error) {
-	if options.Mode != "hard" && options.Mode != "soft" && options.Mode != "compress" {
+	if options.Mode != "hard" && options.Mode != "soft" && options.Mode != "compress" && options.Mode != "size" {
 		return streamPlan{}, errors.New(locales.ErrComposeMode())
 	}
 	ext := strings.ToLower(filepath.Ext(options.Destination))
@@ -364,6 +369,12 @@ func Compose(ctx context.Context, ffmpeg, probe, scratchRoot string, options Com
 	if err != nil {
 		return report, err
 	}
+	if options.Mode == "size" {
+		info, err = sizeExportInfo(options, info)
+		if err != nil {
+			return report, err
+		}
+	}
 	if info.Format.StartTime != "" {
 		report.SourceStart, err = strconv.ParseFloat(info.Format.StartTime, 64)
 		if err != nil || math.IsNaN(report.SourceStart) || math.IsInf(report.SourceStart, 0) {
@@ -424,9 +435,12 @@ func Compose(ctx context.Context, ffmpeg, probe, scratchRoot string, options Com
 	if err = temporary.Close(); err != nil {
 		return report, err
 	}
-	args, err := ComposeArgs(options, info, assPath, partial)
-	if err != nil {
-		return report, err
+	var args []string
+	if options.Mode != "size" {
+		args, err = ComposeArgs(options, info, assPath, partial)
+		if err != nil {
+			return report, err
+		}
 	}
 	progress(ComposeProgress{Stage: StageVerifyInput, Fraction: -1})
 	report.SourceSHA256, err = hashFile(ctx, options.Source)
@@ -486,14 +500,21 @@ func Compose(ctx context.Context, ffmpeg, probe, scratchRoot string, options Com
 	if options.Sample && duration > 5000 {
 		duration = 5000
 	}
-	command := exec.Command(ffmpeg, args...)
-	command.Dir = scratch
-	progress(ComposeProgress{Stage: stage, Fraction: 0})
-	err = jobs.Run(ctx, command, func(line string) {
-		if fraction, ok := composeFraction(line, duration); ok {
-			progress(ComposeProgress{Stage: stage, Fraction: fraction})
+	if options.Mode == "size" {
+		report.SizeExport, err = encodeSizeExport(ctx, ffmpeg, probe, scratch, partial, options, info, duration, progress)
+		if err == nil {
+			duration = report.SizeExport.DurationMs
 		}
-	})
+	} else {
+		command := exec.Command(ffmpeg, args...)
+		command.Dir = scratch
+		progress(ComposeProgress{Stage: stage, Fraction: 0})
+		err = jobs.Run(ctx, command, func(line string) {
+			if fraction, ok := composeFraction(line, duration); ok {
+				progress(ComposeProgress{Stage: stage, Fraction: fraction})
+			}
+		})
+	}
 	if err != nil {
 		return report, err
 	}
@@ -554,6 +575,9 @@ func Compose(ctx context.Context, ffmpeg, probe, scratchRoot string, options Com
 	report.Streams = streamCounts(output.Streams)
 	report.Chapters = len(output.Chapters)
 	report.Checks = []string{"streams", "duration", "chapter titles and timings", "full audiovisual decode", "sha256"}
+	if report.SizeExport != nil {
+		report.Checks = append(report.Checks, "strict byte limit", "sampled xpsnr floor")
+	}
 	if (options.Mode == "compress" || options.Mode == "hard") && report.Compression != nil {
 		checkName := "xpsnr crf search"
 		if options.Encoder == videoencoding.EncoderGPU {
@@ -563,6 +587,9 @@ func Compose(ctx context.Context, ffmpeg, probe, scratchRoot string, options Com
 	}
 	if options.Mode == "audio" {
 		report.Checks = []string{"audio stream only", "selected audio duration", "full audio decode", "sha256"}
+	}
+	if err = ctx.Err(); err != nil {
+		return report, err
 	}
 	if err = os.Link(partial, options.Destination); err != nil {
 		return report, apperr.Wrap(locales.ErrComposePublish(err.Error()), err)

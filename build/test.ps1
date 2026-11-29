@@ -60,7 +60,7 @@ if ($CoreOnly) {
             # test with a similar prefix. The design checks use software rendering only.
             $applicationTests = @(
                 'BusinessPackagesDoNotImportViews', 'VideoEncodingChoices',
-                'DesignAlignment', 'InterfaceTextContrast', 'ViewsDoNotLayOutFromEarlierFrames',
+                'DesignAlignment', 'InterfaceTextContrast', 'ViewsDoNotLayOutFromEarlierFrames', 'SizeExportForm', 'SizeExportEntryAndTextScaling',
                 'ElapsedTimeUsesReadableUnits', 'TaskTimingExcludesPausedAndFinishedWait',
                 'FinishTaskFreezesPreviousModuleBeforeStartingNext',
                 'MCPServerTools', 'MCPPreflightAvoidsExpensiveWork',

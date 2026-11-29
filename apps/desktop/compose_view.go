@@ -179,6 +179,9 @@ func (a *NativeApp) composeProgressView(c *ui.Context) {
 		if a.audioExtractRunning {
 			title, cancel = locales.AudioExtractRunning(), locales.ActionCancelTask()
 		}
+		if a.sizeExportRunning {
+			title = locales.SizeExportRunning()
+		}
 		dialogTitle(c, title)
 		muted(c, composeStageLabel(a.composeProgress.Stage)).Label(locales.A11yComposeStage())
 		lobeProgress(c, a.composeProgress.Fraction).Width(em(c, 400)).Label(locales.A11yComposeProgress())
@@ -232,6 +235,12 @@ func composeStageLabel(stage string) string {
 		return locales.ComposeStageMux()
 	case media.StageVerifyOutput:
 		return locales.ComposeStageVerifyOutput()
+	case media.StageSizePass1:
+		return locales.SizeExportPass1()
+	case media.StageSizePass2:
+		return locales.SizeExportPass2()
+	case media.StageSizeQuality:
+		return locales.SizeExportQualityCheck()
 	}
 	return stage
 }
@@ -250,7 +259,7 @@ func (a *NativeApp) startCompose(sample bool) {
 
 // Exports freeze inputs and share atomic publication and cancellation.
 // Compression and audio extraction bypass the subtitle pipeline.
-func (a *NativeApp) startVideoExport(sample, compress bool) {
+func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*media.SizeExportOptions) {
 	if a.busy || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "" {
 		return
 	}
@@ -280,16 +289,25 @@ func (a *NativeApp) startVideoExport(sample, compress bool) {
 		language = "mul"
 	}
 	quality, encoder, title := *a.settings.VideoQuality(false), a.settings.ComposeEncoder, locales.ActionCompose()
-	audio := compress && a.settings.MediaProcessMode == "audio"
+	var size *media.SizeExportOptions
+	if len(sizeOptions) > 0 && sizeOptions[0] != nil {
+		frozen := *sizeOptions[0]
+		size = &frozen
+	}
+	audio := compress && size == nil && a.settings.MediaProcessMode == "audio"
 	if compress {
 		mode, quality, encoder, title = "compress-"+a.settings.CompressionFormat, *a.settings.VideoQuality(true), a.settings.CompressionEncoder, locales.ActionCompress()
 	}
 	if audio {
 		mode, title = "audio-"+a.settings.AudioFormat, locales.MediaExtractAudio()
 	}
+	if size != nil {
+		mode, title = "size-"+a.settings.SizeExport.Format, locales.SizeExportTitle()
+	}
 	outputDir, askPath := a.settings.OutputDir, a.settings.ComposeAskPath
 	a.composeRunning, a.compressRunning = true, compress
 	a.audioExtractRunning = audio
+	a.sizeExportRunning = size != nil
 	a.composeInBackground = false
 	a.composeProgress = media.ComposeProgress{Stage: media.StageChooseOutput, Fraction: -1}
 	a.evalPlayer("video.pause()")
@@ -329,6 +347,8 @@ func (a *NativeApp) startVideoExport(sample, compress bool) {
 		name := composeFilename(state.Manifest.MediaPath, extension, sample)
 		if audio {
 			name = strings.TrimSuffix(name, "."+extension) + "-audio." + extension
+		} else if size != nil {
+			name = strings.TrimSuffix(name, "."+extension) + "-sized." + extension
 		} else if compress {
 			name = strings.TrimSuffix(name, "."+extension) + "-compressed." + extension
 		}
@@ -352,6 +372,9 @@ func (a *NativeApp) startVideoExport(sample, compress bool) {
 		if audio {
 			subtitleMode = "audio"
 		}
+		if size != nil {
+			subtitleMode = "size"
+		}
 		if !compress {
 			subtitleMode = "hard"
 			if strings.HasPrefix(mode, "soft") {
@@ -359,6 +382,7 @@ func (a *NativeApp) startVideoExport(sample, compress bool) {
 			}
 		}
 		options := media.ComposeOptions{Source: state.Manifest.MediaPath, Destination: output, Mode: subtitleMode, Quality: quality, Encoder: encoder, Sample: sample, Language: language, Revision: state.Revision}
+		options.Size = size
 		report, err := media.Compose(ctx, a.ffmpeg, a.probe, filepath.Join(a.dataRoot, "cache", "worker"), options, document, progress)
 		if err != nil {
 			if audio {

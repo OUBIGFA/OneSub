@@ -113,6 +113,8 @@ type NativeApp struct {
 	missingSaveOpen                      bool
 	missingSaveNext                      func()
 	compressOpen                         bool
+	sizeExportOpen                       bool
+	sizeExportRunning                    bool
 	compressRunning                      bool
 	audioExtractRunning                  bool
 	composeRunning                       bool

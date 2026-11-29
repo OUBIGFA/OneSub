@@ -89,6 +89,7 @@ func (a *NativeApp) view(c *ui.Context) {
 	a.exportView(c)
 	a.composeView(c)
 	a.compressView(c)
+	a.sizeExportView(c)
 	a.translationView(c)
 	a.missingSaveView(c)
 	a.retranslationView(c)
@@ -246,6 +247,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			toolIcon(c, locales.ActionSettings(), "settings").Size(em(c, 36), em(c, 36)).OnClick(func() { a.reloadTranslationProfiles(); a.settingsOpen = true })
 			command(locales.MenuExportSubtitles(), "file-down").Disabled(a.busy || !hasCues).OnClick(a.requestExport)
 			command(locales.ActionCompress(), "file-video").Disabled(a.busy || !hasMedia).OnClick(func() { a.compressOpen = true })
+			command(locales.SizeExportTitle(), "file-down").Disabled(a.busy || !hasMedia).OnClick(func() { a.sizeExportOpen = true })
 		})
 		separator(c).Height(em(c, 20)).AlignSelf(ui.Center).Shrink(0)
 		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {

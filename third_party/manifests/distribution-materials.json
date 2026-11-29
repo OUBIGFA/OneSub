@@ -34,7 +34,7 @@
     },
     {
       "file": "third_party/manifests/media-runtime.json",
-      "sha256": "da19c298175d427272d5e9193905048c2a4a07c0f7e1c3c825c79f242254582a"
+      "sha256": "1045fdacad127125685b2c256b7695e09753cf3570bc03bcf651679565dff018"
     },
     {
       "file": "third_party/manifests/media-cargo.json",
