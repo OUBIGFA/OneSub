@@ -31,8 +31,10 @@ type translationCandidate struct {
 // selection, and connection details for setup. Neither is squeezed beside the
 // other. The fixed settings shell remains unchanged when switching views.
 func (a *NativeApp) translationSettingsView(c *ui.Context) {
-	ui.Column(c).Fill().Gap(em(c, 16)).Children(func() {
-		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+	look := studioColors(c)
+	ui.Column(c).Fill().Gap(em(c, 12)).Children(func() {
+		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Background(look.panel).Border(1, look.hairline).
+			Radius(em(c, 16)).Padding(em(c, 12), em(c, 16)).Children(func() {
 			a.providerSelect(c).Grow(1).MinWidth(0)
 			lobeButton(c, locales.TranslationAddProvider()).OnClick(func() { a.addProvider(); a.providerSettingsTab = 1 })
 			lobeQuietButton(c, locales.TranslationDeleteProvider()).Disabled(a.settings.Provider() == nil).OnClick(func() { a.providerDelete = true })
@@ -57,7 +59,8 @@ func (a *NativeApp) translationSettingsView(c *ui.Context) {
 			}
 		})
 		// Both subpages determine the shared settings size before painting.
-		ui.Grid(c).Columns(1).Grow(1).Children(func() {
+		ui.Grid(c).Columns(1).Grow(1).Background(look.panel).Border(1, look.hairline).
+			Radius(em(c, 16)).Padding(em(c, 16), em(c, 20)).Children(func() {
 			for tab := 0; tab < 2; tab++ {
 				page := ui.Column(c.Key(tab)).ColumnStart(1).RowStart(1)
 				if tab != a.providerSettingsTab {
@@ -95,12 +98,12 @@ func (a *NativeApp) providerModelFields(c *ui.Context) {
 				{locales.TranslationMaxOutput(), func(m *translator.ModelInfo) *int { return &m.MaxOutputTokens }},
 				{locales.TranslationContextWindow(), func(m *translator.ModelInfo) *int { return &m.ContextWindow }},
 			} {
-				ui.Field(c, field.label, func() {
+				designField(c, field.label, func() ui.Element {
 					value := float64(0)
 					if info != nil {
 						value = float64(*field.get(info))
 					}
-					lobeNumberInput(c, &value, 0, 2147483647, 1, info == nil, func() { *field.get(info) = int(value); info.LimitsSource = "manual"; a.saveSettings() }).Label(field.label)
+					return lobeNumberInput(c, &value, 0, 2147483647, 1, info == nil, func() { *field.get(info) = int(value); info.LimitsSource = "manual"; a.saveSettings() }).Label(field.label)
 				})
 			}
 		})
@@ -109,32 +112,32 @@ func (a *NativeApp) providerModelFields(c *ui.Context) {
 }
 
 func (a *NativeApp) providerConnectionFields(c *ui.Context) {
-	ui.Column(c.Key("provider-connection")).Grow(1).Gap(em(c, 12)).Children(func() {
+	ui.Column(c.Key("provider-connection")).Grow(1).Gap(em(c, 16)).Children(func() {
 		ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, 16)).AlignItems(ui.Start).Children(func() {
-			ui.Field(c, locales.TranslationProviderName(), func() {
+			designField(c, locales.TranslationProviderName(), func() ui.Element {
 				p := a.settings.Provider()
 				name := ""
 				if p != nil {
 					name = p.Name
 				}
-				lobeTextInput(c, &name).MinHeight(em(c, 36)).Label(locales.TranslationProviderName()).Tooltip(name).Disabled(p == nil).OnChange(func() { p.Name = name; a.saveSettings() })
+				return lobeTextInput(c, &name).MinHeight(em(c, 36)).Label(locales.TranslationProviderName()).Tooltip(name).Disabled(p == nil).OnChange(func() { p.Name = name; a.saveSettings() })
 			})
-			ui.Field(c, locales.TranslationRequestLimit(), func() {
-				lobeNumberInput(c, &a.settings.MaxRequests, 1, 10000, 1, false, a.saveSettings).Label(locales.TranslationRequestLimit())
+			designField(c, locales.TranslationRequestLimit(), func() ui.Element {
+				return lobeNumberInput(c, &a.settings.MaxRequests, 1, 10000, 1, false, a.saveSettings).Label(locales.TranslationRequestLimit())
 			})
 		})
 		// Inputs reserve the same minimum line height for empty, CJK and Latin
 		// values, so adding an account cannot move the shared settings shell.
 		// Protocol names are product labels, not user content. Reserve a full
 		// row so the selected API never becomes an ambiguous ellipsis.
-		ui.Field(c, locales.TranslationApi(), func() {
-			idSelect(c, &a.settings.ProviderAPI, []option{{translator.APIChatCompletions, "OpenAI Chat Completions"}, {translator.APIResponses, "OpenAI Responses"}}).Label(locales.TranslationApi()).Disabled(a.settings.Provider() == nil).OnChange(func() {
+		designField(c, locales.TranslationApi(), func() ui.Element {
+			return idSelect(c, &a.settings.ProviderAPI, []option{{translator.APIChatCompletions, "OpenAI Chat Completions"}, {translator.APIResponses, "OpenAI Responses"}}).Label(locales.TranslationApi()).Disabled(a.settings.Provider() == nil).OnChange(func() {
 				a.modelChecks = nil
 				a.saveSettings()
 			})
 		})
-		ui.Field(c, locales.TranslationEndpoint(), func() {
-			lobeTextInput(c, &a.settings.ProviderURL).MinHeight(em(c, 36)).Placeholder(locales.TranslationEndpointPlaceholder()).Label(locales.TranslationEndpoint()).Tooltip(a.settings.ProviderURL).Disabled(a.settings.Provider() == nil).OnChange(func() {
+		designField(c, locales.TranslationEndpoint(), func() ui.Element {
+			return lobeTextInput(c, &a.settings.ProviderURL).MinHeight(em(c, 36)).Placeholder(locales.TranslationEndpointPlaceholder()).Label(locales.TranslationEndpoint()).Tooltip(a.settings.ProviderURL).Disabled(a.settings.Provider() == nil).OnChange(func() {
 				a.providerKey, a.keyStatus, a.modelsError = "", "", ""
 				a.providerKeyVisible = false
 				a.modelsGeneration++
@@ -146,12 +149,13 @@ func (a *NativeApp) providerConnectionFields(c *ui.Context) {
 				a.saveSettings()
 			})
 		})
-		ui.Field(c, "API Key", func() {
+		designField(c, "API Key", func() ui.Element {
 			// A shared native grid cell places the action inside the input.
 			// Reserve text padding in this frame, without measuring prior bounds.
+			var input ui.Element
 			ui.Grid(c).Columns(1).Children(func() {
 				t := c.Theme()
-				input := lobeTextInput(c.Key(a.settings.CredentialScope()), &a.providerKey).ColumnStart(1).RowStart(1).MinHeight(em(c, 36)).MinWidth(0).Padding(t.Space(1.5), em(c, 40), t.Space(1.5), t.Space(2.5)).Placeholder(locales.TranslationKeyPlaceholder()).Label("API Key").Disabled(a.settings.Provider() == nil)
+				input = lobeTextInput(c.Key(a.settings.CredentialScope()), &a.providerKey).ColumnStart(1).RowStart(1).MinHeight(em(c, 36)).MinWidth(0).Padding(t.Space(1.5), em(c, 40), t.Space(1.5), t.Space(2.5)).Placeholder(locales.TranslationKeyPlaceholder()).Label("API Key").Disabled(a.settings.Provider() == nil)
 				if !a.providerKeyVisible {
 					input.Password()
 				}
@@ -161,6 +165,7 @@ func (a *NativeApp) providerConnectionFields(c *ui.Context) {
 				}
 				toolIcon(c.Key("key-visibility"), label, glyph).ColumnStart(1).RowStart(1).JustifySelf(ui.End).AlignSelf(ui.Center).Size(em(c, 28), em(c, 28)).Margin(0, em(c, 4)).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).Disabled(a.settings.Provider() == nil).OnClick(a.toggleProviderKey)
 			})
+			return input
 		})
 		ui.Row(c).Gap(em(c, 12)).Margin(em(c, 8), 0, 0, 0).AlignItems(ui.Center).Children(func() {
 			muted(c, a.keyStatus).FontSize(em(c, captionSize)).Grow(1)
@@ -211,14 +216,14 @@ func (a *NativeApp) toggleProviderKey() {
 // Language rules are independent of service credentials. Giving them their own
 // settings page leaves room to actually edit a glossary without crowding keys.
 func (a *NativeApp) translationRulesView(c *ui.Context) {
-	// The page opens with the same flat group heading as the other pages.
 	settingsGroup(c, locales.SettingsTranslationRules(), func() {
-		ui.Column(c).Gap(em(c, 24)).Children(func() {
-			ui.Field(c, locales.TranslationStyle(), func() {
+		settingsSurface(c, func() {
+			designFieldError(c, locales.TranslationStyle(), a.profilesError, func() ui.Element {
+				var sel ui.Element
 				// Both actions carry their name: two bare icons beside an
 				// empty select did not say what they act on.
 				ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
-					a.styleSelect(c).Grow(1).Basis(em(c, 240)).MinWidth(0)
+					sel = a.styleSelect(c).Grow(1).Basis(em(c, 240)).MinWidth(0)
 					ui.Row(c).Gap(em(c, 8)).Shrink(0).Children(func() {
 						iconButton(c, locales.TranslationReloadStyles(), "rotate-cw").OnClick(a.reloadTranslationProfiles)
 						iconButton(c, locales.TranslationStyleFolder(), "folder-open").OnClick(func() {
@@ -235,9 +240,10 @@ func (a *NativeApp) translationRulesView(c *ui.Context) {
 						})
 					})
 				})
-			}).Error(a.profilesError)
-			ui.Field(c, locales.TranslationGlossary(), func() {
-				lobeTextArea(c, &a.settings.Glossary).Height(em(c, 220)).Padding(em(c, 12)).Label(locales.TranslationGlossary()).Placeholder(locales.TranslationGlossaryPlaceholder()).OnChange(a.saveSettings)
+				return sel
+			})
+			designField(c, locales.TranslationGlossary(), func() ui.Element {
+				return lobeTextArea(c, &a.settings.Glossary).Height(em(c, 180)).Padding(em(c, 12)).Radius(em(c, 12)).Label(locales.TranslationGlossary()).Placeholder(locales.TranslationGlossaryPlaceholder()).OnChange(a.saveSettings)
 			})
 		})
 	})

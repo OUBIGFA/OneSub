@@ -282,56 +282,53 @@ func (a *NativeApp) aboutSettingsView(c *ui.Context) {
 		if version == "" {
 			version = productVersion
 		}
-		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Children(func() {
-			lobeDisplay.Image(c, aboutLogo(), lobeDisplay.ImageProps{Size: em(c, 48), Contain: true, Variant: lobeDisplay.ImageBorderless, NoPreview: true, Alt: "OneSub"})
-			ui.Column(c).Gap(em(c, 4)).Grow(1).Children(func() {
-				designHeading(c, "OneSub", titleSize, 2)
-				muted(c, locales.AboutVersion(version))
-			})
-		})
-		group := func(title string, content func()) {
-			settingsGroup(c, title, func() { ui.Column(c).Children(content) })
-		}
-		group(locales.AboutUpdates(), func() {
-			ui.Row(c).Gap(em(c, 24)).Padding(em(c, 10), 0).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).MinHeight(em(c, 52)).Gap(em(c, 10)).Justify(ui.Center).Label(locales.AboutUpdateStatus()).Children(func() {
-					muted(c, a.updateStatus()).Tooltip(a.updates.failure)
-					if a.updates.phase == updateInstalling && a.updates.total > 0 && a.updates.downloaded < a.updates.total {
-						ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-							fraction := float64(a.updates.downloaded) / float64(a.updates.total)
-							lobeProgress(c, fraction).Grow(1).Label(locales.AboutUpdateProgress())
-							ui.Text(c, locales.Percent(100*fraction)).FontFeatures("tnum").Shrink(0)
-						})
-					}
+		settingsSurface(c, func() {
+			ui.Row(c).Gap(em(c, 16)).Wrap().AlignItems(ui.Center).Children(func() {
+				lobeDisplay.Image(c, aboutLogo(), lobeDisplay.ImageProps{Size: em(c, 48), Contain: true, Variant: lobeDisplay.ImageBorderless, NoPreview: true, Alt: "OneSub"})
+				ui.Column(c).Gap(em(c, 4)).Grow(1).MinWidth(0).Children(func() {
+					designHeading(c, "OneSub", titleSize, 2)
+					muted(c, locales.AboutVersion(version)).FontSize(em(c, captionSize))
 				})
-				selected := 0
-				if a.updates.release != nil && a.updates.phase != updateInstalling && a.updates.phase != updateInstalled {
-					selected = 1
-				}
-				if a.updates.phase == updateInstallerAvailable {
-					selected = 2
-				}
-				stableVariants(c, selected, func() {
-					iconButton(c, locales.AboutCheckUpdates(), "rotate-cw").AlignSelf(ui.End).Disabled(!a.updates.enabled || a.settingsError || a.updates.phase == updateChecking || a.updates.phase == updateInstalling || a.updates.phase == updateInstalled).OnClick(a.checkUpdates)
-				}, func() {
-					primaryIconButton(c, locales.AboutInstallUpdate(), "download").AlignSelf(ui.End).Disabled(a.busy || a.settingsError).OnClick(func() { a.installUpdate(false) })
-				}, func() {
-					primaryIconButton(c, locales.AboutDownloadInstaller(), "download").AlignSelf(ui.End).OnClick(func() {
-						c.OpenURL(a.updates.installer.URL)
-					})
-				}).Shrink(0)
+				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
+					icon(c, "github").TextColor(c.Theme().TextMuted).Shrink(0)
+					ui.Link(c, repositoryURL, repositoryURL).SingleLine().MinWidth(0)
+				})
 			})
-			separator(c)
-			ui.Field(c, locales.AboutAutoUpdate(), func() {
-				lobeChoice.Switch(c, &a.settings.AutoUpdate, lobeChoice.SwitchProps{}).Label(locales.AboutAutoUpdate()).Disabled(a.settingsError).OnChange(a.automaticUpdatesChanged)
-			}).Row().Justify(ui.SpaceBetween).Gap(em(c, 24)).Padding(em(c, 10), 0).MinHeight(em(c, 52)).AlignItems(ui.Center)
 		})
-		group(locales.AboutProject(), func() {
-			ui.Row(c).Gap(em(c, 12)).Padding(em(c, 10), 0).MinHeight(em(c, 52)).AlignItems(ui.Center).Children(func() {
-				icon(c, "github").Shrink(0)
-				ui.Text(c, "GitHub").Shrink(0)
-				ui.Spacer(c)
-				ui.Link(c, repositoryURL, repositoryURL).SingleLine().MinWidth(0)
+		settingsGroup(c, locales.AboutUpdates(), func() {
+			settingsListSurface(c, func() {
+				ui.Row(c).Gap(em(c, 24)).Padding(em(c, 8), 0).AlignItems(ui.Center).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).MinHeight(em(c, 48)).Gap(em(c, 8)).Justify(ui.Center).Label(locales.AboutUpdateStatus()).Children(func() {
+						muted(c, a.updateStatus()).Tooltip(a.updates.failure)
+						if a.updates.phase == updateInstalling && a.updates.total > 0 && a.updates.downloaded < a.updates.total {
+							ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+								fraction := float64(a.updates.downloaded) / float64(a.updates.total)
+								lobeProgress(c, fraction).Grow(1).Label(locales.AboutUpdateProgress())
+								ui.Text(c, locales.Percent(100*fraction)).FontFeatures("tnum").Shrink(0)
+							})
+						}
+					})
+					selected := 0
+					if a.updates.release != nil && a.updates.phase != updateInstalling && a.updates.phase != updateInstalled {
+						selected = 1
+					}
+					if a.updates.phase == updateInstallerAvailable {
+						selected = 2
+					}
+					stableVariants(c, selected, func() {
+						iconButton(c, locales.AboutCheckUpdates(), "rotate-cw").AlignSelf(ui.End).Disabled(!a.updates.enabled || a.settingsError || a.updates.phase == updateChecking || a.updates.phase == updateInstalling || a.updates.phase == updateInstalled).OnClick(a.checkUpdates)
+					}, func() {
+						primaryIconButton(c, locales.AboutInstallUpdate(), "download").AlignSelf(ui.End).Disabled(a.busy || a.settingsError).OnClick(func() { a.installUpdate(false) })
+					}, func() {
+						primaryIconButton(c, locales.AboutDownloadInstaller(), "download").AlignSelf(ui.End).OnClick(func() {
+							c.OpenURL(a.updates.installer.URL)
+						})
+					}).Shrink(0)
+				})
+				separator(c)
+				ui.Field(c, locales.AboutAutoUpdate(), func() {
+					lobeChoice.Switch(c, &a.settings.AutoUpdate, lobeChoice.SwitchProps{}).Label(locales.AboutAutoUpdate()).Disabled(a.settingsError).OnChange(a.automaticUpdatesChanged)
+				}).Row().Justify(ui.SpaceBetween).Gap(em(c, 24)).Padding(em(c, 8), 0).MinHeight(em(c, 48)).AlignItems(ui.Center)
 			})
 		})
 	})

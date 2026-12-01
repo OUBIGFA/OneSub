@@ -218,7 +218,11 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 		if width < em(c, 1100) {
 			return toolIcon(c, label, name).Size(em(c, 36), em(c, 36))
 		}
-		return quietIconButton(c, label, name).MinHeight(em(c, 36))
+		btn := quietIconButton(c, label, name).MinHeight(em(c, 36))
+		if !btn.Hovered() {
+			btn.TextColor(c.Theme().TextMuted)
+		}
+		return btn
 	}
 	hasMedia := a.snapshot != nil && a.snapshot.Manifest.MediaPath != ""
 	hasCues := a.snapshot != nil && len(a.snapshot.Document.Cues) > 0
@@ -236,13 +240,13 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 				path = a.snapshot.Manifest.SubtitlePath
 			}
 		}
-		if path != "" {
-			separator(c).Height(em(c, 20)).AlignSelf(ui.Center).Shrink(0)
-		}
-		ui.Row(c).Grow(1).MinWidth(0).Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
 			if path != "" {
-				icon(c, docIcon).TextColor(c.Theme().TextMuted).Shrink(0)
-				elidedText(c, filepath.Base(path)).MinWidth(0).Shrink(1).FontWeight(500)
+				ui.Row(c).Gap(em(c, controlGap)).AlignItems(ui.Center).Padding(em(c, 4), em(c, 12)).
+					Radius(em(c, 8)).Background(c.Theme().Surface).MinWidth(0).Shrink(1).Children(func() {
+					icon(c, docIcon).TextColor(c.Theme().TextMuted).Shrink(0)
+					elidedText(c, filepath.Base(path)).MinWidth(0).Shrink(1).FontWeight(500)
+				})
 			}
 		})
 		ui.Row(c).AlignItems(ui.Center).Gap(em(c, 4)).Shrink(0).Children(func() {

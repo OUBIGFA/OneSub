@@ -451,6 +451,42 @@ func formSection(c *ui.Context, title string, level int, action, fields func()) 
 	})
 }
 
+// designField gives vertical form fields a 3-tier typographic hierarchy:
+// section heading (16-18 semibold Text) > field label (13 medium TextMuted) >
+// control value (15 Text). LabelledBy keeps native focus and screen-reader naming.
+func designField(c *ui.Context, label string, content func() ui.Element) ui.Element {
+	return designFieldError(c, label, "", content)
+}
+
+func designFieldError(c *ui.Context, label, errText string, content func() ui.Element) ui.Element {
+	return ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(label).Gap(em(c, 8)).Children(func() {
+		lbl := ui.Text(c, label).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted)
+		var zero ui.Element
+		if ctrl := content(); ctrl != zero {
+			ctrl.LabelledBy(lbl)
+		}
+		if errText != "" {
+			ui.Text(c, errText).FontSize(em(c, captionSize)).TextColor(c.Theme().Danger)
+		}
+	})
+}
+
+// settingsSurface is a single-level grouped surface sitting on the chrome
+// canvas inside Settings pages (macOS System Settings pattern, never nested).
+func settingsSurface(c *ui.Context, content func()) ui.Element {
+	look := studioColors(c)
+	return ui.Column(c).MinWidth(0).Background(look.panel).Border(1, look.hairline).
+		Radius(em(c, 16)).Padding(em(c, 16), em(c, 20)).Gap(em(c, 12)).Children(content)
+}
+
+// settingsListSurface houses horizontal key-value setting rows with subtle
+// hairlines inside a single-level elevated panel surface.
+func settingsListSurface(c *ui.Context, content func()) ui.Element {
+	look := studioColors(c)
+	return ui.Column(c).MinWidth(0).Background(look.panel).Border(1, look.hairline).
+		Radius(em(c, 16)).Padding(em(c, 4), em(c, 24)).Children(content)
+}
+
 // modalInsetSurface gives recessed list, code and detail containers inside
 // elevated dialogs a clean depth contrast in both appearances.
 func modalInsetSurface(c *ui.Context) ui.Color {

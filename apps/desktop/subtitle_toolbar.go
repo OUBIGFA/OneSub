@@ -154,7 +154,11 @@ func subtitleTool(c *ui.Context, label, name string, layout subtitleToolbarLayou
 	if layout.iconOnly(label) {
 		return toolIcon(c, label, name)
 	}
-	return layout.button(c, label, quietIconButton(c, label, name)).Tooltip(label)
+	btn := layout.button(c, label, quietIconButton(c, label, name)).Tooltip(label)
+	if !btn.Hovered() {
+		btn.TextColor(c.Theme().TextMuted)
+	}
+	return btn
 }
 
 func (a *NativeApp) subtitleSearch(c *ui.Context, compact bool) {

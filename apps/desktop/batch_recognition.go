@@ -40,7 +40,7 @@ type batchItem struct {
 // native drop target, so one or many files can be added without opening a
 // separate page or replacing the current workbench's media and subtitles.
 func (a *NativeApp) batchRecognitionView(c *ui.Context) {
-	ui.Column(c).Grow(1).MinHeight(0).Padding(0, em(c, panelPad), em(c, 24), em(c, panelPad)).Gap(em(c, 8)).Children(func() {
+	ui.Column(c).Grow(1).MinHeight(0).Padding(em(c, 12), em(c, panelPad), em(c, 24), em(c, panelPad)).Gap(em(c, 12)).Children(func() {
 		ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Shrink(0).Children(func() {
 			iconButton(c, locales.BatchAddFiles(), "folder-open").Disabled(a.busy).OnClick(a.addBatchFiles)
 			lobeButton(c, locales.BatchRemove()).Disabled(a.busy || len(a.batchItems) == 0).OnClick(a.clearBatchFiles)
@@ -48,13 +48,14 @@ func (a *NativeApp) batchRecognitionView(c *ui.Context) {
 			done, failed := a.batchCounts()
 			muted(c, locales.BatchProgress(strconv.Itoa(done+failed), strconv.Itoa(len(a.batchItems)))).FontFeatures("tnum").SingleLine()
 		})
-		area := ui.Column(c).Grow(1).MinHeight(0).Background(studioColors(c).chrome).Border(1, studioColors(c).hairline).Radius(c.Theme().Radius).Clip().Label(locales.BatchDropArea())
+		area := ui.Column(c).Grow(1).MinHeight(0).Background(studioColors(c).chrome).Border(1, studioColors(c).hairline).Radius(em(c, 12)).Clip().Label(locales.BatchDropArea())
 		if area.FileDragOver() && !a.busy {
 			area.BorderColor(c.Theme().Accent).Background(c.Theme().SurfaceHover)
 		}
 		area.Children(func() {
 			if len(a.batchItems) == 0 {
-				ui.Column(c).Fill().Center().Padding(em(c, 12)).Children(func() {
+				ui.Column(c).Fill().Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() {
+					ui.Icon(c, icons["file-video"]).Size(em(c, 28), em(c, 28)).TextColor(c.Theme().TextMuted)
 					muted(c, locales.BatchEmpty()).TextAlign(ui.Center)
 				})
 				return

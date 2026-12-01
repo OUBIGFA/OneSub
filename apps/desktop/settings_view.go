@@ -12,10 +12,12 @@ import (
 	lobeNav "github.com/lobehub/lobe-mygo/pkg/nav"
 )
 
-// Settings share the same native fieldset hierarchy as the workbench. The
-// section heading and spacing do the grouping; no nested cards or extra rules.
+// Settings group a level-2 heading cleanly above an elevated panel surface.
 func settingsGroup(c *ui.Context, title string, content func()) {
-	formSection(c, title, 2, nil, content)
+	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, 12)).Children(func() {
+		designHeading(c, title, headingSize, 2)
+		content()
+	})
 }
 
 // Settings are read as rows: a stable label edge and a stable control edge.
@@ -28,9 +30,12 @@ func settingsRowLast(c *ui.Context, label string, control func() ui.Element) {
 	settingsRowItem(c, label, false, control)
 }
 
-func settingsRowItem(c *ui.Context, label string, _ bool, control func() ui.Element) {
-	ui.Field(c, label, func() { control().Width(em(c, 260)) }).Row().Justify(ui.SpaceBetween).
-		AlignItems(ui.Center).Gap(em(c, 16)).Padding(em(c, 4), 0).MinHeight(em(c, 44))
+func settingsRowItem(c *ui.Context, label string, divided bool, control func() ui.Element) {
+	ui.Field(c, label, func() { control().Width(em(c, 220)) }).Row().Justify(ui.SpaceBetween).
+		AlignItems(ui.Center).Gap(em(c, 16)).Padding(em(c, 8), 0).MinHeight(em(c, 48))
+	if divided {
+		separator(c)
+	}
 }
 
 // Settings use one sidebar layout. The active form has explicit native grid
@@ -63,7 +68,7 @@ func (a *NativeApp) settingsView(c *ui.Context) {
 			// The sidebar meets the header and divider edge to edge. The modal
 			// clips its outer corners; a second radius would leave gaps inside.
 			lobeNav.Tabs(c, &selected, lobeNav.TabsProps{Items: tabs, Vertical: true, Variant: lobeNav.TabsRounded}, nil).
-				Width(max(em(c, 200), navigationWidth+em(c, 88))).Padding(em(c, 20), em(c, 12)).Radius(0).Background(studioColors(c).chrome).
+				Width(max(em(c, 200), navigationWidth+em(c, 88))).Padding(em(c, 20), em(c, 12)).Radius(0).Background(studioColors(c).panel).
 				Label(locales.A11ySettingsTabs()).OnChange(func() {
 				a.settingsTab = order[selected]
 				if a.settingsTab == 7 {
@@ -71,10 +76,9 @@ func (a *NativeApp) settingsView(c *ui.Context) {
 				}
 			})
 			separator(c)
-			// All pages occupy one native grid cell. Invisible pages still
-			// contribute their intrinsic size, but cannot paint or take focus.
-			// The largest page therefore sets the shell in this same frame.
-			ui.Grid(c).Columns(1).Grow(1).MinWidth(0).Padding(em(c, formInset)).Children(func() {
+			// All pages occupy one native grid cell over the chrome canvas so
+			// elevated settings surfaces establish clear two-tone hierarchy.
+			ui.Grid(c).Columns(1).Grow(1).MinWidth(0).Background(studioColors(c).chrome).Padding(em(c, 20), em(c, 24)).Children(func() {
 				for _, tab := range order {
 					page := ui.Column(c.Key(tab)).ColumnStart(1).RowStart(1).MinWidth(0).Gap(em(c, sectionGap))
 					if tab != a.settingsTab {
@@ -114,7 +118,7 @@ func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 				if a.settings.CloseToTray {
 					behavior = "tray"
 				}
-				ui.Column(c).Children(func() {
+				settingsListSurface(c, func() {
 					settingsRow(c, locales.SettingsLanguage(), func() ui.Element {
 						return idSelect(c, &a.settings.UILanguage, interfaceLanguages()).Label(locales.SettingsLanguage()).OnChange(func() {
 							mygo.App.SetLocale(a.settings.UILanguage)
@@ -137,14 +141,14 @@ func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 			})
 		}, func() {
 			settingsGroup(c, locales.SettingsPlayback(), func() {
-				ui.Column(c).Children(func() {
+				settingsListSurface(c, func() {
 					settingsRow(c, locales.SettingsSingleClick(), func() ui.Element {
 						return idSelect(c, &a.settings.SingleClickAction, subtitleActions()).Label(locales.SettingsSingleClick()).OnChange(a.saveSettings)
 					})
-					settingsRowLast(c, locales.SettingsDoubleClick(), func() ui.Element {
+					settingsRow(c, locales.SettingsDoubleClick(), func() ui.Element {
 						return idSelect(c, &a.settings.DoubleClickAction, subtitleActions()).Label(locales.SettingsDoubleClick()).OnChange(a.saveSettings)
 					})
-					ui.Row(c).Padding(em(c, 12), 0).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Padding(em(c, 8), 0).MinHeight(em(c, 48)).AlignItems(ui.Center).Children(func() {
 						lobeCheckbox(c, &a.settings.FollowPlayback, locales.SettingsFollowPlayback()).OnChange(func() { a.activeCue = -1; a.saveSettings() })
 					})
 				})
@@ -153,18 +157,24 @@ func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 	case 1:
 		// The models and their folders. The options of a recognition and its
 		// output are beside the subtitles, in recognition and translation.
-		ui.Grid(c).Columns(2).Gap(em(c, 24)).AlignItems(ui.Start).Children(func() {
+		ui.Grid(c).Columns(2).Gap(em(c, 20)).AlignItems(ui.Start).Children(func() {
 			settingsGroup(c, locales.SettingsModels(), func() {
-				a.recognitionModelField(c, locales.ModelKindAsr(), "asr", &a.settings.AsrModel)
-				a.recognitionModelField(c, locales.ModelKindAligner(), "aligner", &a.settings.Aligner)
+				settingsSurface(c, func() {
+					a.recognitionModelField(c, locales.ModelKindAsr(), "asr", &a.settings.AsrModel)
+					separator(c)
+					a.recognitionModelField(c, locales.ModelKindAligner(), "aligner", &a.settings.Aligner)
+				})
 			})
 			settingsGroup(c, locales.SettingsAuxModels(), func() {
 				hotword, demucs := "SenseVoiceSmall", "htdemucs_ft"
-				a.recognitionModelField(c, locales.ModelKindDemucs(), "separation", &demucs)
-				lobeCheckbox(c, &a.settings.VocalSeparation, locales.SettingsVocalSeparation()).OnChange(a.saveSettings)
-				a.recognitionModelField(c, locales.ModelKindHotword(), "hotword", &hotword)
-				ui.Field(c, locales.SettingsHotwords(), func() {
-					lobeTextInput(c, &a.settings.Hotwords).Placeholder(locales.SettingsHotwordsPlaceholder()).Label(locales.SettingsHotwords()).OnChange(a.saveSettings)
+				settingsSurface(c, func() {
+					a.recognitionModelField(c, locales.ModelKindDemucs(), "separation", &demucs)
+					lobeCheckbox(c, &a.settings.VocalSeparation, locales.SettingsVocalSeparation()).OnChange(a.saveSettings)
+					separator(c)
+					a.recognitionModelField(c, locales.ModelKindHotword(), "hotword", &hotword)
+					designField(c, locales.SettingsHotwords(), func() ui.Element {
+						return lobeTextInput(c, &a.settings.Hotwords).Placeholder(locales.SettingsHotwordsPlaceholder()).Label(locales.SettingsHotwords()).OnChange(a.saveSettings)
+					})
 				})
 			})
 		})
@@ -183,13 +193,19 @@ func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 		// routing. One full-width group keeps model names usable at the
 		// smallest window.
 		settingsGroup(c, locales.SettingsLanguageRoutes(), func() {
-			lid := models.LanguageDetector
-			a.recognitionModelField(c, locales.ModelKindLid(), "lid", &lid)
-			cells := []func(){}
-			for _, group := range models.RouteGroups {
-				cells = append(cells, func() { a.routeField(c, group) })
-			}
-			parameterGrid(c, 230, 3, cells...)
+			ui.Column(c).MinWidth(0).Gap(em(c, 20)).Children(func() {
+				lid := models.LanguageDetector
+				settingsSurface(c, func() {
+					a.recognitionModelField(c, locales.ModelKindLid(), "lid", &lid)
+				})
+				settingsSurface(c, func() {
+					cells := []func(){}
+					for _, group := range models.RouteGroups {
+						cells = append(cells, func() { a.routeField(c, group) })
+					}
+					parameterGrid(c, 220, 3, cells...)
+				})
+			})
 		})
 	}
 }
@@ -199,13 +215,17 @@ func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 func (a *NativeApp) mcpSettingsView(c *ui.Context) {
 	settingsGroup(c, locales.SettingsMcp(), func() {
 		config := mcpConfig()
-		muted(c, locales.SettingsMcpNote())
-		ui.Column(c).Padding(em(c, 16), em(c, 20)).Background(modalInsetSurface(c)).Border(1, studioColors(c).hairline).Radius(em(c, 12)).Children(func() {
-			ui.Text(c, config).Font("monospace").Selectable().Label(locales.A11yMcpConfig())
-		})
-		lobeButton(c, locales.SettingsMcpCopy()).AlignSelf(ui.Start).OnClick(func() {
-			mygo.Clipboard.WriteText(config)
-			a.status = locales.SettingsMcpCopied()
+		settingsSurface(c, func() {
+			ui.Row(c).Gap(em(c, 16)).Wrap().AlignItems(ui.Center).Children(func() {
+				muted(c, locales.SettingsMcpNote()).Grow(1).MinWidth(0)
+				lobeButton(c, locales.SettingsMcpCopy()).Shrink(0).OnClick(func() {
+					mygo.Clipboard.WriteText(config)
+					a.status = locales.SettingsMcpCopied()
+				})
+			})
+			ui.Column(c).Padding(em(c, 16), em(c, 20)).Background(studioColors(c).chrome).Border(1, studioColors(c).hairline).Radius(em(c, 12)).Children(func() {
+				ui.Text(c, config).Font("monospace").Selectable().Label(locales.A11yMcpConfig())
+			})
 		})
 	})
 }
@@ -219,7 +239,7 @@ func (a *NativeApp) routeField(c *ui.Context, group string) {
 			title = o.Label
 		}
 	}
-	ui.Field(c, title, func() {
+	designField(c, title, func() ui.Element {
 		options := []option{}
 		for _, m := range models.Catalog() {
 			if m.GroupSupported(group) && a.asrDownloaded(m.ID) {
@@ -231,7 +251,7 @@ func (a *NativeApp) routeField(c *ui.Context, group string) {
 		if len(options) == 0 {
 			placeholder = locales.RecognitionNoDownloadedModel()
 		}
-		idSelect(c, &chosen, options, placeholder).Label(title).Disabled(a.busy || len(options) == 0).OnChange(func() {
+		return idSelect(c, &chosen, options, placeholder).Label(title).Disabled(a.busy || len(options) == 0).OnChange(func() {
 			if a.settings.LanguageModels == nil {
 				a.settings.LanguageModels = map[string]string{}
 			}
@@ -282,36 +302,36 @@ func modelSummary(id string) string {
 // Kind and IDs are consumed from OneAsr's catalog; auxiliary models cannot be
 // selected as the ASR engine or forced aligner. Management stays beside the use.
 func (a *NativeApp) recognitionModelField(c *ui.Context, title, kind string, id *string) {
-	// A plain field label, as on every other settings page. The group
-	// heading above names the section; a second bold legend competed with it.
-	ui.Field(c, title, func() {
-		ui.Column(c).Gap(em(c, 8)).Children(func() {
-			ui.Row(c).Gap(em(c, 12)).Children(func() {
-				options := []option{}
-				for _, m := range models.Catalog() {
-					if m.Kind == kind && (kind != "lid" || m.FilesPresent(a.modelPath(m.ID))) {
-						options = append(options, option{m.ID, m.Label})
-					}
-				}
-				changed := a.saveSettings
-				if kind == "asr" {
-					changed = a.asrModelChanged
-				}
-				if kind == "asr" {
-					a.settingsAsrSelect(c).Label(locales.A11yModelOf(title)).Grow(1)
-				} else {
-					// The language detector shares the downloaded-only rule. Its
-					// management action still opens the complete download catalog.
-					idSelect(c, id, options, locales.ModelNotDownloaded()).Label(locales.A11yModelOf(title)).Grow(1).Disabled(a.busy || len(options) == 0).OnChange(changed)
-				}
-				lobeButton(c, locales.ModelManage()).Label(locales.A11yManageModel(title)).OnClick(func() { a.modelSelection = *id; a.modelOpen = true })
-			})
-			// The explanation is immediately below the selected model, before
-			// its folder. Native text wraps instead of hiding the useful hint.
-			ui.Column(c).Gap(em(c, 4)).Children(func() {
-				muted(c, modelSummary(*id)).FontSize(em(c, captionSize)).MinWidth(0)
-				path := a.modelPath(*id)
-				elidedText(c, path).Font("monospace").TextColor(c.Theme().TextMuted).FontSize(em(c, captionSize))
+	ui.Column(c).MinWidth(0).Gap(em(c, 8)).Children(func() {
+		ui.Row(c).MinWidth(0).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, title).FontSize(em(c, bodySize)).FontWeight(600).Grow(1).MinWidth(0)
+			lobeButton(c, locales.ModelManage()).Label(locales.A11yManageModel(title)).Shrink(0).OnClick(func() { a.modelSelection = *id; a.modelOpen = true })
+		})
+		options := []option{}
+		for _, m := range models.Catalog() {
+			if m.Kind == kind && (kind != "lid" || m.FilesPresent(a.modelPath(m.ID))) {
+				options = append(options, option{m.ID, m.Label})
+			}
+		}
+		changed := a.saveSettings
+		if kind == "asr" {
+			changed = a.asrModelChanged
+		}
+		if kind == "asr" {
+			a.settingsAsrSelect(c).Label(locales.A11yModelOf(title))
+		} else {
+			// The language detector shares the downloaded-only rule. Its
+			// management action still opens the complete download catalog.
+			idSelect(c, id, options, locales.ModelNotDownloaded()).Label(locales.A11yModelOf(title)).Disabled(a.busy || len(options) == 0).OnChange(changed)
+		}
+		// The explanation is immediately below the selected model, before
+		// its folder. Native text wraps instead of hiding the useful hint.
+		ui.Column(c).Gap(em(c, 4)).Children(func() {
+			muted(c, modelSummary(*id)).FontSize(em(c, captionSize)).LineHeight(1.4).MinWidth(0)
+			path := a.modelPath(*id)
+			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).MinWidth(0).Children(func() {
+				icon(c, "folder-open").TextColor(c.Theme().TextMuted).Shrink(0)
+				elidedText(c, path).Font("monospace").TextColor(c.Theme().TextMuted).FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
 			})
 		})
 	})

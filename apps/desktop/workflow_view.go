@@ -53,7 +53,7 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 			return
 		}
 		ui.Scroll(c.Key(a.workflowTab)).Grow(1).MinHeight(0).TrackScroll(&a.workflowScroll).Children(func() {
-			ui.Column(c).Padding(em(c, 20), em(c, panelPad), em(c, sectionGap), em(c, panelPad)).Gap(em(c, sectionGap)).Children(func() {
+			ui.Column(c).Padding(em(c, 20), em(c, panelPad), em(c, 32), em(c, panelPad)).Gap(em(c, 32)).Children(func() {
 				if a.workflowTab == 0 {
 					a.recognizeTab(c)
 				} else {
@@ -90,8 +90,8 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 		}
 		toolIcon(c, locales.WorkflowModels(), "settings").OnClick(func() { a.settingsOpen, a.settingsTab = true, page })
 	}, func() {
-		ui.Field(c, locales.RecognitionMode(), func() {
-			idSelect(c, &a.settings.RecognitionMode, []option{{recognitionRouted, locales.RecognitionModeRouted()}, {recognitionManual, locales.RecognitionModeManual()}}).Label(locales.RecognitionMode()).Disabled(a.busy).OnChange(func() {
+		designField(c, locales.RecognitionMode(), func() ui.Element {
+			return idSelect(c, &a.settings.RecognitionMode, []option{{recognitionRouted, locales.RecognitionModeRouted()}, {recognitionManual, locales.RecognitionModeManual()}}).Label(locales.RecognitionMode()).Disabled(a.busy).OnChange(func() {
 				// A chosen model keeps only a language it recognizes.
 				a.asrModelChanged()
 			})
@@ -100,7 +100,7 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 			return
 		}
 		parameterGrid(c, 210, 2, func() {
-			ui.Field(c, locales.WorkflowRecognitionModel(), func() {
+			designField(c, locales.WorkflowRecognitionModel(), func() ui.Element {
 				// Management retains the full catalog; recognition lists only
 				// complete local model files and never exposes a missing choice.
 				options := a.downloadedAsrModels()
@@ -109,20 +109,20 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 					placeholder = locales.RecognitionNoDownloadedModel()
 				}
 				chosen := a.settings.AsrModel
-				idSelect(c, &chosen, options, placeholder).Label(locales.WorkflowRecognitionModel()).Disabled(a.busy || len(options) == 0).OnChange(func() {
+				return idSelect(c, &chosen, options, placeholder).Label(locales.WorkflowRecognitionModel()).Disabled(a.busy || len(options) == 0).OnChange(func() {
 					a.settings.AsrModel = chosen
 					a.asrModelChanged()
 				})
 			})
 		}, func() {
-			ui.Field(c, locales.SettingsSourceLanguage(), func() {
-				languageSelect(c, &a.settings.Language, modelLanguages(a.settings.AsrModel), a.busy || !a.selectedAsrDownloaded()).Label(locales.SettingsSourceLanguage()).OnChange(a.sourceLanguageChanged)
+			designField(c, locales.SettingsSourceLanguage(), func() ui.Element {
+				return languageSelect(c, &a.settings.Language, modelLanguages(a.settings.AsrModel), a.busy || !a.selectedAsrDownloaded()).Label(locales.SettingsSourceLanguage()).OnChange(a.sourceLanguageChanged)
 			})
 		})
 	})
 	parameterGroup(c, locales.WorkflowOutput(), nil, func() {
-		ui.Field(c, locales.ExportFormat(), func() {
-			idSelect(c, &a.settings.RecognitionFormat, []option{{"srt", "SRT"}, {"vtt", "VTT"}, {"ass", "ASS"}}).Label(locales.ExportFormat()).OnChange(a.saveSettings)
+		designField(c, locales.ExportFormat(), func() ui.Element {
+			return idSelect(c, &a.settings.RecognitionFormat, []option{{"srt", "SRT"}, {"vtt", "VTT"}, {"ass", "ASS"}}).Label(locales.ExportFormat()).OnChange(a.saveSettings)
 		})
 		folderField(c, a.settings.RecognitionDir, locales.RecognitionBesideMedia(), a.busy, a.pickRecognitionDir, func() { a.settings.RecognitionDir = ""; a.saveSettings() })
 		lobeCheckbox(c, &a.settings.ShowSpeakers, locales.SpeakerShow()).OnChange(a.saveSettings)
@@ -142,27 +142,30 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 	}
 	parameterGroup(c, locales.WorkflowRecognitionAdvanced(), nil, func() {
 		parameterGrid(c, 170, 3, func() {
-			ui.Field(c, locales.SettingsBackend(), func() {
-				idSelect(c, &a.settings.Backend, []option{{"auto", locales.BackendAuto()}, {"gpu", "GPU"}, {"cpu", "CPU"}}).Label(locales.SettingsBackend()).Disabled(!oneAsr).OnChange(a.saveSettings)
+			designField(c, locales.SettingsBackend(), func() ui.Element {
+				return idSelect(c, &a.settings.Backend, []option{{"auto", locales.BackendAuto()}, {"gpu", "GPU"}, {"cpu", "CPU"}}).Label(locales.SettingsBackend()).Disabled(!oneAsr).OnChange(a.saveSettings)
 			})
 		}, func() {
-			ui.Field(c, locales.SettingsChunk(), func() {
+			designField(c, locales.SettingsChunk(), func() ui.Element {
+				var input ui.Element
 				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-					lobeNumberInput(c, &a.settings.ChunkSeconds, 30, 180, 1, !oneAsr, a.saveSettings).Label(locales.SettingsChunk())
+					input = lobeNumberInput(c, &a.settings.ChunkSeconds, 30, 180, 1, !oneAsr, a.saveSettings).Label(locales.SettingsChunk())
 					muted(c, locales.UnitSeconds())
 				})
+				return input
 			})
 		}, func() {
-			ui.Field(c, locales.SettingsMaxTokens(), func() {
-				lobeNumberInput(c, &a.settings.MaxTokens, 1, 32768, 1, !oneAsr, a.saveSettings).Label(locales.SettingsMaxTokens())
+			designField(c, locales.SettingsMaxTokens(), func() ui.Element {
+				return lobeNumberInput(c, &a.settings.MaxTokens, 1, 32768, 1, !oneAsr, a.saveSettings).Label(locales.SettingsMaxTokens())
 			})
 		})
 	})
 }
 
 func folderField(c *ui.Context, dir, fallback string, busy bool, choose, reset func()) {
-	ui.Field(c, locales.RecognitionDirectory(), func() {
+	designField(c, locales.RecognitionDirectory(), func() ui.Element {
 		folderControls(c, dir, fallback, busy, choose, reset)
+		return ui.Element{}
 	})
 }
 
@@ -189,18 +192,20 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 		toolIcon(c, locales.WorkflowService(), "settings").OnClick(func() { a.reloadTranslationProfiles(); a.settingsOpen, a.settingsTab = true, 2 })
 	}, func() {
 		parameterGrid(c, 190, 2, func() {
-			ui.Field(c, locales.TranslationProvider(), func() { a.providerSelect(c) })
+			designField(c, locales.TranslationProvider(), func() ui.Element { return a.providerSelect(c) })
 		}, func() {
-			ui.Field(c, locales.TranslationModel(), func() { a.providerModelSelect(c) })
+			designField(c, locales.TranslationModel(), func() ui.Element { return a.providerModelSelect(c) })
 		})
 	})
 	parameterGroup(c, locales.WorkflowTranslationSettings(), nil, func() {
 		parameterGrid(c, 210, 2, func() {
-			ui.Field(c, locales.TranslationTarget(), func() {
-				languageSelect(c, &a.settings.TargetLanguage, targetLanguages(), a.busy).Label(locales.TranslationTarget()).OnChange(a.saveSettings)
+			designField(c, locales.TranslationTarget(), func() ui.Element {
+				return languageSelect(c, &a.settings.TargetLanguage, targetLanguages(), a.busy).Label(locales.TranslationTarget()).OnChange(a.saveSettings)
 			})
 		}, func() {
-			ui.Field(c, locales.TranslationStyle(), func() { a.styleSelect(c).Disabled(a.busy || !a.settings.OptimizeTimeline) }).Error(a.profilesError)
+			designFieldError(c, locales.TranslationStyle(), a.profilesError, func() ui.Element {
+				return a.styleSelect(c).Disabled(a.busy || !a.settings.OptimizeTimeline)
+			})
 		})
 		folderField(c, a.settings.TranslationDir, locales.TranslationBesideSource(), a.busy, a.pickTranslationDir, func() { a.settings.TranslationDir = ""; a.saveSettings() })
 	})
@@ -218,18 +223,18 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 				{locales.TranslationBatchSize(), &a.settings.TranslationBatchSize},
 			} {
 				cells = append(cells, func() {
-					ui.Field(c, field.label, func() {
+					designField(c, field.label, func() ui.Element {
 						value := float64(*field.value)
-						number(c, field.label, &value, 1, 10000, 1, func() { *field.value = int(value); a.saveSettings() })
+						return number(c, field.label, &value, 1, 10000, 1, func() { *field.value = int(value); a.saveSettings() })
 					})
 				})
 			}
 			parameterGrid(c, 160, 2, cells...)
 			ui.Column(c).Gap(em(c, 12)).Children(func() {
 				lobeCheckbox(c, &a.settings.StripPunctuation, locales.WorkflowStripPunctuation()).OnChange(a.saveSettings)
-				ui.Field(c, locales.WorkflowKeepPunctuation(), func() {
-					lobeTextInput(c, &a.settings.KeepPunctuation).Width(em(c, 120)).Placeholder("?").Label(locales.WorkflowKeepPunctuation()).Disabled(!a.settings.StripPunctuation).OnChange(a.saveSettings)
-				}).Gap(em(c, 8)).Margin(0, 0, 0, em(c, 24))
+				designField(c, locales.WorkflowKeepPunctuation(), func() ui.Element {
+					return lobeTextInput(c, &a.settings.KeepPunctuation).Width(em(c, 120)).Placeholder("?").Label(locales.WorkflowKeepPunctuation()).Disabled(!a.settings.StripPunctuation).OnChange(a.saveSettings)
+				}).Margin(0, 0, 0, em(c, 24))
 			})
 			lobeCheckbox(c, &a.settings.ReplacePeriods, locales.WorkflowReplacePeriods()).Tooltip(locales.WorkflowReplacePeriodsHint()).OnChange(a.saveSettings)
 		})

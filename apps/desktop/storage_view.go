@@ -70,41 +70,44 @@ func (a *NativeApp) storageUnavailable() bool {
 // Keep the controls in the existing settings grid. Sizes are data, never input
 // to layout; loading and completed scans therefore use the same native rows.
 func (a *NativeApp) storageSettingsView(c *ui.Context) {
-	settingsGroup(c, locales.SettingsStorage(), func() {
-		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-			muted(c, locales.StoragePreserved()).Grow(1)
+	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(locales.SettingsStorage()).Gap(em(c, 12)).Children(func() {
+		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Children(func() {
+			designHeading(c, locales.SettingsStorage(), headingSize, 2).Grow(1).MinWidth(0)
 			lobeButton(c, locales.StorageRefresh()).Disabled(a.storageUnavailable()).OnClick(a.refreshStorage)
 		})
-		ui.Column(c).Children(func() {
-			for _, row := range []struct{ kind, title string }{
+		settingsListSurface(c, func() {
+			rows := []struct{ kind, title string }{
 				{"worker", locales.StorageWorker()}, {"fonts", locales.StorageFonts()}, {"translation", locales.StorageTranslation()},
 				{"downloads", locales.StorageDownloads()}, {"logs", locales.StorageLogs()}, {"projects", locales.StorageProjects()},
-			} {
+			}
+			for _, row := range rows {
 				group := a.storage.groups[row.kind]
-				settingsRow(c, row.title, func() ui.Element {
-					return ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-						value := "—"
-						if a.storage.groups != nil {
-							value = storageBytes(group.Bytes)
-						}
-						ui.Text(c, value).Grow(1)
-						lobeButton(c, locales.StorageClean()).Label(row.title + " / " + locales.StorageClean()).Disabled(a.storageUnavailable() || len(group.Items) == 0).OnClick(func() {
-							a.storage.confirm = row.kind
-							a.storage.items = append([]storageItem(nil), group.Items...)
-						})
+				ui.Row(c).Gap(em(c, 16)).Padding(em(c, 8), 0).MinHeight(em(c, 48)).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, row.title).FontWeight(500).Grow(1).MinWidth(0)
+					value := "—"
+					if a.storage.groups != nil {
+						value = storageBytes(group.Bytes)
+					}
+					muted(c, value).FontFeatures("tnum").NoWrap().Shrink(0)
+					lobeButton(c, locales.StorageClean()).Label(row.title + " / " + locales.StorageClean()).Shrink(0).Disabled(a.storageUnavailable() || len(group.Items) == 0).OnClick(func() {
+						a.storage.confirm = row.kind
+						a.storage.items = append([]storageItem(nil), group.Items...)
 					})
 				})
+				separator(c)
 			}
-			settingsRowLast(c, locales.StoragePlayer(), func() ui.Element {
-				return ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-					muted(c, locales.StorageManaged()).Grow(1)
-					lobeButton(c, locales.StorageClean()).Label(locales.StoragePlayer() + " / " + locales.StorageClean()).Disabled(a.storageUnavailable()).OnClick(func() { a.storage.confirm = "player"; a.storage.items = nil })
-				})
+			ui.Row(c).Gap(em(c, 16)).Padding(em(c, 8), 0).MinHeight(em(c, 48)).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locales.StoragePlayer()).FontWeight(500).Grow(1).MinWidth(0)
+				muted(c, locales.StorageManaged()).NoWrap().Shrink(0)
+				lobeButton(c, locales.StorageClean()).Label(locales.StoragePlayer() + " / " + locales.StorageClean()).Shrink(0).Disabled(a.storageUnavailable()).OnClick(func() { a.storage.confirm = "player"; a.storage.items = nil })
 			})
 		})
-		muted(c, locales.StorageProjectProtection())
-		muted(c, locales.StorageRecycleNote())
-		stableDialogNote(c, a.storage.message, false, locales.StorageMoved("999", "999.9 GiB"), locales.StoragePlayerCleaned())
+		ui.Column(c).Gap(em(c, 4)).Padding(em(c, 4), 0).Children(func() {
+			muted(c, locales.StoragePreserved()).FontSize(em(c, captionSize))
+			muted(c, locales.StorageProjectProtection()).FontSize(em(c, captionSize))
+			muted(c, locales.StorageRecycleNote()).FontSize(em(c, captionSize))
+			stableDialogNote(c, a.storage.message, false, locales.StorageMoved("999", "999.9 GiB"), locales.StoragePlayerCleaned())
+		})
 	})
 }
 

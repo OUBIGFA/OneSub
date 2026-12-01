@@ -65,7 +65,7 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 		default:
 			ui.SplitPercent(c, &shown, func() {
 				ui.Scroll(c).Fill().TrackScroll(contentScroll).Children(func() {
-					ui.Column(c).Padding(em(c, 16), em(c, 20)).Gap(em(c, fieldGap)).Children(func() {
+					ui.Column(c).Padding(em(c, 12), em(c, 20)).Gap(em(c, fieldGap)).Children(func() {
 						if bilingual {
 							segmentedFill(c, &a.styleLayer, locales.StylePrimaryLayer(), locales.StyleSecondaryLayer()).Label(locales.A11yStyleLayers())
 						}
@@ -73,8 +73,10 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 						cells := a.outputFields(c, false)
 						if !ass {
 							cells = append(cells, func() {
-								ui.Field(c, locales.StylePreset(), func() {
-									ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() { a.presetControls(c, layer) })
+								designField(c, locales.StylePreset(), func() ui.Element {
+									var sel ui.Element
+									ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() { sel = a.presetControls(c, layer) })
+									return sel
 								})
 							})
 						}
@@ -85,7 +87,7 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 				})
 			}, func() {
 				ui.Scroll(c).Fill().Background(studioColors(c).panel).TrackScroll(&a.styleScroll).Children(func() {
-					ui.Column(c).Padding(em(c, 16), em(c, 20)).Gap(em(c, fieldGap)).Children(func() {
+					ui.Column(c).Padding(em(c, 12), em(c, 20)).Gap(em(c, fieldGap)).Children(func() {
 						if ass {
 							muted(c, locales.StyleKeepAss())
 							return
@@ -112,9 +114,9 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 // menus of editors are. Saving always makes a new preset; SmartSub's presets
 // and earlier copies stay as they are, and only the user's own are renamed
 // or deleted.
-func (a *NativeApp) presetControls(c *ui.Context, layer int) {
+func (a *NativeApp) presetControls(c *ui.Context, layer int) ui.Element {
 	style, preset := a.layerStyle(layer)
-	idSelectWithProps(c, preset, a.presetOptions(*preset), lobeField.SelectProps{ShowAll: true}).Grow(1).MinWidth(0).Label(locales.StylePreset()).OnChange(func() {
+	sel := idSelectWithProps(c, preset, a.presetOptions(*preset), lobeField.SelectProps{ShowAll: true}).Grow(1).MinWidth(0).Label(locales.StylePreset()).OnChange(func() {
 		if chosen, ok := a.presetStyle(*preset); ok {
 			*style = chosen
 		}
@@ -137,6 +139,7 @@ func (a *NativeApp) presetControls(c *ui.Context, layer int) {
 			}
 		})
 	}).Padding(0)
+	return sel
 }
 
 // editedLayer is 1 while the secondary style of bilingual output is shown.
@@ -278,19 +281,21 @@ func (a *NativeApp) textSection(c *ui.Context, style *styles.Style) {
 			fonts = append(fonts, font.Name)
 		}
 	}
-	ui.Field(c, locales.StyleFont(), func() {
+	designField(c, locales.StyleFont(), func() ui.Element {
+		var combo ui.Element
 		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-			lobeCombobox(c, &style.FontName, fonts, func(frame ui.Element) { frame.Grow(1).MinWidth(0) }).Label(locales.StyleFont())
+			combo = lobeCombobox(c, &style.FontName, fonts, func(frame ui.Element) { frame.Grow(1).MinWidth(0) }).Label(locales.StyleFont())
 			toolIcon(c, locales.StyleReloadFonts(), "rotate-cw").Disabled(a.fontCatalogLoading).OnClick(a.reloadFonts)
 		})
+		return combo
 	})
 	parameterGrid(c, 160, 2, func() {
-		ui.Field(c, locales.StyleFontSize(), func() { number(c, locales.StyleFontSize(), &style.FontSize, 1, 72, .5) })
+		designField(c, locales.StyleFontSize(), func() ui.Element { return number(c, locales.StyleFontSize(), &style.FontSize, 1, 72, .5) })
 	}, func() {
-		ui.Field(c, locales.StyleColor(), func() { colorWell(c, locales.StyleTextColor(), &style.PrimaryColor) })
+		designField(c, locales.StyleColor(), func() ui.Element { return colorWell(c, locales.StyleTextColor(), &style.PrimaryColor) })
 	})
-	ui.Field(c, locales.StyleEmphasis(), func() {
-		ui.ToggleGroup(c, func() {
+	designField(c, locales.StyleEmphasis(), func() ui.Element {
+		return ui.ToggleGroup(c, func() {
 			lobeToggle(c, &style.Bold, "").Grow(1).Basis(0).Label(locales.StyleBold()).Tooltip(locales.StyleBold()).Children(func() { icon(c, "bold") })
 			lobeToggle(c, &style.Italic, "").Grow(1).Basis(0).Label(locales.StyleItalic()).Tooltip(locales.StyleItalic()).Children(func() { icon(c, "italic") })
 			lobeToggle(c, &style.Underline, "").Grow(1).Basis(0).Label(locales.StyleUnderline()).Tooltip(locales.StyleUnderline()).Children(func() { icon(c, "underline") })
@@ -309,8 +314,9 @@ func (a *NativeApp) appearanceSection(c *ui.Context, style *styles.Style) {
 	if box {
 		border = 1
 	}
-	ui.Field(c, locales.StyleBorder(), func() {
-		if segmentedFill(c, &border, locales.StyleBorderOutline(), locales.StyleBorderBox()).Label(locales.StyleBorder()).Changed() {
+	designField(c, locales.StyleBorder(), func() ui.Element {
+		seg := segmentedFill(c, &border, locales.StyleBorderOutline(), locales.StyleBorderBox()).Label(locales.StyleBorder())
+		if seg.Changed() {
 			style.BorderStyle = 1
 			if border == 1 {
 				style.BorderStyle = 3
@@ -319,43 +325,46 @@ func (a *NativeApp) appearanceSection(c *ui.Context, style *styles.Style) {
 				}
 			}
 		}
+		return seg
 	})
 	if box {
 		parameterGrid(c, 210, 2, func() {
-			ui.Field(c, locales.StylePadding(), func() { number(c, locales.StyleBoxPadding(), &style.Outline, 0, 10, .1) })
+			designField(c, locales.StylePadding(), func() ui.Element { return number(c, locales.StyleBoxPadding(), &style.Outline, 0, 10, .1) })
 		}, func() {
-			ui.Field(c, locales.StyleBackground(), func() { colorWell(c, locales.StyleBoxColor(), &style.BackColor) })
+			designField(c, locales.StyleBackground(), func() ui.Element { return colorWell(c, locales.StyleBoxColor(), &style.BackColor) })
 		}, func() {
-			ui.Field(c, locales.StyleBoxOpacityShort(), func() { percent(c, locales.StyleBoxOpacity(), &style.BackOpacity) })
+			designField(c, locales.StyleBoxOpacityShort(), func() ui.Element { percent(c, locales.StyleBoxOpacity(), &style.BackOpacity); return ui.Element{} })
 		})
 		return
 	}
 	parameterGrid(c, 200, 2, func() {
-		ui.Field(c, locales.StyleBorderOutline(), func() {
+		designField(c, locales.StyleBorderOutline(), func() ui.Element {
 			ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
 				colorWell(c, locales.StyleOutlineColor(), &style.OutlineColor)
 				number(c, locales.StyleOutlineWidth(), &style.Outline, 0, 10, .1)
 			})
+			return ui.Element{}
 		})
 	}, func() {
-		ui.Field(c, locales.StyleShadow(), func() {
+		designField(c, locales.StyleShadow(), func() ui.Element {
 			ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
 				colorWell(c, locales.StyleShadowColor(), &style.BackColor)
 				number(c, locales.StyleShadowDistance(), &style.Shadow, 0, 10, .1)
 			})
+			return ui.Element{}
 		})
 	}, func() {
-		ui.Field(c, locales.StyleShadowOpacityShort(), func() { percent(c, locales.StyleShadowOpacity(), &style.BackOpacity) })
+		designField(c, locales.StyleShadowOpacityShort(), func() ui.Element { percent(c, locales.StyleShadowOpacity(), &style.BackOpacity); return ui.Element{} })
 	})
 }
 
 func (a *NativeApp) layoutSection(c *ui.Context, style *styles.Style) {
 	row, column := (style.Alignment-1)/3, (style.Alignment-1)%3
-	ui.Field(c, locales.StylePosition(), func() {
-		segmentedFill(c, &row, locales.PositionBottom(), locales.PositionMiddle(), locales.PositionTop()).Label(locales.StylePosition())
+	designField(c, locales.StylePosition(), func() ui.Element {
+		return segmentedFill(c, &row, locales.PositionBottom(), locales.PositionMiddle(), locales.PositionTop()).Label(locales.StylePosition())
 	})
-	ui.Field(c, locales.StyleAlign(), func() {
-		ui.ToggleGroup(c, func() {
+	designField(c, locales.StyleAlign(), func() ui.Element {
+		return ui.ToggleGroup(c, func() {
 			for i, name := range []string{"align-left", "align-center", "align-right"} {
 				on := column == i
 				label := []string{locales.AlignLeft(), locales.AlignCenterH(), locales.AlignRight()}[i]
@@ -367,11 +376,11 @@ func (a *NativeApp) layoutSection(c *ui.Context, style *styles.Style) {
 	})
 	style.Alignment = row*3 + column + 1
 	parameterGrid(c, 160, 3, func() {
-		ui.Field(c, locales.StyleMarginLeft(), func() { number(c, locales.StyleMarginLeft(), &style.MarginL, 0, 384, 1) })
+		designField(c, locales.StyleMarginLeft(), func() ui.Element { return number(c, locales.StyleMarginLeft(), &style.MarginL, 0, 384, 1) })
 	}, func() {
-		ui.Field(c, locales.StyleMarginRight(), func() { number(c, locales.StyleMarginRight(), &style.MarginR, 0, 384, 1) })
+		designField(c, locales.StyleMarginRight(), func() ui.Element { return number(c, locales.StyleMarginRight(), &style.MarginR, 0, 384, 1) })
 	}, func() {
-		ui.Field(c, locales.StyleMarginVertical(), func() { number(c, locales.StyleMarginVertical(), &style.MarginV, 0, 288, 1) })
+		designField(c, locales.StyleMarginVertical(), func() ui.Element { return number(c, locales.StyleMarginVertical(), &style.MarginV, 0, 288, 1) })
 	})
 }
 
