@@ -18,25 +18,26 @@ import (
 // Shared native typography: controls stay compact; subtitle content and the
 // editor carry the larger reading sizes, as the work rather than the chrome.
 const (
-	bodySize       = 15 // the product's body text
-	captionSize    = 13 // the smallest text: status bar, units, hints
-	headingSize    = 18 // section headings, distinct from form labels
-	titleSize      = 24 // dialog titles
-	headerSize     = 48 // common panel navigation/title row
-	workbenchInset = 4  // each side supplies half of the gutter around a divider
-	panelPad       = 20 // breathing room around inspector content
-	iconSize       = 16 // Fluent and Spectrum's icon beside 14–15 text
-	subtitleSize   = 17
-	editSize       = 20
-	controlGap     = 8
-	fieldGap       = 12
-	sectionGap     = 24
-	formInset      = 24
+	bodySize         = 15 // the product's body text
+	captionSize      = 13 // the smallest text: status bar, units, hints
+	groupHeadingSize = 16 // inspector parameter group headings (level 3)
+	headingSize      = 18 // panel titles and dialog section headings (level 2)
+	titleSize        = 24 // dialog titles (level 1)
+	headerSize       = 48 // common panel navigation/title row
+	workbenchInset   = 4  // each side supplies half of the gutter around a divider
+	panelPad         = 24 // generous breathing room around inspector content
+	iconSize         = 16 // Fluent and Spectrum's icon beside 14–15 text
+	subtitleSize     = 17
+	editSize         = 20
+	controlGap       = 8
+	fieldGap         = 16
+	sectionGap       = 28
+	formInset        = 28
 )
 
 // studio holds the colors the theme has no field for.
 type studio struct {
-	chrome, panel, hairline, selected, warningSoft ui.Color
+	chrome, panel, hairline, selected, rowSelected, warningSoft ui.Color
 }
 
 // Switch foregrounds and surfaces atomically. Lobe's color transitions would
@@ -216,7 +217,7 @@ func lobeProgress(c *ui.Context, fraction float64) ui.Element {
 }
 
 func lobeBadge(c *ui.Context, text string) ui.Element {
-	return lobeDisplay.Tag(c, text, lobeDisplay.TagProps{}).Height(em(c, 24)).Padding(em(c, 2), em(c, 8)).FontSize(em(c, captionSize)).AlignItems(ui.Center)
+	return lobeDisplay.Tag(c, text, lobeDisplay.TagProps{}).Height(em(c, 24)).Padding(em(c, 4), em(c, 8)).FontSize(em(c, captionSize)).AlignItems(ui.Center)
 }
 
 func lobeColorPicker(c *ui.Context, color *ui.Color) ui.Element {
@@ -297,10 +298,14 @@ func fixedDialog(c *ui.Context, open *bool, title string, width, height float32,
 	lobeFeedback.Modal(c, open, lobeFeedback.ModalProps{Width: min(em(c, width+40), vw-em(c, 40)), NoFooter: true, Instant: true, Panel: func(panel ui.Element) {
 		// The Lobe modal sizes all fields in this frame, without wrapping the
 		// whole form in a scroll view or leaving a dismissing panel mounted.
-		shell := panel.Column().MinWidth(min(em(c, width+40), vw-em(c, 40))).MaxWidth(vw-em(c, 40)).Radius(em(c, 16)).Border(1, look.hairline).Label(title)
+		shell := panel.Column().MinWidth(min(em(c, width+40), vw-em(c, 40))).MaxWidth(vw-em(c, 40)).Radius(em(c, 20)).Border(1, look.hairline).Label(title)
 		shell.NoShadow()
 		if !c.Preferences().HighContrast {
-			shell.Shadow(0, em(c, 4), em(c, 16), 0, ui.RGB(0, 0, 0).Alpha(0.12))
+			alpha := float32(0.10)
+			if c.Theme().Dark {
+				alpha = 0.28
+			}
+			shell.Shadow(0, em(c, 8), em(c, 24), 0, ui.RGB(0, 0, 0).Alpha(alpha))
 		}
 		if height > 0 {
 			shell.Height(min(em(c, height+40), vh-em(c, 40)))
@@ -382,7 +387,7 @@ func separator(c *ui.Context) ui.Element {
 // native splitter outside the clipped corners and available for dragging.
 func workbenchPanel(c *ui.Context, look studio, content func()) {
 	ui.Column(c).Fill().Padding(em(c, workbenchInset)).Children(func() {
-		ui.Column(c).Fill().MinWidth(0).MinHeight(0).Radius(em(c, 12)).Clip().Background(look.panel).Children(content)
+		ui.Column(c).Fill().MinWidth(0).MinHeight(0).Radius(em(c, 16)).Clip().Background(look.panel).Children(content)
 	})
 }
 
@@ -431,16 +436,17 @@ func parameterGroup(c *ui.Context, title string, action, fields func()) {
 }
 
 func formSection(c *ui.Context, title string, level int, action, fields func()) ui.Element {
+	size := float32(headingSize)
+	if level == 3 {
+		size = groupHeadingSize
+	}
 	return ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, fieldGap)).Children(func() {
 		ui.Row(c).MinWidth(0).Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
-			designHeading(c, title, headingSize, level).Grow(1).MinWidth(0)
+			designHeading(c, title, size, level).Grow(1).MinWidth(0)
 			if action != nil {
 				action()
 			}
 		})
-		if level == 3 {
-			separator(c)
-		}
 		ui.Column(c).MinWidth(0).Gap(em(c, fieldGap)).Children(fields)
 	})
 }

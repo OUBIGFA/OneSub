@@ -15,17 +15,26 @@ func studioTheme(base *ui.Theme, highContrast bool) (ui.Theme, studio) {
 	}
 	t := *tokens.Theme()
 	t.Font, t.FontSize = base.Font, bodySize*base.FontSize/14
-	t.Text, t.TextMuted = ui.Hex("#181818"), ui.Hex("#6A6A6A")
+	t.Radius = 8
 	if base.Dark {
-		t.Text, t.TextMuted = ui.Hex("#F2F2F2"), ui.Hex("#B8B8B8")
+		t.Text, t.TextMuted = ui.Hex("#F2F2F2"), ui.Hex("#A8ABB3")
+		t.Surface, t.SurfaceHover, t.SurfacePressed = ui.Hex("#262830"), ui.Hex("#2F323C"), ui.Hex("#383B47")
+		t.Border = ui.Hex("#383A44")
+	} else {
+		t.Text, t.TextMuted = ui.Hex("#181818"), ui.Hex("#6A6A6A")
+		t.Surface, t.SurfaceHover, t.SurfacePressed = ui.Hex("#F5F5F7"), ui.Hex("#EBEBF0"), ui.Hex("#E2E2E8")
+		t.Border = ui.Hex("#D2D2D7")
 	}
 	blue := ui.LightTheme()
 	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = blue.Accent, blue.AccentHover, blue.AccentPressed, blue.AccentText
 	t.Selection, t.Focus = blue.Selection, blue.Focus
 	// Status colors are text, not bright badge fills. Use Lobe's readable
-	// text/active variants on the light canvas; dark tokens already contrast.
+	// text/active variants on the light canvas; lift dark danger above 4.5:1
+	// on dark Surface (#262830).
 	if !base.Dark {
 		t.Danger, t.Warning = tokens.VolcanoActive, tokens.WarningText.Mix(tokens.Text, 0.4)
+	} else {
+		t.Danger = tokens.Error.Mix(t.Text, 0.2)
 	}
 	t.Inverse, t.InverseText = tokens.BgSpotlight, tokens.Text
 	if !base.Dark {
@@ -58,18 +67,20 @@ func surfaceColors(t *ui.Theme, highContrast bool) studio {
 		tokens = lobeTheme.Dark()
 	}
 	look := studio{
-		chrome: ui.Hex("#F1F1F3"), panel: tokens.BgContainer,
-		hairline: tokens.BorderSecondary,
-		selected: t.Accent.Alpha(0.12), warningSoft: tokens.WarningBg,
+		chrome: ui.Hex("#F5F5F7"), panel: ui.Hex("#FFFFFF"),
+		hairline: ui.Hex("#E5E5EA"),
+		selected: t.Accent.Alpha(0.10), rowSelected: ui.Hex("#EDF4FF"),
+		warningSoft: tokens.WarningBg,
 	}
-	// BorderSecondary equals BgElevated in Lobe's dark palette. Use its
-	// normal border token so separators remain visible on modal surfaces.
 	if t.Dark {
-		look.chrome, look.panel = ui.Hex("#141519"), ui.Hex("#25262B")
-		look.hairline = tokens.Border
+		look.chrome, look.panel = ui.Hex("#111215"), ui.Hex("#1C1D22")
+		look.hairline = ui.Hex("#2C2E36")
+		look.selected = t.Accent.Alpha(0.18)
+		look.rowSelected = ui.Hex("#1F2D47")
 	}
 	if highContrast {
 		look.chrome, look.panel, look.hairline = t.Background, t.Background, t.Border
+		look.rowSelected = t.Accent
 	}
 	return look
 }

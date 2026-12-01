@@ -90,14 +90,14 @@ func timecodeField(c *ui.Context, label string, value *float64, step float64, di
 		// retains complete text editing and the NumberInput button styling.
 		ui.Form(c, func() {
 			field := ui.Field(c, label, func() {
-				ui.Row(c).Gap(c.Theme().Space(1)).AlignItems(ui.Center).Shrink(0).Children(func() {
+				ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
 					// Measure the exact text style and own the field's padding. Kit
 					// defaults must not consume the final milliseconds after migration.
 					fontSize, padding := em(c, bodySize), em(c, 8)
 					width, _ := c.MeasureText(0, ui.Span{Text: stamp(*value), Size: fontSize, Features: "tnum"})
 					width = float32(math.Ceil(float64(width + 2*padding + 4)))
 					input = lobeTextInput(c, &draft.text).Width(width).MinWidth(width).Shrink(0).
-						Padding(em(c, 6), padding).FontSize(fontSize).FontFeatures("tnum").NoWrap().
+						Padding(em(c, 4), padding).FontSize(fontSize).FontFeatures("tnum").NoWrap().
 						Disabled(disabled)
 					input.OnTextKey(func(k ui.TextKey) bool {
 						if disabled || k.Mods != 0 || (k.Key != ui.KeyUp && k.Key != ui.KeyDown) {
@@ -133,7 +133,7 @@ func timecodeField(c *ui.Context, label string, value *float64, step float64, di
 						text, name string
 						delta      float64
 					}{{"−", locales.EditorDecreaseTime(label), -step}, {"+", locales.EditorIncreaseTime(label), step}} {
-						arrow := lobeButton(c, button.text).MinWidth(em(c, 28)).MinHeight(em(c, 32)).Padding(em(c, 4), em(c, 8)).KeepFocus().Label(button.name).
+						arrow := lobeButton(c, button.text).MinWidth(em(c, 24)).MinHeight(em(c, 28)).Padding(em(c, 4), em(c, 4)).KeepFocus().Label(button.name).
 							Tooltip(button.name + "\n" + locales.EditorTimeStepHint(int(step*1000))).
 							Disabled(disabled || button.delta < 0 && *value <= 0 || button.delta > 0 && *value >= 9007199254740)
 						hold := ui.Local(arrow, "hold", func() timecodeHold { return timecodeHold{} })
@@ -195,6 +195,7 @@ func timecodeField(c *ui.Context, label string, value *float64, step float64, di
 			if draft.invalid {
 				field.Error(locales.EditorTimecodeFormat())
 			}
+			field.Gap(em(c, 4)).AlignItems(ui.Center)
 		}).Shrink(0)
 	})
 	return input

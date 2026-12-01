@@ -106,7 +106,7 @@ func (a *NativeApp) outputFields(c *ui.Context, keepRoom bool) []func() {
 func (a *NativeApp) outputTrackFields(c *ui.Context) {
 	fields := a.outputFields(c, true)
 	fields[0]()
-	ui.Grid(c).Columns(2).GapX(em(c, panelPad)).Children(func() {
+	ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, fieldGap)).Children(func() {
 		fields[1]()
 		fields[2]()
 	})
@@ -132,7 +132,7 @@ func (a *NativeApp) exportView(c *ui.Context) {
 			lobeCheckbox(c, &a.settings.SubtitleOutput.ShowSpeakers, locales.SpeakerShow()).OnChange(func() { a.saveSettings(); a.previewPending = true })
 		})
 		formSection(c, locales.ExportFileOptions(), 2, nil, func() {
-			ui.Grid(c).ColumnTracks(ui.Fr(3), ui.Fr(2)).GapX(em(c, panelPad)).Children(func() {
+			ui.Grid(c).ColumnTracks(ui.Fr(3), ui.Fr(2)).GapX(em(c, 20)).Children(func() {
 				ui.Field(c, locales.ExportFormat(), func() {
 					formats := []string{"srt", "vtt", "ass"}
 					if a.snapshot != nil && a.snapshot.Document.Format == "ssa" {

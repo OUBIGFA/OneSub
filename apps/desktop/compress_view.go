@@ -28,7 +28,7 @@ func (a *NativeApp) compressView(c *ui.Context) {
 			qualityWidth = max(qualityWidth, width)
 		}
 		formSection(c, locales.MediaOutputGroup(), 2, nil, func() {
-			ui.Grid(c).Columns(2).GapX(em(c, panelPad)).Children(func() {
+			ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, fieldGap)).Children(func() {
 				ui.Field(c, locales.MediaProcessMode(), func() {
 					idSelect(c, &a.settings.MediaProcessMode, []option{{"compress", locales.MediaCompressVideo()}, {"audio", locales.MediaExtractAudio()}}).Label(locales.MediaProcessMode()).OnChange(a.saveSettings)
 				})
@@ -40,7 +40,7 @@ func (a *NativeApp) compressView(c *ui.Context) {
 					})
 				})
 			})
-			encoding := ui.Grid(c).Columns(2).GapX(em(c, panelPad)).Children(func() {
+			encoding := ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, fieldGap)).Children(func() {
 				ui.Field(c, locales.ComposeEncoder(), func() {
 					idSelect(c, &a.settings.CompressionEncoder, encoders).MinWidth(encoderWidth + 48).Label(locales.ComposeEncoder()).OnChange(a.saveSettings)
 				})

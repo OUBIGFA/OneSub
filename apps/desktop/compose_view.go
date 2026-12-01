@@ -87,8 +87,15 @@ func (a *NativeApp) composeView(c *ui.Context) {
 			width, _ := c.MeasureText(0, ui.Span{Text: q.Label})
 			qualityWidth = max(qualityWidth, width)
 		}
-		ui.Form(c, func() {
-			formSection(c, locales.OutputTrackGroup(), 2, nil, func() { a.outputTrackFields(c) })
+		ui.Column(c).Gap(em(c, fieldGap)).Children(func() {
+			formSection(c, locales.OutputTrackGroup(), 2, nil, func() {
+				fields := a.outputFields(c, true)
+				ui.Grid(c).ColumnTracks(ui.Fr(1.4), ui.Fr(1), ui.Fr(1)).GapX(em(c, 16)).Children(func() {
+					fields[0]()
+					fields[1]()
+					fields[2]()
+				})
+			})
 			formSection(c, locales.ComposeEncodingGroup(), 2, nil, func() {
 				ui.Field(c, locales.ComposeMode(), func() {
 					// Reserve every mode's label in this frame, plus the normal
@@ -96,7 +103,7 @@ func (a *NativeApp) composeView(c *ui.Context) {
 					// not shrink the form's intrinsic width and move its footer.
 					idSelect(c, &a.settings.ComposeMode, modes).MinWidth(modeWidth + 48).Label(locales.ComposeMode()).OnChange(a.saveSettings)
 				})
-				ui.Grid(c).Columns(2).GapX(em(c, 20)).Children(func() {
+				ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, fieldGap)).Children(func() {
 					ui.Field(c, locales.ComposeEncoder(), func() {
 						idSelect(c, &a.settings.ComposeEncoder, encoders).MinWidth(encoderWidth + 48).Label(locales.ComposeEncoder()).Disabled(!hard).OnChange(a.saveSettings)
 					})
@@ -105,7 +112,7 @@ func (a *NativeApp) composeView(c *ui.Context) {
 					})
 				})
 			})
-		}).Gap(em(c, fieldGap))
+		})
 		var potentialIssues []composeSubtitleIssue
 		if a.snapshot != nil {
 			options := a.settings.SubtitleOutput

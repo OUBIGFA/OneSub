@@ -12,11 +12,11 @@ import (
 func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) {
 	compact := width < em(c, 680)
 	// Leave one physical DIP for fractional native text and gap rounding.
-	layout := a.subtitleToolbarDensity(c, width-em(c, 24)-1, compact)
+	layout := a.subtitleToolbarDensity(c, width-em(c, 32)-1, compact)
 	// Tight panes spend the gap between rows too, preserving list space when
 	// large text makes the always-labelled smart split entry occupy a new row.
 	ui.Column(c).Shrink(0).Label(locales.A11ySubtitleActions()).Children(func() {
-		ui.Row(c).Padding(em(c, 6), em(c, 12)).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(em(c, 8), em(c, 16)).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
 			a.proofreadingButton(c, compact, width < em(c, 300))
 			if compact {
 				toolIcon(c, locales.ListImport(), "folder-open").Disabled(a.busy).OnClick(a.pickSubtitle)
@@ -26,8 +26,7 @@ func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) 
 			a.subtitleSearch(c, compact)
 			a.subtitleSaveActions(c, compact, hasCues)
 		})
-		separator(c)
-		ui.Row(c).Padding(em(c, 4), em(c, 12)).Gap(layout.spacing(c)).Wrap().AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(em(c, 4), em(c, 16), em(c, 8), em(c, 16)).Gap(layout.spacing(c)).Wrap().AlignItems(ui.Center).Children(func() {
 			selectionMode := a.subtitleSelectionMode()
 			ui.Toolbar(c, func() {
 				subtitleTool(c, locales.FindReplace(), "text-search", layout).Disabled(!hasCues || a.busy || a.showsTranslationProgress() || selectionMode).OnClick(a.openFindReplace)

@@ -54,12 +54,20 @@ func subtitleTableWithGuide(c *ui.Context, state *ui.ListState, columns []ui.Tab
 		state.CellElement = func(target ui.Element, row, col int) { cellMenu[0](row, target) }
 	}
 	var table ui.Element
+	normal := c.Theme()
+	tableTheme := *normal
+	if !c.Preferences().HighContrast {
+		tableTheme.Accent = studioColors(c).rowSelected
+		tableTheme.AccentText = normal.Text
+	}
 	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-		table = ui.Table(c, state, columns, count, func(row, col int) {
-			if col < contentColumns {
-				cell(row, col)
-			}
-		}).Grow(1).MinWidth(0)
+		ui.Themed(c, &tableTheme).Grow(1).MinWidth(0).MinHeight(0).Background(ui.Transparent).Children(func() {
+			table = ui.Table(c, state, columns, count, func(row, col int) {
+				if col < contentColumns {
+					cell(row, col)
+				}
+			}).Grow(1).MinWidth(0)
+		})
 		if guide != nil {
 			guide.view(c, width)
 		}

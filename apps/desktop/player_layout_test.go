@@ -143,7 +143,7 @@ func TestPlayerPlayPauseHasNoBackgroundBlock(t *testing.T) {
 				}
 				panel := ui.Hex("#FFFFFF")
 				if dark {
-					panel = ui.Hex("#25262B")
+					panel = ui.Hex("#1C1D22")
 				}
 				img := tt.Image()
 				for _, x := range []float32{play.X + 3, play.X + play.W - 4} {

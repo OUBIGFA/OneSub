@@ -44,6 +44,8 @@ func TestInterfaceTextContrast(t *testing.T) {
 			{"primary action", theme.AccentText, theme.Accent},
 			{"panel navigation", navigationInk(&theme), surfaces.panel},
 			{"status caption", theme.TextMuted, surfaces.chrome},
+			{"selected row text", theme.Text, surfaces.rowSelected},
+			{"selected row secondary", theme.TextMuted, surfaces.rowSelected},
 		} {
 			// Lobe uses translucent control fills. Contrast is measured after
 			// compositing them over the actual canvas, as the renderer does.

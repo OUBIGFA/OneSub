@@ -21,9 +21,9 @@ func TestWorkbenchHidesOnlyDividersBetweenPanels(t *testing.T) {
 		style, _ := tt.Find(locales.A11yStylePanel())
 		workflow, _ := tt.Find(locales.A11yWorkflowColumn())
 		controls, _ := tt.Find(locales.A11yPlayerControls())
-		canvas, panel := ui.Hex("#F1F1F3"), ui.Hex("#FFFFFF")
+		canvas, panel := ui.Hex("#F5F5F7"), ui.Hex("#FFFFFF")
 		if dark {
-			canvas, panel = ui.Hex("#141519"), ui.Hex("#25262B")
+			canvas, panel = ui.Hex("#111215"), ui.Hex("#1C1D22")
 		}
 		pixel := func(x, y float32, want ui.Color) {
 			t.Helper()
@@ -179,10 +179,12 @@ func TestLobePaletteKeepsBlueAndTextScaling(t *testing.T) {
 			base.Font, base.FontSize = "system-test-font", 14*scale
 			got, _ := studioTheme(&base, false)
 			ink, secondary := ui.Hex("#181818"), ui.Hex("#6A6A6A")
+			surface, border := ui.Hex("#F5F5F7"), ui.Hex("#D2D2D7")
 			if dark {
-				ink, secondary = ui.Hex("#F2F2F2"), ui.Hex("#B8B8B8")
+				ink, secondary = ui.Hex("#F2F2F2"), ui.Hex("#A8ABB3")
+				surface, border = ui.Hex("#262830"), ui.Hex("#383A44")
 			}
-			if got.Background != tokens.BgLayout || got.Surface != tokens.FillTertiary || got.Border != tokens.FillBorder() || got.Radius != tokens.BorderRadius || got.Text != ink || got.TextMuted != secondary {
+			if got.Background != tokens.BgLayout || got.Surface != surface || got.Border != border || got.Radius != 8 || got.Text != ink || got.TextMuted != secondary {
 				t.Fatalf("not the Lobe palette: dark=%v %+v", dark, got)
 			}
 			if got.Accent != ui.Hex("#2563eb") || got.AccentHover != ui.Hex("#1d4ed8") || got.AccentPressed != ui.Hex("#1e40af") || got.AccentText != ui.Hex("#ffffff") {
@@ -209,18 +211,16 @@ func TestLobeSurfaceRoles(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		tt.SetDark(dark)
 		tt.Frame()
+		frame, panel, hairline, selected, rowSelected := ui.Hex("#F5F5F7"), ui.Hex("#FFFFFF"), ui.Hex("#E5E5EA"), ui.Hex("#2563eb").Alpha(0.10), ui.Hex("#EDF4FF")
+		if dark {
+			frame, panel, hairline, selected, rowSelected = ui.Hex("#111215"), ui.Hex("#1C1D22"), ui.Hex("#2C2E36"), ui.Hex("#2563eb").Alpha(0.18), ui.Hex("#1F2D47")
+		}
+		if look.chrome != frame || look.panel != panel || look.hairline != hairline || look.selected != selected || look.rowSelected != rowSelected {
+			t.Fatal("the neutral canvas, shared panel surface or selection changed", look)
+		}
 		tokens := lobeTheme.Light()
-		hairline := tokens.BorderSecondary
 		if dark {
 			tokens = lobeTheme.Dark()
-			hairline = tokens.Border
-		}
-		frame, panel := ui.Hex("#F1F1F3"), ui.Hex("#FFFFFF")
-		if dark {
-			frame, panel = ui.Hex("#141519"), ui.Hex("#25262B")
-		}
-		if look.chrome != frame || look.panel != panel || look.hairline != hairline || look.selected != ui.Hex("#2563eb").Alpha(0.12) {
-			t.Fatal("the neutral canvas, shared panel surface or selection changed", look)
 		}
 		if look.hairline == tokens.BgElevated || look.hairline == tokens.BgContainer {
 			t.Fatal("separator disappears on dialog or content surface")

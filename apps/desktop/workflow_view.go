@@ -10,15 +10,14 @@ import (
 // Only the three main columns resize; this band follows its content height.
 func (a *NativeApp) workflowColumn(c *ui.Context) {
 	ui.Column(c).Fill().Label(locales.A11yWorkflowColumn()).Children(func() {
-		ui.Column(c).Shrink(0).Padding(em(c, 12), em(c, panelPad)).Background(studioColors(c).panel).Children(func() {
+		ui.Column(c).Shrink(0).Padding(em(c, 16), em(c, panelPad), em(c, 8), em(c, panelPad)).Background(studioColors(c).panel).Children(func() {
 			label := a.processingLabel()
-			lobePrimaryButton(c, "").Label(label).MinHeight(em(c, 44)).Padding(em(c, 10), em(c, 12)).Justify(ui.Center).
+			lobePrimaryButton(c, "").Label(label).MinHeight(em(c, 44)).Padding(em(c, 12), em(c, 16)).Justify(ui.Center).
 				Disabled(a.busy || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "").OnClick(a.processMedia).Children(func() {
 				icon(c, "languages").Shrink(0)
 				ui.Text(c, label).MinWidth(0).TextAlign(ui.Center)
 			})
 		})
-		separator(c)
 		ui.Column(c).Grow(1).MinHeight(0).Children(func() { a.workflowPanel(c) })
 	})
 }
@@ -31,8 +30,7 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 		panelHeader(c, nil, func() {
 			lobeTabs(c, &a.workflowTab, locales.WorkflowRecognize(), locales.WorkflowTranslate()).Label(locales.WorkflowTitle()).OnChange(func() { a.workflowScroll.Y = 0 })
 		}, nil)
-		separator(c)
-		ui.Column(c).Padding(em(c, 12), em(c, panelPad)).Gap(em(c, 8)).Shrink(0).Background(studioColors(c).panel).Children(func() {
+		ui.Column(c).Padding(em(c, 8), em(c, panelPad), em(c, 16), em(c, panelPad)).Gap(em(c, 12)).Shrink(0).Background(studioColors(c).panel).Children(func() {
 			if a.workflowTab == 0 {
 				segmentedFill(c, &a.recognitionMode, locales.RecognitionCurrentFile(), locales.RecognitionFileQueue()).Label(locales.RecognitionTarget())
 				hasMedia := a.snapshot != nil && a.snapshot.Manifest.MediaPath != ""
@@ -55,7 +53,7 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 			return
 		}
 		ui.Scroll(c.Key(a.workflowTab)).Grow(1).MinHeight(0).TrackScroll(&a.workflowScroll).Children(func() {
-			ui.Column(c).Padding(em(c, 16), em(c, panelPad), em(c, sectionGap), em(c, panelPad)).Gap(em(c, sectionGap)).Children(func() {
+			ui.Column(c).Padding(em(c, 20), em(c, panelPad), em(c, sectionGap), em(c, panelPad)).Gap(em(c, sectionGap)).Children(func() {
 				if a.workflowTab == 0 {
 					a.recognizeTab(c)
 				} else {
@@ -227,7 +225,6 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 				})
 			}
 			parameterGrid(c, 160, 2, cells...)
-			separator(c)
 			ui.Column(c).Gap(em(c, 12)).Children(func() {
 				lobeCheckbox(c, &a.settings.StripPunctuation, locales.WorkflowStripPunctuation()).OnChange(a.saveSettings)
 				ui.Field(c, locales.WorkflowKeepPunctuation(), func() {
@@ -243,30 +240,36 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 // button. Native focus, keyboard and accessibility semantics remain intact.
 func (a *NativeApp) timelineRebuildChoice(c *ui.Context) {
 	t := c.Theme()
+	look := studioColors(c)
 	hint := locales.TranslationOptimizeTimelineHint(locales.TabRebuilt())
 	choice := lobeToggle(c, &a.settings.OptimizeTimeline, "").Label(locales.TranslationOptimizeTimeline()).Description(hint).
-		MinHeight(em(c, 88)).Padding(em(c, 12)).Gap(em(c, 8)).
+		MinHeight(em(c, 88)).Padding(em(c, 16), em(c, 12)).Gap(em(c, 8)).Radius(em(c, 12)).
 		Justify(ui.Start).AlignItems(ui.Center).Disabled(a.busy).OnChange(a.saveSettings)
 	choice.TextColor(t.Text)
-	dotColor, iconColor := t.Border, t.TextMuted
+	dotColor, iconColor, badgeBg := t.Border, t.TextMuted, t.SurfaceHover
 	if a.settings.OptimizeTimeline {
-		dotColor, iconColor = t.Accent, t.Accent
-		choice.Background(studioColors(c).selected).Border(1, t.Accent)
+		dotColor, iconColor, badgeBg = t.Accent, t.Accent, t.Accent.Alpha(0.14)
+		choice.Background(look.selected).Border(1, t.Accent)
 		if choice.Hovered() && !a.busy {
-			choice.Background(t.Accent.Alpha(0.18))
+			choice.Background(t.Accent.Alpha(0.16))
 		}
 	} else {
-		choice.Border(1, studioColors(c).hairline)
+		choice.Background(t.Surface).Border(1, t.Border)
+		if choice.Hovered() && !a.busy {
+			choice.Background(t.SurfaceHover)
+		}
 	}
 	if a.busy {
 		iconColor = t.TextMuted
 	}
 	choice.Children(func() {
-		ui.Box(c).Absolute().Top(em(c, 10)).Left(em(c, 10)).Size(em(c, 6), em(c, 6)).Radius(em(c, 3)).Background(dotColor).IgnoreInput(true)
-		icon(c, "scissors").TextColor(iconColor).Shrink(0)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.TranslationOptimizeTimeline()).FontSize(em(c, bodySize)).FontWeight(500).SingleLine()
-			muted(c, hint).FontSize(em(c, captionSize)).TextAlign(ui.Center)
+		ui.Box(c).Absolute().Top(em(c, 12)).Left(em(c, 12)).Size(em(c, 8), em(c, 8)).Radius(em(c, 4)).Background(dotColor).IgnoreInput(true)
+		ui.Box(c).Size(em(c, 28), em(c, 28)).Radius(em(c, 8)).Background(badgeBg).Center().Shrink(0).Children(func() {
+			icon(c, "scissors").TextColor(iconColor)
+		})
+		ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.TranslationOptimizeTimeline()).FontSize(em(c, bodySize)).FontWeight(600).SingleLine()
+			muted(c, hint).FontSize(em(c, captionSize)).LineHeight(1.4).TextAlign(ui.Center)
 		})
 	})
 }

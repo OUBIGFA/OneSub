@@ -11,5 +11,5 @@ import (
 // navigation, lists and primary actions.
 func segmentedFill(c *ui.Context, selected *int, labels ...string) ui.Element {
 	return lobeAction.Segmented(c, selected, labels, lobeAction.SegmentedProps{Block: true}).
-		Background(c.Theme().Surface).Border(0, ui.Transparent)
+		Padding(em(c, 4)).Radius(em(c, 12)).Background(c.Theme().Surface).Border(0, ui.Transparent)
 }

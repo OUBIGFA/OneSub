@@ -173,11 +173,11 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 	}
 	// Clamp display sizes only when the requested ratios cannot fit the
 	// inspector's fixed action and title. User proportions stay unchanged.
-	workflowMinimum := em(c, 250)
-	titleWidth, _ := c.MeasureText(0, ui.Span{Text: locales.TranslationOptimizeTimeline(), Size: em(c, bodySize), Weight: 500})
+	workflowMinimum := em(c, 252)
+	titleWidth, _ := c.MeasureText(0, ui.Span{Text: locales.TranslationOptimizeTimeline(), Size: em(c, bodySize), Weight: 600})
 	// The timeline button also needs its own padding and one-DIP border
-	// around the icon, gap and complete single-line title.
-	workflowMinimum = max(workflowMinimum, float32(math.Ceil(float64(titleWidth+em(c, 2*panelPad+24+iconSize+controlGap)+2))))
+	// around the icon badge, gap and complete single-line title.
+	workflowMinimum = max(workflowMinimum, float32(math.Ceil(float64(titleWidth+em(c, 2*panelPad+24+28+8)+2))))
 	for _, label := range []string{locales.WorkflowStartRecognize(), locales.WorkflowStartTranslate()} {
 		w, _ := c.MeasureText(0, ui.Span{Text: label, Weight: 500})
 		workflowMinimum = max(workflowMinimum, float32(math.Ceil(float64(w+em(c, 2*panelPad+32+iconSize+8)+2))))
@@ -222,7 +222,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 	}
 	hasMedia := a.snapshot != nil && a.snapshot.Manifest.MediaPath != ""
 	hasCues := a.snapshot != nil && len(a.snapshot.Document.Cues) > 0
-	ui.Row(c).Height(em(c, toolbarSize)).Shrink(0).AlignItems(ui.Center).Gap(em(c, fieldGap)).Padding(0, em(c, panelPad)).Background(look.panel).Label(locales.A11yToolbar()).Children(func() {
+	ui.Row(c).Height(em(c, toolbarSize)).Shrink(0).AlignItems(ui.Center).Gap(em(c, 12)).Padding(0, em(c, 20)).Background(look.panel).Label(locales.A11yToolbar()).Children(func() {
 		ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
 			iconButton(c, locales.ActionAddFiles(), "folder-open").MinHeight(em(c, 36)).Disabled(a.busy).OnClick(a.pickFiles)
 			toolIcon(c, locales.ActionClearWorkbench(), "eraser").Size(em(c, 36), em(c, 36)).Disabled(a.busy || a.snapshot == nil).OnClick(a.requestClear)
@@ -237,7 +237,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			}
 		}
 		if path != "" {
-			separator(c).Height(em(c, 18)).AlignSelf(ui.Center).Shrink(0)
+			separator(c).Height(em(c, 20)).AlignSelf(ui.Center).Shrink(0)
 		}
 		ui.Row(c).Grow(1).MinWidth(0).Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
 			if path != "" {
@@ -343,7 +343,7 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 		if backgroundCompose {
 			// The same worker fraction drives both progress surfaces. Negative
 			// fractions retain the native indeterminate bar during preparation/checks.
-			ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Shrink(0).Children(func() {
+			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
 				muted(c, locales.StatusOwnerTask()).SingleLine().Shrink(0)
 				lobeProgress(c, a.composeProgress.Fraction).Width(em(c, 120)).Shrink(0).Label(locales.A11yComposeProgress()).Tooltip(composeStageLabel(a.composeProgress.Stage))
 				if a.composeProgress.Fraction >= 0 {
@@ -351,7 +351,7 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 				}
 			})
 		} else if canCancel {
-			lobeButton(c, locales.StatusOwnerTask()+locales.ActionCancelTask()).MinHeight(em(c, 24)).Height(em(c, 24)).FontSize(em(c, captionSize)).LineHeight(1.1).Padding(em(c, 2), em(c, 10)).Shrink(0).OnClick(func() { a.cancel() })
+			lobeButton(c, locales.StatusOwnerTask()+locales.ActionCancelTask()).MinHeight(em(c, 24)).Height(em(c, 24)).FontSize(em(c, captionSize)).LineHeight(1.1).Padding(em(c, 4), em(c, 12)).Shrink(0).OnClick(func() { a.cancel() })
 		}
 		if (backgroundCompose || canCancel) && len(counts) > 0 {
 			separator(c).Height(em(c, 16)).AlignSelf(ui.Center)
@@ -378,7 +378,7 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 			if compact {
 				toolIcon(c, label, "folder-open").Size(em(c, 24), em(c, 24)).Shrink(0).OnClick(open)
 			} else {
-				lobeButton(c, label).MinHeight(em(c, 24)).Height(em(c, 24)).FontSize(em(c, captionSize)).LineHeight(1.1).Padding(em(c, 2), em(c, 10)).Shrink(0).OnClick(open)
+				lobeButton(c, label).MinHeight(em(c, 24)).Height(em(c, 24)).FontSize(em(c, captionSize)).LineHeight(1.1).Padding(em(c, 4), em(c, 12)).Shrink(0).OnClick(open)
 			}
 		}
 	})

@@ -59,7 +59,7 @@ func (a *NativeApp) playerSurface(c *ui.Context) {
 // side controls. Narrow panes put those controls below the centered transport.
 func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 	disabled := !a.playbackAvailable()
-	ui.Column(c).Padding(em(c, 8), em(c, 16)).Gap(em(c, controlGap)).Shrink(0).Background(studioColors(c).panel).Label(locales.A11yPlayerControls()).Children(func() {
+	ui.Column(c).Padding(em(c, 12), em(c, 20)).Gap(em(c, controlGap)).Shrink(0).Background(studioColors(c).panel).Label(locales.A11yPlayerControls()).Children(func() {
 		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, stamp(a.position)).FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(c.Theme().TextMuted).NoWrap().Shrink(0)
 			value := a.position
@@ -80,7 +80,7 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 				if !a.paused {
 					label, name = locales.PlayerPause(), "pause"
 				}
-				toolIcon(c, label, name).Size(em(c, 42), em(c, 42)).Radius(em(c, 21)).Tooltip(locales.PlayerSpaceShortcut()).Disabled(disabled).OnClick(a.togglePlayback)
+				toolIcon(c, label, name).Size(em(c, 40), em(c, 40)).Radius(em(c, 20)).Tooltip(locales.PlayerSpaceShortcut()).Disabled(disabled).OnClick(a.togglePlayback)
 				toolIcon(c, locales.PlayerNextCue(), "chevron-right").Disabled(a.adjacentPlayerCue(1) < 0).OnClick(func() { a.stepPlayerCue(1) })
 				toolIcon(c, locales.PlayerForward(), "fast-forward").Disabled(disabled).OnClick(func() { a.seekBy(15) })
 				toolIcon(c, locales.PlayerEnd(), "skip-forward").Disabled(disabled || a.duration <= 0).OnClick(a.seekEnd)
@@ -139,13 +139,13 @@ func (a *NativeApp) playerOverlay(c *ui.Context) {
 	layer := ui.Column(c).Fill().Center().OnClick(a.togglePlayback)
 	if a.mediaURL == "" {
 		layer.Children(func() {
-			button := iconButton(c, locales.PlayerAddVideo(), "folder-open").MinHeight(em(c, 40)).Padding(em(c, 8), em(c, 18)).Disabled(a.busy).OnClick(a.pickFiles)
+			button := iconButton(c, locales.PlayerAddVideo(), "folder-open").MinHeight(em(c, 40)).Padding(em(c, 8), em(c, 20)).Radius(em(c, 8)).Disabled(a.busy).OnClick(a.pickFiles)
 			if !c.Preferences().HighContrast {
-				bg, border := ui.Hex("#1E2026"), ui.Hex("#3A3D46")
+				bg, border := ui.Hex("#1C1D22"), ui.Hex("#383A44")
 				if button.Hovered() && !a.busy {
-					bg = ui.Hex("#2B2E36")
+					bg = ui.Hex("#262830")
 				}
-				button.Background(bg).Border(1, border).TextColor(ui.Hex("#F4F4F6"))
+				button.Background(bg).Border(1, border).TextColor(ui.Hex("#F2F2F2"))
 			}
 		})
 		return
