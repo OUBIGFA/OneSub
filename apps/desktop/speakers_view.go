@@ -131,25 +131,29 @@ func (a *NativeApp) downloadSpeakerModels() {
 func (a *NativeApp) speakersView(c *ui.Context) {
 	f := &a.speakers
 	fixedDialog(c, &f.open, locales.SpeakerTitle(), 620, 0, func() {
+		look := studioColors(c)
 		a.speakerSettings(c, true)
 		ui.Row(c).Gap(em(c, 12)).Wrap().Children(func() {
 			lobeButton(c, locales.SpeakerDownload()).Disabled(a.busy).OnClick(a.downloadSpeakerModels)
 			lobeButton(c, locales.SpeakerAnnotate()).Disabled(a.busy || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "").OnClick(a.analyzeCurrentSpeakers)
 		})
+		separator(c)
 		// Both states participate in layout so completion does not move controls.
 		variant := 0
 		if f.candidate != nil {
 			variant = 1
 		}
-		stableVariants(c, variant, func() { muted(c, locales.SpeakerSelection()) }, func() { muted(c, locales.SpeakerPreview()) })
-		ui.List(c, &f.previewList, len(f.preview), func(index int) {
-			cue := f.preview[index]
-			ui.Row(c).Gap(em(c, 8)).Children(func() {
-				ui.Text(c, stamp(float64(cue.StartMs)/1000)).FontFeatures("tnum").Shrink(0)
-				ui.Text(c, speakerText(cue, f.candidate)).MinWidth(em(c, 90))
-				ui.Text(c, subtitle.SourceText(cue)).SingleLine().MinWidth(0).Grow(1).Tooltip(subtitle.SourceText(cue))
-			})
-		}).Height(em(c, 110)).MinHeight(em(c, 110)).Label(locales.SpeakerTitle())
+		stableVariants(c, variant, func() { muted(c, locales.SpeakerSelection()).FontSize(em(c, captionSize)) }, func() { muted(c, locales.SpeakerPreview()).FontSize(em(c, captionSize)) })
+		ui.Column(c).Border(1, look.hairline).Radius(em(c, 8)).Clip().Children(func() {
+			ui.List(c, &f.previewList, len(f.preview), func(index int) {
+				cue := f.preview[index]
+				ui.Row(c).Gap(em(c, 8)).Padding(em(c, 4), em(c, 8)).Children(func() {
+					ui.Text(c, stamp(float64(cue.StartMs)/1000)).FontFeatures("tnum").FontSize(em(c, captionSize)).Shrink(0)
+					ui.Text(c, speakerText(cue, f.candidate)).MinWidth(em(c, 90))
+					ui.Text(c, subtitle.SourceText(cue)).SingleLine().MinWidth(0).Grow(1).Tooltip(subtitle.SourceText(cue))
+				})
+			}).Height(em(c, 110)).MinHeight(em(c, 110)).Label(locales.SpeakerTitle())
+		})
 		options := []option{{"", locales.SpeakerUnknown()}}
 		var state *subtitle.SpeakerState
 		if a.snapshot != nil {
@@ -165,15 +169,18 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 				options = append(options, option{id, state.Names[id]})
 			}
 		}
-		ui.Grid(c).Columns(2).GapX(em(c, panelPad)).Children(func() {
-			ui.Field(c, locales.SpeakerAssign(), func() {
-				idSelect(c, &f.selected, options).Disabled(a.busy).Label(locales.SpeakerTitle()).OnChange(func() {
+		separator(c)
+		ui.Grid(c).Columns(2).GapX(em(c, 20)).Children(func() {
+			designField(c, locales.SpeakerAssign(), func() ui.Element {
+				return idSelect(c, &f.selected, options).Disabled(a.busy).Label(locales.SpeakerTitle()).OnChange(func() {
 					if state != nil {
 						f.name = state.Names[f.selected]
 					}
 				})
 			})
-			ui.Field(c, locales.SpeakerName(), func() { lobeTextInput(c, &f.name).Label(locales.SpeakerName()).Disabled(a.busy) })
+			designField(c, locales.SpeakerName(), func() ui.Element {
+				return lobeTextInput(c, &f.name).Label(locales.SpeakerName()).Disabled(a.busy)
+			})
 		})
 		ui.Row(c).Gap(em(c, 12)).Wrap().Children(func() {
 			lobeButton(c, locales.SpeakerAssign()).Disabled(a.busy || len(f.ids) == 0 || state == nil).OnClick(func() {
@@ -214,7 +221,7 @@ func (a *NativeApp) speakerSettings(c *ui.Context, manualAnalysis bool) {
 	if !manualAnalysis && !a.settings.Diarize {
 		return
 	}
-	ui.Field(c, locales.SpeakerCount(), func() {
-		lobeNumberInput(c, &a.settings.SpeakerCount, 0, 100, 1, a.busy, a.saveSettings).Label(locales.SpeakerCount())
+	designField(c, locales.SpeakerCount(), func() ui.Element {
+		return lobeNumberInput(c, &a.settings.SpeakerCount, 0, 100, 1, a.busy, a.saveSettings).Label(locales.SpeakerCount())
 	})
 }

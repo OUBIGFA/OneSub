@@ -87,32 +87,6 @@ func (a *NativeApp) composeView(c *ui.Context) {
 			width, _ := c.MeasureText(0, ui.Span{Text: q.Label})
 			qualityWidth = max(qualityWidth, width)
 		}
-		ui.Column(c).Gap(em(c, fieldGap)).Children(func() {
-			formSection(c, locales.OutputTrackGroup(), 2, nil, func() {
-				fields := a.outputFields(c, true)
-				ui.Grid(c).ColumnTracks(ui.Fr(1.4), ui.Fr(1), ui.Fr(1)).GapX(em(c, 16)).Children(func() {
-					fields[0]()
-					fields[1]()
-					fields[2]()
-				})
-			})
-			formSection(c, locales.ComposeEncodingGroup(), 2, nil, func() {
-				ui.Field(c, locales.ComposeMode(), func() {
-					// Reserve every mode's label in this frame, plus the normal
-					// Lobe Select insets and arrow. A shorter selected label must
-					// not shrink the form's intrinsic width and move its footer.
-					idSelect(c, &a.settings.ComposeMode, modes).MinWidth(modeWidth + 48).Label(locales.ComposeMode()).OnChange(a.saveSettings)
-				})
-				ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, fieldGap)).Children(func() {
-					ui.Field(c, locales.ComposeEncoder(), func() {
-						idSelect(c, &a.settings.ComposeEncoder, encoders).MinWidth(encoderWidth + 48).Label(locales.ComposeEncoder()).Disabled(!hard).OnChange(a.saveSettings)
-					})
-					ui.Field(c, locales.ComposeQuality(), func() {
-						idSelect(c, a.settings.VideoQuality(false), qualities).MinWidth(qualityWidth + 48).Label(locales.ComposeQuality()).Disabled(!hard).OnChange(a.saveSettings)
-					})
-				})
-			})
-		})
 		var potentialIssues []composeSubtitleIssue
 		if a.snapshot != nil {
 			options := a.settings.SubtitleOutput
@@ -148,6 +122,31 @@ func (a *NativeApp) composeView(c *ui.Context) {
 		normalNote := func() {
 			stableDialogNote(c, note, warning, a.outputNoteVariants(cpuNote, gpuNote, h264Note, locales.ComposeMovTextNote(), locales.ComposeSoftNote())...)
 		}
+		dialogSection(c, locales.OutputTrackGroup(), nil, func() {
+			fields := a.outputFields(c, true)
+			ui.Grid(c).ColumnTracks(ui.Fr(1.4), ui.Fr(1), ui.Fr(1)).GapX(em(c, 16)).Children(func() {
+				fields[0]()
+				fields[1]()
+				fields[2]()
+			})
+		})
+		separator(c)
+		dialogSection(c, locales.ComposeEncodingGroup(), nil, func() {
+			designField(c, locales.ComposeMode(), func() ui.Element {
+				// Reserve every mode's label in this frame, plus the normal
+				// Lobe Select insets and arrow. A shorter selected label must
+				// not shrink the form's intrinsic width and move its footer.
+				return idSelect(c, &a.settings.ComposeMode, modes).MinWidth(modeWidth + 48).Label(locales.ComposeMode()).OnChange(a.saveSettings)
+			})
+			ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, 12)).Children(func() {
+				designField(c, locales.ComposeEncoder(), func() ui.Element {
+					return idSelect(c, &a.settings.ComposeEncoder, encoders).MinWidth(encoderWidth + 48).Label(locales.ComposeEncoder()).Disabled(!hard).OnChange(a.saveSettings)
+				})
+				designField(c, locales.ComposeQuality(), func() ui.Element {
+					return idSelect(c, a.settings.VideoQuality(false), qualities).MinWidth(qualityWidth + 48).Label(locales.ComposeQuality()).Disabled(!hard).OnChange(a.saveSettings)
+				})
+			})
+		})
 		if len(potentialIssues) > 0 {
 			selected := 0
 			if len(issues) > 0 {
@@ -157,6 +156,7 @@ func (a *NativeApp) composeView(c *ui.Context) {
 		} else {
 			normalNote()
 		}
+		separator(c)
 		a.outputDestination(c)
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.composeOpen = false })
@@ -166,9 +166,9 @@ func (a *NativeApp) composeView(c *ui.Context) {
 }
 
 func (a *NativeApp) outputDestination(c *ui.Context) {
-	ui.Column(c).Role(ui.RoleGroup).Label(locales.RecognitionDirectory()).Gap(em(c, 4)).Children(func() {
+	ui.Column(c).Role(ui.RoleGroup).Label(locales.RecognitionDirectory()).Gap(em(c, 12)).Children(func() {
 		ui.Row(c).Wrap().Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.RecognitionDirectory()).FontWeight(500).Grow(1)
+			designHeading(c, locales.RecognitionDirectory(), groupHeadingSize, 2).Grow(1).MinWidth(0)
 			lobeCheckbox(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings)
 		})
 		folderControls(c, a.settings.OutputDir, locales.RecognitionBesideMedia(), a.busy, a.pickComposeDir, func() { a.settings.OutputDir = ""; a.saveSettings() })

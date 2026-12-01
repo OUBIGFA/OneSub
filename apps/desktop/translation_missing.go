@@ -177,7 +177,7 @@ func (a *NativeApp) missingSaveView(c *ui.Context) {
 		}
 		ui.Column(c).Gap(em(c, 12)).Children(func() {
 			ui.Text(c, locales.TranslationMissingCount(missing))
-			muted(c, locales.TranslationSkipNote())
+			muted(c, locales.TranslationSkipNote()).FontSize(em(c, captionSize)).LineHeight(1.45)
 		})
 	}, func() {
 		lobeButton(c, locales.TranslationLocateMissing()).OnClick(func() { a.missingSaveOpen = false; a.locateMissingTranslation() })

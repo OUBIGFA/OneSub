@@ -63,9 +63,13 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 		case !ready:
 			ui.Column(c).Grow(1).Center().Children(func() { muted(c, locales.StyleLoading()) })
 		default:
+			leftBg := studioColors(c).chrome
+			if c.Preferences().HighContrast {
+				leftBg = c.Theme().Background
+			}
 			ui.SplitPercent(c, &shown, func() {
-				ui.Scroll(c).Fill().TrackScroll(contentScroll).Children(func() {
-					ui.Column(c).Padding(em(c, 12), em(c, 20)).Gap(em(c, fieldGap)).Children(func() {
+				ui.Scroll(c).Fill().Background(leftBg).TrackScroll(contentScroll).Children(func() {
+					ui.Column(c).Padding(em(c, 12), em(c, 16)).Gap(em(c, 12)).Children(func() {
 						if bilingual {
 							segmentedFill(c, &a.styleLayer, locales.StylePrimaryLayer(), locales.StyleSecondaryLayer()).Label(locales.A11yStyleLayers())
 						}
@@ -87,7 +91,7 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 				})
 			}, func() {
 				ui.Scroll(c).Fill().Background(studioColors(c).panel).TrackScroll(&a.styleScroll).Children(func() {
-					ui.Column(c).Padding(em(c, 12), em(c, 20)).Gap(em(c, fieldGap)).Children(func() {
+					ui.Column(c).Padding(em(c, 8), em(c, 16)).Gap(em(c, 8)).Children(func() {
 						if ass {
 							muted(c, locales.StyleKeepAss())
 							return
@@ -95,9 +99,9 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 						// Panel navigation uses tabs; this segmented choice switches
 						// properties of the same subtitle style without another tab bar.
 						segmentedFill(c, &a.styleTab, locales.StyleText(), locales.StyleAppearance(), locales.StyleLayout()).Label(locales.StyleProperties()).OnChange(func() { a.styleScroll.Y = 0 })
-						// The selected native tab already groups these properties;
-						// use the same flat field alignment as the other inspectors.
-						ui.Column(c).Gap(em(c, 12)).Children(func() { a.styleControls(c, a.editedLayer()) })
+						// The selected native tab already groups these properties cleanly
+						// with whitespace and alignment, without nested cards.
+						ui.Column(c).Gap(em(c, 8)).Children(func() { a.styleControls(c, a.editedLayer()) })
 					})
 				})
 			}).Grow(1).OnChange(func() {
@@ -289,17 +293,18 @@ func (a *NativeApp) textSection(c *ui.Context, style *styles.Style) {
 		})
 		return combo
 	})
-	parameterGrid(c, 160, 2, func() {
+	parameterGrid(c, 120, 3, func() {
 		designField(c, locales.StyleFontSize(), func() ui.Element { return number(c, locales.StyleFontSize(), &style.FontSize, 1, 72, .5) })
 	}, func() {
 		designField(c, locales.StyleColor(), func() ui.Element { return colorWell(c, locales.StyleTextColor(), &style.PrimaryColor) })
-	})
-	designField(c, locales.StyleEmphasis(), func() ui.Element {
-		return ui.ToggleGroup(c, func() {
-			lobeToggle(c, &style.Bold, "").Grow(1).Basis(0).Label(locales.StyleBold()).Tooltip(locales.StyleBold()).Children(func() { icon(c, "bold") })
-			lobeToggle(c, &style.Italic, "").Grow(1).Basis(0).Label(locales.StyleItalic()).Tooltip(locales.StyleItalic()).Children(func() { icon(c, "italic") })
-			lobeToggle(c, &style.Underline, "").Grow(1).Basis(0).Label(locales.StyleUnderline()).Tooltip(locales.StyleUnderline()).Children(func() { icon(c, "underline") })
-		}).Label(locales.StyleEmphasis())
+	}, func() {
+		designField(c, locales.StyleEmphasis(), func() ui.Element {
+			return ui.ToggleGroup(c, func() {
+				lobeToggle(c, &style.Bold, "").Grow(1).Basis(0).Label(locales.StyleBold()).Tooltip(locales.StyleBold()).Children(func() { icon(c, "bold") })
+				lobeToggle(c, &style.Italic, "").Grow(1).Basis(0).Label(locales.StyleItalic()).Tooltip(locales.StyleItalic()).Children(func() { icon(c, "italic") })
+				lobeToggle(c, &style.Underline, "").Grow(1).Basis(0).Label(locales.StyleUnderline()).Tooltip(locales.StyleUnderline()).Children(func() { icon(c, "underline") })
+			}).Label(locales.StyleEmphasis())
+		})
 	})
 }
 
@@ -413,8 +418,8 @@ func (a *NativeApp) presetDialogView(c *ui.Context) {
 		title, confirm = locales.PresetRename(), locales.PresetRenameConfirm()
 	}
 	fixedDialog(c, &open, title, 480, 0, func() {
-		ui.Field(c, locales.PresetNameLabel(), func() {
-			lobeTextInput(c, &a.presetName).AutoFocus().Label(locales.PresetNameLabel()).Placeholder(locales.PresetNameLabel())
+		designField(c, locales.PresetNameLabel(), func() ui.Element {
+			return lobeTextInput(c, &a.presetName).AutoFocus().Label(locales.PresetNameLabel()).Placeholder(locales.PresetNameLabel())
 		})
 	}, func() {
 		name := strings.TrimSpace(a.presetName)

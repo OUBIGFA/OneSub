@@ -27,31 +27,6 @@ func (a *NativeApp) compressView(c *ui.Context) {
 			width, _ := c.MeasureText(0, ui.Span{Text: q.Label})
 			qualityWidth = max(qualityWidth, width)
 		}
-		formSection(c, locales.MediaOutputGroup(), 2, nil, func() {
-			ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, fieldGap)).Children(func() {
-				ui.Field(c, locales.MediaProcessMode(), func() {
-					idSelect(c, &a.settings.MediaProcessMode, []option{{"compress", locales.MediaCompressVideo()}, {"audio", locales.MediaExtractAudio()}}).Label(locales.MediaProcessMode()).OnChange(a.saveSettings)
-				})
-				ui.Field(c, locales.CompressFormat(), func() {
-					stableVariants(c, mode, func() {
-						idSelect(c, &a.settings.CompressionFormat, []option{{"mp4", "MP4"}, {"mkv", "MKV"}}).Label(locales.CompressFormat()).OnChange(a.saveSettings)
-					}, func() {
-						idSelect(c, &a.settings.AudioFormat, []option{{"mp3", "MP3"}, {"m4a", "M4A (AAC)"}, {"aac", "AAC"}, {"wav", "WAV"}, {"flac", "FLAC"}, {"ogg", "OGG (Vorbis)"}, {"opus", "Opus"}}).Label(locales.CompressFormat()).OnChange(a.saveSettings)
-					})
-				})
-			})
-			encoding := ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, fieldGap)).Children(func() {
-				ui.Field(c, locales.ComposeEncoder(), func() {
-					idSelect(c, &a.settings.CompressionEncoder, encoders).MinWidth(encoderWidth + 48).Label(locales.ComposeEncoder()).OnChange(a.saveSettings)
-				})
-				ui.Field(c, locales.ComposeQuality(), func() {
-					idSelect(c, a.settings.VideoQuality(true), qualities).MinWidth(qualityWidth + 48).Label(locales.ComposeQuality()).OnChange(a.saveSettings)
-				})
-			})
-			if audio {
-				encoding.Invisible()
-			}
-		})
 		note := locales.CompressAv1Note()
 		if a.settings.CompressionEncoder == videoencoding.EncoderGPU {
 			note = locales.CompressGpuNote()
@@ -61,7 +36,33 @@ func (a *NativeApp) compressView(c *ui.Context) {
 		if a.settings.MediaProcessMode == "audio" {
 			note = locales.AudioExtractNote()
 		}
+		dialogSection(c, locales.MediaOutputGroup(), nil, func() {
+			ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, 12)).Children(func() {
+				designField(c, locales.MediaProcessMode(), func() ui.Element {
+					return idSelect(c, &a.settings.MediaProcessMode, []option{{"compress", locales.MediaCompressVideo()}, {"audio", locales.MediaExtractAudio()}}).Label(locales.MediaProcessMode()).OnChange(a.saveSettings)
+				})
+				designField(c, locales.CompressFormat(), func() ui.Element {
+					return stableVariants(c, mode, func() {
+						idSelect(c, &a.settings.CompressionFormat, []option{{"mp4", "MP4"}, {"mkv", "MKV"}}).Label(locales.CompressFormat()).OnChange(a.saveSettings)
+					}, func() {
+						idSelect(c, &a.settings.AudioFormat, []option{{"mp3", "MP3"}, {"m4a", "M4A (AAC)"}, {"aac", "AAC"}, {"wav", "WAV"}, {"flac", "FLAC"}, {"ogg", "OGG (Vorbis)"}, {"opus", "Opus"}}).Label(locales.CompressFormat()).OnChange(a.saveSettings)
+					})
+				})
+			})
+			encoding := ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, 12)).Children(func() {
+				designField(c, locales.ComposeEncoder(), func() ui.Element {
+					return idSelect(c, &a.settings.CompressionEncoder, encoders).MinWidth(encoderWidth + 48).Label(locales.ComposeEncoder()).OnChange(a.saveSettings)
+				})
+				designField(c, locales.ComposeQuality(), func() ui.Element {
+					return idSelect(c, a.settings.VideoQuality(true), qualities).MinWidth(qualityWidth + 48).Label(locales.ComposeQuality()).OnChange(a.saveSettings)
+				})
+			})
+			if audio {
+				encoding.Invisible()
+			}
+		})
 		stableDialogNote(c, note, false, locales.CompressAv1Note(), locales.CompressGpuNote(), locales.CompressH264Note(), locales.AudioExtractNote())
+		separator(c)
 		a.outputDestination(c)
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.compressOpen = false })

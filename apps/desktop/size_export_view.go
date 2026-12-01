@@ -13,30 +13,35 @@ import (
 func (a *NativeApp) sizeExportView(c *ui.Context) {
 	fixedDialog(c, &a.sizeExportOpen, locales.SizeExportTitle(), 740, 0, func() {
 		s := &a.settings.SizeExport
-		ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, fieldGap)).Children(func() {
-			ui.Field(c, locales.SizeExportLimit(), func() {
+		ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, 12)).Children(func() {
+			designField(c, locales.SizeExportLimit(), func() ui.Element {
+				var input ui.Element
 				ui.Row(c).Gap(em(c, 8)).Children(func() {
-					lobeTextInput(c, &s.Value).Grow(1).MinWidth(0).Label(locales.SizeExportLimit()).OnChange(a.saveSettings)
+					input = lobeTextInput(c, &s.Value).Grow(1).MinWidth(0).Label(locales.SizeExportLimit()).OnChange(a.saveSettings)
 					idSelect(c, &s.Unit, []option{{"KB", "KB"}, {"MB", "MB"}, {"GB", "GB"}}).MinWidth(em(c, 84)).Label(locales.SizeExportUnit()).OnChange(a.saveSettings)
 				})
+				return input
 			})
-			ui.Field(c, locales.CompressFormat(), func() {
-				idSelect(c, &s.Format, []option{{"mkv", "MKV"}, {"mp4", "MP4"}}).Label(locales.CompressFormat()).OnChange(a.saveSettings)
+			designField(c, locales.CompressFormat(), func() ui.Element {
+				return idSelect(c, &s.Format, []option{{"mkv", "MKV"}, {"mp4", "MP4"}}).Label(locales.CompressFormat()).OnChange(a.saveSettings)
 			})
-			ui.Field(c, locales.SizeExportCodec(), func() {
-				idSelect(c, &s.Codec, []option{{"h264", "H.264"}, {"h265", "H.265"}}).Label(locales.SizeExportCodec()).OnChange(a.saveSettings)
+			designField(c, locales.SizeExportCodec(), func() ui.Element {
+				return idSelect(c, &s.Codec, []option{{"h264", "H.264"}, {"h265", "H.265"}}).Label(locales.SizeExportCodec()).OnChange(a.saveSettings)
 			})
-			ui.Field(c, locales.SizeExportQuality(), func() {
-				idSelect(c, &s.Quality, composeQualities("cpu")).Label(locales.SizeExportQuality()).OnChange(a.saveSettings)
+			designField(c, locales.SizeExportQuality(), func() ui.Element {
+				return idSelect(c, &s.Quality, composeQualities("cpu")).Label(locales.SizeExportQuality()).OnChange(a.saveSettings)
 			})
-			ui.Field(c, locales.SizeExportResolution(), func() {
-				idSelect(c, &s.Resolution, []option{{"original", locales.SizeExportOriginal()}, {"1080", "1080p"}, {"720", "720p"}, {"480", "480p"}}).Label(locales.SizeExportResolution()).OnChange(a.saveSettings)
+		})
+		separator(c)
+		ui.Grid(c).Columns(3).GapX(em(c, 16)).Children(func() {
+			designField(c, locales.SizeExportResolution(), func() ui.Element {
+				return idSelect(c, &s.Resolution, []option{{"original", locales.SizeExportOriginal()}, {"1080", "1080p"}, {"720", "720p"}, {"480", "480p"}}).Label(locales.SizeExportResolution()).OnChange(a.saveSettings)
 			})
-			ui.Field(c, locales.SizeExportAudio(), func() {
-				idSelect(c, &s.Audio, []option{{"copy", locales.SizeExportAudioCopy()}, {"aac", locales.SizeExportAudioAAC()}, {"none", locales.SizeExportAudioNone()}}).Label(locales.SizeExportAudio()).OnChange(a.saveSettings)
+			designField(c, locales.SizeExportAudio(), func() ui.Element {
+				return idSelect(c, &s.Audio, []option{{"copy", locales.SizeExportAudioCopy()}, {"aac", locales.SizeExportAudioAAC()}, {"none", locales.SizeExportAudioNone()}}).Label(locales.SizeExportAudio()).OnChange(a.saveSettings)
 			})
-			ui.Field(c, locales.SizeExportSubtitles(), func() {
-				idSelect(c, &s.Subtitles, []option{{"copy", locales.SizeExportSubtitlesCopy()}, {"none", locales.SizeExportSubtitlesNone()}}).Label(locales.SizeExportSubtitles()).OnChange(a.saveSettings)
+			designField(c, locales.SizeExportSubtitles(), func() ui.Element {
+				return idSelect(c, &s.Subtitles, []option{{"copy", locales.SizeExportSubtitlesCopy()}, {"none", locales.SizeExportSubtitlesNone()}}).Label(locales.SizeExportSubtitles()).OnChange(a.saveSettings)
 			})
 		})
 		note, warning := locales.SizeExportNote(), false
@@ -44,6 +49,7 @@ func (a *NativeApp) sizeExportView(c *ui.Context) {
 			note, warning = err.Error(), true
 		}
 		stableDialogNote(c, note, warning, locales.SizeExportNote(), locales.ErrSizeValue())
+		separator(c)
 		a.outputDestination(c)
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.sizeExportOpen = false })

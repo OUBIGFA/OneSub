@@ -141,14 +141,17 @@ func currentMatchNumber(matches []listTextMatch, current listTextMatch) int {
 func (a *NativeApp) findReplaceView(c *ui.Context) {
 	f := &a.findReplace
 	fixedDialog(c, &f.open, locales.FindReplace(), 640, 0, func() {
-		ui.Field(c, locales.FindText(), func() {
-			lobeTextInput(c, &f.find).Label(locales.FindText()).AutoFocus().Disabled(a.busy).OnChange(func() { f.current = nil })
+		designField(c, locales.FindText(), func() ui.Element {
+			return lobeTextInput(c, &f.find).Label(locales.FindText()).AutoFocus().Disabled(a.busy).OnChange(func() { f.current = nil })
 		})
-		ui.Field(c, locales.ReplaceWith(), func() { lobeTextInput(c, &f.replacement).Label(locales.ReplaceWith()).Disabled(a.busy) })
+		designField(c, locales.ReplaceWith(), func() ui.Element {
+			return lobeTextInput(c, &f.replacement).Label(locales.ReplaceWith()).Disabled(a.busy)
+		})
 		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Children(func() {
 			lobeCheckbox(c, &f.matchCase, locales.FindMatchCase()).Disabled(a.busy).OnChange(func() { f.current = nil })
+			ui.Spacer(c)
 			stableVariants(c, a.subtitleTab, func() {
-				muted(c, locales.TabOriginal())
+				muted(c, locales.TabOriginal()).FontSize(em(c, captionSize))
 			}, func() {
 				track := locales.TabTranslation()
 				if f.source {
@@ -157,13 +160,14 @@ func (a *NativeApp) findReplaceView(c *ui.Context) {
 				lobeSelect(c, &track, []string{locales.TabSource(), locales.TabTranslation()}).Label(locales.FindScope()).MinWidth(em(c, 140)).Disabled(a.busy).OnChange(func() { f.source = track == locales.TabSource(); f.current = nil })
 			})
 		})
+		separator(c)
 		matches := a.findMatches()
 		text := locales.FindCount(len(matches))
 		if f.current != nil {
 			text = locales.FindCurrent(f.current.Cue+1, currentMatchNumber(matches, *f.current), len(matches))
 		}
-		ui.Text(c, text)
-		muted(c, locales.FindLiteralHint())
+		ui.Text(c, text).FontWeight(600).FontFeatures("tnum")
+		muted(c, locales.FindLiteralHint()).FontSize(em(c, captionSize))
 	}, func() {
 		lobeButton(c, locales.ActionClose()).OnClick(func() { f.open = false })
 		ui.Spacer(c)

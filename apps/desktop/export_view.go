@@ -128,13 +128,25 @@ func (a *NativeApp) exportView(c *ui.Context) {
 		_, outputErr = subtitle.SelectOutput(document, options)
 	}
 	fixedDialog(c, &a.exportOpen, locales.MenuExportSubtitles(), 620, 0, func() {
-		formSection(c, locales.OutputTrackGroup(), 2, nil, func() {
+		note, warning := "", false
+		switch {
+		case outputErr != nil:
+			note, warning = outputErr.Error(), true
+		case a.exportSkipMissing && a.snapshot != nil && a.settings.SubtitleOutput.Normalized().Mode != "source":
+			note, warning = locales.TranslationSkipped(subtitle.MissingTranslations(a.snapshot.Document))+"\n"+locales.TranslationSkipNote(), true
+		case a.exportFormat == "txt":
+			note = locales.ExportTextNote()
+		case a.exportFormat == "srt" || a.exportFormat == "vtt":
+			note = locales.ExportPlainNote()
+		}
+		dialogSection(c, locales.OutputTrackGroup(), nil, func() {
 			a.outputTrackFields(c)
 			lobeCheckbox(c, &a.settings.SubtitleOutput.ShowSpeakers, locales.SpeakerShow()).OnChange(func() { a.saveSettings(); a.previewPending = true })
 		})
-		formSection(c, locales.ExportFileOptions(), 2, nil, func() {
+		separator(c)
+		dialogSection(c, locales.ExportFileOptions(), nil, func() {
 			ui.Grid(c).ColumnTracks(ui.Fr(3), ui.Fr(2)).GapX(em(c, 20)).Children(func() {
-				ui.Field(c, locales.ExportFormat(), func() {
+				designField(c, locales.ExportFormat(), func() ui.Element {
 					formats := []string{"srt", "vtt", "ass"}
 					if a.snapshot != nil && a.snapshot.Document.Format == "ssa" {
 						formats = append(formats, "ssa")
@@ -147,26 +159,17 @@ func (a *NativeApp) exportView(c *ui.Context) {
 							format = i
 						}
 					}
-					if segmentedFill(c, &format, labels...).Label(locales.ExportFormat()).Changed() {
+					seg := segmentedFill(c, &format, labels...).Label(locales.ExportFormat())
+					if seg.Changed() {
 						a.exportFormat = formats[format]
 					}
+					return seg
 				})
-				ui.Field(c, locales.ExportLines(), func() {
-					idSelect(c, &a.exportLines, []option{{"all", locales.ExportAllLines()}, {"upper", locales.ExportUpperLine()}, {"lower", locales.ExportLowerLine()}}).Label(locales.ExportLines())
+				designField(c, locales.ExportLines(), func() ui.Element {
+					return idSelect(c, &a.exportLines, []option{{"all", locales.ExportAllLines()}, {"upper", locales.ExportUpperLine()}, {"lower", locales.ExportLowerLine()}}).Label(locales.ExportLines())
 				})
 			})
 		})
-		note, warning := "", false
-		switch {
-		case outputErr != nil:
-			note, warning = outputErr.Error(), true
-		case a.exportSkipMissing && a.snapshot != nil && a.settings.SubtitleOutput.Normalized().Mode != "source":
-			note, warning = locales.TranslationSkipped(subtitle.MissingTranslations(a.snapshot.Document))+"\n"+locales.TranslationSkipNote(), true
-		case a.exportFormat == "txt":
-			note = locales.ExportTextNote()
-		case a.exportFormat == "srt" || a.exportFormat == "vtt":
-			note = locales.ExportPlainNote()
-		}
 		stableDialogNote(c, note, warning, a.outputNoteVariants(locales.ExportTextNote(), locales.ExportPlainNote())...)
 		a.outputMissingActions(c, &a.exportSkipMissing, func() { a.exportOpen = false })
 	}, func() {

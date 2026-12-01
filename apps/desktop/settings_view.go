@@ -362,7 +362,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 	downloaded := model.FilesPresent(a.modelPath(model.ID))
 	assets, assetErr := modelAssetPaths(model, a.modelPath(model.ID))
 	fixedDialog(c, &a.modelOpen, model.Label, 720, 0, func() {
-		settingsGroup(c, locales.ModelFiles(), func() {
+		dialogSection(c, locales.ModelFiles(), nil, func() {
 			ui.Row(c).Gap(em(c, 16)).Wrap().AlignItems(ui.Center).Children(func() {
 				catalog := make([]menuCommand, 0, len(models.Catalog()))
 				for _, candidate := range models.Catalog() {
@@ -384,7 +384,9 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 				lobeBadge(c, state).Label(locales.A11yModelState())
 			})
 			path := a.modelPath(model.ID)
-			lobeTextInput(c, &path).ReadOnly(true).Label(locales.A11yModelFolder()).Tooltip(path)
+			designField(c, locales.A11yModelFolder(), func() ui.Element {
+				return lobeTextInput(c, &path).ReadOnly(true).Label(locales.A11yModelFolder()).Tooltip(path)
+			})
 		})
 	}, func() {
 		lobeButton(c, locales.ModelDelete()).TextColor(c.Theme().Danger).Disabled(a.busy || assetErr != nil || len(assets) == 0).OnClick(func() { a.modelRecycle = model.ID })

@@ -32,13 +32,25 @@ func stableDialogNote(c *ui.Context, current string, warning bool, variants ...s
 	pages := make([]func(), len(variants))
 	for i, text := range variants {
 		pages[i] = func() {
-			ui.Column(c).Gap(em(c, 4)).Children(func() {
-				for _, line := range strings.Split(text, "\n") {
-					note := muted(c, line).FontSize(em(c, captionSize)).LineHeight(1.45)
-					if text == current && warning {
-						note.TextColor(c.Theme().Warning)
+			if strings.TrimSpace(text) == "" {
+				ui.Column(c)
+				return
+			}
+			activeWarning := text == current && warning
+			iconName, iconColor := "info", c.Theme().TextMuted
+			if activeWarning {
+				iconName, iconColor = "triangle-alert", c.Theme().Warning
+			}
+			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Start).Children(func() {
+				icon(c, iconName).TextColor(iconColor).Shrink(0)
+				ui.Column(c).Gap(em(c, 4)).Grow(1).MinWidth(0).Children(func() {
+					for _, line := range strings.Split(text, "\n") {
+						note := muted(c, line).FontSize(em(c, captionSize)).LineHeight(1.45)
+						if activeWarning {
+							note.TextColor(c.Theme().Warning)
+						}
 					}
-				}
+				})
 			})
 		}
 	}

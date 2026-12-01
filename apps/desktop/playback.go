@@ -47,8 +47,8 @@ func subtitleActions() []option {
 }
 
 func (a *NativeApp) playbackActionField(c *ui.Context, label string, value *string) {
-	ui.Field(c, label, func() {
-		idSelect(c, value, subtitleActions()).Label(label).OnChange(a.saveSettings)
+	designField(c, label, func() ui.Element {
+		return idSelect(c, value, subtitleActions()).Label(label).OnChange(a.saveSettings)
 	})
 }
 

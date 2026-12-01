@@ -323,7 +323,7 @@ func fixedDialog(c *ui.Context, open *bool, title string, width, height float32,
 				content.Grow(1).MinHeight(0)
 			}
 			if actions != nil {
-				content.Padding(em(c, 16), em(c, formInset))
+				content.Gap(em(c, 12)).Padding(em(c, 12), em(c, formInset))
 			}
 			content.Children(body)
 			if actions != nil {
@@ -345,7 +345,7 @@ func confirmationDialog(c *ui.Context, open *bool, title, message string, button
 	}
 	chosen := -1
 	fixedDialog(c, open, title, 600, 0, func() {
-		ui.Text(c, message)
+		ui.Text(c, message).LineHeight(1.5)
 	}, func() {
 		for i, label := range buttons {
 			button := lobeButton
@@ -429,10 +429,18 @@ func panelSplit(c *ui.Context, vertical bool, share *float32, first, second, cha
 	})
 }
 
-// A section heading leads one flat native settings panel. There are no
-// nested cards; optional management actions belong to the section heading.
+// A section heading leads one flat native inspector group without nested cards;
+// whitespace, typography and optional section actions separate related controls.
 func parameterGroup(c *ui.Context, title string, action, fields func()) {
-	formSection(c, title, 3, action, fields)
+	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, 12)).Children(func() {
+		ui.Row(c).MinWidth(0).Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
+			designHeading(c, title, groupHeadingSize, 3).Grow(1).MinWidth(0)
+			if action != nil {
+				action()
+			}
+		})
+		ui.Column(c).MinWidth(0).Gap(em(c, fieldGap)).Children(fields)
+	})
 }
 
 func formSection(c *ui.Context, title string, level int, action, fields func()) ui.Element {
@@ -451,20 +459,33 @@ func formSection(c *ui.Context, title string, level int, action, fields func()) 
 	})
 }
 
+// dialogSection renders a flat modal group led by a Level-2 heading, keeping
+// clean spacing without nested card boxes.
+func dialogSection(c *ui.Context, title string, action, fields func()) ui.Element {
+	return ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, 8)).Children(func() {
+		ui.Row(c).MinWidth(0).Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
+			designHeading(c, title, groupHeadingSize, 2).Grow(1).MinWidth(0)
+			if action != nil {
+				action()
+			}
+		})
+		ui.Column(c).MinWidth(0).Gap(em(c, 8)).Children(fields)
+	})
+}
+
 // designField gives vertical form fields a 3-tier typographic hierarchy:
 // section heading (16-18 semibold Text) > field label (13 medium TextMuted) >
-// control value (15 Text). LabelledBy keeps native focus and screen-reader naming.
+// control value (15 Text). Each child control keeps its own native Label.
 func designField(c *ui.Context, label string, content func() ui.Element) ui.Element {
 	return designFieldError(c, label, "", content)
 }
 
 func designFieldError(c *ui.Context, label, errText string, content func() ui.Element) ui.Element {
-	return ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(label).Gap(em(c, 8)).Children(func() {
-		lbl := ui.Text(c, label).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted)
-		var zero ui.Element
-		if ctrl := content(); ctrl != zero {
-			ctrl.LabelledBy(lbl)
-		}
+	return ui.Column(c).MinWidth(0).Gap(em(c, 4)).Children(func() {
+		// Mark the static caption non-interactive so headless/accessibility
+		// clicks targeting the field name always hit the control below it.
+		ui.Text(c, label).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted).IgnoreInput(true)
+		content()
 		if errText != "" {
 			ui.Text(c, errText).FontSize(em(c, captionSize)).TextColor(c.Theme().Danger)
 		}
@@ -488,7 +509,7 @@ func settingsListSurface(c *ui.Context, content func()) ui.Element {
 }
 
 // modalInsetSurface gives recessed list, code and detail containers inside
-// elevated dialogs a clean depth contrast in both appearances.
+// dialogs a clean depth contrast in both appearances.
 func modalInsetSurface(c *ui.Context) ui.Color {
 	look := studioColors(c)
 	if c.Theme().Dark {

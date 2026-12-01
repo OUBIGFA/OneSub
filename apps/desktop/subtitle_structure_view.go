@@ -204,15 +204,16 @@ func (a *NativeApp) insertSubtitleView(c *ui.Context) {
 		if format := a.activeDocument().Format; format == "ass" || format == "ssa" {
 			step = 0.01
 		}
-		ui.Row(c).Wrap().Gap(em(c, 24)).AlignItems(ui.Start).Children(func() {
+		ui.Row(c).Wrap().Gap(em(c, 20)).AlignItems(ui.Start).Children(func() {
 			timecodeField(c, locales.EditorStart(), &a.insertStart, step, false, nil)
 			timecodeField(c, locales.EditorEnd(), &a.insertEnd, step, false, nil)
 		})
-		ui.Field(c, locales.TabSource(), func() {
-			lobeTextArea(c, &a.insertSource).Height(em(c, 80)).Padding(em(c, 12)).Label(locales.TabSource()).AutoFocus()
+		separator(c)
+		designField(c, locales.TabSource(), func() ui.Element {
+			return lobeTextArea(c, &a.insertSource).Height(em(c, 80)).Padding(em(c, 12)).Radius(em(c, 12)).Label(locales.TabSource()).AutoFocus()
 		})
-		translation := ui.Field(c, locales.SubtitleTranslationOptional(), func() {
-			lobeTextArea(c, &a.insertTranslation).Height(em(c, 80)).Padding(em(c, 12)).Label(locales.SubtitleTranslationOptional())
+		translation := designField(c, locales.SubtitleTranslationOptional(), func() ui.Element {
+			return lobeTextArea(c, &a.insertTranslation).Height(em(c, 80)).Padding(em(c, 12)).Radius(em(c, 12)).Label(locales.SubtitleTranslationOptional())
 		})
 		if a.subtitleTab == 0 {
 			translation.Invisible()

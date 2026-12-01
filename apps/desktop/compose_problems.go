@@ -99,7 +99,7 @@ func (a *NativeApp) composeSubtitleActions(c *ui.Context, issues []composeSubtit
 			ui.Text(c, locales.ComposeResolveSubtitles(len(issues))).TextColor(c.Theme().Warning).FontSize(em(c, captionSize)).Grow(1)
 			lobeButton(c, locales.SubtitleIssuesToggle()).Shrink(0).OnClick(locate)
 		})
-		ui.Scroll(c).Height(em(c, 80)).AlignSelf(ui.Stretch).Children(func() {
+		ui.Scroll(c).Height(em(c, 64)).AlignSelf(ui.Stretch).Children(func() {
 			ui.Column(c).Gap(em(c, 8)).Children(func() {
 				for _, issue := range issues {
 					ui.Text(c, issue.label()).FontSize(em(c, captionSize)).LineHeight(1.4)

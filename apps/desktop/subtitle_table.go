@@ -40,24 +40,31 @@ func subtitleTableWithGuide(c *ui.Context, state *ui.ListState, columns []ui.Tab
 		columns[i].MinWidth = max(columns[i].MinWidth, width+c.Theme().Space(5))
 	}
 	contentColumns := len(columns)
+	look := studioColors(c)
+	normal := c.Theme()
 	// Header alignment is independent of body cells; retain their existing
 	// reading alignment and center only the list's non-subtitle headings.
 	state.HeaderCell = func(header ui.Element, col int) {
+		header.FontSize(em(c, captionSize)).FontWeight(600).TextColor(normal.TextMuted)
 		if col < contentColumns && columns[col].Title != locales.ListColumnText() {
 			header.Justify(ui.Center)
 		}
 	}
 	railWidth := em(c, subtitleNavigationRailSize)
 	columns = append(columns, ui.TableColumn{ID: "navigation-gutter", Width: railWidth, MinWidth: railWidth, Fixed: true})
-	normal := c.Theme()
 	tableTheme := *normal
 	if !c.Preferences().HighContrast {
-		tableTheme.Accent = studioColors(c).rowSelected
+		tableTheme.Accent = look.rowSelected
 		tableTheme.AccentText = normal.Text
 	}
 	state.CellElement = func(target ui.Element, row, col int) {
-		if !c.Preferences().HighContrast && col == 0 && state.Selected != nil && row == *state.Selected {
-			target.InsetShadow(em(c, 3), 0, 0, 0, normal.Accent)
+		if !c.Preferences().HighContrast {
+			selectedRow := state.Selected != nil && row == *state.Selected
+			if col == 0 && selectedRow {
+				target.InsetShadow(em(c, 3), 0, 0, 0, normal.Accent)
+			} else if !selectedRow {
+				target.InsetShadow(0, -1, 0, 0, look.hairline)
+			}
 		}
 		if len(cellMenu) > 0 {
 			cellMenu[0](row, target)

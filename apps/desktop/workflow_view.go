@@ -53,7 +53,7 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 			return
 		}
 		ui.Scroll(c.Key(a.workflowTab)).Grow(1).MinHeight(0).TrackScroll(&a.workflowScroll).Children(func() {
-			ui.Column(c).Padding(em(c, 20), em(c, panelPad), em(c, 32), em(c, panelPad)).Gap(em(c, 32)).Children(func() {
+			ui.Column(c).Padding(em(c, 20), em(c, panelPad), em(c, 32), em(c, panelPad)).Gap(em(c, 20)).Children(func() {
 				if a.workflowTab == 0 {
 					a.recognizeTab(c)
 				} else {
@@ -77,7 +77,7 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 	if hint != "" {
 		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			icon(c, "info").TextColor(c.Theme().TextMuted).Shrink(0)
-			muted(c, hint).Grow(1).MinWidth(0)
+			muted(c, hint).FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
 		})
 	}
 	routed := a.settings.RecognitionMode != recognitionManual
@@ -120,6 +120,7 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 			})
 		})
 	})
+	separator(c)
 	parameterGroup(c, locales.WorkflowOutput(), nil, func() {
 		designField(c, locales.ExportFormat(), func() ui.Element {
 			return idSelect(c, &a.settings.RecognitionFormat, []option{{"srt", "SRT"}, {"vtt", "VTT"}, {"ass", "ASS"}}).Label(locales.ExportFormat()).OnChange(a.saveSettings)
@@ -127,6 +128,7 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 		folderField(c, a.settings.RecognitionDir, locales.RecognitionBesideMedia(), a.busy, a.pickRecognitionDir, func() { a.settings.RecognitionDir = ""; a.saveSettings() })
 		lobeCheckbox(c, &a.settings.ShowSpeakers, locales.SpeakerShow()).OnChange(a.saveSettings)
 	})
+	separator(c)
 	parameterGroup(c, locales.SpeakerTitle(), nil, func() {
 		a.speakerSettings(c, false)
 		if a.settings.Diarize {
@@ -140,6 +142,7 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 	if model, err := models.ByID(a.settings.AsrModel); err == nil && !routed {
 		oneAsr = !model.Sherpa()
 	}
+	separator(c)
 	parameterGroup(c, locales.WorkflowRecognitionAdvanced(), nil, func() {
 		parameterGrid(c, 170, 3, func() {
 			designField(c, locales.SettingsBackend(), func() ui.Element {
@@ -172,7 +175,10 @@ func folderField(c *ui.Context, dir, fallback string, busy bool, choose, reset f
 func folderControls(c *ui.Context, dir, fallback string, busy bool, choose, reset func()) {
 	ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
 		if dir == "" {
-			muted(c, fallback).Grow(1).Basis(em(c, 180)).MinWidth(0)
+			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Grow(1).Basis(em(c, 180)).MinWidth(0).Children(func() {
+				icon(c, "folder-open").TextColor(c.Theme().TextMuted).Shrink(0)
+				muted(c, fallback).FontSize(em(c, captionSize)).SingleLine().Grow(1).MinWidth(0).Tooltip(fallback)
+			})
 		} else {
 			lobeTextInput(c, &dir).ReadOnly(true).Grow(1).Basis(em(c, 180)).MinWidth(0).Label(locales.RecognitionDirectory()).Tooltip(dir)
 		}
@@ -197,6 +203,7 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 			designField(c, locales.TranslationModel(), func() ui.Element { return a.providerModelSelect(c) })
 		})
 	})
+	separator(c)
 	parameterGroup(c, locales.WorkflowTranslationSettings(), nil, func() {
 		parameterGrid(c, 210, 2, func() {
 			designField(c, locales.TranslationTarget(), func() ui.Element {
@@ -209,6 +216,7 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 		})
 		folderField(c, a.settings.TranslationDir, locales.TranslationBesideSource(), a.busy, a.pickTranslationDir, func() { a.settings.TranslationDir = ""; a.saveSettings() })
 	})
+	separator(c)
 	parameterGroup(c, locales.WorkflowTranslationAdvanced(), nil, func() {
 		// Scheduling is a pair of peer fields. Punctuation has its own
 		// group, with the exception field indented under its controlling check.

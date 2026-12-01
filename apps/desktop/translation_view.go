@@ -80,10 +80,8 @@ func (a *NativeApp) translationSettingsView(c *ui.Context) {
 
 func (a *NativeApp) providerModelFields(c *ui.Context) {
 	ui.Column(c.Key("provider-models")).Grow(1).MinHeight(0).Gap(em(c, 12)).Children(func() {
-		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Children(func() {
-			ui.Form(c, func() {
-				ui.Field(c, locales.TranslationModel(), func() { a.providerModelSelect(c) })
-			}).Grow(1).Basis(0).MinWidth(0)
+		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.End).Children(func() {
+			designField(c, locales.TranslationModel(), func() ui.Element { return a.providerModelSelect(c) }).Grow(1).Basis(0).MinWidth(0)
 			lobeSearchField(c, &a.modelQuery, func() { a.modelList.ScrollTo(0, ui.Start) }, func(frame ui.Element) { frame.Grow(1).Basis(0).MinWidth(0) }).Placeholder(locales.TranslationSearchModels()).Label(locales.TranslationSearchModels())
 			iconButton(c, locales.TranslationFetchModels(), "rotate-cw").Disabled(a.modelsLoading || a.settings.ProviderURL == "").OnClick(a.fetchProviderModels)
 		})
@@ -166,7 +164,7 @@ func (a *NativeApp) providerConnectionFields(c *ui.Context) {
 				toolIcon(c.Key("key-visibility"), label, glyph).ColumnStart(1).RowStart(1).JustifySelf(ui.End).AlignSelf(ui.Center).Size(em(c, 28), em(c, 28)).Margin(0, em(c, 4)).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).Disabled(a.settings.Provider() == nil).OnClick(a.toggleProviderKey)
 			})
 			return input
-		})
+		}).Role(ui.RoleGroup).Label("API Key")
 		ui.Row(c).Gap(em(c, 12)).Margin(em(c, 8), 0, 0, 0).AlignItems(ui.Center).Children(func() {
 			muted(c, a.keyStatus).FontSize(em(c, captionSize)).Grow(1)
 			lobeButton(c, locales.TranslationDeleteKey()).Disabled(a.settings.Provider() == nil).OnClick(func() {

@@ -16,7 +16,7 @@ func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) 
 	// Tight panes spend the gap between rows too, preserving list space when
 	// large text makes the always-labelled smart split entry occupy a new row.
 	ui.Column(c).Shrink(0).Label(locales.A11ySubtitleActions()).Children(func() {
-		ui.Row(c).Padding(em(c, 8), em(c, 16)).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(em(c, 12), em(c, 16), em(c, 4), em(c, 16)).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
 			a.proofreadingButton(c, compact, width < em(c, 300))
 			if compact {
 				toolIcon(c, locales.ListImport(), "folder-open").Disabled(a.busy).OnClick(a.pickSubtitle)

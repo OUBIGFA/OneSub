@@ -86,10 +86,10 @@ func timecodeField(c *ui.Context, label string, value *float64, step float64, di
 	}
 	var input ui.Element
 	box.Children(func() {
-		// Form supplies MyGo's native inline label layout. The time field
-		// retains complete text editing and the NumberInput button styling.
-		ui.Form(c, func() {
-			field := ui.Field(c, label, func() {
+		ui.Column(c).Gap(em(c, 4)).Shrink(0).Children(func() {
+			var lbl ui.Element
+			ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
+				lbl = ui.Text(c, label).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
 				ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
 					// Measure the exact text style and own the field's padding. Kit
 					// defaults must not consume the final milliseconds after migration.
@@ -98,7 +98,7 @@ func timecodeField(c *ui.Context, label string, value *float64, step float64, di
 					width = float32(math.Ceil(float64(width + 2*padding + 4)))
 					input = lobeTextInput(c, &draft.text).Width(width).MinWidth(width).Shrink(0).
 						Padding(em(c, 4), padding).FontSize(fontSize).FontFeatures("tnum").NoWrap().
-						Disabled(disabled)
+						Disabled(disabled).LabelledBy(lbl)
 					input.OnTextKey(func(k ui.TextKey) bool {
 						if disabled || k.Mods != 0 || (k.Key != ui.KeyUp && k.Key != ui.KeyDown) {
 							return false
@@ -193,10 +193,9 @@ func timecodeField(c *ui.Context, label string, value *float64, step float64, di
 				})
 			})
 			if draft.invalid {
-				field.Error(locales.EditorTimecodeFormat())
+				ui.Text(c, locales.EditorTimecodeFormat()).FontSize(em(c, captionSize)).TextColor(c.Theme().Danger)
 			}
-			field.Gap(em(c, 4)).AlignItems(ui.Center)
-		}).Shrink(0)
+		})
 	})
 	return input
 }
