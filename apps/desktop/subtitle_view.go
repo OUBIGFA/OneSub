@@ -73,7 +73,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				return
 			}
 			tab := a.subtitleTab
-			if lobeTabs(c, &tab, locales.TabOriginal(), locales.TabRebuilt()).Label(locales.A11ySubtitleTabs()).Changed() {
+			if lobeTabs(c, &tab, locales.TabOriginal(), a.translationTrackLabel()).Label(locales.A11ySubtitleTabs()).Changed() {
 				a.changeSubtitleTab(tab)
 			}
 		}, nil)
@@ -84,6 +84,9 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 			label := locales.ListEmpty()
 			if a.subtitleTab == 1 {
 				label = locales.ListRebuiltEmpty()
+				if a.translationTrackLabel() == locales.TabTranslation() {
+					label = locales.ListTranslationEmpty()
+				}
 			}
 			empty := ui.Column(c).Grow(1).Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() {
 				ui.Icon(c, icons["scroll-text"]).Size(em(c, 28), em(c, 28)).TextColor(c.Theme().TextMuted)

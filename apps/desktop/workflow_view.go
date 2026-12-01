@@ -202,7 +202,7 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 				languageSelect(c, &a.settings.TargetLanguage, targetLanguages(), a.busy).Label(locales.TranslationTarget()).OnChange(a.saveSettings)
 			})
 		}, func() {
-			ui.Field(c, locales.TranslationStyle(), func() { a.styleSelect(c).Disabled(a.busy) }).Error(a.profilesError)
+			ui.Field(c, locales.TranslationStyle(), func() { a.styleSelect(c).Disabled(a.busy || !a.settings.OptimizeTimeline) }).Error(a.profilesError)
 		})
 		folderField(c, a.settings.TranslationDir, locales.TranslationBesideSource(), a.busy, a.pickTranslationDir, func() { a.settings.TranslationDir = ""; a.saveSettings() })
 	})

@@ -252,6 +252,7 @@ func TestTranslateStreamsEveryBatchWithItsRules(t *testing.T) {
 	doc.Cues[8].ReadOnly = true
 	doc.Cues[8].Text = "DRAWING_NEVER_SEND"
 	f, config := serve(t, ok)
+	config.OptimizeTimeline, doc.Format = true, "vtt"
 	var events []Event
 	config.Observe = func(ev Event) { events = append(events, ev) }
 	result, err := Translate(context.Background(), config, doc)
@@ -546,6 +547,7 @@ func TestLongSourceIsReadIntoASummary(t *testing.T) {
 		}
 		return "", "stop", 0
 	})
+	config.OptimizeTimeline, doc.Format = true, "vtt"
 	if _, err := Translate(context.Background(), config, doc); err != nil {
 		t.Fatal(err)
 	}
@@ -574,8 +576,11 @@ func TestStylesAddTheirReferences(t *testing.T) {
 		{"3d", "en", []string{"## references/asd-ste100-subtitles.md"}, []string{"## references/glossary-3d-zh.md", "## references/style-zh.md"}},
 	} {
 		f, config := serve(t, ok)
+		config.OptimizeTimeline = true
 		config.ProfileID, config.TargetLanguage = c.style, c.target
-		if _, err := Translate(context.Background(), config, testDocument(1)); err != nil {
+		doc := testDocument(1)
+		doc.Format = "vtt"
+		if _, err := Translate(context.Background(), config, doc); err != nil {
 			t.Fatal(err)
 		}
 		system := f.seen()[0].System
@@ -647,8 +652,10 @@ func TestResponsesProtocolStreams(t *testing.T) {
 		fmt.Fprintf(w, "event: done\ndata: %s\n\n", end)
 	}))
 	defer server.Close()
-	config := Config{Endpoint: server.URL + "/v1", API: APIResponses, Model: "protocol-test", TargetLanguage: "zh-CN", SkillRoot: os.Getenv("ONESUB_SKILL_ROOT"), Client: server.Client(), MaxRequests: 10}
-	result, err := Translate(context.Background(), config, testDocument(2))
+	config := Config{OptimizeTimeline: true, Endpoint: server.URL + "/v1", API: APIResponses, Model: "protocol-test", TargetLanguage: "zh-CN", SkillRoot: os.Getenv("ONESUB_SKILL_ROOT"), Client: server.Client(), MaxRequests: 10}
+	doc := testDocument(2)
+	doc.Format = "vtt"
+	result, err := Translate(context.Background(), config, doc)
 	if err != nil || requests != 2 || result.Document.Cues[1].Text != "译文 1" || result.Report.InputTokens != 20 {
 		t.Fatal(err, requests, result.Report)
 	}

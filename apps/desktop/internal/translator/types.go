@@ -17,7 +17,8 @@ type Config struct {
 	// ProfileID is the translation style; ProfilesDir holds the user's own.
 	ProfileID, ProfilesDir string
 	// OptimizeTimeline rebuilds an ordinary SRT's timeline by sense groups
-	// before translating (see segment.go).
+	// before translating (see segment.go). When false, batches translate
+	// original cues directly, without context, style workflow or reading budgets.
 	Punctuation      *subtitle.PunctuationOptions // local output only; never sent to the service
 	OptimizeTimeline bool
 	OnlyMissing      bool         // explicit continuation of an accepted partial track

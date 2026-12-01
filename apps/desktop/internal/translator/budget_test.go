@@ -17,7 +17,8 @@ func TestBudgetTravelsThroughRetries(t *testing.T) {
 		}
 		return translated(s), "stop", 0
 	})
-	doc := subtitle.Document{Format: "srt", Cues: []subtitle.Cue{{ID: "one", Text: "Source text", StartMs: 1000, EndMs: 1200}}}
+	config.OptimizeTimeline = true
+	doc := subtitle.Document{Format: "vtt", Cues: []subtitle.Cue{{ID: "one", Text: "Source text", StartMs: 1000, EndMs: 1200}}}
 	result, err := Translate(context.Background(), config, doc)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +54,8 @@ func TestBudgetTravelsThroughRetries(t *testing.T) {
 
 func TestBudgetClockInvalidatesCache(t *testing.T) {
 	f, config := serve(t, ok)
-	doc := subtitle.Document{Format: "srt", Cues: []subtitle.Cue{{ID: "one", Text: "Source text", StartMs: 0, EndMs: 1000}}}
+	config.OptimizeTimeline = true
+	doc := subtitle.Document{Format: "vtt", Cues: []subtitle.Cue{{ID: "one", Text: "Source text", StartMs: 0, EndMs: 1000}}}
 	if _, err := Translate(context.Background(), config, doc); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +71,8 @@ func TestBudgetClockInvalidatesCache(t *testing.T) {
 
 func TestBudgetLegacyResumeAndSelected(t *testing.T) {
 	f, config := serve(t, ok)
-	doc := subtitle.Document{Format: "srt", Cues: []subtitle.Cue{{ID: "one", Text: "Source text", StartMs: 0, EndMs: 3000}}}
+	config.OptimizeTimeline = true
+	doc := subtitle.Document{Format: "vtt", Cues: []subtitle.Cue{{ID: "one", Text: "Source text", StartMs: 0, EndMs: 3000}}}
 	first, err := Translate(context.Background(), config, doc)
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +95,7 @@ func TestBudgetLegacyResumeAndSelected(t *testing.T) {
 	if _, err = TranslateSelected(context.Background(), config, doc, []string{"one"}); err != nil {
 		t.Fatal(err)
 	}
-	if last := f.seen()[len(f.seen())-1]; last.Payload.Units[0].ReadingBudget == nil {
-		t.Fatal("selected translation lost budget")
+	if last := f.seen()[len(f.seen())-1]; last.Payload.Units[0].ReadingBudget != nil {
+		t.Fatal("selected translation sent a reading budget")
 	}
 }

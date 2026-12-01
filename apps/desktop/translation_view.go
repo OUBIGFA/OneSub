@@ -250,7 +250,7 @@ func (a *NativeApp) styleSelect(c *ui.Context) ui.Element {
 	for _, p := range a.translationProfiles {
 		options = append(options, option{p.ID, profileName(p)})
 	}
-	return idSelect(c, &a.settings.TranslationProfile, options).Label(locales.TranslationStyle()).OnChange(func() {
+	return idSelect(c, &a.settings.TranslationProfile, options).Disabled(!a.settings.OptimizeTimeline).Label(locales.TranslationStyle()).OnChange(func() {
 		a.profilesError = ""
 		a.saveSettings()
 	})

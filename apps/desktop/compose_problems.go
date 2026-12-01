@@ -21,7 +21,7 @@ type composeSubtitleIssue struct {
 func (issue composeSubtitleIssue) label() string {
 	track := locales.TabOriginal()
 	if issue.track == 1 {
-		track = locales.TabRebuilt()
+		track = locales.TabTranslation()
 	}
 	return locales.ComposeSubtitleIssue(track, issue.number, subtitleProblemDetails(issue.problems))
 }

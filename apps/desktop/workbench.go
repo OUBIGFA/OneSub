@@ -4,6 +4,7 @@ import (
 	"reflect"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
 )
 
@@ -62,6 +63,46 @@ func (a *NativeApp) hasRebuiltSubtitles() bool {
 		}
 	}
 	return a.snapshot.SourceDocument.Cues != nil && !reflect.DeepEqual(a.snapshot.Document.Cues, a.snapshot.SourceDocument.Cues)
+}
+
+func (a *NativeApp) hasOptimizedTimeline() bool {
+	if a.snapshot == nil {
+		return false
+	}
+	doc, source := a.snapshot.Document, a.snapshot.SourceDocument
+	if optimizedTimeline(doc) {
+		return true
+	}
+	if source.Cues == nil {
+		return false
+	}
+	// A later deletion can remove the last cue carrying AI provenance. The
+	// resulting working timeline still differs from the retained original.
+	if len(doc.Cues) != len(source.Cues) {
+		return true
+	}
+	for i, cue := range doc.Cues {
+		original := source.Cues[i]
+		if cue.ID != original.ID || cue.StartMs != original.StartMs || cue.EndMs != original.EndMs {
+			return true
+		}
+	}
+	return false
+}
+
+// The result's persisted provenance decides its label. Changing the switch
+// for the next task must not rename an existing original-timeline translation.
+func (a *NativeApp) translationTrackLabel() string {
+	optimized := a.settings.OptimizeTimeline
+	if a.translationLive != nil && a.translationTask != nil {
+		optimized = a.translationTask.Config.OptimizeTimeline
+	} else if a.hasRebuiltSubtitles() {
+		optimized = a.hasOptimizedTimeline()
+	}
+	if optimized {
+		return locales.TabRebuilt()
+	}
+	return locales.TabTranslation()
 }
 
 // subtitleCounts describes the actual complete tracks, independently of the

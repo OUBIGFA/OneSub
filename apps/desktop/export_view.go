@@ -16,11 +16,18 @@ import (
 // Provenance comes from persisted cue metadata, never the next task's switch.
 // SourceCueIDs survives source edits and retranslating an already optimized
 // timeline even when that pass replaces SourceRange with an unchanged range.
-func translationOutputLabel(doc subtitle.Document) string {
+func optimizedTimeline(doc subtitle.Document) bool {
 	for _, cue := range doc.Cues {
 		if len(cue.SourceCueIDs) > 0 || cue.SourceRange != nil && cue.SourceRange.Reason != "" {
-			return locales.OutputTranslation(locales.OutputOptimized())
+			return true
 		}
+	}
+	return false
+}
+
+func translationOutputLabel(doc subtitle.Document) string {
+	if optimizedTimeline(doc) {
+		return locales.OutputTranslation(locales.OutputOptimized())
 	}
 	return locales.OutputTranslation(locales.OutputOriginal())
 }
@@ -30,9 +37,13 @@ func (a *NativeApp) outputModes() []option {
 	if a.snapshot != nil {
 		doc = a.snapshot.Document
 	}
+	sourceLabel := locales.OutputWorkingSource()
+	if optimizedTimeline(doc) {
+		sourceLabel = locales.OutputRebuiltSource()
+	}
 	return []option{
 		{"original", locales.TabOriginal()},
-		{"source", locales.OutputRebuiltSource()},
+		{"source", sourceLabel},
 		{"translation", translationOutputLabel(doc)},
 		{"bilingual", locales.OutputBilingual()},
 	}

@@ -201,6 +201,25 @@ func ValidateTranslation(base, candidate Document, allowMissing ...bool) error {
 	if base.Format != candidate.Format || base.Original != candidate.Original {
 		return errors.New(locales.ErrTranslationFormat())
 	}
+	// Direct translations preserve all source metadata, including an existing
+	// provenance range. Validate them without rebuilding an identity timeline.
+	if len(base.Cues) == len(candidate.Cues) {
+		direct := true
+		for i, source := range base.Cues {
+			got := candidate.Cues[i]
+			want := source
+			if !source.ReadOnly && !source.TextLocked && !(len(allowMissing) > 0 && allowMissing[0] && got.MissingTranslation()) {
+				want.TranslationSource, want.Translated, want.Text = SourceText(source), true, got.Text
+				if strings.TrimSpace(got.Text) == "" || len(got.Text) > 24000 {
+					direct = false
+				}
+			}
+			direct = direct && reflect.DeepEqual(want, got)
+		}
+		if direct {
+			return nil
+		}
+	}
 	atoms, err := TimelineAtoms(base)
 	if err != nil {
 		return err

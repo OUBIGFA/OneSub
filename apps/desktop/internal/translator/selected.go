@@ -19,9 +19,8 @@ func TranslateSelected(ctx context.Context, config Config, document subtitle.Doc
 	if len(selected) == 0 {
 		return Result{}, errors.New(locales.ErrNothingToTranslate())
 	}
-	include := make([]bool, len(document.Cues))
 	found := 0
-	for i, cue := range document.Cues {
+	for _, cue := range document.Cues {
 		if !selected[cue.ID] {
 			continue
 		}
@@ -29,25 +28,22 @@ func TranslateSelected(ctx context.Context, config Config, document subtitle.Doc
 			return Result{}, errors.New(locales.ErrEditProtected())
 		}
 		found++
-		for j := max(0, i-neighbors); j <= min(len(include)-1, i+neighbors); j++ {
-			include[j] = true
-		}
 	}
 	if found != len(selected) {
 		return Result{}, errors.New(locales.ErrCuePosition())
 	}
 	input := document
 	input.Cues = nil
-	for i, cue := range document.Cues {
-		if !include[i] || cue.ReadOnly {
+	for _, cue := range document.Cues {
+		if !selected[cue.ID] {
 			continue
 		}
 		cue.Text = subtitle.SourceText(cue)
-		cue.TextLocked = !selected[cue.ID]
+		cue.TextLocked = false
 		input.Cues = append(input.Cues, cue)
 	}
 	// An explicit new attempt must not silently replay an old paid answer or
-	// rebuild the user's timing. Context is bounded before entering the engine.
+	// rebuild the user's timing. Unselected cues never enter the request.
 	config.OptimizeTimeline, config.CacheDir, config.Resume = false, "", nil
 	result, err := Translate(ctx, config, input)
 	if err != nil {

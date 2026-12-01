@@ -43,7 +43,7 @@ func TestSelectedTranslationBoundsContextKeepsMetadataAndRequestsAgain(t *testin
 		t.Fatal("mutated input or replayed cache", f.seen())
 	}
 	for _, request := range f.seen() {
-		if request.Operation != "translate" || len(request.Payload.Units) != 2 {
+		if request.Operation != "translate" || len(request.Payload.Units) != 2 || request.Payload.Context != nil || len(request.Payload.Neighbors) != 0 {
 			t.Fatal("rebuilt or translated neighbors", request)
 		}
 		for _, line := range append(append([]unitLine{}, request.Payload.Units...), request.Payload.Neighbors...) {

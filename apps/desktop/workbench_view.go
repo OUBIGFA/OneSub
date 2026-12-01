@@ -289,7 +289,11 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 		counts = append(counts, locales.StatusOriginalCount(original))
 	}
 	if optimized > 0 {
-		counts = append(counts, locales.StatusOptimizedCount(optimized))
+		label := locales.StatusTranslationCount(optimized)
+		if a.hasOptimizedTimeline() {
+			label = locales.StatusOptimizedCount(optimized)
+		}
+		counts = append(counts, label)
 	}
 	// The 24-DIP actions fit inside the 32-DIP bar with four DIP above/below.
 	// Keep the same inset for icon-only and labelled actions at every text scale.

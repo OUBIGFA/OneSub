@@ -33,7 +33,7 @@ func (e *engine) translateAll(ctx context.Context, units []subtitle.Cue, todo []
 		// A full batch ends where a sentence does, so one sentence is not
 		// translated half in each of two requests. The last quarter of the
 		// batch is searched, the latest end first; with none, the cut stays.
-		if end < len(todo) {
+		if !e.plain && end < len(todo) {
 			for cut := end; cut > start+max(1, (end-start)*3/4); cut-- {
 				if sentenceEnd(units[todo[cut-1]].Text) {
 					end = cut
@@ -153,18 +153,20 @@ func (e *engine) translateUnits(ctx context.Context, units []subtitle.Cue, group
 	}
 	// Neighbors give the batch its surroundings; those before it carry the
 	// translations already accepted, for continuity.
-	e.mu.Lock()
-	for i := max(0, group[0]-neighbors); i < min(len(units), group[len(group)-1]+neighbors+1); i++ {
-		if _, inGroup := ids[unitID(i)]; inGroup || units[i].ReadOnly {
-			continue
+	if !e.plain {
+		e.mu.Lock()
+		for i := max(0, group[0]-neighbors); i < min(len(units), group[len(group)-1]+neighbors+1); i++ {
+			if _, inGroup := ids[unitID(i)]; inGroup || units[i].ReadOnly {
+				continue
+			}
+			line := unitLine{ID: unitID(i), Text: units[i].Text, Speaker: units[i].Speaker}
+			if i < group[0] {
+				line.Translation = e.accepted[i]
+			}
+			payload.Neighbors = append(payload.Neighbors, line)
 		}
-		line := unitLine{ID: unitID(i), Text: units[i].Text, Speaker: units[i].Speaker}
-		if i < group[0] {
-			line.Translation = e.accepted[i]
-		}
-		payload.Neighbors = append(payload.Neighbors, line)
+		e.mu.Unlock()
 	}
-	e.mu.Unlock()
 	system, err := e.system("translate", translateOperation)
 	if err != nil {
 		return nil, nil, err

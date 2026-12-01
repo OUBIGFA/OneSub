@@ -1,4 +1,8 @@
 {
+  "statusTranslationCount": "Translated: {count}",
+  "@statusTranslationCount": {"placeholders":{"count":{"type":"int"}}},
+  "outputWorkingSource": "Source text",
+  "listTranslationEmpty": "No translation yet",
   "errSizeValue": "Enter a size in KB, MB or GB, using whole bytes and no more than 1000 GB",
   "errSizeOptions": "Invalid size export options",
   "errSizeMp4Subtitles": "Choose MKV to preserve these subtitle tracks, or remove subtitles",

@@ -14,6 +14,10 @@ type ReadingBudget struct {
 
 func (e *engine) translationUnit(index int, cue subtitle.Cue) unitLine {
 	line := unitLine{ID: unitID(index), Text: cue.Text, Speaker: cue.Speaker}
+	if e.plain {
+		line.Speaker = nil
+		return line
+	}
 	if e.budgetVersion == 0 {
 		return line
 	}
