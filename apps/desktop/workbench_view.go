@@ -175,7 +175,9 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 	// inspector's fixed action and title. User proportions stay unchanged.
 	workflowMinimum := em(c, 250)
 	titleWidth, _ := c.MeasureText(0, ui.Span{Text: locales.TranslationOptimizeTimeline(), Size: em(c, bodySize), Weight: 500})
-	workflowMinimum = max(workflowMinimum, float32(math.Ceil(float64(titleWidth+em(c, 2*panelPad+iconSize+controlGap)))))
+	// The timeline button also needs its own padding and one-DIP border
+	// around the icon, gap and complete single-line title.
+	workflowMinimum = max(workflowMinimum, float32(math.Ceil(float64(titleWidth+em(c, 2*panelPad+24+iconSize+controlGap)+2))))
 	for _, label := range []string{locales.WorkflowStartRecognize(), locales.WorkflowStartTranslate()} {
 		w, _ := c.MeasureText(0, ui.Span{Text: label, Weight: 500})
 		workflowMinimum = max(workflowMinimum, float32(math.Ceil(float64(w+em(c, 2*panelPad+32+iconSize+8)+2))))

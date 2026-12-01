@@ -71,7 +71,7 @@ func TestCompactWorkflowLabelsRemainWhole(t *testing.T) {
 						insideRedesign(t, tt, locales.A11yWorkflowColumn(), locales.WorkflowRecognize(), locales.WorkflowTranslate())
 						if tab == 1 {
 							choice, _ := tt.Find(locales.TranslationOptimizeTimeline())
-							if choice.W+.01 < titleWidth+24*scale+2 {
+							if choice.W+.01 < titleWidth+(24+iconSize+controlGap)*scale+2 {
 								t.Fatal("timeline title cannot fit on one line", choice, titleWidth)
 							}
 						}

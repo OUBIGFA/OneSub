@@ -158,8 +158,9 @@ func TestTimelineFeatureToggleIsProminentAndNative(t *testing.T) {
 						a.workflowTab = 1
 						w := int(float32(width) * scale)
 						tt := settled(func(c *ui.Context) {
-							theme, _ := studioTheme(c.Theme(), c.Preferences().HighContrast)
-							c.SetTheme(&theme)
+							// Use the production appearance transition so captures cannot
+							// retain light fills underneath the first dark-frame text.
+							applyStudioTheme(c)
 							a.workflowPanel(c)
 						}, w, int(850*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale})
@@ -169,28 +170,28 @@ func TestTimelineFeatureToggleIsProminentAndNative(t *testing.T) {
 						}
 						checked := func() bool {
 							for _, node := range tt.AccessAll() {
-								if node.Name == locales.TranslationOptimizeTimeline() && node.Role == ui.RoleCheckBox {
+								if node.Name == locales.TranslationOptimizeTimeline() && node.Role == ui.RoleToggleButton {
 									return node.Checked
 								}
 							}
-							t.Fatal("timeline setting is not a native checkbox")
+							t.Fatal("timeline setting is not a native toggle button")
 							return false
 						}
 						start, _ := tt.Find(locales.WorkflowStartTranslate())
 						service, _ := tt.Find(locales.WorkflowAIService())
-						if !ok || feature.X < 0 || feature.X+feature.W > float32(w) || feature.W < float32(w)*0.85 || feature.H < 40*scale || feature.Y <= start.Y || feature.Y+feature.H >= service.Y {
+						if !ok || feature.X < 0 || feature.X+feature.W > float32(w) || feature.W < float32(w)*0.85 || feature.H < 88*scale || feature.Y <= start.Y || feature.Y+feature.H >= service.Y {
 							t.Fatal("feature is not prominently before secondary parameters", feature, start, service)
 						}
 						// The output track name is visible beside the choice, in either
 						// state, rather than hidden in a tooltip or changed by a toggle.
 						hintLabel := locales.TranslationOptimizeTimelineHint(locales.TabRebuilt())
 						hint, found := tt.Find(hintLabel)
-						if !found || hint.W <= 0 || hint.H <= 0 || hint.X < feature.X-1 || hint.X+hint.W > feature.X+feature.W+1 || hint.Y < feature.Y+feature.H-1 || hint.Y+hint.H > service.Y {
+						if !found || hint.W <= 0 || hint.H <= 0 || hint.X < feature.X-1 || hint.X+hint.W > feature.X+feature.W+1 || hint.Y < feature.Y || hint.Y+hint.H > feature.Y+feature.H {
 							t.Fatal("result explanation is missing or clipped", hint, feature, service)
 						}
 						before := a.settings.OptimizeTimeline
 						if checked() != before {
-							t.Fatal("checkbox does not reflect the stored preference")
+							t.Fatal("toggle button does not reflect the stored preference")
 						}
 						if err := tt.Click(locales.TranslationOptimizeTimeline()); err != nil {
 							t.Fatal(err)
@@ -223,6 +224,7 @@ func TestTimelineFeatureToggleIsProminentAndNative(t *testing.T) {
 						if scale == 1 {
 							captureRedesign(t, tt, fmt.Sprintf("timeline-feature-%s-%d", language, width))
 							tt.SetDark(true)
+							checkDarkControls(t, tt, auditControls(tt))
 							captureRedesign(t, tt, fmt.Sprintf("timeline-feature-%s-%d-dark", language, width))
 						}
 					})
