@@ -1,7 +1,8 @@
 # Third-party source and build material
 
-Keep these source-material archives and SHA-256 files locally for distribution
-compliance. They are not approved GitHub Release attachments:
+The following source archives belong to version 0.1.0. Keep them and their
+SHA-256 files locally. For later builds, match source materials to the
+component versions in the build's manifests.
 
 - `OneSub-0.1.0-third-party-media-source.tar.gz`;
 - `OneSub-0.1.0-third-party-runtime-source.tar.gz`.
@@ -48,7 +49,7 @@ and locked Cargo inputs; its source/patch definitions remain in the checkout.
 
 ## Build boundary
 
-Use `build/build-windows.ps1 -ReleaseTag '0.1.4'` after preparing the recorded
+Use `build/build-windows.ps1` for a local build after preparing the recorded
 toolchains and staging the reviewed source. The entry verifies the fixed Bun
 executable/revision, uses the local Go toolchain and records the staged Git tree.
 The product update signing secret is not part of source material; a local

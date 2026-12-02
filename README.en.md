@@ -16,7 +16,7 @@ Local-first subtitle workbench: transcribe, split, translate, proofread, process
 
 ## What OneSub is
 
-OneSub imports media, transcribes speech, translates, edits, previews, and exports subtitles in one workbench. Traditional subtitle tools translate source lines one by one. Source segments often cut one sentence into several cues. The translation keeps those cuts, and the timeline goes wrong. OneSub regroups dialogue into sense groups first. It then aligns text to word-level time evidence. OneSub keeps the original and optimized subtitle tracks separate.
+OneSub imports media, transcribes speech, translates, edits, previews, and exports subtitles in one workbench. Standard translation keeps the original cue boundaries and times. If a sentence spans several short cues, enable "Rebuild timing by sense groups". OneSub saves the result in a separate optimized track.
 
 Local recognition, editing, and export need no cloud account. Translation uses the AI service that you configure.
 
@@ -57,10 +57,10 @@ Workflow: **Import → Transcribe → Rebuild timing → Translate and review �
 
 ### Translation and review
 
-- **Controlled translation**: Use full-video context, custom glossaries, and per-cue checks. Never fill missing translations with source text. Protect negation, numbers, units, and literal strings.
-- **Styles and credentials**: Choose from 8 built-in domain styles or add custom `SKILL.md` styles. Save API keys in Windows Credential Manager.
+- **Controlled translation**: Use custom glossaries and per-cue checks. Never fill missing translations with source text. Protect negation, numbers, units, and literal strings.
+- **Styles and credentials**: When rebuilding timing, choose from 8 built-in domain styles or add custom `SKILL.md` styles. Save API keys in Windows Credential Manager.
 - **Resumable translation**: Keep completed batches after an interruption. Retry, locate, or skip remaining untranslated cues.
-- **Retranslation and proofreading**: Retranslate selected cues with surrounding context and compare results side by side. Use literal find and replace, issue locator, proofreading mode, and a draggable length guide.
+- **Retranslation and proofreading**: Select the cues to retranslate. Compare the new translations with the originals before replacing them. Use literal find and replace, issue locator, proofreading mode, and a draggable length guide.
 - **Format protection**: Import SRT, VTT, ASS, and SSA while keeping ASS layout. Export original, optimized, translated, or bilingual subtitles, or plain TXT without timestamps.
 
 ### Recognition and batch processing
@@ -84,8 +84,8 @@ Workflow: **Import → Transcribe → Rebuild timing → Translate and review �
 
 | Item | Traditional tools | OneSub |
 | --- | --- | --- |
-| Segmentation | Keeps source cuts | Regroups by sense group; cuts on word boundaries |
-| Timeline | Inherits lines; translation drifts from speech | Aligns text to word-level time evidence |
+| Segmentation | Keeps source cuts | Keeps source cuts or regroups cues by sense |
+| Timeline | Inherits lines; translation drifts from speech | Aligns new cuts to words when rebuilding with word timings |
 | Original subtitle | Overwritten by translation | Keeps original, optimized, and translated tracks separate |
 | Failed translation | Often fills source text | Never fills source text; retries and flags missing items |
 | Manual edits | Lost on re-translation | AI never overwrites locked edits |
@@ -98,10 +98,12 @@ Workflow: **Import → Transcribe → Rebuild timing → Translate and review �
 
 ## Download
 
-Download `OneSub-0.1.4-Setup.exe` from [Releases](https://github.com/OUBIGFA/OneSub/releases), then run the installer.
+Download the installer from the [latest stable release](https://github.com/OUBIGFA/OneSub/releases/latest). The file name follows the pattern `OneSub-<version>-Setup.exe`.
 
-- Version 0.1.4, Windows x64 only. The installer has no Windows Authenticode signature, so Windows may show a security prompt.
+- The installer supports Windows x64. Windows may show a security prompt because the installer has no Windows Authenticode signature.
 - Check the Release page for the installer size. Download recognition models on demand (several hundred MB to several GB). You can change the model folder.
+
+Release 0.1.4 includes neighboring cues when retranslating a selection. On the main branch after 0.1.4, selection requests send only the selected source cues. Standard translation sends only the current batch of cues. Rebuilding timing still uses context from the full subtitle file.
 
 ## System requirements
 
@@ -111,7 +113,7 @@ Download `OneSub-0.1.4-Setup.exe` from [Releases](https://github.com/OUBIGFA/One
 
 ## Quick start
 
-1. Drop a video into the window. It plays immediately.
+1. Drop a video into the window. It is ready to play.
 2. Click "One-click transcribe & translate". Follow the prompts to choose a recognition model and add an AI service.
 3. Edit and review cues in the subtitle list and editor panel.
 4. Click "Export subtitles", or click "Export video".

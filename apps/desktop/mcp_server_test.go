@@ -15,6 +15,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
+	"github.com/egoist/mygo"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -177,6 +178,9 @@ func TestMCPTranslationSavesAndResumes(t *testing.T) {
 // An MCP client, the official SDK's, sees OneSub's tools with their
 // schemas and calls them; a bad call is a tool error, not a crash.
 func TestMCPServerTools(t *testing.T) {
+	previous := mygo.App.Version()
+	mygo.App.SetVersion("7.8.9")
+	t.Cleanup(func() { mygo.App.SetVersion(previous) })
 	data := t.TempDir()
 	server, err := newMCPServer(t.TempDir(), data, os.Getenv("ONESUB_FFMPEG"))
 	if err != nil {
@@ -193,8 +197,9 @@ func TestMCPServerTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer session.Close()
-	if session.InitializeResult().ServerInfo.Name != "onesub" {
-		t.Fatal(session.InitializeResult().ServerInfo)
+	info := session.InitializeResult().ServerInfo
+	if info.Name != "onesub" || info.Version != "7.8.9+"+BuildNumber {
+		t.Fatalf("unexpected MCP server identity: %+v", info)
 	}
 	tools, err := session.ListTools(ctx, nil)
 	if err != nil {

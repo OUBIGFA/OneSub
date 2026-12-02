@@ -19,7 +19,6 @@ import (
 )
 
 const repositoryURL = "https://github.com/OUBIGFA/OneSub"
-const productVersion = "0.1.0"
 
 type updatePhase uint8
 
@@ -278,16 +277,14 @@ var aboutLogo = sync.OnceValue(func() *ui.Bitmap {
 // no bordered cards. Update states share geometry.
 func (a *NativeApp) aboutSettingsView(c *ui.Context) {
 	ui.Column(c).Gap(em(c, sectionGap)).Children(func() {
-		version := a.updates.productVersion
-		if version == "" {
-			version = productVersion
-		}
 		settingsSurface(c, func() {
 			ui.Row(c).Gap(em(c, 16)).Wrap().AlignItems(ui.Center).Children(func() {
 				lobeDisplay.Image(c, aboutLogo(), lobeDisplay.ImageProps{Size: em(c, 48), Contain: true, Variant: lobeDisplay.ImageBorderless, NoPreview: true, Alt: "OneSub"})
 				ui.Column(c).Gap(em(c, 4)).Grow(1).MinWidth(0).Children(func() {
 					designHeading(c, "OneSub", titleSize, 2)
-					muted(c, locales.AboutVersion(version)).FontSize(em(c, captionSize))
+					if version := a.updates.productVersion; version != "" {
+						muted(c, locales.AboutVersion(version)).FontSize(em(c, captionSize))
+					}
 				})
 				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
 					icon(c, "github").TextColor(c.Theme().TextMuted).Shrink(0)

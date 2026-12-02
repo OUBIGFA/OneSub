@@ -21,6 +21,7 @@ func TestAboutUsesNativeSettingsAndRemembersAutomaticUpdates(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%d/%g", language, width, scale), func(t *testing.T) {
 					inLocale(t, language, func() {
 						a := nativeForTest(t)
+						a.updates.productVersion = "7.8.9"
 						a.settingsOpen = true
 						tt := settled(a.view, int(float32(width)*scale), int(640*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
@@ -31,10 +32,10 @@ func TestAboutUsesNativeSettingsAndRemembersAutomaticUpdates(t *testing.T) {
 							if err := tt.Click(locales.SettingsAbout()); err != nil {
 								t.Fatal(err)
 							}
-							if a.settingsTab != 6 || !tt.HasText(repositoryURL) || !tt.HasText("GitHub") || !tt.HasText(locales.AboutVersion("0.1.0")) {
+							if a.settingsTab != 6 || !tt.HasText(repositoryURL) || !tt.HasText(locales.AboutVersion("7.8.9")) {
 								t.Fatal("About is not a dedicated native page", tt.Texts())
 							}
-							insideRedesign(t, tt, locales.A11ySettingsContent(), locales.AboutCheckUpdates(), locales.AboutAutoUpdate(), repositoryURL, "GitHub", locales.AboutUpdateStatus())
+							insideRedesign(t, tt, locales.A11ySettingsContent(), locales.AboutCheckUpdates(), locales.AboutAutoUpdate(), repositoryURL, locales.AboutUpdateStatus())
 							if err := tt.Click(repositoryURL); err != nil {
 								t.Fatal(err)
 							}

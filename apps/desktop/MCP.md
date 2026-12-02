@@ -4,6 +4,8 @@
 
 服务使用 OneSub 保存的模型、翻译服务和样式配置，每次调用重新读取配置；不会打开工作台，也不会修改正在打开的桌面工程
 
+本页面向当前主分支。使用正式版 0.1.4 时，请查阅[随该版本发布的指南](https://github.com/OUBIGFA/OneSub/blob/0.1.4/apps/desktop/MCP.md)。连接后可用 `tools/list` 核对当前服务支持的工具和参数。
+
 ## 工具
 
 | 工具 | 用途 |
@@ -12,6 +14,7 @@
 | `list_languages` | 查询识别与翻译使用的语言 ID |
 | `inspect_media` | 查询时长、音视频流、字幕流和画面比例 |
 | `transcribe_media` | 使用本地模型生成 SRT、VTT 或 ASS |
+| `annotate_speakers` | 分析本地音频，为已有字幕标注说话人 |
 | `translate_subtitles` | 使用已配置的服务翻译字幕，并检查输出 |
 | `read_subtitles` | 分页读取字幕文字、时间、保护状态和文件 SHA-256 |
 | `check_subtitles` | 检查序列化、时间重叠、过长、过快和过短字幕 |
@@ -54,7 +57,14 @@
 
 `convert_subtitles` 从输出扩展名确定格式，TXT 只作为导出格式；ASS 使用 SmartSub 模块与已保存样式，导入的 ASS 保留排版；转换到 SRT、VTT 或 TXT 时，目标格式无法表达的样式不保留
 
-`compose_video` 的 `mode` 为 `soft` 或 `hard`；`quality` 为 `near-lossless`、`high` 或 `compact`，默认 `near-lossless`，使用 10-bit SVT-AV1 与 XPSNR 自动寻优 CRF，只影响硬字幕编码；软字幕复制视频流；`sample: true` 生成前 5 秒样片；字幕语言未知时默认 `und`
+`compose_video` 在 `mode=soft` 时复制视频流。在 `mode=hard` 时，`encoder` 决定可选的 `quality`。
+
+| 硬字幕编码器 | 可选画质 | 默认画质 |
+| --- | --- | --- |
+| `cpu`（默认，SVT-AV1）或 `gpu` | `near-lossless`、`high`、`compact` | `near-lossless` |
+| `cpu-h264` | `crf18`、`crf20`、`crf23` | `crf20` |
+
+设置 `sample: true` 可生成前 5 秒样片。省略字幕语言时，服务使用 `und`。
 
 ## 长任务与错误
 
@@ -72,6 +82,6 @@
 
 `annotate_speakers` 接受 `media_path`、`subtitle_path`、可选的 `speaker_count`、`show_speakers` 和 `output_dir`。它分析本地音频并对应到已有字幕，不重新识别文字，也不改变原文件。结果返回新字幕路径及 `speaker_artifact`，后者是包含完整 Document、说话人时段和归属的内部 JSON 文件，不会自动写到媒体目录。未知与多人重叠不是已确认的单人身份。
 
-翻译请求自动根据每条正式字幕的时长与目标语言给出软阅读预算。正常批次、重试和选中重译共用规则，预算不允许删除事实或修改时间，已锁定的人工内容保持受保护。
+关闭“按意群重建时间轴”时，普通翻译按批发送原字幕，按编号写回译文。开启重建时，新任务会附带每条字幕的显示时长和阅读预算。旧重建任务恢复时沿用原任务的预算规则。
 
 后续 `translate_subtitles` 可传入返回的 `speaker_artifact`，译文结果会返回新的对应产物。`compose_video` 支持 `speaker_artifact` 和 `show_speakers`。产物必须逐条匹配输入字幕的文字和时间，否则明确报错，不能套用到其他修订。需要保留结构化标签时，识别和标注阶段先保持 `show_speakers=false`，到最终合成再选择显示姓名。
