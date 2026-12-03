@@ -475,6 +475,7 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 			})
 			selected := slices.Index(rows, r.selected)
 			r.list.Selected = &selected
+			r.list.KeepAccent = true // Keep the existing comparison tint while editing elsewhere.
 			r.list.Key = func(i int) any { return r.rows[rows[i]].cue.ID }
 			r.list.OnRowClick = func(i int, _ bool) {
 				if i >= 0 && i < len(rows) {

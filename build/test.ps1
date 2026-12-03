@@ -63,6 +63,8 @@ if ($CoreOnly) {
                 'ShortSubtitleSelectionAndBatchDelete', 'ShortSubtitleSelectionReplacesChecksAndUsesActiveLayer',
                 'BatchDeleteLastTranslationKeepsSaveAndUndo', 'ChineseConversionUsesActiveLayerSelectionAndOneUndo',
                 'ChineseConversionToolbarFitsAndShowsDirections',
+                'SubtitleSelectionReachesRightEdge', 'TranslationSelectionKeepsEveryColumnReadable',
+                'RetranslationSelectionKeepsSecondaryTextReadable',
                 'DesignAlignment', 'InterfaceTextContrast', 'ViewsDoNotLayOutFromEarlierFrames', 'SizeExportForm', 'SizeExportEntryAndTextScaling',
                 'ElapsedTimeUsesReadableUnits', 'TaskTimingExcludesPausedAndFinishedWait',
                 'FinishTaskFreezesPreviousModuleBeforeStartingNext',

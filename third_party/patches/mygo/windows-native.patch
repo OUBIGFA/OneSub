@@ -1,28 +1,7 @@
-diff --git a/internal/windows/menu.go b/internal/windows/menu.go
---- a/internal/windows/menu.go
-+++ b/internal/windows/menu.go
-@@ -131,7 +131,7 @@
- 		if !drawn {
- 			return nil
- 		}
--		l.owner, l.column, l.icons, l.menu, l.pos = owner, column, icons, h, pos
-+		l.owner, l.column, l.icons, l.menu, l.pos, l.dpi = owner, column, icons, h, pos, dpi
- 		looks = append(looks, l)
- 		ownerDraw(h, pos, l.ftype(), b.menus.addLook(l))
- 		return l
-@@ -289,7 +289,7 @@
- 		}
- 		procAppendMenuW.Call(popup, flags, item, uintptr(unsafe.Pointer(&buf[0])))
- 		if fluentMenus() {
--			l := &menuLook{owner: owner, label: string(utf16Decode(buf)), submenu: flags&mfPopup != 0, first: i == 0, last: i == count-1, menu: popup}
-+			l := &menuLook{owner: owner, label: string(utf16Decode(buf)), submenu: flags&mfPopup != 0, first: i == 0, last: i == count-1, menu: popup, dpi: dpiOf(w.hwnd)}
- 			ownerDraw(popup, i, 0, w.b.menus.addLook(l))
- 		}
- 	}
 diff --git a/internal/windows/menudraw.go b/internal/windows/menudraw.go
 --- a/internal/windows/menudraw.go
 +++ b/internal/windows/menudraw.go
-@@ -448,21 +448,40 @@
+@@ -448,17 +448,27 @@
  	procSetMenuInfo.Call(menu, uintptr(unsafe.Pointer(&mi)))
  }
  
@@ -49,26 +28,12 @@ diff --git a/internal/windows/menudraw.go b/internal/windows/menudraw.go
 +	return w
 +}
 +
-+// Popup DPI is captured when the menu is built; a hidden tray owner does not
-+// identify the monitor where the menu appears.
-+func (l *menuLook) popupDPI(hwnd uintptr) int {
-+	if l.dpi > 0 {
-+		return l.dpi
-+	}
-+	return dpiOf(hwnd)
-+}
-+
 +func popupItemHeight(dpi int, textHeight, top, bottom int32) uint32 {
 +	return uint32(max(toPx(menuItemHeight, dpi), textHeight+toPx(menuInset*2, dpi)) + top + bottom)
  }
  
- func (b *Backend) measureItem(hwnd uintptr, l *menuLook, mis *measureItemStruct) {
--	dpi := dpiOf(hwnd)
-+	dpi := l.popupDPI(hwnd)
- 	top, bottom := l.padding(dpi)
- 	l.dpi = dpi
- 	if l.separator {
-@@ -482,7 +501,11 @@
+ // menuDPI is the DPI of the items of the menus hwnd shows: that of the
+@@ -491,7 +501,11 @@
  		w = max(w-extra, 0)
  	}
  	l.width = w
@@ -81,15 +46,6 @@ diff --git a/internal/windows/menudraw.go b/internal/windows/menudraw.go
  }
  
  // itemWidth returns the width an item that isn't a separator needs at dpi:
-@@ -532,7 +555,7 @@
- }
- 
- func (b *Backend) drawItem(hwnd uintptr, l *menuLook, d *drawItemStruct) {
--	dpi := dpiOf(hwnd)
-+	dpi := l.popupDPI(hwnd)
- 	p := b.menuPalette()
- 	r := d.Item
- 	b.learnMenuExtra(l, dpi, r.Right-r.Left)
 diff --git a/internal/windows/menudraw_test.go b/internal/windows/menudraw_test.go
 --- a/internal/windows/menudraw_test.go
 +++ b/internal/windows/menudraw_test.go
@@ -102,9 +58,9 @@ diff --git a/internal/windows/menudraw_test.go b/internal/windows/menudraw_test.
  	"testing"
  	"unsafe"
  )
-@@ -395,3 +397,132 @@
+@@ -432,3 +434,121 @@
+ 		t.Errorf("a menu bar's item measured at %d DPI, want its window's %d", l.dpi, dpiOf(owner))
  	}
- 	return right - left + 1, bottom - top + 1
  }
 +
 +// The labels of a real popup menu fit in the items Windows lays out. It
@@ -184,17 +140,6 @@ diff --git a/internal/windows/menudraw_test.go b/internal/windows/menudraw_test.
 +	}
 +}
 +
-+// A hidden tray owner has no useful per-monitor DPI. Measurement and paint
-+// must use the monitor recorded when the popup was built.
-+func TestOneSubPopupMonitorDPI(t *testing.T) {
-+	for _, dpi := range []int{96, 144, 192} {
-+		l := menuLook{dpi: dpi}
-+		if got := l.popupDPI(0); got != dpi {
-+			t.Fatalf("DPI = %d, want %d", got, dpi)
-+		}
-+	}
-+}
-+
 +// Use actual GDI measurements, including Chinese fallback glyphs. Large
 +// accessibility fonts must enlarge the row instead of being clipped to 32 DIP.
 +func TestOneSubPopupFontBounds(t *testing.T) {
@@ -204,7 +149,7 @@ diff --git a/internal/windows/menudraw_test.go b/internal/windows/menudraw_test.
 +			if font == 0 {
 +				t.Fatal("font unavailable")
 +			}
-+			b := Backend{menuFonts: map[int]menuFonts{dpi: {text: font}}}
++			b := Backend{popupDPI: dpi, menuFonts: map[int]menuFonts{dpi: {text: font}}}
 +			l := &menuLook{label: "打开 OneSub · 退出", dpi: dpi, first: true, last: true}
 +			var measured measureItemStruct
 +			b.measureItem(0, l, &measured)
@@ -238,7 +183,7 @@ diff --git a/internal/windows/menudraw_test.go b/internal/windows/menudraw_test.
 diff --git a/internal/windows/surface.go b/internal/windows/surface.go
 --- a/internal/windows/surface.go
 +++ b/internal/windows/surface.go
-@@ -246,10 +246,10 @@
+@@ -252,10 +252,10 @@
  	return platform.SurfaceNative{HWND: s.hwnd, Composed: s.viaComposition()}
  }
  
@@ -253,7 +198,7 @@ diff --git a/internal/windows/surface.go b/internal/windows/surface.go
  
  // ShowsMaterial reports whether the window shows its material behind the
  // content: it has one, no redirection bitmap to cover it, and DWM draws
-@@ -731,6 +731,15 @@
+@@ -835,6 +835,15 @@
  		}
  		return 0, true
  	case wmEraseBkgnd:
@@ -269,7 +214,7 @@ diff --git a/internal/windows/surface.go b/internal/windows/surface.go
  		return 1, true
  	case wmSize:
  		if s.layer != nil {
-@@ -740,6 +749,8 @@
+@@ -844,6 +853,8 @@
  				v.placeEmbedded()
  			}
  			s.layer.commit()
@@ -281,7 +226,7 @@ diff --git a/internal/windows/surface.go b/internal/windows/surface.go
 diff --git a/internal/windows/webview_embed.go b/internal/windows/webview_embed.go
 --- a/internal/windows/webview_embed.go
 +++ b/internal/windows/webview_embed.go
-@@ -200,7 +200,9 @@
+@@ -215,7 +215,9 @@
  			// renderer again (Native), and frames drawn in memory go
  			// through the compositor.
  			s.send(platform.SurfaceEvent{Kind: platform.SurfaceRenew})

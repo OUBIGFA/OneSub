@@ -44,7 +44,7 @@ new file mode 100644
 diff --git a/ui/sidebar.go b/ui/sidebar.go
 --- a/ui/sidebar.go
 +++ b/ui/sidebar.go
-@@ -165,7 +165,6 @@
+@@ -167,7 +167,6 @@
  	item.widget = "SidebarItem"
  	item.flags |= flagClickable | flagHover | flagChoosable
  	chosen := false
@@ -52,7 +52,7 @@ diff --git a/ui/sidebar.go b/ui/sidebar.go
  	if sb != nil {
  		item.level = sb.depth + 1
  		item.afterInput(func() {
-@@ -175,22 +174,24 @@
+@@ -177,22 +176,24 @@
  			}
  
  		})

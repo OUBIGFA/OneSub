@@ -55,8 +55,10 @@ func TestSubtitleSelectionReachesRightEdge(t *testing.T) {
 				nativeForTest(t)
 				selected := 0
 				state := ui.ListState{Selected: &selected}
+				var accent ui.Color
 				tt := ui.NewTester(func(c *ui.Context) {
 					theme, _ := studioTheme(c.Theme(), false)
+					accent = theme.Accent
 					c.SetTheme(&theme)
 					ui.Column(c).Fill().Children(func() {
 						subtitleTable(c, &state, []ui.TableColumn{{Title: "Subtitle"}}, 3, func(row, col int) {
@@ -78,6 +80,9 @@ func TestSubtitleSelectionReachesRightEdge(t *testing.T) {
 					left, right := pixels.RGBAAt(int(2*scale), y), pixels.RGBAAt(pixels.Bounds().Max.X-2, y)
 					if left != right {
 						t.Fatal("selected background stops before the right edge", left, right)
+					}
+					if left.R != accent.R || left.G != accent.G || left.B != accent.B {
+						t.Fatal("unfocused subtitle selection lost its accent", left, accent)
 					}
 				}
 				captureRedesign(t, tt, fmt.Sprintf("selection-edge-dark%t-%g", dark, scale))

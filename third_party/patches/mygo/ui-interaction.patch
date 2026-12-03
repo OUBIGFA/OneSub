@@ -1,40 +1,7 @@
-diff --git a/ui/tooltip.go b/ui/tooltip.go
---- a/ui/tooltip.go
-+++ b/ui/tooltip.go
-@@ -123,6 +123,17 @@
- 	if s == "" {
- 		return e
- 	}
-+	// A repeated input value adds no information while it is fully visible.
-+	// Use the native paint layout, so padding, shaping and zoom stay exact.
-+	// Supplemental instructions and accessibility descriptions are preserved.
-+	if e.kind == kindInput {
-+		ed := e.st.editor
-+		if !ed.multiline && s == ed.String() {
-+			if e.Focused() || ed.elidedLayout == nil || !ed.elidedLayout.Truncated {
-+				return e
-+			}
-+		}
-+	}
- 	c := e.c
- 	t := c.theme
- 	fill, text := t.inverse()
-@@ -131,7 +142,10 @@
- 		tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
- 			Background(fill).TextColor(text).FontSize(t.FontSize - 1)
--		tip.Shadow(0, 2, 8, 0, RGBA(0, 0, 0, 0.2))
-+		// Light tooltips use the app's contrasting inverse surface alone.
-+		if t.Dark {
-+			tip.Shadow(0, 2, 8, 0, RGBA(0, 0, 0, 0.2))
-+		}
- 		tip.Children(func() { coreText(c, s) })
- 		tip.AttachTo(e, AnchorTop, AnchorBottom).Margin(0, 0, t.Space(1.5), 0)
- 	})
- 	return e
 diff --git a/ui/editor.go b/ui/editor.go
 --- a/ui/editor.go
 +++ b/ui/editor.go
-@@ -91,7 +91,10 @@
+@@ -90,7 +90,10 @@
  	painted     spanPaint
  	// layout is what the last frame laid out of a single-line input or a
  	// selectable text; area lays out a text area (textarea.go).
@@ -49,7 +16,7 @@ diff --git a/ui/editor.go b/ui/editor.go
 diff --git a/ui/editor_layout.go b/ui/editor_layout.go
 --- a/ui/editor_layout.go
 +++ b/ui/editor_layout.go
-@@ -144,26 +144,51 @@
+@@ -144,27 +144,52 @@
  // placeholderParams lays out the placeholder of an empty input in a
  // content box width wide: in the input's style, its line height too, fixed
  // or not. A text area's placeholder wraps; a single-line input's stays on
@@ -97,7 +64,8 @@ diff --git a/ui/editor_layout.go b/ui/editor_layout.go
 -	box := e.contentBox()
  	clip := Rect{e.x + e.border[3], e.y + e.border[0], e.w - e.border[1] - e.border[3], e.h - e.border[0] - e.border[2]}
  	saved := p.clip
- 	p.pushClip(clip, [4]float32{})
+ 	// The text clips inside the border, to its rounded corners.
+ 	p.pushClip(clip, e.innerRadii())
  	ox, oy := e.x+ed.originX-ed.scrollX, e.y+ed.originY
 +	if ed.elidedLayout != nil {
 +		ox = e.x + e.contentX() // the elided layout already fits, including RTL
@@ -108,7 +76,7 @@ diff --git a/ui/editor_layout.go b/ui/editor_layout.go
 diff --git a/ui/list.go b/ui/list.go
 --- a/ui/list.go
 +++ b/ui/list.go
-@@ -221,6 +221,9 @@
+@@ -312,6 +312,9 @@
  	wroteY  float64
  	req     listRequest
  	heights listHeights
@@ -118,7 +86,7 @@ diff --git a/ui/list.go b/ui/list.go
  
  	// scrolled tells that the app asked the list to scroll (ScrollTo,
  	// ScrollIntoView, ScrollToEnd): a mouse wheel's notches on their way
-@@ -323,13 +326,67 @@
+@@ -434,13 +437,67 @@
  // the list scrolls as the frame is laid out, to where the row is once it
  // is measured.
  func (s *ListState) ScrollTo(row int, align Align) {
@@ -186,7 +154,7 @@ diff --git a/ui/list.go b/ui/list.go
  	s.req = listRequest{set: true, row: row, near: true}
  	s.scrolled = true
  }
-@@ -337,6 +394,7 @@
+@@ -448,6 +505,7 @@
  // ScrollToEnd scrolls the list to its end, where FollowEnd follows it
  // again.
  func (s *ListState) ScrollToEnd() {
@@ -194,8 +162,7 @@ diff --git a/ui/list.go b/ui/list.go
  	s.req = listRequest{set: true, end: true}
  	s.scrolled = true
  }
-@@ -530,7 +588,10 @@
- 	}
+@@ -693,6 +751,9 @@
  	e.list, owner.rowsOf = f, f
  	e.special = true // it lays the list out itself
  	wrapElement(owner).Bind(&s.Handle)
@@ -205,7 +172,7 @@ diff --git a/ui/list.go b/ui/list.go
  	s.sync(e, n)
  	f.pickForMenu()
  	if s.cursor() != nil && owner == e {
-@@ -1522,6 +1583,19 @@
+@@ -1817,6 +1878,19 @@
  		}
  	}
  	glide := s.glideToEnd(e, n, lo, hi, H, padTop+padBottom+hs.top(n, gap)-gap, func(d float64) { shift(d); cover() })
@@ -225,7 +192,7 @@ diff --git a/ui/list.go b/ui/list.go
  	for k := 0; k < listOverscan && hi < n-1 && ensure(hi+1); k++ {
  		yHi += ht(hi) + gap
  		hi++
-@@ -1607,6 +1681,24 @@
+@@ -1911,6 +1985,24 @@
  	st.scrollTo(st.scrollX, scroll)
  	s.inset = inset
  	s.remember(e, first, last, hi == n-1 && end()-glide <= H+0.5, scroll)
@@ -254,7 +221,7 @@ diff --git a/ui/onesub_interaction_test.go b/ui/onesub_interaction_test.go
 new file mode 100644
 --- /dev/null
 +++ b/ui/onesub_interaction_test.go
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,321 @@
 +package ui
 +
 +import (
@@ -530,3 +497,79 @@ new file mode 100644
 +		t.Fatal("immediate row navigation did not cancel the edge glide", first)
 +	}
 +}
++
++// The tooltip must follow the final keyed input after MyGo's deferred build,
++// keeping redundant values hidden but retaining elided values and instructions.
++func TestOneSubKeyedInputTooltip(t *testing.T) {
++	value := "short"
++	hint := value
++	tt, now := clockTester(func(c *context) {
++		coreColumn(c).Padding(60).Children(func() {
++			TextInput(makeContext(c).Key("address"), &value).Width(140).Tooltip(hint).Label("Address")
++			coreButton(c, "Other")
++		})
++	}, 500, 240)
++	tick := ticker(tt, now)
++	hover := func() {
++		tt.Image()
++		box, _ := tt.Find("Address")
++		tt.Move(box.X+box.W/2, box.Y+box.H/2)
++		tick(time.Second)
++	}
++	hover()
++	if tt.HasText(value) {
++		t.Fatal("fully visible input repeated its value", tt.Texts())
++	}
++	value = strings.Repeat("long-path/", 20)
++	hint = value
++	tt.Frame()
++	tt.Image()
++	hover()
++	if !tt.HasText(value) {
++		t.Fatal("elided keyed input lost its full-value tooltip", tt.Texts())
++	}
++	if err := tt.Click("Address"); err != nil {
++		t.Fatal(err)
++	}
++	tick(time.Second)
++	if tt.HasText(value) {
++		t.Fatal("focused input repeats its value")
++	}
++	tt.ClickAt(450, 220)
++	hint = "Supplemental instruction"
++	tt.Frame()
++	hover()
++	if !tt.HasText(hint) {
++		t.Fatal("supplemental tooltip was suppressed", tt.Texts())
++	}
++}
+diff --git a/ui/tooltip.go b/ui/tooltip.go
+--- a/ui/tooltip.go
++++ b/ui/tooltip.go
+@@ -170,6 +170,14 @@
+ 	savedParent, savedTheme, savedInert := c.parent, c.theme, c.inert
+ 	savedDir := c.root.dir
+ 	for _, p := range rt.tips.pending {
++		// The anchor has its final key/state now. Repeating a fully visible
++		// input value adds no information; descriptions remain accessible.
++		if e := p.anchor; e.kind == kindInput {
++			ed := e.st.editor
++			if !ed.multiline && p.text == ed.String() && (e.Focused() || ed.elidedLayout == nil || !ed.elidedLayout.Truncated) {
++				continue
++			}
++		}
+ 		t := p.theme
+ 		fill, text := t.inverse()
+ 		c.theme, c.inert = t, p.inert
+@@ -178,7 +186,10 @@
+ 		tooltipBase(c, p.anchor, func(tip *node) {
+ 			tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
+ 				Background(fill).TextColor(text).FontSize(t.FontSize - 1)
+-			tip.Shadow(0, 2, 8, 0, RGBA(0, 0, 0, 0.2))
++			// The light theme uses its contrasting inverse surface without a shadow.
++			if t.Dark {
++				tip.Shadow(0, 2, 8, 0, RGBA(0, 0, 0, 0.2))
++			}
+ 			tip.Children(func() { coreText(c, p.text) })
+ 			tip.AttachTo(p.anchor, AnchorTop, AnchorBottom).Margin(0, 0, t.Space(1.5), 0)
+ 		})

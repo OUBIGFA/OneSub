@@ -22,7 +22,7 @@ TXT 文稿导出直接调用固定 libse 的 `HtmlUtil.RemoveHtmlTags`、`HtmlUt
 
 旧版浅色主题的 WinOne 来源、许可副本、哈希与适配边界见 [历史配色登记](ports/winone/README.md)；当前浅深色主题均使用 Lobe MyGo 的主题令牌。
 
-MyGo 原生 UI 锁定为 2026-11-28 核查时的最新正式发布 `v0.10.0`，满足当前 Lobe MyGo `v0.0.0-20261116124832-d88b4ad7f238` 的依赖；源码 ZIP 与许可校验见 [运行时清单](manifests/runtimes.json)，有限补丁与行为边界见 [补丁登记](patches/mygo/README.md)。
+MyGo 原生 UI 锁定为 2026-12-03 核查时的最新正式发布 `v0.11.1`，满足当前 Lobe MyGo `v0.0.0-20261116124832-d88b4ad7f238` 的依赖；源码 ZIP 与许可校验见 [运行时清单](manifests/runtimes.json)，有限补丁与行为边界见 [补丁登记](patches/mygo/README.md)。
 
 MyGo 的签名更新直接复用 `mygo.Updater.Check`／`Update.Install`，包括 HTTPS／系统代理、Ed25519 校验、解包与替换／回滚。签名清单返回 404 时，应用通过 MyGo 同一系统代理读取 GitHub 最新正式发布，按产品版本识别安装器，并提供浏览器下载入口；安装器须手动安装，不进入自动安装路径。没有引入另一套下载器或安装器。设置“关于”与任务协调由应用原生 UI 承担，产品版本为 `0.1.4`，用数值第四段区分内部构建。归档与签名由 MyGo 构建器生成，只调整清单中的内部构建号与不可变 Release URL，见 [构建与更新说明](../build/README.md)。新增 GitHub 和“关于”图标继续直接复用同一固定 Lucide 修订，原字节、大小和哈希见 [图标清单](manifests/lucide.json)。
 
@@ -63,4 +63,4 @@ OneAsr 的默认对齐器为 Qwen3-ForcedAligner-Ultra；Qwen 中英文热词使
 
 字幕列表简繁转换直接复用 [opencc-js 1.4.2](https://github.com/nk2028/opencc-js/tree/ba20c6eda99e7ec385bcf706da2776372675b898)（MIT AND Apache-2.0）及内嵌的 opencc-data 1.4.2 字词典，通过已有本地工作进程批量转换，不新增网络服务或运行时。转换先规范香港／台湾字形，再选择简体或标准繁体，保留地区词汇、字幕标签、时间与未选文本；不把“軟體”改写为“软件”。版本、完整性、许可、对应源码和上游生僻扩展字限制见 [OpenCC 登记](manifests/opencc.json)。
 
-2026-12-03 核查 MyGo 最新正式版为 v0.11.1，主分支为 `6c848a1d2817a651f6c4ac67a5d9891ef7f07334`。新版与已登记的菜单绘制、编辑器／提示及安装器许可补丁冲突，暂锁定兼容的 v0.10.0；恢复条件为逐项复核并适配补丁、通过完整构建和基础回归。Lobe MyGo 主分支仍为当前锁定修订。
+2026-12-03 升级并锁定 MyGo v0.11.1，逐项适配现有补丁；菜单 DPI 改用上游修复，提示框与控件引用适配新版内部接口，安装器保留新版目录保护与卸载回调，并继续提供许可页。冲突原因与保留行为见 [补丁登记](patches/mygo/README.md)。Lobe MyGo 主分支仍为当前锁定修订。

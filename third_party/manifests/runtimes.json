@@ -6,14 +6,14 @@
   "windowsAcceptanceRequired": false,
   "authenticode": "The installer is unsigned; its SHA-256 and signed update archive are disclosed separately.",
   "mygo": {
-    "version": "v0.10.0",
+    "version": "v0.11.1",
     "repository": "https://github.com/egoist/mygo",
-    "revision": "ebde9399baf2734b3361856a53f4036859973d1d",
-    "download": "https://proxy.golang.org/github.com/egoist/mygo/@v/v0.10.0.zip",
-    "archiveBytes": 11528848,
-    "archiveSha256": "53b0ce8c4bf7581deb3891a2e8cf75267a5804a82ed6de0d5d68b8440d8c395a",
-    "moduleSum": "h1:HpLUrlh6WES+4VYbz5K0TvUSw/v8PSdjT/ttiUYrBFM=",
-    "goModSum": "h1:Hw9sxdSQ4tHuehHw5Q6alR1qTS8kgv3oSFxEejg+7qo=",
+    "revision": "a6b1443931c10e6308c5fec726ec9544ee54bba5",
+    "download": "https://proxy.golang.org/github.com/egoist/mygo/@v/v0.11.1.zip",
+    "archiveBytes": 12443847,
+    "archiveSha256": "4c65a63d8632c1ee75fdc608cbf8932aa7f1da35fd56769b289f0b0772320e0a",
+    "moduleSum": "h1:rbPpwg532rFy+ZMYJq8OsY/2W1b9UdVi/zhCBJSyArU=",
+    "goModSum": "h1:iAc9i/Bl2Xfjb76Xia5pMHmUC/rbtmjrYuN666m7ueQ=",
     "spdx": "MIT",
     "license": "third_party/licenses/mygo.txt",
     "licenseSha256": "f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4",
@@ -21,8 +21,7 @@
     "modifications": "Six native/UI patches and a build-only license-page hook; see third_party/patches/mygo/README.md",
     "checkedAt": "2026-12-03",
     "latestMainRevision": "6c848a1d2817a651f6c4ac67a5d9891ef7f07334",
-    "latestRelease": "v0.11.1",
-    "upgradeBlocker": "v0.11.1 conflicts with existing windows-native.patch (menudraw.go/tests), ui-interaction.patch (tooltip.go/editor_layout.go), and installer-license.patch (nsis.go). Keep v0.10.0 until these patches are reconciled against upstream and the full build and base regressions pass."
+    "latestRelease": "v0.11.1"
   },
   "mcpGoSdk": {
     "module": "github.com/modelcontextprotocol/go-sdk",

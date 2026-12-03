@@ -13623,6 +13623,13 @@
       "archive": "zstd-sys-2.1.2+zstd.1.5.7.crate",
       "member": "zstd-sys-2.1.2+zstd.1.5.7/zstd/LICENSE",
       "url": "https://static.crates.io/crates/zstd-sys/zstd-sys-2.1.2+zstd.1.5.7.crate"
+    },
+    {
+      "group": "mygo-current",
+      "noticeSha256": "f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4",
+      "archive": "v0.11.1.zip",
+      "member": "github.com/egoist/mygo@v0.11.1/LICENSE",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v0.11.1.zip"
     }
   ]
 }

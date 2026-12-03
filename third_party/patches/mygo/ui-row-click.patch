@@ -1,9 +1,7 @@
 diff --git a/ui/list.go b/ui/list.go
 --- a/ui/list.go
 +++ b/ui/list.go
-@@ -79,6 +79,14 @@
- 	// app that chooses another item at the row the choice had, as rows
- 	// change, chooses it with Choose. An app that shows another set of rows
+@@ -93,6 +93,14 @@
  	// in the same list can start it afresh (list = ListState{}), which
  	// forgets the item chosen before.
  	Selected *int

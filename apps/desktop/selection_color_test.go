@@ -85,15 +85,39 @@ func TestRetranslationSelectionKeepsSecondaryTextReadable(t *testing.T) {
 			a := checkedReviewApp(t)
 			r := a.retranslation
 			r.rows[0].result = &retranslationResult{text: "A translated candidate", valid: true}
+			var foreground ui.Color
 			tt := settled(func(c *ui.Context) {
 				applyStudioTheme(c)
+				foreground = c.Theme().TextMuted
 				a.retranslationView(c)
 			}, 1600, 1000)
 			tt.SetDark(dark)
 			if err := tt.Click("First source"); err != nil {
 				t.Fatal(err)
 			}
-			assertSelectedText(t, tt, "# 1", "00:00:00.000 – 00:00:04.000", r.rows[0].status(), locales.TabSource(), "First source", locales.RetranslateCandidate(), "A translated candidate", locales.RetranslateExisting(), "原有人工译文")
+			// This comparison list uses a soft tint with muted secondary text,
+			// unlike the workbench's blue/white rows. Check actual glyph ink;
+			// counting white pixels incorrectly counted the light background.
+			for _, label := range []string{"00:00:00.000 – 00:00:04.000", r.rows[0].status(), locales.TabSource(), locales.RetranslateCandidate(), locales.RetranslateExisting(), "原有人工译文"} {
+				box, ok := tt.Find(label)
+				if !ok {
+					t.Fatal("secondary text is missing", label)
+				}
+				ink := 0
+				pixels := tt.Image()
+				for y := int(box.Y); y < int(box.Y+box.H); y++ {
+					for x := int(box.X); x < int(box.X+box.W); x++ {
+						p := pixels.RGBAAt(x, y)
+						dr, dg, db := int(p.R)-int(foreground.R), int(p.G)-int(foreground.G), int(p.B)-int(foreground.B)
+						if dr*dr+dg*dg+db*db < 144 {
+							ink++
+						}
+					}
+				}
+				if ink == 0 {
+					t.Fatal("secondary text lost its readable foreground", label)
+				}
+			}
 		})
 	}
 }

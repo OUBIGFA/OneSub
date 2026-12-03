@@ -1,7 +1,7 @@
 diff --git a/ui/headless.go b/ui/headless.go
 --- a/ui/headless.go
 +++ b/ui/headless.go
-@@ -533,6 +533,17 @@
+@@ -617,6 +617,17 @@
  // Frame renders another frame, as when the view's state changed.
  func (t *Tester) Frame() { t.h.requested.Store(true); t.settle() }
  
@@ -19,7 +19,7 @@ diff --git a/ui/headless.go b/ui/headless.go
  // FramePending reports whether the view still asks for a frame, as one
  // that animates or never settles does after an input or Frame. The
  // frames of After and Painter.After wait for Advance to reach their
-@@ -686,6 +697,21 @@
+@@ -768,6 +779,24 @@
  			}
  		}
  	}
@@ -33,7 +33,10 @@ diff --git a/ui/headless.go b/ui/headless.go
 +			if e.id == n.id && e.field != nil && e.field.control != nil {
 +				ctrl := e.field.control
 +				got := receiver(hit)
-+				matches = got == ctrl.st || ctrl.focusTo != nil && got == ctrl.focusTo.st
++				matches = got == ctrl.st
++				if focus := ctrl.resolve(ctrl.focusTo); focus != nil && got == focus.st {
++					matches = true
++				}
 +				break
 +			}
 +		}
@@ -41,7 +44,7 @@ diff --git a/ui/headless.go b/ui/headless.go
  	if !matches || len(named) == 0 || t.rt.states[n.id].ignoreInput {
  		return 0, 0, fmt.Errorf("ui: %q is not the input target at (%v, %v)", s, x, y)
  	}
-@@ -758,7 +784,7 @@
+@@ -841,7 +870,7 @@
  func (t *Tester) Menu() []string {
  	m, _ := t.currentMenu()
  	if m == nil {
@@ -50,7 +53,7 @@ diff --git a/ui/headless.go b/ui/headless.go
  	}
  	out := []string{}
  	for _, it := range m.Items {
-@@ -776,7 +802,7 @@
+@@ -859,7 +888,7 @@
  func (t *Tester) ChooseMenuItem(path ...string) error {
  	m, choose := t.currentMenu()
  	if m == nil {
@@ -59,7 +62,7 @@ diff --git a/ui/headless.go b/ui/headless.go
  	}
  	if len(path) == 0 {
  		return fmt.Errorf("ui: no item to choose")
-@@ -812,6 +838,10 @@
+@@ -895,6 +924,10 @@
  
  // CloseMenu closes the context menu shown without choosing an item.
  func (t *Tester) CloseMenu() {
@@ -201,49 +204,6 @@ new file mode 100644
 +		}
 +	}
 +}
-diff --git a/ui/webview.go b/ui/webview.go
---- a/ui/webview.go
-+++ b/ui/webview.go
-@@ -159,6 +159,21 @@
- 	rt.platformViews = kept
- }
- 
-+// webViewBox applies native containment to this frame's content box. A caller
-+// must not size a media view from Bounds(), which belongs to the previous frame.
-+// Placement and the transparency hole must use the very same rectangle.
-+func (e *node) webViewBox() Rect {
-+	box := e.contentBox()
-+	if e.fit == Contain && e.aspect > 0 {
-+		w := min(box.W, box.H*e.aspect)
-+		h := w / e.aspect
-+		box.X += (box.W - w) / 2
-+		box.Y += (box.H - h) / 2
-+		box.W, box.H = w, h
-+	}
-+	return box
-+}
-+
- // webPlace is where a frame shows a web view: size is the size its page
- // lays out at, which frame shows scaled, and radii its corners', in its
- // DIPs; hit is the index of its element's own hit, inert that it shows
-@@ -186,7 +201,7 @@
- 	if s <= 0 {
- 		s = 1
- 	}
--	box := e.contentBox()
-+	box := e.webViewBox()
- 	sx, sy, upright := scaling(e.world)
- 	var b, page Rect
- 	if upright && (sx != 1 || sy != 1) {
-@@ -429,7 +444,7 @@
- // hole paints the hole showing the web view of e: its content box,
- // rounded as its border's inner edge less its padding.
- func (p *Painter) hole(e *node) {
--	b := e.contentBox()
-+	b := e.webViewBox()
- 	if b.W <= 0 || b.H <= 0 {
- 		return
- 	}
 diff --git a/ui/onesub_menu_tester.go b/ui/onesub_menu_tester.go
 new file mode 100644
 --- /dev/null
@@ -332,3 +292,46 @@ new file mode 100644
 +	}
 +	return fmt.Errorf("ui: the context menu has no item %q", path[0])
 +}
+diff --git a/ui/webview.go b/ui/webview.go
+--- a/ui/webview.go
++++ b/ui/webview.go
+@@ -159,6 +159,21 @@
+ 	rt.platformViews = kept
+ }
+ 
++// webViewBox applies native containment to this frame's content box. A caller
++// must not size a media view from Bounds(), which belongs to the previous frame.
++// Placement and the transparency hole must use the very same rectangle.
++func (e *node) webViewBox() Rect {
++	box := e.contentBox()
++	if e.fit == Contain && e.aspect > 0 {
++		w := min(box.W, box.H*e.aspect)
++		h := w / e.aspect
++		box.X += (box.W - w) / 2
++		box.Y += (box.H - h) / 2
++		box.W, box.H = w, h
++	}
++	return box
++}
++
+ // webPlace is where a frame shows a web view: size is the size its page
+ // lays out at, which frame shows scaled, and radii its corners', in its
+ // DIPs; hit is the index of its element's own hit, inert that it shows
+@@ -198,7 +213,7 @@
+ 	if s <= 0 {
+ 		s = 1
+ 	}
+-	box := e.contentBox()
++	box := e.webViewBox()
+ 	sx, sy, upright := scaling(e.world)
+ 	var b, page Rect
+ 	if upright && (sx != 1 || sy != 1) {
+@@ -448,7 +463,7 @@
+ // hole paints the hole showing the web view of e: its content box,
+ // rounded as its border's inner edge less its padding.
+ func (p *Painter) hole(e *node) {
+-	b := e.contentBox()
++	b := e.webViewBox()
+ 	if b.W <= 0 || b.H <= 0 {
+ 		return
+ 	}

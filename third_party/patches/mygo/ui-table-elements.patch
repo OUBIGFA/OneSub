@@ -1,7 +1,7 @@
 diff --git a/ui/list.go b/ui/list.go
 --- a/ui/list.go
 +++ b/ui/list.go
-@@ -199,6 +199,10 @@
+@@ -260,6 +260,10 @@
  	// title and the sort arrow, as a mark, and it may give the cell a
  	// tooltip or a card of its own. col is as HeaderMenu's.
  	HeaderCell func(cell Element, col int)
@@ -15,7 +15,7 @@ diff --git a/ui/list.go b/ui/list.go
 diff --git a/ui/table.go b/ui/table.go
 --- a/ui/table.go
 +++ b/ui/table.go
-@@ -253,6 +253,9 @@
+@@ -373,6 +373,9 @@
  					s.HeaderCell(wrapElement(box), j)
  				}
  			})

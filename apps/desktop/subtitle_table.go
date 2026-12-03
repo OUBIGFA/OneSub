@@ -52,6 +52,8 @@ func subtitleTableWithGuide(c *ui.Context, state *ui.ListState, columns []ui.Tab
 	railWidth := em(c, subtitleNavigationRailSize)
 	columns = append(columns, ui.TableColumn{ID: "navigation-gutter", Width: railWidth, MinWidth: railWidth, Fixed: true})
 	// Keep the native row selection and unruled body used in 0.1.2.
+	// MyGo 0.11 otherwise turns selection gray when the editor takes focus.
+	state.KeepAccent = true
 	state.CellElement = nil
 	if len(cellMenu) > 0 {
 		state.CellElement = func(target ui.Element, row, col int) { cellMenu[0](row, target) }

@@ -12,24 +12,25 @@ import stat
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = "github.com/egoist/mygo@v0.10.0"
+MODULE = "github.com/egoist/mygo@v0.11.1"
 BASE_HASHES = {
-    "cmd/mygo/nsis.go": "1a666c780024f42d80b5659e251e519aa21a7727bfdff809c019add37b4b1adb",
-    "internal/windows/menu.go": "92b12c4874b6c5795dfa2c9adc3ff82e1f314dfab9264fafd6df3c5bd6531424",
-    "internal/windows/menudraw.go": "4b3e9006379538d4739dd7a5cc8189cef7718742ccc3c7054f7a234aff78f7b6",
-    "internal/windows/menudraw_test.go": "bb929267efa4ac53c1e901bde6f6c5a5b753ae38feb1cd058dda583410b729d7",
-    "internal/windows/surface.go": "6b9cdb85684b730a94081b632ad82d0affab38310aa2da91e2ca0d9b3d14cf95",
-    "internal/windows/webview_embed.go": "320bd425677a94525861fd4b16458831605078eaab01dcc72107d626020cc5ce",
-    "ui/editor.go": "5a360fb21ecbe171629a6f23c62facd270641a3915de606024490de3d8b0d671",
-    "ui/editor_layout.go": "e6bec845539d9d669d5f6a39f740953812fcecfb1c1b6d292f625a880ba33379",
-    "ui/headless.go": "ddf67480aa6244161e328012be499a0e932b498d8c17d010f77df988a6ec11c6",
-    "ui/sidebar.go": "e2a6fe527d0ee57bdb1ef58eecc1f014f26ee023ad39bdce908d216e2ab593d3",
-    "ui/list.go": "7aaa3c3d75558cca05c06ee656729d1acb4fedc5810447967cdfb5cd728fe3a3",
-    "ui/value_input.go": "8dd5db4a0af7e86e7abecffc482f3dff27295b68836ff86cbe3d2e519c1fa793",
+    "cmd/mygo/nsis_test.go": "f065f5ded8ffb46c14bd99b021bbf99d3a5350c54f0fbf397e77b626ebc97b68",
+    "cmd/mygo/nsis.go": "6bb70b993168cc7b8bdeabbb178a9aef0ef053dcda589f36045920eb5d669a87",
+    "internal/windows/menu.go": "a24a11f9099724b47aef3028703a93bc59b191f1a1f87b1a245359cc90c95d09",
+    "internal/windows/menudraw.go": "af2e4b4a21a7e990a5f1532dfb93603f6b01b62bc7f6d348fddd12c0880df6cd",
+    "internal/windows/menudraw_test.go": "25939c77ffa455c6fff2d1ffdecf16530a8291942293da7a7c5b8e453bfb794e",
+    "internal/windows/surface.go": "69c941235c60ef5569405f3caf5eebbbfaa01df23f5c169d15cf9d712487ad6c",
+    "internal/windows/webview_embed.go": "8a9144b4c03e0ce34f3ce1b376525aeeebb08fccd5ce768b5d7bbca675c6c154",
+    "ui/editor.go": "89782791fa9889752c2f107b60639fe88d67e67555e6ba0c4d60bca82fd4366a",
+    "ui/editor_layout.go": "9073736bfc6baf168c02da678cb8c855df931215df33b2fc27dc4daa5b94decb",
+    "ui/headless.go": "7f4416def678f1e75622a221ca367af94b5c1271a6781353b882155ab5dc3ead",
+    "ui/sidebar.go": "7f1f02a733b05af1002189e27ba484f0cd1a1842cdeaabf73ab450707ae3e7a0",
+    "ui/list.go": "571b34947a7042d82f292120842be82323bb9503a409240b65b3a5e70ab7bddd",
+    "ui/value_input.go": "1e94aafba28709ca9fae2f91dd6d3355925236a7235f0a79539770419aa6866e",
     "ui/webview.go": "8f04072c441be417431c077a9f29fbbb5b78c2dfb35528fb8eef9d7e554a486b",
-    "ui/textinput.go": "6ff5a31053a72944ba31fc83744960028bf488f032b0420c5601fe89f971a40e",
-    "ui/tooltip.go": "5c2678202046274a90e8c4a0119e7afc6a6953eebad3ae0360cc77cee637133d",
-    "ui/table.go": "e4e6987b1f7684bc8e3027bc92dd4604be3bb195a2551d4b4a22416b5be16144",
+    "ui/textinput.go": "84b3e7f556ec3b972cda6eb21e84a4e52279de80b870ea27287b88e83a2bfd03",
+    "ui/tooltip.go": "da5a21abc1f562465d2d61e6acdc0c57fa4e7d6d71aa3832e4ffdd03713842df",
+    "ui/table.go": "0605d76915423c1d7af55879cc706e9d885f955859ce137d7eebc08ee8a8fe9e",
 }
 
 

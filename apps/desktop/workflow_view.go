@@ -276,13 +276,16 @@ func (a *NativeApp) timelineRebuildChoice(c *ui.Context) {
 		iconColor = t.TextMuted
 	}
 	choice.Children(func() {
-		ui.Box(c).Absolute().Top(em(c, 12)).Left(em(c, 12)).Size(em(c, 8), em(c, 8)).Radius(em(c, 4)).Background(dotColor).IgnoreInput(true)
 		ui.Box(c).Size(em(c, 28), em(c, 28)).Radius(em(c, 8)).Background(badgeBg).Center().Shrink(0).Children(func() {
 			icon(c, "scissors").TextColor(iconColor)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.TranslationOptimizeTimeline()).FontSize(em(c, bodySize)).FontWeight(600).SingleLine()
+			ui.Text(c, locales.TranslationOptimizeTimeline()).FontSize(em(c, bodySize)).FontWeight(600).TextAlign(ui.Center)
 			muted(c, hint).FontSize(em(c, captionSize)).LineHeight(1.4).TextAlign(ui.Center)
+		})
+		// Equal side slots mirror the status dot and scissors around the title.
+		ui.Box(c).Size(em(c, 28), em(c, 28)).Center().Shrink(0).IgnoreInput(true).Children(func() {
+			ui.Box(c).Size(em(c, 8), em(c, 8)).Radius(em(c, 4)).Background(dotColor)
 		})
 	})
 }
