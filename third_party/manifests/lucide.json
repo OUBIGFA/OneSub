@@ -5,7 +5,7 @@
   "repository": "https://github.com/lucide-icons/lucide",
   "spdx": "ISC AND MIT",
   "license": "third_party/licenses/lucide.txt",
-  "usage": "Unmodified GitHub icon rendered by MyGo ui.Icon on the About page; Lobe MyGo components draw their built-in Lucide icons",
+  "usage": "Unmodified GitHub and deletion icons rendered by MyGo ui.Icon; Lobe MyGo components draw their built-in Lucide icons",
   "modifications": "none",
   "files": [
     {
@@ -13,6 +13,12 @@
       "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/github.svg",
       "sha256": "793554449a3078923edeeff585ecc04c44b0d8de17f7e6b5b0e74399f0fd744b",
       "bytes": 509
+    },
+    {
+      "path": "apps/desktop/icons/trash-2.svg",
+      "source": "https://raw.githubusercontent.com/lucide-icons/lucide/f12b0de177fbc2a6795e99be065887e72b237123/icons/trash-2.svg",
+      "sha256": "e63698acf757d3043fcb4a9ea6ffceff9dd84708707eafc879c86b34a6ff2786",
+      "bytes": 420
     }
   ]
 }

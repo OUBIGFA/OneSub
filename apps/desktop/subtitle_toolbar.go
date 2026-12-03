@@ -33,6 +33,7 @@ func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) 
 				if !compact {
 					a.listPunctuationTools(c, layout)
 				}
+				a.chineseConversionMenu(c, layout)
 			}).Padding(0).Gap(layout.spacing(c)).Shrink(0)
 			ui.Toolbar(c, func() {
 				a.subtitleSelectionActions(c, layout)
@@ -58,17 +59,20 @@ func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) 
 // menus. Once whitespace is exhausted, review/cleanup labels yield one at a
 // time; Find and replace retains icon + text for longest.
 func (a *NativeApp) subtitleToolbarDensity(c *ui.Context, width float32, narrow bool) subtitleToolbarLayout {
-	labels := []string{}
+	labels := []string{locales.SubtitleSelectShort(), locales.ChineseConvert()}
+	if count := len(a.checkedSubtitleIDs()); count > 0 {
+		labels = append(labels, locales.SubtitleDeleteSelected(count))
+	}
 	if a.retranslation != nil {
 		labels = append(labels, locales.RetranslateReopen())
-	}
-	if a.translationCandidate != nil {
-		labels = append(labels, locales.TranslationResults())
 	}
 	var issueWidth float32
 	navigation := float32(0)
 	if !narrow {
 		labels = append(labels, locales.TextStripTrailing(), locales.TextReplacePeriods())
+	}
+	if a.translationCandidate != nil {
+		labels = append(labels, locales.TranslationResults())
 	}
 	if a.readingExpanded {
 		issues := a.readingIssues()
@@ -81,8 +85,8 @@ func (a *NativeApp) subtitleToolbarDensity(c *ui.Context, width float32, narrow 
 	} else {
 		labels = append(labels, locales.ReadingTools())
 	}
-	if count := len(a.checkedRetranslationIDs()); count > 0 {
-		labels = append(labels, locales.RetranslateClear(), locales.RetranslateCheckAll(), locales.RetranslateSelected(count))
+	if count := len(a.checkedSubtitleIDs()); count > 0 {
+		labels = append(labels, locales.RetranslateClear(), locales.RetranslateCheckAll(), locales.RetranslateSelected(len(a.checkedRetranslationIDs())))
 	} else {
 		labels = append(labels, locales.RetranslateCheckAll(), locales.RetranslateSelect())
 	}
@@ -121,11 +125,14 @@ func (a *NativeApp) subtitleToolbarDensity(c *ui.Context, width float32, narrow 
 		if layout.icons == nil {
 			layout.icons = make(map[string]bool)
 		}
-		for _, label := range []string{locales.FindReplace(), locales.TranslationResults(), locales.RetranslateSelect(), locales.RetranslateCheckAll(), locales.RetranslateClear()} {
+		for _, label := range []string{locales.ChineseConvert(), locales.SubtitleSelectShort(), locales.FindReplace(), locales.TranslationResults(), locales.RetranslateSelect(), locales.RetranslateCheckAll(), locales.RetranslateClear()} {
 			layout.icons[label] = true
 		}
 		if count := len(a.checkedRetranslationIDs()); count > 0 {
 			layout.icons[locales.RetranslateSelected(count)] = true
+		}
+		if count := len(a.checkedSubtitleIDs()); count > 0 {
+			layout.icons[locales.SubtitleDeleteSelected(count)] = true
 		}
 	}
 	return layout

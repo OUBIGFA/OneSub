@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "checkedAt": "2026-11-28",
+  "checkedAt": "2026-12-03",
   "scope": "Fixed corresponding-source and build-recipe material. Cargo includes a conservative dev/non-Windows source superset; this is not an exhaustive linked-symbol inventory.",
   "bun": {
     "version": "1.3.9",
@@ -26,11 +26,11 @@
     },
     {
       "file": "workers/style-core/package.json",
-      "sha256": "cd4779b3a6c2e79a35fd744f47c69525fcb0eb354ab8e45fb858c9a6b04b71e8"
+      "sha256": "38171272910bc4eb4bb6918d0e5939bf392172d610f2754c33ed45ee43ece48d"
     },
     {
       "file": "workers/style-core/bun.lock",
-      "sha256": "292d668c414fc5858f41c7eae9a5e93a895e485ffc545bc122d9efbade28e7c3"
+      "sha256": "501ebc79c5422f33916d7e9c2709cd0d5ac24c3bfdbd52ff0b64e2d9920660d5"
     },
     {
       "file": "third_party/manifests/media-runtime.json",
@@ -221,6 +221,24 @@
       "file": "third_party/licenses/materials/oneasr-security.txt",
       "path": "licenses/materials/oneasr-security.txt",
       "sha256": "3f7b50bb122afc772e4bb5ee8d281fb75f8f316e698b4cde7124236a204ac3ad"
+    },
+    {
+      "file": "third_party/licenses/opencc-js.txt",
+      "path": "licenses/opencc-js.txt",
+      "sha256": "960f7fc16d8baa126802316a7df9078a383af4fb6bc60033adb28e85c08d5e5e",
+      "bytes": 1080
+    },
+    {
+      "file": "third_party/licenses/opencc-data.txt",
+      "path": "licenses/opencc-data.txt",
+      "sha256": "b534e465949558eec2597b04f5092b5e161236a68dfbfd04d547592ac3964308",
+      "bytes": 9165
+    },
+    {
+      "file": "third_party/licenses/opencc-third-party.txt",
+      "path": "licenses/opencc-third-party.txt",
+      "sha256": "42c7dbe71c178fcca97ba945e9ac9ff360fb69bbfea4cb50556f6c65bfa59806",
+      "bytes": 10232
     }
   ],
   "components": [
@@ -5413,6 +5431,28 @@
       },
       "license": "BSD-3-Clause",
       "purl": "pkg:cargo/zstd-sys@2.1.2+zstd.1.5.7"
+    },
+    {
+      "name": "opencc-js",
+      "version": "1.4.2",
+      "repository": "https://github.com/nk2028/opencc-js",
+      "source": {
+        "url": "https://registry.npmjs.org/opencc-js/-/opencc-js-1.4.2.tgz",
+        "sha256": "acde2ed46fecc53eb1c329ff093886bf702975be24ace4caa3d01321167d69c8"
+      },
+      "license": "MIT AND Apache-2.0",
+      "purl": "pkg:npm/opencc-js@1.4.2"
+    },
+    {
+      "name": "opencc-data",
+      "version": "1.4.2",
+      "repository": "https://github.com/nk2028/opencc-data",
+      "source": {
+        "url": "https://registry.npmjs.org/opencc-data/-/opencc-data-1.4.2.tgz",
+        "sha256": "33b63d21451ec85101a4841698fce2d3bd70f8caaa374fb02f34193843c0796e"
+      },
+      "license": "Apache-2.0",
+      "purl": "pkg:npm/opencc-data@1.4.2"
     }
   ],
   "sources": [
@@ -14249,6 +14289,30 @@
       "sha256": "e0b9dd96ad451722cab78354a35eeadcf83c7a7aaed1adb658ec89689fe0ac1d",
       "bytes": 2950,
       "group": "media"
+    },
+    {
+      "archive": "opencc-js-1.4.2.tgz",
+      "file": ".local/downloads/distribution-extra/opencc-js-1.4.2.tgz",
+      "url": "https://registry.npmjs.org/opencc-js/-/opencc-js-1.4.2.tgz",
+      "sha256": "acde2ed46fecc53eb1c329ff093886bf702975be24ace4caa3d01321167d69c8",
+      "bytes": 2602149,
+      "group": "opencc-js"
+    },
+    {
+      "archive": "opencc-data-1.4.2.tgz",
+      "file": ".local/downloads/distribution-extra/opencc-data-1.4.2.tgz",
+      "url": "https://registry.npmjs.org/opencc-data/-/opencc-data-1.4.2.tgz",
+      "sha256": "33b63d21451ec85101a4841698fce2d3bd70f8caaa374fb02f34193843c0796e",
+      "bytes": 553037,
+      "group": "opencc-data"
+    },
+    {
+      "archive": "opencc-js-ba20c6eda99e7ec385bcf706da2776372675b898.tar.gz",
+      "file": ".local/downloads/distribution-extra/opencc-js-ba20c6eda99e7ec385bcf706da2776372675b898.tar.gz",
+      "url": "https://codeload.github.com/nk2028/opencc-js/tar.gz/ba20c6eda99e7ec385bcf706da2776372675b898",
+      "sha256": "be8630f92a81e73bc291634e775baff3216c3eefc704fac9ae1245a2d6bac37f",
+      "bytes": 842705,
+      "group": "opencc-js-source"
     }
   ],
   "cargoManifest": "third_party/manifests/media-cargo.json",

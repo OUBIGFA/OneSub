@@ -21,7 +21,7 @@ func TestRetranslationSelectionToolbarAtMinimumWindow(t *testing.T) {
 			tt := settled(func(c *ui.Context) {
 				a.view(c)
 				for _, label := range []string{locales.ListColumnStart() + " / " + locales.ListColumnEnd(), locales.ListColumnText()} {
-					headerWidths[label], _ = c.MeasureText(0, ui.Span{Text: label, Weight: 600})
+					headerWidths[label], _ = c.MeasureText(0, ui.Span{Text: label, Weight: 600, Size: em(c, captionSize)})
 				}
 			}, 900, 640)
 			list, _ := tt.Find(locales.A11ySubtitleList())

@@ -174,6 +174,7 @@ func TestSubtitleActionsMenuIsIconOnly(t *testing.T) {
 		inLocale(t, language, func() {
 			a := storeApp(t, subtitle.Cue{ID: "a", Text: "First subtitle", StartMs: 0, EndMs: 3000})
 			a.readingExpanded = true
+			a.translationCandidate = &translationCandidate{}
 			tt := settled(a.subtitlesView, 1800, 800)
 			menu, ok := tt.Find(locales.SubtitleActionsMenu())
 			if !ok || menu.W > menu.H+2 {
@@ -280,8 +281,11 @@ func TestSubtitleToolbarKeepsLabelsWhileTightening(t *testing.T) {
 						if language == "en" {
 							width = 1400
 						}
+						// Full-label density includes two new menus; checked rows
+						// also expose deletion. Narrow-pane tests cover icon fallback.
+						width += 240
 						if checked {
-							width += 300
+							width += 500
 						}
 						var previousWidth float32
 						for _, w := range []int{width + 350, width} {

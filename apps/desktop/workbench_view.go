@@ -148,7 +148,9 @@ func (a *NativeApp) view(c *ui.Context) {
 		a.togglePlayback()
 	}
 	if !a.playerFullscreen && !a.busy && a.list.Shortcut(c, 0, ui.KeyDelete) {
-		if cues := a.activeDocument().Cues; a.selected >= 0 && a.selected < len(cues) {
+		if a.subtitleSelectionMode() {
+			a.deleteCheckedSubtitles()
+		} else if cues := a.activeDocument().Cues; a.selected >= 0 && a.selected < len(cues) {
 			a.deleteSubtitle(cues[a.selected].ID)
 		}
 	}

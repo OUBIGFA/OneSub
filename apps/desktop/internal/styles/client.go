@@ -73,6 +73,16 @@ type Document struct {
 }
 type Client struct{ Executable, Scratch string }
 
+// ConvertChinese uses the bundled OpenCC dictionaries in one batch process.
+func (c Client) ConvertChinese(ctx context.Context, direction string, texts []string) ([]string, error) {
+	var result []string
+	err := c.call(ctx, "chinese", map[string]any{"direction": direction, "texts": texts}, &result)
+	if err == nil && len(result) != len(texts) {
+		err = errors.New(locales.ErrChineseResult())
+	}
+	return result, err
+}
+
 func (c Client) Catalog(ctx context.Context) (Catalog, error) {
 	var result Catalog
 	err := c.call(ctx, "catalog", nil, &result)
@@ -210,6 +220,8 @@ func (c Client) call(ctx context.Context, operation string, input any, result an
 // language. Library messages, such as an unreadable font, pass unchanged.
 func workerMessage(message string) string {
 	switch message {
+	case "E_CHINESE_INPUT":
+		return locales.ErrChineseResult()
 	case "E_NO_CUES":
 		return locales.ErrStyleNoCues()
 	case "E_INVALID_CUE":

@@ -60,3 +60,7 @@ OneAsr 的默认对齐器为 Qwen3-ForcedAligner-Ultra；Qwen 中英文热词使
 按大小导出参考 [halfsize](https://github.com/YKLovePython/halfsize/tree/166d3039b6a47172a1995ef01ab73f2a4ec41696)（MIT）的目标码率预算与成品超限修正思路，在现有 Go / FFmpeg 路径独立实现，没有复制其源码或引入 Node、CLI、网页与 MCP 依赖。H.264 / H.265 使用已登记的 libx264 / libx265，XPSNR 沿用现有抽样评估；严格按实际字节数检查上限，轨道、分辨率与画质下限由用户明确选择。音轨转 AAC 沿用已验证的 fast coder，保持全部所选音轨与声道数。2026-11-29 核查 FFmpeg 最新稳定版为 9.1，UCRT64 对应包为 9.1-1，版本及包 SHA-256 与当前锁定一致，复用已有二进制、依赖、许可与源码材料。
 
 2026-12-03 核查 FFmpeg 最新稳定版仍为 9.1，UCRT64 包更新为 9.1-2。同步 ffmpeg、ffprobe 与同包 DLL；普通导入符号无新增，复用现有依赖。新版构建配方与二进制 BUILDINFO 一致，FFmpeg 对应源码及许可证内容未变；包、文件和来源摘要已同步登记。
+
+字幕列表简繁转换直接复用 [opencc-js 1.4.2](https://github.com/nk2028/opencc-js/tree/ba20c6eda99e7ec385bcf706da2776372675b898)（MIT AND Apache-2.0）及内嵌的 opencc-data 1.4.2 字词典，通过已有本地工作进程批量转换，不新增网络服务或运行时。转换先规范香港／台湾字形，再选择简体或标准繁体，保留地区词汇、字幕标签、时间与未选文本；不把“軟體”改写为“软件”。版本、完整性、许可、对应源码和上游生僻扩展字限制见 [OpenCC 登记](manifests/opencc.json)。
+
+2026-12-03 核查 MyGo 最新正式版为 v0.11.1，主分支为 `6c848a1d2817a651f6c4ac67a5d9891ef7f07334`。新版与已登记的菜单绘制、编辑器／提示及安装器许可补丁冲突，暂锁定兼容的 v0.10.0；恢复条件为逐项复核并适配补丁、通过完整构建和基础回归。Lobe MyGo 主分支仍为当前锁定修订。

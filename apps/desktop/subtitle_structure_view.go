@@ -32,9 +32,13 @@ func (a *NativeApp) subtitleStructureCommands(index int) []menuCommand {
 		id, protected = cues[index].ID, cues[index].ReadOnly
 	}
 	disabled := a.busy || a.snapshot == nil || a.showsTranslationProgress()
-	targets := a.retranslationTargets()
-	_, eligible := targets[id]
+	eligible := id != "" && !protected
 	checked := len(a.checkedRetranslationIDs())
+	selected := len(a.checkedSubtitleIDs())
+	deleteCommand := menuCommand{Label: locales.SubtitleDelete(), Hotkey: "delete", Disabled: disabled || id == "" || protected, Danger: true, Run: func() { a.deleteSubtitle(id) }}
+	if selected > 0 {
+		deleteCommand = menuCommand{Label: locales.SubtitleDeleteSelected(selected), Hotkey: "delete", Disabled: disabled || a.translationLive != nil, Danger: true, Run: a.deleteCheckedSubtitles}
+	}
 	canMerge := func(first int) bool {
 		return !disabled && first >= 0 && first+1 < len(cues) && !cues[first].ReadOnly && !cues[first+1].ReadOnly && cues[first].Translated == cues[first+1].Translated
 	}
@@ -42,8 +46,8 @@ func (a *NativeApp) subtitleStructureCommands(index int) []menuCommand {
 		{Label: locales.SpeakerTitle(), Disabled: disabled, Run: a.openSpeakers},
 		{Label: locales.RetranslatePick(), Disabled: disabled || a.translationLive != nil || !eligible, Run: func() { a.setSubtitleChecked(id, !a.subtitleChecked[a.subtitleTab][id]) }},
 		{Label: locales.RetranslateSelected(checked), Disabled: disabled || a.translationLive != nil || checked == 0, Run: a.openRetranslation},
-		{Label: locales.RetranslateCheckAll(), Disabled: disabled || a.translationLive != nil || len(targets) == 0, Run: a.checkAllSubtitles},
-		{Label: locales.RetranslateClear(), Disabled: disabled || checked == 0, Run: func() { a.subtitleChecked[a.subtitleTab] = nil }},
+		{Label: locales.RetranslateCheckAll(), Disabled: disabled || a.translationLive != nil || len(cues) == 0, Run: a.checkAllSubtitles},
+		{Label: locales.RetranslateClear(), Disabled: disabled || selected == 0, Run: func() { a.subtitleChecked[a.subtitleTab] = nil }},
 		{Divider: true},
 		// Location is not an edit and never inherits click-to-play preferences.
 		{Label: locales.SubtitleLocateVideo(), Disabled: disabled || id == "" || !a.playbackAvailable(), Run: func() {
@@ -60,7 +64,7 @@ func (a *NativeApp) subtitleStructureCommands(index int) []menuCommand {
 		{Label: locales.SubtitleMergePrevious(), Disabled: !canMerge(index - 1), Run: func() { a.mergeSubtitle(id, true) }},
 		{Label: locales.SubtitleMergeNext(), Disabled: !canMerge(index), Run: func() { a.mergeSubtitle(id, false) }},
 		{Divider: true},
-		{Label: locales.SubtitleDelete(), Hotkey: "delete", Disabled: disabled || id == "" || protected, Danger: true, Run: func() { a.deleteSubtitle(id) }},
+		deleteCommand,
 	}
 }
 
@@ -169,7 +173,7 @@ func (a *NativeApp) mergeSubtitle(id string, previous bool) {
 }
 
 func (a *NativeApp) deleteSubtitle(id string) {
-	if a.busy || a.snapshot == nil || a.store == nil || !a.commitEdit(true) {
+	if a.busy || a.snapshot == nil || a.store == nil || a.translationLive != nil || !a.commitEdit(true) {
 		return
 	}
 	at := slices.IndexFunc(a.activeDocument().Cues, func(cue subtitle.Cue) bool { return cue.ID == id })

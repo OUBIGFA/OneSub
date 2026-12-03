@@ -94,6 +94,9 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				ui.Row(c).Gap(em(c, 8)).Wrap().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 					iconButton(c, locales.ListImport(), "folder-open").Disabled(a.busy).OnClick(a.pickSubtitle)
 					a.proofreadingButton(c, false, false)
+					if a.trackUnsaved(a.subtitleTab) || a.subtitleTab == 1 && a.trackUnsaved(2) {
+						a.subtitleSaveActions(c, true, false)
+					}
 				})
 			})
 			a.subtitleContextMenu(c, empty, -1, -1, nil)
@@ -136,7 +139,9 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 			if a.subtitleSelectionMode() {
 				// Selection mode treats the whole row as the hit target. Keep
 				// batch checks independent from the editing row and playback.
-				a.setSubtitleChecked(cues[index].ID, !a.subtitleChecked[a.subtitleTab][cues[index].ID])
+				if !cues[index].ReadOnly {
+					a.setSubtitleChecked(cues[index].ID, !a.subtitleChecked[a.subtitleTab][cues[index].ID])
+				}
 				return
 			}
 			a.rowClick = &subtitleRowClick{index: index, double: double}
@@ -147,8 +152,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 			maximum = max(maximum, cue.Position+1)
 			maximumTime = max(maximumTime, cue.StartMs, cue.EndMs)
 		}
-		targets := a.retranslationTargets()
-		showChecks := len(a.checkedRetranslationIDs()) > 0
+		showChecks := a.subtitleSelectionMode()
 		numbers := numberColumn(c, maximum)
 		// The left gutter always mirrors the fixed right navigation rail. Only
 		// its row controls are conditional, so enabling selection never shifts
@@ -187,10 +191,10 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				if showChecks {
 					ui.Themed(c, outerTheme).Fill().Background(ui.Transparent).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 						checked := a.subtitleChecked[a.subtitleTab][cue.ID]
-						_, eligible := targets[cue.ID]
+						eligible := !cue.ReadOnly
 						hint := locales.RetranslateCheckCue(cue.Position + 1)
 						if !eligible {
-							hint = locales.RetranslateUseOptimized()
+							hint = locales.ErrEditProtected()
 						}
 						lobeCheckbox(c, &checked, "").Label(locales.RetranslateCheckCue(cue.Position + 1)).Tooltip(hint).Disabled(a.busy || a.translationLive != nil || !eligible).OnChange(func() { a.setSubtitleChecked(cue.ID, checked) })
 					})

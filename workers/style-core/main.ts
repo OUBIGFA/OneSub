@@ -154,9 +154,15 @@ if (import.meta.main) {
     const request = JSON.parse(control);
     requestId = request.requestId;
     if (request.protocol !== 1 || !request.outputPath) throw new Error('E_PROTOCOL');
-    await prepareSubtitleFonts();
+    // Text conversion shares the packaged worker but does not scan fonts.
+    if (request.operation !== 'chinese') await prepareSubtitleFonts();
     let result: unknown;
-    if (request.operation === 'catalog') {
+    if (request.operation === 'chinese') {
+      const raw = await readFile(request.inputPath);
+      if (raw.byteLength > 64 * 1024 * 1024) throw new Error('E_INPUT_SIZE');
+      const { convertChinese } = await import('./chinese');
+      result = convertChinese(JSON.parse(raw.toString('utf8')));
+    } else if (request.operation === 'catalog') {
       const fontName = process.platform === 'win32' ? 'Microsoft YaHei' : process.platform === 'darwin' ? 'PingFang SC' : 'Noto Sans CJK SC';
       // OneSub's default is SmartSub's without the shadow: no distance and no
       // opacity, so a new subtitle is drawn with its outline only.

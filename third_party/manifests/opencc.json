@@ -1,0 +1,58 @@
+{
+  "name": "opencc-js",
+  "version": "1.4.2",
+  "repository": "https://github.com/nk2028/opencc-js",
+  "revision": "ba20c6eda99e7ec385bcf706da2776372675b898",
+  "checkedAt": "2026-12-03",
+  "spdx": "MIT AND Apache-2.0",
+  "usage": "Local Chinese script conversion in the existing style worker; regional glyph normalization, phrase conversion, protected subtitle markup",
+  "modifications": "No upstream code or dictionary modifications",
+  "dictionaryVersion": "opencc-data 1.4.2",
+  "limitations": "Upstream excludes TSCharactersExt mappings to rare extension characters; no universal lossless or every-Unicode-character conversion guarantee",
+  "sources": [
+    {
+      "archive": "opencc-js-1.4.2.tgz",
+      "file": ".local/downloads/distribution-extra/opencc-js-1.4.2.tgz",
+      "url": "https://registry.npmjs.org/opencc-js/-/opencc-js-1.4.2.tgz",
+      "sha256": "acde2ed46fecc53eb1c329ff093886bf702975be24ace4caa3d01321167d69c8",
+      "bytes": 2602149,
+      "group": "opencc-js"
+    },
+    {
+      "archive": "opencc-data-1.4.2.tgz",
+      "file": ".local/downloads/distribution-extra/opencc-data-1.4.2.tgz",
+      "url": "https://registry.npmjs.org/opencc-data/-/opencc-data-1.4.2.tgz",
+      "sha256": "33b63d21451ec85101a4841698fce2d3bd70f8caaa374fb02f34193843c0796e",
+      "bytes": 553037,
+      "group": "opencc-data"
+    },
+    {
+      "archive": "opencc-js-ba20c6eda99e7ec385bcf706da2776372675b898.tar.gz",
+      "file": ".local/downloads/distribution-extra/opencc-js-ba20c6eda99e7ec385bcf706da2776372675b898.tar.gz",
+      "url": "https://codeload.github.com/nk2028/opencc-js/tar.gz/ba20c6eda99e7ec385bcf706da2776372675b898",
+      "sha256": "be8630f92a81e73bc291634e775baff3216c3eefc704fac9ae1245a2d6bac37f",
+      "bytes": 842705,
+      "group": "opencc-js-source"
+    }
+  ],
+  "notices": [
+    {
+      "file": "third_party/licenses/opencc-js.txt",
+      "path": "licenses/opencc-js.txt",
+      "sha256": "960f7fc16d8baa126802316a7df9078a383af4fb6bc60033adb28e85c08d5e5e",
+      "bytes": 1080
+    },
+    {
+      "file": "third_party/licenses/opencc-data.txt",
+      "path": "licenses/opencc-data.txt",
+      "sha256": "b534e465949558eec2597b04f5092b5e161236a68dfbfd04d547592ac3964308",
+      "bytes": 9165
+    },
+    {
+      "file": "third_party/licenses/opencc-third-party.txt",
+      "path": "licenses/opencc-third-party.txt",
+      "sha256": "42c7dbe71c178fcca97ba945e9ac9ff360fb69bbfea4cb50556f6c65bfa59806",
+      "bytes": 10232
+    }
+  ]
+}

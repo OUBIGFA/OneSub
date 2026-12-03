@@ -19,9 +19,10 @@
     "licenseSha256": "f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4",
     "usage": "Native desktop controls, layout, themes, menus and embedded media WebView",
     "modifications": "Six native/UI patches and a build-only license-page hook; see third_party/patches/mygo/README.md",
-    "checkedAt": "2026-11-29",
-    "latestMainRevision": "594011279f48c4e79181830bde165947ab04d5ab",
-    "latestRelease": "v0.10.0"
+    "checkedAt": "2026-12-03",
+    "latestMainRevision": "6c848a1d2817a651f6c4ac67a5d9891ef7f07334",
+    "latestRelease": "v0.11.1",
+    "upgradeBlocker": "v0.11.1 conflicts with existing windows-native.patch (menudraw.go/tests), ui-interaction.patch (tooltip.go/editor_layout.go), and installer-license.patch (nsis.go). Keep v0.10.0 until these patches are reconciled against upstream and the full build and base regressions pass."
   },
   "mcpGoSdk": {
     "module": "github.com/modelcontextprotocol/go-sdk",

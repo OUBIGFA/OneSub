@@ -71,7 +71,8 @@ func (a *NativeApp) refreshUnsaved() {
 			a.unsaved[track] = false
 			continue
 		}
-		a.unsaved[track] = a.snapshot != nil && (track == 0 || a.trackHasContent(track)) && trackHash(a.snapshot.TrackDocument(track), track) != a.savedHash[track]
+		// Deleting the last row must still leave a saved track dirty.
+		a.unsaved[track] = a.snapshot != nil && (track == 0 || a.trackHasContent(track) || a.savedPath[track] != "") && trackHash(a.snapshot.TrackDocument(track), track) != a.savedHash[track]
 	}
 }
 func (a *NativeApp) markSaved(track int, path string) {
@@ -186,7 +187,7 @@ func (a *NativeApp) saveTrack(track int, saveAs bool) {
 	if a.proofreading || a.subtitleTab == 1 && a.proofreadingSourceTracked {
 		tracks := []int{}
 		for _, side := range []int{2, 1} {
-			if a.trackHasContent(side) && (saveAs || a.trackUnsaved(side)) {
+			if a.trackUnsaved(side) || saveAs && a.trackHasContent(side) {
 				tracks = append(tracks, side)
 			}
 		}

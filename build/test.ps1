@@ -60,6 +60,9 @@ if ($CoreOnly) {
             # test with a similar prefix. The design checks use software rendering only.
             $applicationTests = @(
                 'BusinessPackagesDoNotImportViews', 'VideoEncodingChoices',
+                'ShortSubtitleSelectionAndBatchDelete', 'ShortSubtitleSelectionReplacesChecksAndUsesActiveLayer',
+                'BatchDeleteLastTranslationKeepsSaveAndUndo', 'ChineseConversionUsesActiveLayerSelectionAndOneUndo',
+                'ChineseConversionToolbarFitsAndShowsDirections',
                 'DesignAlignment', 'InterfaceTextContrast', 'ViewsDoNotLayOutFromEarlierFrames', 'SizeExportForm', 'SizeExportEntryAndTextScaling',
                 'ElapsedTimeUsesReadableUnits', 'TaskTimingExcludesPausedAndFinishedWait',
                 'FinishTaskFreezesPreviousModuleBeforeStartingNext',

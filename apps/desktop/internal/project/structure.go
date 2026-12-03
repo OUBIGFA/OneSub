@@ -121,6 +121,12 @@ func (s *Store) MergeCues(commandID string, expected int64, original bool, first
 }
 
 func (s *Store) DeleteCue(commandID string, expected int64, original bool, id string) (int64, error) {
+	return s.DeleteCues(commandID, expected, original, []string{id})
+}
+
+// DeleteCues validates the entire selection before recording one undo step.
+// Both linked tracks follow the same rules as a single manual deletion.
+func (s *Store) DeleteCues(commandID string, expected int64, original bool, ids []string) (int64, error) {
 	return s.mutate(commandID, expected, func(tx *sql.Tx, cursor int64) (int64, error) {
 		table, track, err := manualTrack(tx, original)
 		if err != nil {
@@ -130,18 +136,28 @@ func (s *Store) DeleteCue(commandID string, expected int64, original bool, id st
 		if err != nil {
 			return cursor, err
 		}
-		at := slices.IndexFunc(cues, func(cue subtitle.Cue) bool { return cue.ID == id })
-		if at < 0 {
+		selected := make(map[string]bool, len(ids))
+		for _, id := range ids {
+			selected[id] = true
+		}
+		if len(selected) == 0 {
 			return cursor, errors.New(locales.ErrCuePosition())
 		}
-		if cues[at].ReadOnly {
-			return cursor, errors.New(locales.ErrEditProtected())
+		after := make([]subtitle.Cue, 0, len(cues))
+		for _, cue := range cues {
+			if selected[cue.ID] {
+				if cue.ReadOnly {
+					return cursor, errors.New(locales.ErrEditProtected())
+				}
+				delete(selected, cue.ID)
+				continue
+			}
+			cue.Position = len(after)
+			after = append(after, cue)
 		}
-		before := cues[at:]
-		after := append([]subtitle.Cue{}, cues[at+1:]...)
-		for i := range after {
-			after[i].Position = at + i
+		if len(selected) != 0 {
+			return cursor, errors.New(locales.ErrCuePosition())
 		}
-		return recordTrackHistory(tx, cursor, before, after, track)
+		return recordTrackHistory(tx, cursor, cues, after, track)
 	})
 }

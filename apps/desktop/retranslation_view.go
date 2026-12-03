@@ -78,7 +78,7 @@ func (a *NativeApp) checkedRetranslationIDs() []string {
 }
 
 func (a *NativeApp) subtitleSelectionMode() bool {
-	return len(a.checkedRetranslationIDs()) > 0
+	return len(a.checkedSubtitleIDs()) > 0
 }
 
 func (a *NativeApp) setSubtitleChecked(id string, checked bool) {
@@ -96,8 +96,10 @@ func (a *NativeApp) setSubtitleChecked(id string, checked bool) {
 
 func (a *NativeApp) checkAllSubtitles() {
 	// All means the entire active track, including rows hidden by search.
-	for id := range a.retranslationTargets() {
-		a.setSubtitleChecked(id, true)
+	for _, cue := range a.activeDocument().Cues {
+		if !cue.ReadOnly {
+			a.setSubtitleChecked(cue.ID, true)
+		}
 	}
 }
 
@@ -107,12 +109,15 @@ func (a *NativeApp) subtitleSelectionTools(c *ui.Context) {
 }
 
 func (a *NativeApp) subtitleSelectionActions(c *ui.Context, layout subtitleToolbarLayout) {
-	count := len(a.checkedRetranslationIDs())
+	count := len(a.checkedSubtitleIDs())
+	retranslateCount := len(a.checkedRetranslationIDs())
 	disabled := a.busy || a.translationLive != nil
+	a.shortSubtitleMenu(c, layout)
 	if count > 0 {
+		subtitleTool(c, locales.SubtitleDeleteSelected(count), "trash-2", layout).Disabled(disabled).OnClick(a.deleteCheckedSubtitles)
 		// Keep every selection action together before Locate. Wide and narrow
 		// toolbars use the same actions; only their presentation changes.
-		subtitleTool(c, locales.RetranslateSelected(count), "rotate-cw", layout).Disabled(disabled).OnClick(a.openRetranslation)
+		subtitleTool(c, locales.RetranslateSelected(retranslateCount), "rotate-cw", layout).Disabled(disabled || retranslateCount == 0).OnClick(a.openRetranslation)
 		subtitleTool(c, locales.RetranslateCheckAll(), "copy-check", layout).Tooltip(locales.RetranslateAllHint()).Disabled(disabled).OnClick(a.checkAllSubtitles)
 		subtitleTool(c, locales.RetranslateClear(), "list-x", layout).Disabled(disabled).OnClick(func() { a.subtitleChecked[a.subtitleTab] = nil })
 		return
@@ -122,11 +127,11 @@ func (a *NativeApp) subtitleSelectionActions(c *ui.Context, layout subtitleToolb
 	if a.selected >= 0 && a.selected < len(cues) {
 		id = cues[a.selected].ID
 	}
-	_, eligible := a.retranslationTargets()[id]
+	eligible := id != "" && !cues[a.selected].ReadOnly
 	// Start by checking the current cue, so there is never an empty checkbox
 	// mode. These actions sit before Locate, beside the editing tools.
 	subtitleTool(c, locales.RetranslateSelect(), "list-checks", layout).Disabled(disabled || !eligible).OnClick(func() { a.setSubtitleChecked(id, true) })
-	subtitleTool(c, locales.RetranslateCheckAll(), "copy-check", layout).Tooltip(locales.RetranslateAllHint()).Disabled(disabled || len(a.retranslationTargets()) == 0).OnClick(a.checkAllSubtitles)
+	subtitleTool(c, locales.RetranslateCheckAll(), "copy-check", layout).Tooltip(locales.RetranslateAllHint()).Disabled(disabled || len(cues) == 0).OnClick(a.checkAllSubtitles)
 }
 
 func (a *NativeApp) retranslationTools(c *ui.Context) {
