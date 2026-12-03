@@ -34,7 +34,7 @@
     },
     {
       "file": "third_party/manifests/media-runtime.json",
-      "sha256": "1045fdacad127125685b2c256b7695e09753cf3570bc03bcf651679565dff018"
+      "sha256": "1c51f02f72d6b6403b78d646160f4a6c7d7f02801db50c1d574b826c8f3daaac"
     },
     {
       "file": "third_party/manifests/media-cargo.json",
@@ -14187,11 +14187,11 @@
       "group": "media"
     },
     {
-      "archive": "mingw-w64-ffmpeg-9.1-1.src.tar.zst",
-      "file": ".local/downloads/media-sources/mingw-w64-ffmpeg-9.1-1.src.tar.zst",
-      "url": "https://mirror.msys2.org/mingw/sources/mingw-w64-ffmpeg-9.1-1.src.tar.zst",
-      "sha256": "5973ec869cfbd790eb8ab37eb5c6cf0137f70fabe900e2dfb7489f55b2265c74",
-      "bytes": 12567039,
+      "archive": "mingw-w64-ffmpeg-9.1-2.src.tar.zst",
+      "file": ".local/downloads/media-sources/mingw-w64-ffmpeg-9.1-2.src.tar.zst",
+      "url": "https://mirror.msys2.org/mingw/sources/mingw-w64-ffmpeg-9.1-2.src.tar.zst",
+      "sha256": "4a6f43face62a94a6ffd2db86871463642f4dcdb0e28574c11c1139d49515031",
+      "bytes": 12567056,
       "group": "media"
     },
     {

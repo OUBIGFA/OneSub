@@ -40,7 +40,6 @@ func subtitleTableWithGuide(c *ui.Context, state *ui.ListState, columns []ui.Tab
 		columns[i].MinWidth = max(columns[i].MinWidth, width+c.Theme().Space(5))
 	}
 	contentColumns := len(columns)
-	look := studioColors(c)
 	normal := c.Theme()
 	// Header alignment is independent of body cells; retain their existing
 	// reading alignment and center only the list's non-subtitle headings.
@@ -52,33 +51,18 @@ func subtitleTableWithGuide(c *ui.Context, state *ui.ListState, columns []ui.Tab
 	}
 	railWidth := em(c, subtitleNavigationRailSize)
 	columns = append(columns, ui.TableColumn{ID: "navigation-gutter", Width: railWidth, MinWidth: railWidth, Fixed: true})
-	tableTheme := *normal
-	if !c.Preferences().HighContrast {
-		tableTheme.Accent = look.rowSelected
-		tableTheme.AccentText = normal.Text
-	}
-	state.CellElement = func(target ui.Element, row, col int) {
-		if !c.Preferences().HighContrast {
-			selectedRow := state.Selected != nil && row == *state.Selected
-			if col == 0 && selectedRow {
-				target.InsetShadow(em(c, 3), 0, 0, 0, normal.Accent)
-			} else if !selectedRow {
-				target.InsetShadow(0, -1, 0, 0, look.hairline)
-			}
-		}
-		if len(cellMenu) > 0 {
-			cellMenu[0](row, target)
-		}
+	// Keep the native row selection and unruled body used in 0.1.2.
+	state.CellElement = nil
+	if len(cellMenu) > 0 {
+		state.CellElement = func(target ui.Element, row, col int) { cellMenu[0](row, target) }
 	}
 	var table ui.Element
 	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Themed(c, &tableTheme).Grow(1).MinWidth(0).MinHeight(0).Background(ui.Transparent).Children(func() {
-			table = ui.Table(c, state, columns, count, func(row, col int) {
-				if col < contentColumns {
-					cell(row, col)
-				}
-			}).Grow(1).MinWidth(0)
-		})
+		table = ui.Table(c, state, columns, count, func(row, col int) {
+			if col < contentColumns {
+				cell(row, col)
+			}
+		}).Grow(1).MinWidth(0)
 		if guide != nil {
 			guide.view(c, width)
 		}

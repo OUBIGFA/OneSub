@@ -58,3 +58,5 @@ CPU（H.264）复用同包内已登记的 `libx264`，恢复 0.1.0 的 `medium`�
 OneAsr 的默认对齐器为 Qwen3-ForcedAligner-Ultra；Qwen 中英文热词使用单独下载的 SenseVoiceSmall。随包提供的 Windows DXC 原始二进制与许可登记见 [DXC 集成](ports/dxc/README.md)。
 
 按大小导出参考 [halfsize](https://github.com/YKLovePython/halfsize/tree/166d3039b6a47172a1995ef01ab73f2a4ec41696)（MIT）的目标码率预算与成品超限修正思路，在现有 Go / FFmpeg 路径独立实现，没有复制其源码或引入 Node、CLI、网页与 MCP 依赖。H.264 / H.265 使用已登记的 libx264 / libx265，XPSNR 沿用现有抽样评估；严格按实际字节数检查上限，轨道、分辨率与画质下限由用户明确选择。音轨转 AAC 沿用已验证的 fast coder，保持全部所选音轨与声道数。2026-11-29 核查 FFmpeg 最新稳定版为 9.1，UCRT64 对应包为 9.1-1，版本及包 SHA-256 与当前锁定一致，复用已有二进制、依赖、许可与源码材料。
+
+2026-12-03 核查 FFmpeg 最新稳定版仍为 9.1，UCRT64 包更新为 9.1-2。同步 ffmpeg、ffprobe 与同包 DLL；普通导入符号无新增，复用现有依赖。新版构建配方与二进制 BUILDINFO 一致，FFmpeg 对应源码及许可证内容未变；包、文件和来源摘要已同步登记。

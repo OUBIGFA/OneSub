@@ -165,7 +165,6 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 		}
 		loads := a.readingLoads()
 		outerTheme := c.Theme()
-		highContrast := c.Preferences().HighContrast
 		table := subtitleTableWithGuide(c, &a.list, cols, len(rows), func(row, col int) {
 			chosen := row == selected
 			index := rows[row]
@@ -179,13 +178,9 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				}
 				start, end = a.start, a.end
 			}
-			// Secondary columns are muted; soft row selection keeps text dark/light
-			// neutral, while high contrast retains white-on-accent contrast.
+			// Selected metadata uses the same readable accent text as the body.
 			cell := func(value string) ui.Element {
-				if highContrast {
-					return rowMuted(c, value, chosen).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
-				}
-				return muted(c, value).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+				return rowMuted(c, value, chosen).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
 			}
 			switch {
 			case col == 0:
@@ -202,7 +197,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				}
 			case col == numberIndex:
 				number := cell(fmt.Sprint(cue.Position + 1))
-				if (!chosen || !highContrast) && (len(problems[index]) > 0 || a.draftReading(cue, index, loads[index]).Problem()) {
+				if !chosen && (len(problems[index]) > 0 || a.draftReading(cue, index, loads[index]).Problem()) {
 					number.TextColor(c.Theme().Danger)
 				}
 			case col == startIndex:
@@ -218,24 +213,18 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				cell(stamp(end))
 			default:
 				ui.Column(c).Gap(em(c, 4)).Padding(em(c, 12), em(c, 4)).Children(func() {
-					secondary := func(value string) ui.Element {
-						if highContrast {
-							return rowMuted(c, value, chosen)
-						}
-						return muted(c, value)
-					}
 					if label := speakerText(cue, a.activeDocument().Speakers); label != "" {
-						secondary(label).FontSize(em(c, captionSize)).SingleLine().Tooltip(label)
+						rowMuted(c, label, chosen).FontSize(em(c, captionSize)).SingleLine().Tooltip(label)
 					}
 					if a.subtitleTab == 1 {
 						source := cueDisplayText(cue, 0)
 						if index == a.selected && a.editPending && a.editRebuiltSource {
 							source = a.draft
 						}
-						secondary(source).FontSize(em(c, captionSize)).LineHeight(1.5)
+						rowMuted(c, source, chosen).FontSize(em(c, captionSize)).LineHeight(1.5)
 					}
 					ui.Text(c, text).FontSize(em(c, subtitleSize)).LineHeight(1.5)
-					a.subtitleProblemDetail(c, index, chosen && highContrast)
+					a.subtitleProblemDetail(c, index, chosen)
 				})
 			}
 		}, func(bool) {

@@ -120,68 +120,68 @@
     },
     {
       "file": "avcodec-63.dll",
-      "bytes": 21433835,
-      "sha256": "edf1fb7389caf25749c409c0c9e18a30115ff048d0c3f1deab522902cee5792d",
+      "bytes": 21433323,
+      "sha256": "f87f6f7874a1080e9418ee2ffcbca9ebe7b7b812e79d2b7abdd43f009b89c9e9",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-1"
+      "version": "9.1-2"
     },
     {
       "file": "avdevice-63.dll",
-      "bytes": 173337,
-      "sha256": "c8e79ef72f885003c689cf3734965c0dfccfc10afef41b2b5190263c9f672b30",
+      "bytes": 172313,
+      "sha256": "40e4d082a84dc23b816b549e7f6249624e4c678ccd39cd4a7261f36a59bf6b39",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-1"
+      "version": "9.1-2"
     },
     {
       "file": "avfilter-12.dll",
-      "bytes": 6905968,
-      "sha256": "2bed6aa675f8b8c7ee2c818f3cc098c49dbb4c2a0157ff7351bee8085172c021",
+      "bytes": 6905456,
+      "sha256": "18686312a50a590a1f685ba5abb2879b899fb0417cb85a24471f15b9e3e98fa3",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-1"
+      "version": "9.1-2"
     },
     {
       "file": "avformat-63.dll",
-      "bytes": 3098076,
-      "sha256": "2f19e67dc2158682ee41ebad51ba4012f177b7dd6cdfb260e88320a7ee8a627e",
+      "bytes": 3097564,
+      "sha256": "9d78a95bba4d1584e078c4208550e0dae91147011deb0f3eb5fa911a4b052600",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-1"
+      "version": "9.1-2"
     },
     {
       "file": "avutil-61.dll",
-      "bytes": 1305845,
-      "sha256": "d63fb38660ae6bc787be78fbca84663914cfec53260a2e0c3dcc36e18f927bb4",
+      "bytes": 1305333,
+      "sha256": "276ed14cb3ae82fa3f301cf11c7d43f74ca3e7c075aa055646dea2fafdd4e2ac",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-1"
+      "version": "9.1-2"
     },
     {
       "file": "ffmpeg.exe",
-      "bytes": 518683,
-      "sha256": "fafac0a0da43973808cae7d0ec6f329a05fcac8dc9f8c0fb60b99cf044503015",
+      "bytes": 518140,
+      "sha256": "075e506169f6577d91e300a55aafbf2dd4cf3a20f0f0b41f4c0f9c949e132a6e",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
       "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
-      "configuration": "configuration: --prefix=/ucrt64 --target-os=mingw32 --arch=x86_64 --cc=gcc --cxx=g++ --disable-debug --disable-stripping --disable-doc --enable-dxva2 --enable-d3d11va --enable-d3d12va --enable-frei0r --enable-gmp --enable-gnutls --enable-gpl --enable-iconv --enable-libaom --enable-libass --enable-libbluray --enable-libcaca --enable-libdav1d --enable-libfontconfig --enable-libfreetype --enable-libfribidi --enable-libgme --enable-libgsm --enable-libharfbuzz --enable-libjxl --enable-libmodplug --enable-libmp3lame --enable-libopencore_amrnb --enable-libopencore_amrwb --enable-libopenjpeg --enable-libopus --enable-librtmp --enable-libssh --enable-libsoxr --enable-libspeex --enable-libsrt --enable-libtheora --enable-libvidstab --enable-libvorbis --enable-libx264 --enable-libx265 --enable-libxvid --enable-libvpx --enable-libwebp --enable-libxml2 --enable-libzimg --enable-libzvbi --enable-openal --enable-pic --enable-runtime-cpudetect --enable-swresample --enable-version3 --enable-vulkan --enable-zlib --enable-libvpl --enable-liblc3 --enable-libplacebo --enable-librav1e --enable-librsvg --enable-libsvtav1 --enable-whisper --enable-amf --enable-nvenc --logfile=config.log --enable-shared"
+      "configuration": "configuration: --prefix=/ucrt64 --target-os=mingw32 --arch=x86_64 --cc=gcc --cxx=g++ --disable-debug --disable-stripping --disable-doc --enable-d3d11va --enable-d3d12va --enable-dxva2 --enable-frei0r --enable-gmp --enable-gnutls --enable-gpl --enable-iconv --enable-libaom --enable-libass --enable-libbluray --enable-libcaca --enable-libdav1d --enable-libfontconfig --enable-libfreetype --enable-libfribidi --enable-libgme --enable-libgsm --enable-libharfbuzz --enable-libjxl --enable-liblc3 --enable-libmodplug --enable-libmp3lame --enable-libopencore_amrnb --enable-libopencore_amrwb --enable-libopenjpeg --enable-libopus --enable-libplacebo --enable-librav1e --enable-librsvg --enable-librtmp --enable-libsoxr --enable-libspeex --enable-libsrt --enable-libssh --enable-libsvtav1 --enable-libtheora --enable-libvidstab --enable-libvorbis --enable-libvpl --enable-libvpx --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxml2 --enable-libxvid --enable-libzimg --enable-libzvbi --enable-openal --enable-pic --enable-runtime-cpudetect --enable-swresample --enable-version3 --enable-vulkan --enable-zlib --enable-whisper --enable-amf --enable-nvenc --logfile=config.log --enable-shared"
     },
     {
       "file": "ffprobe.exe",
-      "bytes": 240659,
-      "sha256": "7d69f1531fbd8120585b8edbb1e83a6a89d8a5f1d8cb353f0629343386420985",
+      "bytes": 240628,
+      "sha256": "0888b3e74c2b3442d2748c80f455f5a2c00671aa29b26535c3687fa6f947d95d",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
       "version": "ffprobe version 9.1 Copyright (c) 2007-2026 the FFmpeg developers",
-      "configuration": "configuration: --prefix=/ucrt64 --target-os=mingw32 --arch=x86_64 --cc=gcc --cxx=g++ --disable-debug --disable-stripping --disable-doc --enable-dxva2 --enable-d3d11va --enable-d3d12va --enable-frei0r --enable-gmp --enable-gnutls --enable-gpl --enable-iconv --enable-libaom --enable-libass --enable-libbluray --enable-libcaca --enable-libdav1d --enable-libfontconfig --enable-libfreetype --enable-libfribidi --enable-libgme --enable-libgsm --enable-libharfbuzz --enable-libjxl --enable-libmodplug --enable-libmp3lame --enable-libopencore_amrnb --enable-libopencore_amrwb --enable-libopenjpeg --enable-libopus --enable-librtmp --enable-libssh --enable-libsoxr --enable-libspeex --enable-libsrt --enable-libtheora --enable-libvidstab --enable-libvorbis --enable-libx264 --enable-libx265 --enable-libxvid --enable-libvpx --enable-libwebp --enable-libxml2 --enable-libzimg --enable-libzvbi --enable-openal --enable-pic --enable-runtime-cpudetect --enable-swresample --enable-version3 --enable-vulkan --enable-zlib --enable-libvpl --enable-liblc3 --enable-libplacebo --enable-librav1e --enable-librsvg --enable-libsvtav1 --enable-whisper --enable-amf --enable-nvenc --logfile=config.log --enable-shared"
+      "configuration": "configuration: --prefix=/ucrt64 --target-os=mingw32 --arch=x86_64 --cc=gcc --cxx=g++ --disable-debug --disable-stripping --disable-doc --enable-d3d11va --enable-d3d12va --enable-dxva2 --enable-frei0r --enable-gmp --enable-gnutls --enable-gpl --enable-iconv --enable-libaom --enable-libass --enable-libbluray --enable-libcaca --enable-libdav1d --enable-libfontconfig --enable-libfreetype --enable-libfribidi --enable-libgme --enable-libgsm --enable-libharfbuzz --enable-libjxl --enable-liblc3 --enable-libmodplug --enable-libmp3lame --enable-libopencore_amrnb --enable-libopencore_amrwb --enable-libopenjpeg --enable-libopus --enable-libplacebo --enable-librav1e --enable-librsvg --enable-librtmp --enable-libsoxr --enable-libspeex --enable-libsrt --enable-libssh --enable-libsvtav1 --enable-libtheora --enable-libvidstab --enable-libvorbis --enable-libvpl --enable-libvpx --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxml2 --enable-libxvid --enable-libzimg --enable-libzvbi --enable-openal --enable-pic --enable-runtime-cpudetect --enable-swresample --enable-version3 --enable-vulkan --enable-zlib --enable-whisper --enable-amf --enable-nvenc --logfile=config.log --enable-shared"
     },
     {
       "file": "swresample-7.dll",
-      "bytes": 189010,
-      "sha256": "bbf3344a1f2041939abf12046891ca6ba974a453be3f255d985a8e85faeb5bdb",
+      "bytes": 188980,
+      "sha256": "bff854231e40c3febc11f0a29b71ac097f6a9f7ca618b9068aa2095f4445137a",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-1"
+      "version": "9.1-2"
     },
     {
       "file": "swscale-10.dll",
-      "bytes": 2204773,
-      "sha256": "7b48c6a40a5a2a21a324b5c318c1254e24d3ebb316d9213675329026c042895c",
+      "bytes": 2204231,
+      "sha256": "977573e3484f7376e711e9715dc15f358399d5d37a57521a091cf9272dae77c2",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-1"
+      "version": "9.1-2"
     },
     {
       "file": "libfontconfig-1.dll",

@@ -6,7 +6,7 @@
 
 ## 范围与原因
 
-2026-12-02 核查正式版 `v0.11.1`（`a6b1443931c10e6308c5fec726ec9544ee54bba5`）及主分支 `d284ed8af878a0510bc03d7f5e6ed9d11cb4fae6`。上游调整了 `cmd/mygo/nsis.go` 的安装器页面模板。`v0.11.0` 使用相同模板。现有 `installer-license.patch` 无法直接应用到这两个版本。本次构建沿用 `v0.10.0`。升级前需适配许可页补丁，并验证安装器脚本和现有补丁。Lobe MyGo 仍锁定 `d88b4ad7f238`。
+2026-12-03 核查正式版 `v0.11.1`（`a6b1443931c10e6308c5fec726ec9544ee54bba5`）及主分支 `6c848a1d2817a651f6c4ac67a5d9891ef7f07334`。上游调整了 `cmd/mygo/nsis.go` 的安装器页面模板。`v0.11.0` 使用相同模板。现有 `installer-license.patch` 无法直接应用到这两个版本。本次构建沿用 `v0.10.0`。升级前需适配许可页补丁，并验证安装器脚本和现有补丁。Lobe MyGo 仍锁定 `d88b4ad7f238`。
 
 `windows-native.patch` 修改 `internal/windows/menu.go`、`menudraw.go`、`surface.go`、`webview_embed.go`，并在上游测试文件中增加回归。菜单部分的范围是 MyGo 自绘的全部弹出菜单项：托盘菜单、按钮菜单（如预设的“更多”菜单）、右键菜单和文本编辑菜单。
 
