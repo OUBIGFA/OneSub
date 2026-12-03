@@ -103,7 +103,7 @@ Download the installer from the [latest stable release](https://github.com/OUBIG
 - The installer supports Windows x64. Windows may show a security prompt because the installer has no Windows Authenticode signature.
 - Check the Release page for the installer size. Download recognition models on demand (several hundred MB to several GB). You can change the model folder.
 
-Release 0.1.4 includes neighboring cues when retranslating a selection. On the main branch after 0.1.4, selection requests send only the selected source cues. Standard translation sends only the current batch of cues. Rebuilding timing still uses context from the full subtitle file.
+Starting with 0.1.5, selection requests send only the selected source cues. Standard translation sends only the current batch of cues. Rebuilding timing still uses context from the full subtitle file.
 
 ## System requirements
 
