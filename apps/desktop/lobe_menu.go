@@ -51,6 +51,14 @@ func runMenuCommand(chosen string, commands []menuCommand) {
 }
 
 func lobeMenuButton(c *ui.Context, label, glyph string, compact bool, build func() []menuCommand, onOpen ...func()) ui.Element {
+	return menuButtonWithVariant(c, label, glyph, compact, lobeAction.Default, build, onOpen...)
+}
+
+func quietMenuButton(c *ui.Context, label, glyph string, compact bool, build func() []menuCommand, onOpen ...func()) ui.Element {
+	return menuButtonWithVariant(c, label, glyph, compact, lobeAction.Text, build, onOpen...)
+}
+
+func menuButtonWithVariant(c *ui.Context, label, glyph string, compact bool, variant lobeAction.ButtonVariant, build func() []menuCommand, onOpen ...func()) ui.Element {
 	// The state holder occupies no layout space and is scoped to this call's
 	// native identity, so identical menus in separate windows cannot collide.
 	open := ui.Local(ui.Box(c).Absolute().Size(0, 0), "menu-open", func() bool { return false })
@@ -62,7 +70,7 @@ func lobeMenuButton(c *ui.Context, label, glyph string, compact bool, build func
 		if compact {
 			trigger = lobeAction.StyleActionIcon(c, t, icons[glyph], lobeAction.ActionIconProps{Title: label, IconLabel: locales.A11yIconOf(label)}).Size(em(c, 32), em(c, 32))
 		} else {
-			trigger = lobeAction.StyleButton(c, t, "", lobeAction.ButtonProps{}).Label(label).Children(func() {
+			trigger = lobeAction.StyleButton(c, t, "", lobeAction.ButtonProps{Variant: variant}).Label(label).Children(func() {
 				if glyph != "" && glyph != "chevron-down" {
 					icon(c, glyph).Label(locales.A11yIconOf(label))
 				}
@@ -71,6 +79,38 @@ func lobeMenuButton(c *ui.Context, label, glyph string, compact bool, build func
 					icon(c, glyph).Label(locales.A11yIconOf(label))
 				}
 			})
+		}
+		if variant == lobeAction.Text && !trigger.Hovered() {
+			trigger.TextColor(c.Theme().TextMuted)
+		}
+	})
+	runMenuCommand(chosen, commands)
+	return trigger
+}
+
+func subtitleMenuTool(c *ui.Context, label, glyph string, layout subtitleToolbarLayout, build func() []menuCommand) ui.Element {
+	open := ui.Local(ui.Box(c).Absolute().Size(0, 0), "menu-open", func() bool { return false })
+	var trigger ui.Element
+	var commands []menuCommand
+	props := menuProps(nil, nil)
+	props.ItemsFunc = func() []lobeOverlay.MenuItem { commands = build(); return menuProps(commands, nil).Items }
+	chosen := lobeOverlay.DropdownMenu(c, open, props, func(t ui.Element) {
+		if layout.iconOnly(label) {
+			trigger = lobeAction.StyleButton(c, t, "", lobeAction.ButtonProps{Variant: lobeAction.Text}).
+				Label(label).Tooltip(label).Height(em(c, 32)).Padding(0, em(c, 6)).Gap(em(c, 2)).
+				AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
+				icon(c, glyph).Label(locales.A11yIconOf(label))
+				ui.Icon(c, icons["chevron-down"]).Size(em(c, 10), em(c, 10)).Shrink(0)
+			})
+		} else {
+			trigger = layout.button(c, label, lobeAction.StyleButton(c, t, "", lobeAction.ButtonProps{Variant: lobeAction.Text}).Label(label).Children(func() {
+				icon(c, glyph).Label(locales.A11yIconOf(label))
+				ui.Text(c, label).SingleLine().Translate(0, -1)
+				ui.Icon(c, icons["chevron-down"]).Size(em(c, 12), em(c, 12)).Shrink(0)
+			}))
+		}
+		if !trigger.Hovered() {
+			trigger.TextColor(c.Theme().TextMuted)
 		}
 	})
 	runMenuCommand(chosen, commands)

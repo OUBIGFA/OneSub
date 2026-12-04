@@ -40,14 +40,14 @@ func (a *NativeApp) checkShortSubtitles(minimum, maximum int) {
 
 func (a *NativeApp) shortSubtitleMenu(c *ui.Context, layout subtitleToolbarLayout) {
 	label := locales.SubtitleSelectShort()
-	button := lobeMenuButton(c, label, "list-checks", layout.iconOnly(label), func() []menuCommand {
+	button := subtitleMenuTool(c, label, "sliders-horizontal", layout, func() []menuCommand {
 		return []menuCommand{
 			{Label: locales.SubtitleSelectOne(), Run: func() { a.checkShortSubtitles(1, 1) }},
 			{Label: locales.SubtitleSelectTwo(), Run: func() { a.checkShortSubtitles(2, 2) }},
 			{Label: locales.SubtitleSelectOneOrTwo(), Run: func() { a.checkShortSubtitles(1, 2) }},
 		}
 	})
-	layout.button(c, label, button).Tooltip(locales.SubtitleSelectShortHint(a.textTargetLabel(a.editRebuiltSource))).Disabled(a.busy || a.translationLive != nil || len(a.activeDocument().Cues) == 0)
+	button.Tooltip(locales.SubtitleSelectShortHint(a.textTargetLabel(a.editRebuiltSource))).Disabled(a.busy || a.translationLive != nil || len(a.activeDocument().Cues) == 0)
 }
 
 func (a *NativeApp) deleteCheckedSubtitles() {

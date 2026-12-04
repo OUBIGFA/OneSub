@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
@@ -424,6 +426,81 @@ func modelSeriesAndRole(m models.Model) string {
 	}
 }
 
+func formatModelSize(bytes int64) string {
+	switch {
+	case bytes >= 1_000_000_000:
+		return fmt.Sprintf("%.2f GB", float64(bytes)/1e9)
+	case bytes >= 1_000_000:
+		return fmt.Sprintf("%.1f MB", float64(bytes)/1e6)
+	case bytes >= 1_000:
+		return fmt.Sprintf("%.0f KB", float64(bytes)/1e3)
+	default:
+		return fmt.Sprintf("%d B", bytes)
+	}
+}
+
+func modelKindLabel(m models.Model) string {
+	switch m.Kind {
+	case "asr":
+		return locales.ModelKindAsr()
+	case "aligner":
+		return locales.ModelKindAligner()
+	default:
+		return modelRoleTag(m)
+	}
+}
+
+func modelLanguageSummary(m models.Model) string {
+	switch {
+	case strings.HasPrefix(m.ID, "Qwen3-ASR-"):
+		return locales.ModelLangQwen()
+	case strings.HasPrefix(m.ID, "sherpa-parakeet-"):
+		return locales.ModelLangParakeet()
+	case m.ID == "sherpa-sense-voice-small-int8":
+		return locales.ModelLangSenseVoice()
+	case m.ID == "sherpa-paraformer-zh-int8":
+		return locales.ModelLangParaformer()
+	case m.ID == "Qwen3-ForcedAligner-Ultra":
+		return locales.ModelLangQwenAligner()
+	case m.ID == "omniASR-CTC-300M-v2-hf":
+		return locales.ModelLangCtcAligner()
+	default:
+		return ""
+	}
+}
+
+func modelFileState(dir string, file models.File) string {
+	if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(file.Name))); err == nil && info.Mode().IsRegular() && info.Size() == file.Size {
+		return "ready"
+	}
+	partials := []string{filepath.Join(dir, filepath.FromSlash(file.Name)+".partial")}
+	if file.ArchiveMember != "" {
+		partials = append(partials, filepath.Join(dir, filepath.FromSlash(file.Name)+".archive.partial"))
+	}
+	for _, partial := range partials {
+		if _, err := os.Stat(partial); err == nil {
+			return "partial"
+		}
+	}
+	return "missing"
+}
+
+func modelStatusPill(c *ui.Context, text string, active bool) ui.Element {
+	look := studioColors(c)
+	t := c.Theme()
+	pill := ui.Box(c).Height(em(c, 24)).Padding(em(c, 4), em(c, 8)).Radius(em(c, 8)).AlignItems(ui.Center).Shrink(0)
+	if active {
+		pill.Background(look.selected).Children(func() {
+			ui.Text(c, text).FontSize(em(c, captionSize)).FontWeight(500).TextColor(downloadedInk(t)).NoWrap()
+		})
+	} else {
+		pill.Background(t.Surface).Border(1, look.hairline).Children(func() {
+			ui.Text(c, text).FontSize(em(c, captionSize)).TextColor(t.TextMuted).NoWrap()
+		})
+	}
+	return pill
+}
+
 func (a *NativeApp) modelManagerView(c *ui.Context) {
 	if !a.modelOpen {
 		return
@@ -446,13 +523,22 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 		}
 	}
 	downloaded := present[model.ID]
-	assets, assetErr := modelAssetPaths(model, a.modelPath(model.ID))
+	path := a.modelPath(model.ID)
+	assets, assetErr := modelAssetPaths(model, path)
+	fileStates := make([]string, len(model.Files))
+	readyFiles := 0
+	for i, file := range model.Files {
+		fileStates[i] = modelFileState(path, file)
+		if fileStates[i] == "ready" {
+			readyFiles++
+		}
+	}
 	look := studioColors(c)
 	t := c.Theme()
-	fixedDialog(c, &a.modelOpen, locales.ModelManageTitle(), 860, 520, func() {
+	fixedDialog(c, &a.modelOpen, locales.ModelManageTitle(), 960, 600, func() {
 		ui.Row(c).Grow(1).MinHeight(0).Gap(em(c, 20)).AlignItems(ui.Stretch).Children(func() {
-			// Left pane: grouped series catalog with download status indicators.
-			ui.Column(c).Width(em(c, 344)).Shrink(0).MinHeight(0).Background(modalInsetSurface(c)).Border(1, look.hairline).Radius(em(c, 12)).Clip().Role(ui.RoleGroup).Label(locales.ModelCatalog()).Children(func() {
+			// Left pane: recessed grouped series catalog with readiness indicators and sizes.
+			ui.Column(c).Grow(43).Basis(0).MinWidth(0).MinHeight(0).Background(look.chrome).Border(1, look.hairline).Radius(em(c, 12)).Clip().Role(ui.RoleGroup).Label(locales.ModelCatalog()).Children(func() {
 				ui.Row(c).Padding(em(c, 12), em(c, 16)).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
 					ui.Text(c, locales.ModelCatalog()).FontSize(em(c, bodySize)).FontWeight(600).Grow(1).MinWidth(0)
 					muted(c, locales.ModelDownloadedCount(downloadedTotal, totalCount)).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
@@ -484,7 +570,10 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 										Radius(em(c, 8)).Cursor(ui.CursorPointer)
 									borderColor := ui.Transparent
 									if selected {
-										borderColor = t.Accent
+										borderColor = t.Accent.Alpha(0.35)
+										if c.Preferences().HighContrast {
+											borderColor = t.Accent
+										}
 										row.Background(look.rowSelected)
 									} else if row.Hovered() {
 										row.Background(t.SurfaceHover)
@@ -499,10 +588,10 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 										}
 										ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).Children(func() {
 											name := elidedText(c, candidate.Label).FontSize(em(c, bodySize))
-											if selected || hasFiles {
+											if selected {
+												name.FontWeight(600)
+											} else if hasFiles {
 												name.FontWeight(500)
-											} else {
-												name.TextColor(t.TextMuted)
 											}
 											if role := modelRoleTag(candidate); role != "" {
 												muted(c, role).FontSize(em(c, captionSize)).SingleLine()
@@ -513,7 +602,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 												ui.Text(c, locales.ModelDownloaded()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(downloadedInk(t)).NoWrap()
 											})
 										} else {
-											muted(c, locales.ModelNotDownloaded()).FontSize(em(c, captionSize)).NoWrap().Shrink(0)
+											muted(c, formatModelSize(candidate.Size())).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
 										}
 									})
 									if row.Clicked() {
@@ -525,37 +614,84 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 					})
 				})
 			})
-			// Right pane: selected model details and local storage folder.
-			ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 16)).Padding(em(c, 4), 0).Children(func() {
+			// Right pane: structured model details, inline storage path, and file readiness list.
+			ui.Column(c).Grow(57).Basis(0).MinWidth(0).MinHeight(0).Gap(em(c, 12)).Padding(em(c, 4), 0).Children(func() {
 				state := a.modelStates[model.ID]
 				if !downloaded && (state == "" || state == locales.ModelStateVerified()) {
 					state = locales.ModelNotDownloaded()
 				} else if downloaded && state == "" {
 					state = locales.ModelDownloaded()
 				}
-				ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Start).Children(func() {
+				ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Start).Shrink(0).Children(func() {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).Children(func() {
 						designHeading(c, model.Label, headingSize, 2)
 						muted(c, modelSeriesAndRole(model)).FontSize(em(c, captionSize))
 					})
-					lobeBadge(c, state).Label(locales.A11yModelState()).Shrink(0)
+					modelStatusPill(c, state, downloaded || state == locales.ModelStateVerified()).Label(locales.A11yModelState())
 				})
 				if summary := modelSummary(model.ID); summary != "" {
-					muted(c, summary).FontSize(em(c, captionSize)).LineHeight(1.4)
+					ui.Text(c, summary).FontSize(em(c, bodySize)).LineHeight(1.45)
 				}
-				ui.Text(c, locales.ModelSize(float64(model.Size())/1e9)).FontFeatures("tnum")
+				ui.Grid(c).Columns(3).Gap(em(c, 16)).Shrink(0).Children(func() {
+					designField(c, locales.ModelDetailKind(), func() ui.Element {
+						return ui.Text(c, modelKindLabel(model)).FontWeight(500).SingleLine()
+					})
+					designField(c, locales.ModelDetailSize(), func() ui.Element {
+						return ui.Text(c, formatModelSize(model.Size())).FontWeight(500).FontFeatures("tnum").SingleLine()
+					})
+					designField(c, locales.ModelDetailFiles(), func() ui.Element {
+						return ui.Text(c, locales.ModelFilesReady(readyFiles, len(model.Files))).FontWeight(500).FontFeatures("tnum").SingleLine()
+					})
+				})
+				if lang := modelLanguageSummary(model); lang != "" {
+					designField(c, locales.ModelDetailLanguages(), func() ui.Element {
+						return ui.Text(c, lang).FontSize(em(c, bodySize)).LineHeight(1.4)
+					})
+				}
 				separator(c)
-				path := a.modelPath(model.ID)
 				designField(c, locales.A11yModelFolder(), func() ui.Element {
-					return lobeTextInput(c, &path).ReadOnly(true).Label(locales.A11yModelFolder()).Tooltip(path)
+					return ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+						lobeTextInput(c, &path).ReadOnly(true).Label(locales.A11yModelFolder()).Tooltip(path).Grow(1).MinWidth(0)
+						lobeButton(c, locales.ModelChooseFolder()).Label(locales.A11yModelChooseFolder()).Shrink(0).Disabled(a.busy).OnClick(func() { a.pickModelDir(model) })
+					})
+				})
+				ui.Column(c).Grow(1).MinHeight(em(c, 84)).Gap(em(c, 4)).Children(func() {
+					ui.Text(c, locales.ModelFiles()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(t.TextMuted).IgnoreInput(true)
+					ui.Column(c).Grow(1).MinHeight(0).Background(look.chrome).Border(1, look.hairline).Radius(em(c, 12)).Clip().Children(func() {
+						ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
+							ui.Column(c).Padding(em(c, 8), em(c, 12)).Gap(em(c, 4)).Children(func() {
+								for i, file := range model.Files {
+									ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Padding(em(c, 4), 0).Children(func() {
+										dot := ui.Box(c).Size(em(c, 6), em(c, 6)).Radius(em(c, 3)).Shrink(0)
+										statusText := locales.ModelFileMissing()
+										statusColor := t.TextMuted
+										switch fileStates[i] {
+										case "ready":
+											dot.Background(t.Accent)
+											statusText = locales.ModelFilePresent()
+											statusColor = downloadedInk(t)
+										case "partial":
+											dot.Background(t.Warning)
+											statusText = locales.ModelFilePartial()
+											statusColor = t.Warning
+										default:
+											dot.Border(1, t.Border)
+										}
+										elidedText(c, file.Name).Font("monospace").FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
+										muted(c, formatModelSize(file.Size)).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+										ui.Text(c, statusText).FontSize(em(c, captionSize)).TextColor(statusColor).NoWrap().Shrink(0)
+									})
+								}
+							})
+						})
+					})
 				})
 			})
 		})
 	}, func() {
-		lobeButton(c, locales.ModelDelete()).TextColor(c.Theme().Danger).Disabled(a.busy || assetErr != nil || len(assets) == 0).OnClick(func() { a.modelRecycle = model.ID })
-		ui.Spacer(c)
-		lobeButton(c, locales.ModelChooseFolder()).Label(locales.A11yModelChooseFolder()).Disabled(a.busy).OnClick(func() { a.pickModelDir(model) })
+		lobeButton(c, locales.ModelDelete()).TextColor(t.Danger).Disabled(a.busy || assetErr != nil || len(assets) == 0).OnClick(func() { a.modelRecycle = model.ID })
 		lobeButton(c, locales.ModelVerify()).Disabled(a.busy).OnClick(func() { a.verifyModel(model) })
+		ui.Spacer(c)
 		lobeButton(c, locales.ActionClose()).OnClick(func() { a.modelOpen = false })
 		downloadWidth, _ := c.MeasureText(0, ui.Span{Text: locales.ModelDownload()})
 		readyWidth, _ := c.MeasureText(0, ui.Span{Text: locales.ModelDownloaded()})

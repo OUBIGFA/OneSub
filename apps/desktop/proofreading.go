@@ -37,11 +37,14 @@ func (a *NativeApp) proofreadingButton(c *ui.Context, compact, iconOnly bool) {
 	// other file actions, leaving room for the list and its navigation rail.
 	var button ui.Element
 	if iconOnly {
-		button = toolIcon(c, label, "list-checks")
+		button = toolIcon(c, label, "scroll-text")
 	} else {
-		button = quietIconButton(c, label, "list-checks")
+		button = quietIconButton(c, label, "scroll-text")
 	}
 	button.Shrink(0).Tooltip(label).Disabled(a.busy || a.translationLive != nil).OnClick(a.toggleProofreading)
+	if a.proofreading {
+		button.Background(studioColors(c).selected).TextColor(navigationInk(c.Theme()))
+	}
 	if compact && !iconOnly {
 		button.PaddingX(em(c, 8))
 	}

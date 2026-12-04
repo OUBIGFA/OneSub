@@ -10,7 +10,7 @@ import (
 
 func (a *NativeApp) chineseConversionMenu(c *ui.Context, layout subtitleToolbarLayout) {
 	label := locales.ChineseConvert()
-	button := lobeMenuButton(c, label, "languages", layout.iconOnly(label), func() []menuCommand {
+	button := subtitleMenuTool(c, label, "languages", layout, func() []menuCommand {
 		return []menuCommand{
 			{Label: locales.ChineseToSimplified(), Run: func() { a.convertChinese("simplified") }},
 			{Label: locales.ChineseToTraditional(), Run: func() { a.convertChinese("traditional") }},
@@ -20,7 +20,7 @@ func (a *NativeApp) chineseConversionMenu(c *ui.Context, layout subtitleToolbarL
 	if a.subtitleSelectionMode() {
 		hint = locales.ChineseConvertSelectedHint(a.textTargetLabel(a.editRebuiltSource))
 	}
-	layout.button(c, label, button).Tooltip(hint).Disabled(a.busy || a.showsTranslationProgress() || len(a.activeDocument().Cues) == 0)
+	button.Tooltip(hint).Disabled(a.busy || a.showsTranslationProgress() || len(a.activeDocument().Cues) == 0)
 }
 
 func (a *NativeApp) convertChinese(direction string) {

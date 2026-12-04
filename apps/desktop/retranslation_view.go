@@ -112,9 +112,11 @@ func (a *NativeApp) subtitleSelectionActions(c *ui.Context, layout subtitleToolb
 	count := len(a.checkedSubtitleIDs())
 	retranslateCount := len(a.checkedRetranslationIDs())
 	disabled := a.busy || a.translationLive != nil
-	a.shortSubtitleMenu(c, layout)
 	if count > 0 {
-		subtitleTool(c, locales.SubtitleDeleteSelected(count), "trash-2", layout).Disabled(disabled).OnClick(a.deleteCheckedSubtitles)
+		del := subtitleTool(c, locales.SubtitleDeleteSelected(count), "trash-2", layout).Disabled(disabled).OnClick(a.deleteCheckedSubtitles)
+		if !disabled {
+			del.TextColor(c.Theme().Danger)
+		}
 		// Keep every selection action together before Locate. Wide and narrow
 		// toolbars use the same actions; only their presentation changes.
 		subtitleTool(c, locales.RetranslateSelected(retranslateCount), "rotate-cw", layout).Disabled(disabled || retranslateCount == 0).OnClick(a.openRetranslation)

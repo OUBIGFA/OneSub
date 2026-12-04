@@ -66,7 +66,7 @@ func TestDownloadedModelManagerStatesAndFixedLayout(t *testing.T) {
 					a.modelSelection, a.modelOpen = models.FallbackModel, true
 					tt := settled(a.view, int(900*scale), int(640*scale))
 					tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
-					insideRedesign(t, tt, "SenseVoiceSmall INT8", locales.ModelCatalog(), locales.A11yModelChooseFolder(), locales.ModelVerify(), locales.ModelDelete(), locales.ModelDownload(), locales.ActionClose())
+					insideRedesign(t, tt, locales.ModelManageTitle(), "SenseVoiceSmall INT8", locales.ModelCatalog(), locales.A11yModelChooseFolder(), locales.ModelVerify(), locales.ModelDelete(), locales.ModelDownload(), locales.ActionClose())
 					if !tt.HasText(locales.ModelDownloaded()) {
 						t.Fatal("completed model has no downloaded button state", tt.Texts())
 					}
@@ -89,5 +89,53 @@ func TestDownloadedModelManagerStatesAndFixedLayout(t *testing.T) {
 				})
 			})
 		}
+	}
+}
+
+func TestModelManagerShowsStructuredDetailsAndInlineFolder(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		inLocale(t, language, func() {
+			for _, size := range [][2]int{{900, 640}, {1440, 1000}} {
+				for _, dark := range []bool{false, true} {
+					t.Run(fmt.Sprintf("%s/%d/dark%t", language, size[0], dark), func(t *testing.T) {
+						a := nativeForTest(t)
+						a.modelOpen, a.modelSelection = true, "Qwen3-ASR-0.6B-hf"
+						tt := settled(func(c *ui.Context) {
+							applyStudioTheme(c)
+							a.modelManagerView(c)
+						}, size[0], size[1])
+						tt.SetDark(dark)
+						tt.Frame()
+						insideRedesign(t, tt, locales.ModelManageTitle(), locales.ModelCatalog(), locales.ModelFiles(), locales.ModelDetailSize(), locales.ModelDetailFiles(), locales.A11yModelFolder(), locales.A11yModelChooseFolder(), locales.ModelDownload(), locales.ActionClose())
+						var folder ui.Rect
+						var okFolder bool
+						for _, node := range tt.AccessAll() {
+							if node.Role == ui.RoleTextField && node.Name == locales.A11yModelFolder() {
+								folder, okFolder = node.Bounds, true
+								break
+							}
+						}
+						choose, okChoose := tt.Find(locales.A11yModelChooseFolder())
+						if !okFolder || !okChoose || choose.X < folder.X+folder.W || choose.Y+choose.H < folder.Y || folder.Y+folder.H < choose.Y {
+							t.Fatalf("choose folder is not inline beside path: folder=%v choose=%v", folder, choose)
+						}
+						if !tt.HasText("model.safetensors") || !tt.HasText(locales.ModelLangQwen()) {
+							t.Fatalf("model details missing file readiness or languages: %v", tt.Texts())
+						}
+						if err := tt.Click("Qwen3-ASR 1.7B"); err != nil {
+							t.Fatal(err)
+						}
+						if a.modelSelection != "Qwen3-ASR-1.7B-hf" || !tt.HasText("4.08 GB") || !tt.HasText(modelSummary("Qwen3-ASR-1.7B-hf")) {
+							t.Fatalf("catalog click did not switch model details: sel=%q texts=%v", a.modelSelection, tt.Texts())
+						}
+						a.modelSelection = "htdemucs_ft"
+						tt.Frame()
+						if tt.HasText(locales.ModelDetailLanguages()) || !tt.HasText("htdemucs_ft_vocals.safetensors") {
+							t.Fatalf("aux model switch did not update details cleanly: sel=%q texts=%v", a.modelSelection, tt.Texts())
+						}
+					})
+				}
+			}
+		})
 	}
 }

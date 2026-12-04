@@ -1154,5 +1154,20 @@
   "languageThai": "泰语",
   "languageTurkish": "土耳其语",
   "languageUkrainian": "乌克兰语",
-  "languageVietnamese": "越南语"
+  "languageVietnamese": "越南语",
+  "modelDetailKind": "模型用途",
+  "modelDetailSize": "下载大小",
+  "modelDetailFiles": "文件数量",
+  "modelFilesReady": "{ready} / {total} 个文件",
+  "@modelFilesReady": {"placeholders": {"ready": {"type": "int"}, "total": {"type": "int"}}},
+  "modelDetailLanguages": "支持语言",
+  "modelLangQwen": "30 种语言（中、英、粤、日、韩及多语种）",
+  "modelLangParakeet": "英语及 24 种欧洲语言",
+  "modelLangSenseVoice": "中文、粤语、英语、日语、韩语",
+  "modelLangParaformer": "中文（含标点恢复）",
+  "modelLangQwenAligner": "11 种语言（中、英、粤、日、韩、俄及欧洲语言）",
+  "modelLangCtcAligner": "多语言通用时间轴对齐",
+  "modelFilePresent": "已就绪",
+  "modelFilePartial": "下载未完成",
+  "modelFileMissing": "未下载"
 }

@@ -7,44 +7,74 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// File actions have a stable first row; the second groups editing, selection
-// and review. Narrow panes keep the same order through native compact menus.
+func toolbarGroupDivider(c *ui.Context) ui.Element {
+	return ui.Box(c).Width(1).Height(em(c, 16)).Background(studioColors(c).hairline).Shrink(0)
+}
+
+// File actions have a stable first row; the second groups text editing,
+// dropdown menus, batch selection, smart split/review, and right-aligned diagnostics.
+// Narrow panes keep the same order through native compact controls.
 func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) {
 	compact := width < em(c, 680)
 	// Leave one physical DIP for fractional native text and gap rounding.
 	layout := a.subtitleToolbarDensity(c, width-em(c, 32)-1, compact)
+	row1Gap := em(c, 8)
+	if width < em(c, 520) {
+		row1Gap = em(c, 4)
+	}
+	proofIconOnly := width < em(c, 420)
 	// Tight panes spend the gap between rows too, preserving list space when
 	// large text makes the always-labelled smart split entry occupy a new row.
 	ui.Column(c).Shrink(0).Label(locales.A11ySubtitleActions()).Children(func() {
-		ui.Row(c).Padding(em(c, 12), em(c, 16), em(c, 4), em(c, 16)).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
-			a.proofreadingButton(c, compact, width < em(c, 300))
-			if compact {
-				toolIcon(c, locales.ListImport(), "folder-open").Disabled(a.busy).OnClick(a.pickSubtitle)
-			} else {
-				iconButton(c, locales.ListImport(), "folder-open").Disabled(a.busy).OnClick(a.pickSubtitle)
-			}
+		ui.Row(c).Padding(em(c, 12), em(c, 16), em(c, 4), em(c, 16)).Gap(row1Gap).Wrap().AlignItems(ui.Center).Children(func() {
+			ui.Toolbar(c, func() {
+				a.proofreadingButton(c, compact, proofIconOnly)
+				if compact {
+					toolIcon(c, locales.ListImport(), "folder-open").Disabled(a.busy).OnClick(a.pickSubtitle)
+				} else {
+					iconButton(c, locales.ListImport(), "folder-open").Disabled(a.busy).OnClick(a.pickSubtitle)
+				}
+			}).Padding(0).Gap(row1Gap).Shrink(0)
 			a.subtitleSearch(c, compact)
 			a.subtitleSaveActions(c, compact, hasCues)
 		})
-		ui.Row(c).Padding(em(c, 4), em(c, 16), em(c, 8), em(c, 16)).Gap(layout.spacing(c)).Wrap().AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(em(c, 4), em(c, 16), em(c, 12), em(c, 16)).Gap(layout.spacing(c)).Wrap().AlignItems(ui.Center).Children(func() {
 			selectionMode := a.subtitleSelectionMode()
+			// Group 1: Text search and formatting tools.
 			ui.Toolbar(c, func() {
 				subtitleTool(c, locales.FindReplace(), "text-search", layout).Disabled(!hasCues || a.busy || a.showsTranslationProgress() || selectionMode).OnClick(a.openFindReplace)
 				if !compact {
 					a.listPunctuationTools(c, layout)
 				}
-				a.chineseConversionMenu(c, layout)
 				a.subtitleSpacingButton(c, layout)
 			}).Padding(0).Gap(layout.spacing(c)).Shrink(0)
+			if !layout.wrapped {
+				toolbarGroupDivider(c)
+			}
+			// Group 2: Dropdown menus grouped together.
+			ui.Toolbar(c, func() {
+				a.chineseConversionMenu(c, layout)
+				a.shortSubtitleMenu(c, layout)
+			}).Padding(0).Gap(layout.spacing(c)).Shrink(0)
+			if !layout.wrapped {
+				toolbarGroupDivider(c)
+			}
+			// Group 3: Batch selection and actions.
 			ui.Toolbar(c, func() {
 				a.subtitleSelectionActions(c, layout)
 			}).Padding(0).Gap(layout.spacing(c)).Shrink(0)
-			a.readingToolbar(c, layout)
-			a.retranslationActions(c, layout)
-			if a.translationCandidate != nil {
-				subtitleTool(c, locales.TranslationResults(), "file-warning", layout).Disabled(selectionMode).OnClick(func() { a.translationReview = true })
+			if !layout.wrapped {
+				toolbarGroupDivider(c)
 			}
-			// Grow the paired controls' row so they stay at the right edge after wrapping.
+			// Group 4: Smart split and review.
+			ui.Toolbar(c, func() {
+				a.readingToolbar(c, layout)
+				a.retranslationActions(c, layout)
+				if a.translationCandidate != nil {
+					subtitleTool(c, locales.TranslationResults(), "file-warning", layout).Disabled(selectionMode).OnClick(func() { a.translationReview = true })
+				}
+			}).Padding(0).Gap(layout.spacing(c)).Shrink(0)
+			// Group 5: Right-aligned diagnostics and length guide.
 			ui.Row(c).Gap(layout.spacing(c)).AlignItems(ui.Center).Justify(ui.End).Grow(1).Shrink(0).Children(func() {
 				a.subtitleProblemToggle(c)
 				guide := toolIcon(c, locales.SubtitleLengthGuideToggle(), "ruler").Shrink(0).OnClick(func() { a.subtitleGuide.visible = !a.subtitleGuide.visible })
@@ -93,19 +123,23 @@ func (a *NativeApp) subtitleToolbarDensity(c *ui.Context, width float32, narrow 
 	}
 	labels = append(labels, locales.FindReplace())
 	widths := make([]float32, len(labels))
-	// Include both fixed right-side icons and every gap. The actions menu no
-	// longer contributes an oversized label budget that could hide this cost.
-	gaps := float32(len(labels)) + navigation + 1
-	minimum := em(c, 64+navigation*32+gaps*4)
+	// Include both fixed right-side icons, vertical group dividers, and gaps.
+	dividers := float32(3)
+	gaps := float32(len(labels)) + navigation + 1 + dividers
+	minimum := em(c, 64+navigation*32+gaps*4+dividers*6)
 	for i, label := range labels {
 		w, _ := c.MeasureText(0, ui.Span{Text: label, Weight: 500})
 		if label == locales.ReadingIssueType() {
 			w = issueWidth
 		}
-		widths[i] = float32(math.Ceil(float64(w))) + em(c, iconSize+12) + 2
+		extra := float32(iconSize + 16)
+		if label == locales.ChineseConvert() || label == locales.SubtitleSelectShort() {
+			extra = float32(iconSize + 34)
+		}
+		widths[i] = float32(math.Ceil(float64(w))) + em(c, extra)
 		minimum += widths[i]
 	}
-	comfortable := minimum + em(c, float32(len(labels))*22+gaps*4)
+	comfortable := minimum + em(c, float32(len(labels))*24+gaps*4)
 	layout := subtitleToolbarLayout{tightness: min(1, max(0, (comfortable-width)/(comfortable-minimum)))}
 	if width < minimum {
 		layout.icons = make(map[string]bool)
@@ -116,8 +150,12 @@ func (a *NativeApp) subtitleToolbarDensity(c *ui.Context, width float32, narrow 
 			if label == locales.ReadingTools() {
 				continue // The folded entry always keeps its name and icon.
 			}
+			compactWidth := em(c, 32)
+			if label == locales.ChineseConvert() || label == locales.SubtitleSelectShort() {
+				compactWidth = em(c, 40)
+			}
 			layout.icons[label] = true
-			minimum -= widths[i] - em(c, 32)
+			minimum -= widths[i] - compactWidth
 		}
 	}
 	// At the smallest supported pane, compact the second-row editing actions
@@ -136,6 +174,7 @@ func (a *NativeApp) subtitleToolbarDensity(c *ui.Context, width float32, narrow 
 			layout.icons[locales.SubtitleDeleteSelected(count)] = true
 		}
 	}
+	layout.wrapped = minimum > width
 	return layout
 }
 
@@ -143,6 +182,7 @@ func (a *NativeApp) subtitleToolbarDensity(c *ui.Context, width float32, narrow 
 // height keep their normal size, and every presentation retains its tooltip.
 type subtitleToolbarLayout struct {
 	compact   bool
+	wrapped   bool
 	tightness float32
 	icons     map[string]bool
 }
@@ -182,7 +222,7 @@ func (a *NativeApp) subtitleSearch(c *ui.Context, compact bool) {
 	width, _ := c.MeasureText(0, ui.Span{Text: label})
 	minimum := max(em(c, 140), width+em(c, 64))
 	if compact {
-		minimum = width + em(c, 64)
+		minimum = max(em(c, 84), width+em(c, 48))
 	}
 	lobeSearchField(c, &a.query, func() {
 		a.pendingClick = nil

@@ -1365,5 +1365,20 @@
   "languageThai": "Thai",
   "languageTurkish": "Turkish",
   "languageUkrainian": "Ukrainian",
-  "languageVietnamese": "Vietnamese"
+  "languageVietnamese": "Vietnamese",
+  "modelDetailKind": "Model type",
+  "modelDetailSize": "Download size",
+  "modelDetailFiles": "Files",
+  "modelFilesReady": "{ready} / {total} files",
+  "@modelFilesReady": {"placeholders": {"ready": {"type": "int"}, "total": {"type": "int"}}},
+  "modelDetailLanguages": "Languages",
+  "modelLangQwen": "30 languages (Chinese, English, Cantonese, Japanese, Korean and more)",
+  "modelLangParakeet": "English and 24 European languages",
+  "modelLangSenseVoice": "Chinese, Cantonese, English, Japanese and Korean",
+  "modelLangParaformer": "Chinese (with punctuation)",
+  "modelLangQwenAligner": "11 languages (Chinese, English, Cantonese, Japanese, Korean, Russian and European)",
+  "modelLangCtcAligner": "Multilingual forced alignment",
+  "modelFilePresent": "Ready",
+  "modelFilePartial": "Incomplete",
+  "modelFileMissing": "Missing"
 }

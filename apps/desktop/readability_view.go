@@ -95,7 +95,10 @@ func (a *NativeApp) readingIssues() []subtitleReadingIssue {
 // the tools or hides them in a second menu; native toolbar wrapping still fits.
 func (a *NativeApp) readingToolbar(c *ui.Context, layout subtitleToolbarLayout) {
 	if !a.readingExpanded {
-		layout.button(c, locales.ReadingTools(), quietIconButton(c, locales.ReadingTools(), "scissors")).OnClick(func() { a.readingExpanded = true })
+		btn := layout.button(c, locales.ReadingTools(), quietIconButton(c, locales.ReadingTools(), "scissors")).OnClick(func() { a.readingExpanded = true })
+		if !btn.Hovered() {
+			btn.TextColor(c.Theme().TextMuted)
+		}
 		return
 	}
 	toolIcon(c, locales.ReadingToolsCollapse(), "fold-horizontal").Shrink(0).OnClick(func() { a.readingExpanded = false })
@@ -118,7 +121,7 @@ func (a *NativeApp) readingTools(c *ui.Context, layout subtitleToolbarLayout) {
 	ui.Row(c).Gap(layout.spacing(c)).Shrink(0).AlignItems(ui.Center).Children(func() {
 		subtitleTool(c, locales.ReadingSplitCount(long), "scissors", layout).Disabled(a.busy || a.showsTranslationProgress() || a.subtitleSelectionMode() || long == 0).Tooltip(locales.ReadingSplitHint()).OnClick(a.smartSplitSubtitles)
 		ui.Row(c).Gap(layout.spacing(c)).Shrink(0).AlignItems(ui.Center).Children(func() {
-			picker := lobeMenuButton(c, selected.label, "chevron-down", layout.iconOnly(locales.ReadingIssueType()), func() []menuCommand {
+			picker := quietMenuButton(c, selected.label, "chevron-down", layout.iconOnly(locales.ReadingIssueType()), func() []menuCommand {
 				commands := make([]menuCommand, len(issues))
 				for i, issue := range issues {
 					commands[i] = menuCommand{Key: issue.kind, Label: issue.summary, Checkable: true, Checked: i == a.readingIssue, Disabled: issue.count == 0, Run: func() { a.readingIssue = i }}

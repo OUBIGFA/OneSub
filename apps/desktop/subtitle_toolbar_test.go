@@ -319,3 +319,66 @@ func TestSubtitleToolbarKeepsLabelsWhileTightening(t *testing.T) {
 		})
 	}
 }
+
+func TestSubtitleToolbarGroupsDropdownsAndToolGroups(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		inLocale(t, language, func() {
+			for _, checked := range []bool{false, true} {
+				for _, width := range []int{640, 900, 1800} {
+					t.Run(fmt.Sprintf("%s/%t/%d", language, checked, width), func(t *testing.T) {
+						a := draftApp(t)
+						if checked {
+							a.checkAllSubtitles()
+						}
+						tt := ui.NewTester(func(c *ui.Context) {
+							applyStudioTheme(c)
+							cw, _ := c.Size()
+							a.subtitleToolbar(c, cw, true)
+						}, width, 200)
+						firstFrameSettled(t, tt, "toolbar-groups", func() {})
+						find, okFind := tt.Find(locales.FindReplace())
+						space, okSpace := tt.Find(locales.TextAutoSpace())
+						convert, okConvert := tt.Find(locales.ChineseConvert())
+						short, okShort := tt.Find(locales.SubtitleSelectShort())
+						selectAll, okSelectAll := tt.Find(locales.RetranslateCheckAll())
+						split, okSplit := tt.Find(locales.ReadingTools())
+						issues, okIssues := tt.Find(locales.SubtitleIssuesToggle())
+						guide, okGuide := tt.Find(locales.SubtitleLengthGuideToggle())
+						if !okFind || !okSpace || !okConvert || !okShort || !okSelectAll || !okSplit || !okIssues || !okGuide {
+							t.Fatalf("missing toolbar control at width %d: find=%t space=%t convert=%t short=%t all=%t split=%t issues=%t guide=%t",
+								width, okFind, okSpace, okConvert, okShort, okSelectAll, okSplit, okIssues, okGuide)
+						}
+						// Dropdown menus must stay adjacent between text-editing tools and batch selection.
+						if !(find.X+find.W <= space.X && space.X+space.W <= convert.X && convert.X+convert.W <= short.X && short.X+short.W <= selectAll.X && selectAll.X+selectAll.W <= split.X && split.X+split.W <= issues.X && issues.X+issues.W <= guide.X) {
+							t.Fatalf("unexpected tool group order at width %d: find=%v space=%v convert=%v short=%v all=%v split=%v issues=%v guide=%v",
+								width, find, space, convert, short, selectAll, split, issues, guide)
+						}
+						for _, control := range auditControls(tt) {
+							if control.Name == locales.ChineseConvert() || control.Name == locales.SubtitleSelectShort() {
+								continue
+							}
+							r := control.Bounds
+							if r.Y+r.H/2 >= convert.Y && r.Y+r.H/2 <= convert.Y+convert.H && r.X > convert.X && r.X < short.X {
+								t.Fatalf("non-dropdown control %q sits between dropdown menus", control.Name)
+							}
+						}
+					})
+				}
+			}
+			// Row 1 must stay on a single horizontal row even in narrow English workbench panes.
+			a := draftApp(t)
+			tt := settled(func(c *ui.Context) {
+				applyStudioTheme(c)
+				cw, _ := c.Size()
+				a.subtitleToolbar(c, cw, true)
+			}, 460, 220)
+			imp, _ := tt.Find(locales.ListImport())
+			for _, label := range []string{locales.ProofreadingEnter(), locales.ListSearch(), locales.ListSave(), locales.ListSaveAs()} {
+				r, ok := tt.Find(label)
+				if !ok || math.Abs(float64(r.Y+r.H/2-imp.Y-imp.H/2)) > 1 {
+					t.Fatalf("row 1 wrapped in %s at 460px: %s=%v import=%v", language, label, r, imp)
+				}
+			}
+		})
+	}
+}
