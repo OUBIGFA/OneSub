@@ -118,12 +118,14 @@ func TestLanguageRouteMenusOnlyOfferDownloadedCompatibleModels(t *testing.T) {
 		inLocale(t, language, func() {
 			for _, route := range []struct{ group, title, id string }{
 				{"zh", locales.LanguageChina() + "-ZH", "sherpa-paraformer-zh-int8"},
+				{"ja-ko", locales.RouteGroupJaKo(), "Qwen3-ASR-1.7B-hf"},
 				{"en", locales.LanguageBritain() + "-EN", "sherpa-parakeet-tdt-0.6b-v3-fp32"},
 				{"eu", locales.RouteGroupEu(), "sherpa-parakeet-tdt-0.6b-v3-fp32"},
+				{"other", locales.RouteGroupOther(), "Qwen3-ASR-1.7B-hf"},
 			} {
 				a := nativeForTest(t)
 				a.downloadedAsr = []option{}
-				for _, id := range []string{"sherpa-paraformer-zh-int8", "sherpa-parakeet-tdt-0.6b-v3-fp32"} {
+				for _, id := range []string{"sherpa-paraformer-zh-int8", "sherpa-parakeet-tdt-0.6b-v3-fp32", "Qwen3-ASR-1.7B-hf"} {
 					model, err := models.ByID(id)
 					if err != nil {
 						t.Fatal(err)
@@ -138,8 +140,9 @@ func TestLanguageRouteMenusOnlyOfferDownloadedCompatibleModels(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, model := range models.Catalog() {
-					if model.Kind == "asr" && tt.HasText(model.Label) != (model.ID == route.id) {
-						t.Fatal("route menu includes a missing/incompatible model or omits the usable one", route.group, model.ID)
+					want := model.ID == route.id || (route.group == "en" && model.ID == "Qwen3-ASR-1.7B-hf") || (route.group == "eu" && model.ID == "Qwen3-ASR-1.7B-hf") || (route.group == "zh" && model.ID == "Qwen3-ASR-1.7B-hf")
+					if model.Kind == "asr" && tt.HasText(model.Label) != want {
+						t.Fatal("route menu includes a missing/incompatible model or omits the usable one", route.group, model.ID, tt.Texts())
 					}
 				}
 				model, _ := models.ByID(route.id)
@@ -175,7 +178,7 @@ func TestLanguageRoutesWithoutDownloadsKeepManagementAvailable(t *testing.T) {
 			if !tt.HasText(locales.RecognitionNoDownloadedModel()) {
 				t.Fatal("missing language models have no download hint")
 			}
-			for _, group := range []string{locales.LanguageChina() + "-ZH", locales.LanguageCantonese() + "-YUE", locales.LanguageJapan() + "-JA", locales.LanguageKorea() + "-KO", locales.LanguageBritain() + "-EN", locales.RouteGroupEu(), locales.A11yModelOf(locales.ModelKindLid())} {
+			for _, group := range []string{locales.LanguageChina() + "-ZH", locales.LanguageCantonese() + "-YUE", locales.RouteGroupJaKo(), locales.LanguageBritain() + "-EN", locales.RouteGroupEu(), locales.RouteGroupOther(), locales.A11yModelOf(locales.ModelKindLid())} {
 				if err := tt.Click(group); err != nil || tt.Focused(group) {
 					t.Fatal("undownloaded language model selector is active", group, err)
 				}
@@ -183,11 +186,10 @@ func TestLanguageRoutesWithoutDownloadsKeepManagementAvailable(t *testing.T) {
 			if err := tt.Click(locales.A11yManageModel(locales.ModelKindLid())); err != nil || !a.modelOpen {
 				t.Fatal("download management is unavailable", err)
 			}
-			if err := tt.Click(locales.ModelCatalog()); err != nil {
-				t.Fatal(err)
-			}
-			if len(tt.Menu()) != len(models.Catalog()) {
-				t.Fatal("download manager lost the complete model catalog", tt.Menu())
+			for _, model := range models.Catalog() {
+				if !tt.HasText(model.Label) {
+					t.Fatal("download manager lost catalog model", model.ID, tt.Texts())
+				}
 			}
 		})
 	}

@@ -81,6 +81,10 @@ func (a *NativeApp) finishTask(label string, apply func(), err error) {
 	if errors.Is(err, context.Canceled) {
 		a.status = locales.StatusCancelled()
 	} else if err != nil {
+		var missing *missingRouteModelError
+		if errors.As(err, &missing) {
+			a.routePrompt = missing
+		}
 		a.showError(label, err.Error())
 		a.status = locales.StatusFailed()
 	}

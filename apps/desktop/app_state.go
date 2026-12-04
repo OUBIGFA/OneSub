@@ -103,7 +103,8 @@ type NativeApp struct {
 	downloadedAsr                        []option // complete local ASR files; nil refreshes once
 	modelSelection                       string
 	modelOpen                            bool
-	modelRecycle                         string // model ID awaiting a native recycle confirmation
+	modelRecycle                         string                 // model ID awaiting a native recycle confirmation
+	routePrompt                          *missingRouteModelError // smart-routing missing model modal prompt
 	exportOpen                           bool
 	exportFormat                         string
 	exportLines                          string // all, upper or lower; export-only projection

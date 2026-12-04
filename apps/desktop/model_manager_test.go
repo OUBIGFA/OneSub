@@ -34,11 +34,13 @@ func TestSettingsAsrDisablesMissingModelsAndKeepsManagementCatalog(t *testing.T)
 			if err := tt.Click(locales.A11yManageModel(locales.ModelKindAsr())); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.Click(locales.ModelCatalog()); err != nil {
-				t.Fatal(err)
+			for _, series := range []string{locales.ModelSeriesQwenAsr(), locales.ModelSeriesParakeet(), locales.ModelSeriesSherpaAsr(), locales.ModelSeriesAligner(), locales.ModelSeriesAux()} {
+				if !tt.HasText(series) {
+					t.Fatal("model manager lost series header", series, tt.Texts())
+				}
 			}
-			if err := tt.ChooseMenuItem("Qwen3-ASR 1.7B · " + locales.ModelNotDownloaded()); err != nil {
-				t.Fatal("manager could not select a download target", err, tt.Menu())
+			if err := tt.Click("Qwen3-ASR 1.7B"); err != nil {
+				t.Fatal("manager could not select a download target", err)
 			}
 			if a.modelSelection != "Qwen3-ASR-1.7B-hf" || a.settings.AsrModel != models.FallbackModel {
 				t.Fatal("management target changed the active ASR model", a.modelSelection, a.settings.AsrModel)

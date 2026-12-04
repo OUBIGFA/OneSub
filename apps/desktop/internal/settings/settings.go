@@ -248,6 +248,15 @@ func Load(path string) (Settings, error) {
 	if s.LanguageModels == nil {
 		s.LanguageModels = map[string]string{}
 	}
+	if s.LanguageModels["ja-ko"] == "" {
+		if ja := s.LanguageModels["ja"]; ja != "" {
+			s.LanguageModels["ja-ko"] = ja
+		} else if ko := s.LanguageModels["ko"]; ko != "" {
+			s.LanguageModels["ja-ko"] = ko
+		}
+	}
+	delete(s.LanguageModels, "ja")
+	delete(s.LanguageModels, "ko")
 	if s.RecognitionMode == "" && s.Language != "auto" {
 		s.RecognitionMode = "manual"
 	}

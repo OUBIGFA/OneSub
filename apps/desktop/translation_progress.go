@@ -48,6 +48,10 @@ func (l *translationLive) apply(ev translator.Event) {
 		}
 		l.resume = &r
 	}
+	if ev.Stage != "" && ev.Stage != l.stage {
+		l.thinking = ""
+		l.started = time.Now()
+	}
 	l.stage, l.done, l.total = ev.Stage, ev.Done, ev.Total
 	l.requests, l.input, l.output = ev.Requests, ev.Input, ev.Output
 	if ev.Units != nil {
@@ -86,77 +90,448 @@ func (l *translationLive) label() string {
 	return locales.TranslationAnalyzing()
 }
 
+type translationStepState int
+
+const (
+	translationStepPending translationStepState = iota
+	translationStepActive
+	translationStepDone
+	translationStepStopped
+)
+
+type translationPipelineStep struct {
+	id    string
+	icon  string
+	title string
+	state translationStepState
+}
+
+func (a *NativeApp) translationUsesSenseGroups() bool {
+	if a.translationTask != nil {
+		return a.translationTask.Config.OptimizeTimeline
+	}
+	if a.translationLive != nil && (a.translationLive.stage == "analyze" || a.translationLive.stage == "segment") {
+		return true
+	}
+	return a.settings.OptimizeTimeline
+}
+
+func translationStageIndex(stage string) int {
+	switch stage {
+	case "analyze":
+		return 0
+	case "segment":
+		return 1
+	case "translate":
+		return 2
+	case "check":
+		return 3
+	default:
+		return 0
+	}
+}
+
+func (l *translationLive) pipelineSteps() ([]translationPipelineStep, int) {
+	defs := []struct {
+		id, icon, title string
+	}{
+		{"analyze", "scroll-text", locales.TranslationStageAnalyze()},
+		{"segment", "scissors", locales.TranslationStageSegment()},
+		{"translate", "languages", locales.TranslationStageTranslate()},
+		{"check", "list-checks", locales.TranslationStageCheck()},
+	}
+	active := translationStageIndex(l.stage)
+	steps := make([]translationPipelineStep, len(defs))
+	for i, d := range defs {
+		state := translationStepPending
+		switch {
+		case i < active:
+			state = translationStepDone
+		case i == active && l.stopped != "":
+			state = translationStepStopped
+		case i == active:
+			state = translationStepActive
+		}
+		steps[i] = translationPipelineStep{id: d.id, icon: d.icon, title: d.title, state: state}
+	}
+	return steps, active
+}
+
+func (l *translationLive) barFraction() float64 {
+	fraction := l.progress()
+	if fraction == 0 && l.stopped == "" {
+		return -1
+	}
+	return fraction
+}
+
+func (a *NativeApp) translationActionButton(c *ui.Context, stopped bool) {
+	if stopped {
+		lobePrimaryButton(c, locales.TranslationResume()).Disabled(a.busy).OnClick(a.retryTranslation)
+		return
+	}
+	lobeButton(c, locales.ActionCancelTask()).Disabled(a.cancel == nil).OnClick(func() {
+		if a.cancel != nil {
+			a.cancel()
+		}
+	})
+}
+
+func translationStageBadge(c *ui.Context, size, iconPx, radius float32, iconName string, stopped bool) {
+	t := c.Theme()
+	look := studioColors(c)
+	bg, fg := look.selected, t.Accent
+	if stopped {
+		bg, fg, iconName = t.Surface, t.Warning, "triangle-alert"
+	}
+	ui.Box(c).Size(em(c, size), em(c, size)).Radius(em(c, radius)).Background(bg).Center().Shrink(0).Children(func() {
+		ui.Icon(c, icons[iconName]).Size(em(c, iconPx), em(c, iconPx)).TextColor(fg)
+	})
+}
+
+func (l *translationLive) liveActivityContent(c *ui.Context) {
+	t := c.Theme()
+	switch {
+	case l.stopped != "":
+		ui.Column(c).Gap(em(c, 4)).MinWidth(0).Children(func() {
+			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, icons["triangle-alert"]).Size(em(c, 14), em(c, 14)).TextColor(t.Warning).Shrink(0)
+				ui.Text(c, l.stopped).FontSize(em(c, captionSize)).TextColor(t.Warning).Grow(1).MinWidth(0)
+			})
+			muted(c, locales.TranslationResumeNote()).FontSize(em(c, captionSize))
+		})
+	case l.retry != "":
+		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, icons["rotate-cw"]).Size(em(c, 14), em(c, 14)).TextColor(t.Warning).Shrink(0)
+			ui.Text(c, l.retry).FontSize(em(c, captionSize)).TextColor(t.Warning).Grow(1).MinWidth(0)
+		})
+	case l.thinking != "":
+		elidedText(c, locales.TranslationThinking(l.thinking)).FontSize(em(c, captionSize)).TextColor(t.TextMuted)
+	default:
+		muted(c, locales.TranslationWaiting(max(0, int(time.Since(l.started).Seconds())))).FontSize(em(c, captionSize)).FontFeatures("tnum")
+		c.After(time.Second)
+	}
+}
+
 // translationProgressView takes the list's place while a translation runs:
 // its stage, progress and use of the service, the model's reasoning when it
 // shows any, and every subtitle with its translation as it is written. The
 // project's subtitles are left alone until the whole file is translated and
 // checked.
 func (a *NativeApp) translationProgressView(c *ui.Context) {
-	width, _ := c.Size()
-	a.translationProgressViewAtWidth(c, width)
+	width, height := c.Size()
+	a.translationProgressViewAtSize(c, width, height)
 }
 
 func (a *NativeApp) translationProgressViewAtWidth(c *ui.Context, width float32) {
+	_, height := c.Size()
+	a.translationProgressViewAtSize(c, width, height)
+}
+
+func (a *NativeApp) translationProgressViewAtSize(c *ui.Context, width, height float32) {
 	l := a.translationLive
+	senseGroups := a.translationUsesSenseGroups()
+	steps, active := l.pipelineSteps()
+	if len(l.units) == 0 {
+		a.translationPreTableView(c, width, height, l, senseGroups, steps, active)
+		return
+	}
+	a.translationStreamingHeader(c, width, height, l, senseGroups, steps, active)
+	separator(c)
+	a.translationStreamingTable(c, width, l)
+}
+
+func (a *NativeApp) translationPreTableView(c *ui.Context, width, height float32, l *translationLive, senseGroups bool, steps []translationPipelineStep, active int) {
+	t := c.Theme()
+	look := studioColors(c)
+	compact := width < em(c, 420) || height < em(c, 440)
+	stopped := l.stopped != ""
 	label := l.label()
-	if l.stopped != "" {
+	if stopped {
 		label = locales.TranslationInterrupted()
 	}
-	ui.Column(c).Padding(em(c, 8), em(c, 12)).Gap(em(c, 6)).Shrink(0).Label(locales.TranslationRunning()).Children(func() {
-		ui.Row(c).Gap(em(c, 12)).Wrap().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, label).FontFeatures("tnum").SingleLine()
-			muted(c, locales.TranslationUsage(l.requests, l.input, l.output)).FontFeatures("tnum")
-			if l.stopped != "" {
-				lobeButton(c, locales.TranslationResume()).Disabled(a.busy).OnClick(a.retryTranslation)
-				if missing := len(l.missingIndices()); missing > 0 {
-					ui.Text(c, locales.TranslationMissingCount(missing)).FontFeatures("tnum")
-					lobeButton(c, locales.TranslationLocateMissing()).OnClick(a.locateMissingTranslation)
-					lobeButton(c, locales.TranslationSkipMissing()).Disabled(a.busy || l.resume == nil).Tooltip(locales.TranslationSkipNote()).OnClick(a.skipTranslation)
-				}
-			} else {
-				lobeButton(c, locales.ActionCancelTask()).Disabled(a.cancel == nil).OnClick(func() {
-					if a.cancel != nil {
-						a.cancel()
+	fraction := l.progress()
+	barFraction := l.barFraction()
+	activeIcon := steps[active].icon
+
+	padY, padX := float32(24), float32(24)
+	tierGap, stepPad := float32(20), float32(16)
+	circleSize, circleIcon, connMinH := float32(28), float32(14), float32(16)
+	badgeSize, badgeIcon, badgeRadius := float32(36), float32(18), float32(12)
+	titleSize := float32(headingSize)
+	heroMinWidth := float32(180)
+	if compact {
+		padY, padX = 8, 16
+		tierGap, stepPad = 8, 6
+		circleSize, circleIcon, connMinH = 24, 12, 4
+		badgeSize, badgeIcon, badgeRadius = 32, 16, 10
+		titleSize = groupHeadingSize
+		heroMinWidth = 120
+	}
+
+	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
+		ui.Column(c).FillWidth().Padding(em(c, padY), em(c, padX)).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).FillWidth().MaxWidth(em(c, 520)).Gap(em(c, tierGap)).Label(locales.TranslationRunning()).Children(func() {
+				// Tier 1: Hero Header Row
+				ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Justify(ui.SpaceBetween).Wrap().Children(func() {
+					ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Grow(1).MinWidth(em(c, heroMinWidth)).Children(func() {
+						translationStageBadge(c, badgeSize, badgeIcon, badgeRadius, activeIcon, stopped)
+						ui.Column(c).Gap(em(c, 4)).Grow(1).MinWidth(0).Children(func() {
+							ui.Text(c, label).Role(ui.RoleHeading).Level(2).FontSize(em(c, titleSize)).FontWeight(600).FontFeatures("tnum")
+							subLabel := l.label()
+							if senseGroups && (!stopped || compact) {
+								subLabel = locales.TranslationStepProgress(active+1, len(steps))
+							}
+							muted(c, subLabel).FontSize(em(c, captionSize)).FontFeatures("tnum")
+						})
+					})
+					ui.Row(c).Shrink(0).Children(func() {
+						a.translationActionButton(c, stopped)
+					})
+				})
+
+				// Tier 2: Progress Row
+				ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+					lobeProgress(c, barFraction).Grow(1).Label(label)
+					if fraction >= 0 && l.total > 0 {
+						ui.Text(c, locales.Percent(100*fraction)).FontSize(em(c, bodySize)).FontWeight(600).FontFeatures("tnum").Shrink(0)
 					}
+				})
+
+				// Tier 3: 4-Step Vertical Pipeline (or plain live activity)
+				if senseGroups {
+					separator(c)
+					ui.Column(c).Gap(0).Children(func() {
+						for i, step := range steps {
+							step := step
+							isLast := i == len(steps)-1
+							ui.Row(c.Key(step.id)).Gap(em(c, 12)).AlignItems(ui.Stretch).Children(func() {
+								ui.Column(c).Width(em(c, circleSize)).AlignItems(ui.Center).Shrink(0).Children(func() {
+									circle := ui.Box(c).Size(em(c, circleSize), em(c, circleSize)).Radius(em(c, circleSize/2)).Center().Shrink(0)
+									switch step.state {
+									case translationStepDone:
+										circle.Background(look.selected).Children(func() {
+											ui.Icon(c, icons[step.icon]).Size(em(c, circleIcon), em(c, circleIcon)).TextColor(t.Accent)
+										})
+									case translationStepActive:
+										circle.Background(t.Accent).Children(func() {
+											ui.Icon(c, icons[step.icon]).Size(em(c, circleIcon), em(c, circleIcon)).TextColor(t.AccentText)
+										})
+									case translationStepStopped:
+										circle.Background(t.Surface).Border(1, t.Warning).Children(func() {
+											ui.Icon(c, icons["triangle-alert"]).Size(em(c, circleIcon), em(c, circleIcon)).TextColor(t.Warning)
+										})
+									default:
+										circle.Border(1, t.Border).Children(func() {
+											ui.Text(c, fmt.Sprint(i+1)).FontSize(em(c, captionSize)).FontWeight(500).FontFeatures("tnum").TextColor(t.TextMuted)
+										})
+									}
+									if !isLast {
+										lineColor := look.hairline
+										if step.state == translationStepDone {
+											lineColor = t.Accent
+										}
+										ui.Box(c).Width(1).Grow(1).MinHeight(em(c, connMinH)).Margin(em(c, 4), 0).Background(lineColor)
+									}
+								})
+
+								bottomPad := stepPad
+								if isLast {
+									bottomPad = 0
+								}
+								ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).Padding(em(c, 4), 0, em(c, bottomPad), 0).Children(func() {
+									ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+										title := ui.Text(c, step.title).FontSize(em(c, bodySize))
+										switch step.state {
+										case translationStepActive, translationStepStopped:
+											title.FontWeight(600)
+										case translationStepPending:
+											title.TextColor(t.TextMuted)
+										}
+										switch step.state {
+										case translationStepDone:
+											muted(c, locales.TranslationStepDone()).FontSize(em(c, captionSize)).FontFeatures("tnum").Shrink(0)
+										case translationStepActive:
+											statusText := locales.TranslationStepRunning()
+											if l.total > 0 {
+												statusText = fmt.Sprintf("%d / %d", l.done, l.total)
+											}
+											ui.Text(c, statusText).FontSize(em(c, captionSize)).FontWeight(600).FontFeatures("tnum").TextColor(navigationInk(t)).Shrink(0)
+										case translationStepStopped:
+											ui.Text(c, locales.TranslationStepStopped()).FontSize(em(c, captionSize)).FontWeight(600).FontFeatures("tnum").TextColor(t.Warning).Shrink(0)
+										}
+									})
+									if step.state == translationStepActive || step.state == translationStepStopped {
+										l.liveActivityContent(c)
+									}
+								})
+							})
+						}
+					})
+				} else {
+					separator(c)
+					l.liveActivityContent(c)
+				}
+
+				// Tier 4: Quiet Telemetry Footer
+				separator(c)
+				ui.Row(c).GapX(em(c, 16)).GapY(em(c, 8)).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+					if l.model != "" {
+						ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).MinWidth(0).Children(func() {
+							ui.Icon(c, icons["server"]).Size(em(c, 14), em(c, 14)).TextColor(t.TextMuted).Shrink(0)
+							elidedText(c, l.model).FontSize(em(c, captionSize)).TextColor(t.TextMuted)
+						})
+					}
+					muted(c, locales.TranslationUsage(l.requests, l.input, l.output)).FontSize(em(c, captionSize)).FontFeatures("tnum").Shrink(0)
+				})
+			})
+		})
+	})
+}
+
+func (a *NativeApp) translationStreamingHeader(c *ui.Context, width, height float32, l *translationLive, senseGroups bool, steps []translationPipelineStep, active int) {
+	t := c.Theme()
+	look := studioColors(c)
+	compact := width < em(c, 500)
+	compactActions := width < em(c, 380) || height < em(c, 440)
+	stopped := l.stopped != ""
+	label := l.label()
+	if stopped {
+		label = locales.TranslationInterrupted()
+	}
+	fraction := l.progress()
+	barFraction := l.barFraction()
+	activeIcon := steps[active].icon
+
+	padY, padX, rowGap := float32(12), float32(16), float32(8)
+	if compact {
+		padY, padX, rowGap = 8, 12, 4
+	}
+
+	ui.Column(c).Padding(em(c, padY), em(c, padX)).Gap(em(c, rowGap)).Shrink(0).Label(locales.TranslationRunning()).Children(func() {
+		// Row 1: Stage badge, title and Cancel / Continue action
+		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
+				translationStageBadge(c, 24, 14, 8, activeIcon, stopped)
+				ui.Text(c, label).FontSize(em(c, groupHeadingSize)).FontWeight(600).FontFeatures("tnum").Grow(1).MinWidth(0)
+			})
+			if !(compactActions && stopped) {
+				ui.Row(c).Shrink(0).Children(func() {
+					a.translationActionButton(c, stopped)
 				})
 			}
 		})
-		fraction := l.progress()
+
+		// Row 2: Compact 4-step trail when sense-group timing rebuild is enabled
+		if senseGroups {
+			showConnectors := width >= em(c, 320)
+			ui.Row(c).GapX(em(c, 8)).GapY(em(c, 4)).Wrap().AlignItems(ui.Center).Children(func() {
+				for i, step := range steps {
+					step := step
+					showTitle := !compact || step.state == translationStepActive || step.state == translationStepStopped
+					stepRow := ui.Row(c.Key(step.id)).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Tooltip(step.title)
+					if !showTitle {
+						stepRow.Label(step.title)
+					}
+					stepRow.Children(func() {
+						circle := ui.Box(c).Size(em(c, 20), em(c, 20)).Radius(em(c, 10)).Center().Shrink(0)
+						switch step.state {
+						case translationStepDone:
+							circle.Background(look.selected).Children(func() {
+								ui.Icon(c, icons[step.icon]).Size(em(c, 12), em(c, 12)).TextColor(t.Accent)
+							})
+						case translationStepActive:
+							circle.Background(t.Accent).Children(func() {
+								ui.Icon(c, icons[step.icon]).Size(em(c, 12), em(c, 12)).TextColor(t.AccentText)
+							})
+						case translationStepStopped:
+							circle.Background(t.Surface).Border(1, t.Warning).Children(func() {
+								ui.Icon(c, icons["triangle-alert"]).Size(em(c, 12), em(c, 12)).TextColor(t.Warning)
+							})
+						default:
+							circle.Border(1, t.Border).Children(func() {
+								ui.Icon(c, icons[step.icon]).Size(em(c, 12), em(c, 12)).TextColor(t.TextMuted)
+							})
+						}
+						if showTitle {
+							stepTitle := ui.Text(c, step.title).FontSize(em(c, captionSize)).SingleLine()
+							if step.state == translationStepActive || step.state == translationStepStopped {
+								stepTitle.FontWeight(600)
+							} else {
+								stepTitle.TextColor(t.TextMuted)
+							}
+						}
+					})
+					if showConnectors && i < len(steps)-1 {
+						lineColor := look.hairline
+						if step.state == translationStepDone {
+							lineColor = t.Accent
+						}
+						ui.Box(c).Height(1).Grow(1).MinWidth(em(c, 12)).MaxWidth(em(c, 32)).Background(lineColor)
+					}
+				}
+			})
+		}
+
+		// Row 3: Progress bar + numeric percentage
 		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-			lobeProgress(c, fraction).Grow(1).Label(label)
+			lobeProgress(c, barFraction).Grow(1).Label(label)
 			if fraction >= 0 && l.total > 0 {
-				ui.Text(c, locales.Percent(100*fraction)).FontFeatures("tnum")
+				ui.Text(c, locales.Percent(100*fraction)).FontSize(em(c, captionSize)).FontWeight(600).FontFeatures("tnum").Shrink(0)
 			}
 		})
-		// What the model is doing now: a retry and why, its reasoning, or
-		// the wait for its first words.
-		note := l.retry
-		if l.stopped != "" {
-			note = locales.TranslationResumeNote()
-		}
-		if note == "" && l.thinking != "" {
-			note = locales.TranslationThinking(l.thinking)
-		}
-		if note == "" && l.stopped == "" {
-			note = locales.TranslationWaiting(int(time.Since(l.started).Seconds()))
-			c.After(time.Second)
-		}
-		text := elidedText(c, note).TextColor(c.Theme().TextMuted)
-		if l.retry != "" {
-			text.TextColor(c.Theme().Warning)
-		}
-		if l.model != "" {
-			elidedText(c, l.model).TextColor(c.Theme().TextMuted)
-		}
-		if l.stopped != "" {
-			ui.Text(c, l.stopped).TextColor(c.Theme().Warning)
+
+		// Row 4: Live note / error on left, model + token telemetry on right
+		ui.Row(c).GapX(em(c, 12)).GapY(em(c, 4)).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+			ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Grow(1).MinWidth(em(c, 120)).Children(func() {
+				switch {
+				case stopped:
+					ui.Icon(c, icons["triangle-alert"]).Size(em(c, 14), em(c, 14)).TextColor(t.Warning).Shrink(0)
+					elidedText(c, l.stopped).FontSize(em(c, captionSize)).TextColor(t.Warning).Tooltip(l.stopped + "\n" + locales.TranslationResumeNote())
+				case l.retry != "":
+					ui.Icon(c, icons["rotate-cw"]).Size(em(c, 14), em(c, 14)).TextColor(t.Warning).Shrink(0)
+					elidedText(c, l.retry).FontSize(em(c, captionSize)).TextColor(t.Warning)
+				case l.thinking != "":
+					elidedText(c, locales.TranslationThinking(l.thinking)).FontSize(em(c, captionSize)).TextColor(t.TextMuted)
+				default:
+					muted(c, locales.TranslationWaiting(max(0, int(time.Since(l.started).Seconds())))).FontSize(em(c, captionSize)).FontFeatures("tnum")
+					c.After(time.Second)
+				}
+			})
+			ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Shrink(0).Wrap().Children(func() {
+				if l.model != "" && !compact {
+					elidedText(c, l.model).FontSize(em(c, captionSize)).TextColor(t.TextMuted).MaxWidth(em(c, 180))
+				}
+				usage := muted(c, locales.TranslationUsage(l.requests, l.input, l.output)).FontSize(em(c, captionSize)).FontFeatures("tnum").Shrink(0)
+				if l.model != "" && compact {
+					usage.Tooltip(l.model)
+				}
+			})
+		})
+
+		// Row 5: Interrupted actions (compact pane merges Resume + icon actions onto one row)
+		if stopped {
+			missing := len(l.missingIndices())
+			if compactActions {
+				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+					a.translationActionButton(c, true)
+					if missing > 0 {
+						toolIcon(c, locales.TranslationLocateMissing(), "locate-fixed").Tooltip(locales.TranslationLocateMissing() + " · " + locales.TranslationMissingCount(missing)).OnClick(a.locateMissingTranslation)
+						toolIcon(c, locales.TranslationSkipMissing(), "fast-forward").Disabled(a.busy || l.resume == nil).Tooltip(locales.TranslationSkipMissing() + "\n" + locales.TranslationSkipNote()).OnClick(a.skipTranslation)
+					}
+				})
+			} else if missing > 0 {
+				ui.Row(c).GapX(em(c, 8)).GapY(em(c, 4)).Wrap().AlignItems(ui.Center).Children(func() {
+					ui.Text(c, locales.TranslationMissingCount(missing)).FontSize(em(c, captionSize)).FontWeight(600).FontFeatures("tnum").TextColor(t.Warning)
+					lobeButton(c, locales.TranslationLocateMissing()).OnClick(a.locateMissingTranslation)
+					lobeButton(c, locales.TranslationSkipMissing()).Disabled(a.busy || l.resume == nil).Tooltip(locales.TranslationSkipNote()).OnClick(a.skipTranslation)
+				})
+			}
 		}
 	})
-	ui.Divider(c)
-	if len(l.units) == 0 {
-		ui.Column(c).Grow(1).Center().Children(func() { muted(c, label) })
-		return
-	}
+}
+
+func (a *NativeApp) translationStreamingTable(c *ui.Context, width float32, l *translationLive) {
 	rows := []int{}
 	problems := a.subtitleProblems()
 	var maximumTime int64
@@ -169,33 +544,45 @@ func (a *NativeApp) translationProgressViewAtWidth(c *ui.Context, width float32)
 			rows = append(rows, i)
 		}
 	}
-	cols := []ui.TableColumn{numberColumn(c, len(l.units)), timeColumn(c, locales.ListColumnStart(), maximumTime), {Title: locales.TabSource(), Fixed: true}, {Title: locales.TabTranslation(), Fixed: true}}
+	cols := []ui.TableColumn{
+		numberColumn(c, len(l.units)),
+		timeColumn(c, locales.ListColumnStart(), maximumTime),
+		{Title: locales.TabSource(), Fixed: true},
+		{Title: locales.TabTranslation(), Fixed: true},
+	}
 	selected := slices.Index(rows, l.selected)
 	l.list.Selected = &selected
 	l.list.Key = func(i int) any { return l.units[rows[i]].ID }
+	speakers := a.activeDocument().Speakers
 	table := subtitleTableWithGuide(c, &l.list, cols, len(rows), func(row, col int) {
 		chosen := row == selected
 		row = rows[row]
 		cue := l.units[row]
+		cell := func(value string) ui.Element {
+			return rowMuted(c, value, chosen).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+		}
 		switch col {
 		case 0:
-			rowMuted(c, fmt.Sprint(row+1), chosen).FontFeatures("tnum").SingleLine()
+			cell(fmt.Sprint(row + 1))
 		case 1:
-			rowMuted(c, stamp(float64(cue.StartMs)/1000), chosen).FontFeatures("tnum").NoWrap().Shrink(0)
+			cell(stamp(float64(cue.StartMs) / 1000))
 		case 2:
-			rowMuted(c, subtitle.SourceText(cue), chosen)
+			ui.Column(c).Gap(em(c, 4)).Padding(em(c, 8), em(c, 4)).Children(func() {
+				if label := speakerText(cue, speakers); label != "" {
+					rowMuted(c, label, chosen).FontSize(em(c, captionSize)).SingleLine().Tooltip(label)
+				}
+				rowMuted(c, subtitle.SourceText(cue), chosen).FontSize(em(c, bodySize)).LineHeight(1.5)
+			})
 		default:
-			ui.Column(c).Gap(em(c, 6)).Children(func() {
-				// Accepted text in the normal color; text still being written
-				// muted, as it may change.
+			ui.Column(c).Gap(em(c, 4)).Padding(em(c, 8), em(c, 4)).Children(func() {
 				if l.final[row] {
 					text := l.texts[row]
 					if a.translationTask != nil && a.translationTask.Config.Punctuation != nil {
 						text = a.translationTask.Config.Punctuation.Apply(text)
 					}
-					ui.Text(c, text)
-				} else {
-					rowMuted(c, l.texts[row], chosen)
+					ui.Text(c, text).FontSize(em(c, bodySize)).LineHeight(1.5)
+				} else if l.texts[row] != "" {
+					rowMuted(c, l.texts[row], chosen).FontSize(em(c, bodySize)).LineHeight(1.5)
 				}
 				a.subtitleProblemDetail(c, row, chosen)
 			})

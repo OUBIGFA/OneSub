@@ -277,7 +277,25 @@
          "asr-chunk" | "chunk" => cmd_asr_chunk(rest),
          "align" => cmd_align(rest),
          "transcript" => cmd_transcript(rest),
-@@ -323,6 +326,10 @@
+@@ -164,6 +167,7 @@
+     // 没有配置文件时才退回安装布局扫描 —— 这两种情况不能混：空目录表也是
+     // 一份合法配置，不能用“表为空”去猜“没配置过”。
+     let (saved, settings_found) = load_model_settings();
++    let raw_language = language.clone();
+ 
+     let mut settings = Settings {
+         language,
+@@ -249,6 +253,9 @@
+         )?;
+     }
+     settings.normalize();
++    if let Some(code) = resolve_qwen_cli_language(&raw_language) {
++        settings.language = code.to_string();
++    }
+     if settings_found {
+         // `normalize` 会把不存在的自定义目录修回安装布局；配置里的原样路径
+         // 才是用户的选择，恢复它，让门禁按那个目录报缺失。
+@@ -323,6 +330,10 @@
              settings.vocal_separation,
          ),
      );
@@ -288,7 +306,7 @@
  
      let media_name = input_path
          .file_name()
-@@ -1135,6 +1142,94 @@
+@@ -1135,6 +1146,130 @@
  }
  
  // ─── asr-chunk ────────────────────────────────────────────────────
@@ -380,9 +398,60 @@
 +    );
 +    Ok(())
 +}
++
++fn resolve_qwen_cli_language(raw: &str) -> Option<&'static str> {
++    match raw.trim().to_ascii_lowercase().as_str() {
++        "ar" | "arabic" => Some("ar"),
++        "yue" | "cantonese" => Some("yue"),
++        "zh" | "chinese" | "cmn" | "mandarin" => Some("zh"),
++        "cs" | "czech" => Some("cs"),
++        "da" | "danish" => Some("da"),
++        "nl" | "dutch" => Some("nl"),
++        "en" | "english" => Some("en"),
++        "fil" | "filipino" | "tl" | "tagalog" => Some("fil"),
++        "fi" | "finnish" => Some("fi"),
++        "fr" | "french" => Some("fr"),
++        "de" | "german" => Some("de"),
++        "el" | "greek" => Some("el"),
++        "hi" | "hindi" => Some("hi"),
++        "hu" | "hungarian" => Some("hu"),
++        "id" | "indonesian" => Some("id"),
++        "it" | "italian" => Some("it"),
++        "ja" | "japanese" => Some("ja"),
++        "ko" | "korean" => Some("ko"),
++        "mk" | "macedonian" => Some("mk"),
++        "ms" | "malay" => Some("ms"),
++        "fa" | "persian" => Some("fa"),
++        "pl" | "polish" => Some("pl"),
++        "pt" | "portuguese" => Some("pt"),
++        "ro" | "romanian" => Some("ro"),
++        "ru" | "russian" => Some("ru"),
++        "es" | "spanish" => Some("es"),
++        "sv" | "swedish" => Some("sv"),
++        "th" | "thai" => Some("th"),
++        "tr" | "turkish" => Some("tr"),
++        "vi" | "vietnamese" => Some("vi"),
++        _ => None,
++    }
++}
  
  fn cmd_asr_chunk(args: &[String]) -> Result<(), i32> {
      if flag(args, "--help") || flag(args, "-h") {
+@@ -4143,4 +4278,13 @@
+         );
+         let _ = std::fs::remove_dir_all(&root);
+     }
+-}
++
++    #[test]
++    fn resolves_all_qwen_cli_languages() {
++        assert_eq!(resolve_qwen_cli_language("ar"), Some("ar"));
++        assert_eq!(resolve_qwen_cli_language("Arabic"), Some("ar"));
++        assert_eq!(resolve_qwen_cli_language("fil"), Some("fil"));
++        assert_eq!(resolve_qwen_cli_language("tl"), Some("fil"));
++        assert_eq!(resolve_qwen_cli_language("nope"), None);
++    }
++}
 --- a/crates/oneasr-core/src/i18n.rs
 +++ b/crates/oneasr-core/src/i18n.rs
 @@ -12,6 +12,23 @@
@@ -576,21 +645,6 @@
 +            < log.iter().position(|v| v == "asr.load").unwrap()
 +    );
 +}
---- a/crates/oneasr-core/src/engine/testing.rs
-+++ b/crates/oneasr-core/src/engine/testing.rs
-@@ -203,6 +203,12 @@
- struct FakeRough {
-     log: EngineLog,
-     text: String,
-+}
-+
-+impl Drop for FakeRough {
-+    fn drop(&mut self) {
-+        self.log.push("rough.drop");
-+    }
- }
- 
- impl crate::engine::RoughAsr for FakeRough {
 --- a/crates/oneasr-core/src/engine/testing.rs
 +++ b/crates/oneasr-core/src/engine/testing.rs
 @@ -203,6 +203,12 @@

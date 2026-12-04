@@ -281,8 +281,8 @@ func TestSettingsLanguageRoutesFitFixedDialog(t *testing.T) {
 						tt.Frame()
 					}
 					captureRedesign(t, tt, fmt.Sprintf("settings-routes-%s-%d", language, width))
-					insideRedesign(t, tt, locales.A11ySettingsContent(), locales.ModelKindLid(), locales.RouteGroupEu())
-					if !tt.HasText("Parakeet-TDT 0.6B v3 INT8") || !tt.HasText("SenseVoiceSmall INT8") {
+					insideRedesign(t, tt, locales.A11ySettingsContent(), locales.ModelKindLid(), locales.RouteGroupJaKo(), locales.RouteGroupEu(), locales.RouteGroupOther())
+					if !tt.HasText("Parakeet-TDT 0.6B v3 INT8") || !tt.HasText("SenseVoiceSmall INT8") || !tt.HasText("Qwen3-ASR 0.6B") {
 						t.Fatal("default routes missing", tt.Texts())
 					}
 				})
@@ -315,11 +315,11 @@ func TestMajorityAndProbeWindows(t *testing.T) {
 
 func TestRouteModelKeepsValidChoices(t *testing.T) {
 	prefs := settings.Default()
-	if routeModel(prefs, "en") != "sherpa-parakeet-tdt-0.6b-v3-int8" || routeModel(prefs, "zh") != models.FallbackModel {
+	if routeModel(prefs, "en") != "sherpa-parakeet-tdt-0.6b-v3-int8" || routeModel(prefs, "zh") != models.FallbackModel || routeModel(prefs, "ja-ko") != models.FallbackModel || routeModel(prefs, "other") != "Qwen3-ASR-0.6B-hf" {
 		t.Fatal("defaults")
 	}
-	prefs.LanguageModels = map[string]string{"zh": "sherpa-paraformer-zh-int8", "ja": "sherpa-paraformer-zh-int8", "eu": "Qwen3-ASR-0.6B-hf"}
-	if routeModel(prefs, "zh") != "sherpa-paraformer-zh-int8" || routeModel(prefs, "ja") != models.FallbackModel || routeModel(prefs, "eu") != "Qwen3-ASR-0.6B-hf" {
+	prefs.LanguageModels = map[string]string{"zh": "sherpa-paraformer-zh-int8", "ja-ko": "sherpa-paraformer-zh-int8", "eu": "Qwen3-ASR-0.6B-hf", "other": "Qwen3-ASR-1.7B-hf"}
+	if routeModel(prefs, "zh") != "sherpa-paraformer-zh-int8" || routeModel(prefs, "ja-ko") != models.FallbackModel || routeModel(prefs, "eu") != "Qwen3-ASR-0.6B-hf" || routeModel(prefs, "other") != "Qwen3-ASR-1.7B-hf" {
 		t.Fatal("choices")
 	}
 }

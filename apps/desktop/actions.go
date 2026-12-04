@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 )
 
@@ -29,7 +30,17 @@ func (a *NativeApp) recognizeWithTranslation(translate bool, continuing ...bool)
 	}
 	source := a.snapshot.Manifest.MediaPath
 	t := a.toolset()
-	if _, _, err := t.recognitionModels(a.settings); err != nil {
+	if a.settings.RecognitionMode == recognitionRouted {
+		if detector, err := models.ByID(models.LanguageDetector); err != nil {
+			a.showError(locales.ActionRecognize(), err.Error())
+			return
+		} else if !detector.FilesPresent(t.modelPath(a.settings, detector.ID)) {
+			missing := &missingRouteModelError{Detector: true, Message: locales.ErrLanguageDetectorNeeded()}
+			a.routePrompt = missing
+			a.showError(locales.ActionRecognize(), missing.Message)
+			return
+		}
+	} else if _, _, err := t.recognitionModels(a.settings); err != nil {
 		// Missing models open the settings that get them.
 		if err.Error() == locales.ErrModelsNeeded() {
 			a.settingsOpen = true

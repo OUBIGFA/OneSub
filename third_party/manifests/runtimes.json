@@ -930,11 +930,11 @@
   "mediaLicense": "third_party/licenses/media/mingw-w64-ffmpeg/COPYING.GPLv3.txt",
   "oneasr": {
     "file": "oneasr-cli.exe",
-    "bytes": 63743488,
-    "sha256": "eb300d0042b35daf8c02b6c0756ddb068590121380536f038c68c1afebe51ac2",
+    "bytes": 63746560,
+    "sha256": "e8bcf8dde29b440963743bbb214c5c81efe432c788f6442844562ea189139c51",
     "version": "v1.5.0",
     "integration": "third_party/manifests/oneasr.json",
-    "integrationSha256": "0ca026540268241b6ce7ff9fd6128a4cb00d520e13a1c99f141592633370fce6"
+    "integrationSha256": "3562875053b2777ea36751d35b5526d499a08ec4d19b53e0bdf30092781fe27b"
   },
   "fireredvad": {
     "file": "fireredvad.exe",

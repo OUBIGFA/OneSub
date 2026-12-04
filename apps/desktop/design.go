@@ -213,7 +213,17 @@ func lobeTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
 }
 
 func lobeProgress(c *ui.Context, fraction float64) ui.Element {
-	return lobeFeedback.Progress(c, float32(fraction*100), lobeFeedback.ProgressProps{})
+	if fraction < 0 {
+		tokens := lobeTheme.TokensOf(c)
+		if c.Preferences().ReduceMotion {
+			return ui.Row(c).FillWidth().Height(em(c, 4)).Radius(em(c, 2)).Clip().
+				Background(tokens.FillTertiary).Justify(ui.Center).Role(ui.RoleProgress).Children(func() {
+				ui.Box(c).WidthPercent(30).FillHeight().Radius(em(c, 2)).Background(c.Theme().Accent)
+			})
+		}
+		return ui.Progress(c, fraction).Height(em(c, 4)).Radius(em(c, 2)).Background(tokens.FillTertiary)
+	}
+	return lobeFeedback.Progress(c, float32(fraction*100), lobeFeedback.ProgressProps{Color: c.Theme().Accent})
 }
 
 func lobeBadge(c *ui.Context, text string) ui.Element {

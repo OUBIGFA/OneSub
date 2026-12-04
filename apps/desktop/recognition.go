@@ -130,16 +130,15 @@ func routeLabel(route recognitionRoute) string {
 	if route.Language == languageAuto {
 		return locales.RecognitionRouteUnclear(route.Model)
 	}
-	name := route.Language
-	for _, o := range sourceLanguages() {
-		if o.ID == route.Language {
-			name = o.Label
-		}
+	name := detectedLanguageName(route.Language)
+	model := route.Model
+	if route.AlignerSwitched && route.Aligner != "" {
+		model += " + " + route.Aligner
 	}
 	if route.Fallback {
-		return locales.RecognitionRouteFallback(name, route.Model)
+		return locales.RecognitionRouteFallback(name, model)
 	}
-	return locales.RecognitionRouted(name, route.Model)
+	return locales.RecognitionRouted(name, model)
 }
 
 // recognitionStepLabel says a step in the app's language: OneSub's own

@@ -250,7 +250,11 @@ func (e *engine) segmentWindow(ctx context.Context, atoms []subtitle.Atom, windo
 		}
 		r := request{system: system, messages: []message{{"user", input}}}
 		for attempt := 0; ; attempt++ {
-			got, err := e.svc.call(ctx, r, nil)
+			got, err := e.svc.call(ctx, r, func(_, thinking string) {
+				if thinking != "" {
+					e.update(-1, "", false, thinking)
+				}
+			})
 			if err != nil {
 				return nil, err
 			}

@@ -61,6 +61,12 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 		if aligner, err = models.ByID(prefs.Aligner); err != nil {
 			return
 		}
+		if !asr.Supports(prefs.Language) {
+			return asr, aligner, errors.New(locales.ErrLanguageUnsupported(asr.Label))
+		}
+		if !aligner.Supports(prefs.Language) {
+			return asr, aligner, errors.New(locales.ErrLanguageUnsupported(aligner.Label))
+		}
 		for _, m := range []models.Model{asr, aligner} {
 			if _, statErr := os.Stat(t.modelPath(prefs, m.ID)); statErr != nil {
 				return asr, aligner, errors.New(locales.ErrModelsNeeded())

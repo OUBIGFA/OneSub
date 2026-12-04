@@ -83,6 +83,7 @@ func (a *NativeApp) view(c *ui.Context) {
 	a.settingsView(c)
 	a.modelManagerView(c)
 	a.modelRecycleView(c)
+	a.routePromptView(c)
 	a.storageConfirmView(c)
 	a.candidatesView(c)
 	a.proofreadingImportView(c)

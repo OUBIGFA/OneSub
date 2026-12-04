@@ -180,6 +180,13 @@ func (s mcpServer) transcribe(ctx context.Context, req *mcp.CallToolRequest, in 
 			prefs.RecognitionMode = recognitionRouted
 		} else if group := models.RouteGroup(in.Language); group != "" {
 			prefs.AsrModel = routeModel(prefs, group)
+			if asr, err := models.ByID(prefs.AsrModel); err == nil && !asr.Sherpa() {
+				if aligner, _, _, _, ok := pickAligner(prefs, in.Language, func(m models.Model) bool {
+					return m.FilesPresent(s.tools.modelPath(prefs, m.ID))
+				}); ok {
+					prefs.Aligner = aligner.ID
+				}
+			}
 		}
 	}
 	if in.Format != "" {

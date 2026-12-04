@@ -63,9 +63,9 @@ const (
 
 // Automatic recognition: the language detector, the model each language
 // group uses unless the user chooses another, and the fallback model for
-// speech whose language stays unclear. The groups are the source
-// languages with a model of their own; "eu" is every European language
-// that Parakeet-TDT recognizes besides English.
+// speech whose language stays unclear. The groups cover Chinese, Cantonese,
+// Japanese/Korean, English, other European languages that Parakeet-TDT
+// recognizes, and other languages recognized by Qwen3-ASR.
 const (
 	LanguageDetector = "sherpa-whisper-tiny-int8"
 	FallbackModel    = "sherpa-sense-voice-small-int8"
@@ -73,29 +73,48 @@ const (
 
 // RouteGroups are the language groups of automatic recognition, in the
 // order the settings show them.
-var RouteGroups = []string{"zh", "yue", "ja", "ko", "en", "eu"}
+var RouteGroups = []string{"zh", "yue", "ja-ko", "en", "eu", "other"}
 
-// RouteGroup is the group of a detected language: the language itself,
-// "eu" for the other European languages of Parakeet-TDT, or "" for one
-// that no group covers.
-func RouteGroup(language string) string {
-	switch language {
-	case "zh", "yue", "ja", "ko", "en":
-		return language
+// NormalizeLanguageCode normalizes a detected or configured language code to
+// the catalog's canonical lowercase identifier. Whisper LID reports "tl" for
+// Tagalog/Filipino, while Qwen3-ASR uses "fil".
+func NormalizeLanguageCode(language string) string {
+	code := strings.ToLower(strings.TrimSpace(language))
+	if code == "tl" {
+		return "fil"
 	}
-	if parakeet, err := ByID("sherpa-parakeet-tdt-0.6b-v3-int8"); err == nil && slices.Contains(parakeet.Languages, language) {
+	return code
+}
+
+// RouteGroup is the group of a detected language: "zh", "yue", "ja-ko" for
+// Japanese/Korean, "en", "eu" for the other European languages of Parakeet-TDT,
+// "other" for any other explicit language, or "" for empty/"auto".
+func RouteGroup(language string) string {
+	code := NormalizeLanguageCode(language)
+	if code == "" || code == "auto" {
+		return ""
+	}
+	switch code {
+	case "zh", "yue", "en":
+		return code
+	case "ja", "ko":
+		return "ja-ko"
+	}
+	if parakeet, err := ByID("sherpa-parakeet-tdt-0.6b-v3-int8"); err == nil && slices.Contains(parakeet.Languages, code) {
 		return "eu"
 	}
-	return ""
+	return "other"
 }
 
 // DefaultRoute is the model a group uses by default: SenseVoiceSmall for
 // Chinese, Cantonese, Japanese and Korean, Parakeet-TDT for English and
-// the European languages.
+// European languages, and Qwen3-ASR 0.6B for other languages.
 func DefaultRoute(group string) string {
 	switch group {
 	case "en", "eu":
 		return "sherpa-parakeet-tdt-0.6b-v3-int8"
+	case "other":
+		return "Qwen3-ASR-0.6B-hf"
 	}
 	return FallbackModel
 }
@@ -105,8 +124,13 @@ func (m Model) GroupSupported(group string) bool {
 	if m.Kind != "asr" {
 		return false
 	}
-	if group == "eu" {
+	switch group {
+	case "ja-ko":
+		return m.Supports("ja") && m.Supports("ko")
+	case "eu":
 		return !m.Sherpa() || m.Engine == EngineTransducer
+	case "other":
+		return !m.Sherpa()
 	}
 	return m.Supports(group)
 }
@@ -128,16 +152,29 @@ func (m Model) Part(part string) string {
 // model needs no forced aligner: it times its own tokens.
 func (m Model) Sherpa() bool { return m.Engine != "" }
 
-// oneAsrLanguages are the languages OneAsr v1.3.0 recognizes with its
-// forced aligner; it has no automatic detection.
-var oneAsrLanguages = []string{"zh", "en", "yue", "ja", "ko", "de", "fr", "es", "it", "pt", "ru"}
+// qwenAsrLanguages are all 30 languages recognized by Qwen3-ASR.
+var qwenAsrLanguages = []string{
+	"zh", "en", "yue", "ar", "de", "fr", "es", "pt", "id", "it",
+	"ko", "ru", "th", "vi", "ja", "tr", "hi", "ms", "nl", "sv",
+	"da", "fi", "pl", "cs", "fil", "fa", "el", "ro", "hu", "mk",
+}
 
-// Supports reports whether the model recognizes language.
+// qwenAlignerLanguages are the 11 languages supported by Qwen3-ForcedAligner.
+var qwenAlignerLanguages = []string{"zh", "en", "yue", "ja", "ko", "de", "fr", "es", "it", "pt", "ru"}
+
+// Supports reports whether the model recognizes or aligns language.
 func (m Model) Supports(language string) bool {
-	if !m.Sherpa() {
-		return slices.Contains(oneAsrLanguages, language)
+	code := NormalizeLanguageCode(language)
+	if m.Kind == "aligner" {
+		if m.ID == "omniASR-CTC-300M-v2-hf" {
+			return code != "" && code != "auto"
+		}
+		return slices.Contains(qwenAlignerLanguages, code)
 	}
-	return slices.Contains(m.Languages, language)
+	if !m.Sherpa() {
+		return slices.Contains(qwenAsrLanguages, code)
+	}
+	return slices.Contains(m.Languages, code)
 }
 
 func Catalog() []Model {

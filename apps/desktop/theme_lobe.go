@@ -55,6 +55,13 @@ func navigationInk(t *ui.Theme) ui.Color {
 	return t.Accent
 }
 
+func downloadedInk(t *ui.Theme) ui.Color {
+	if t.Dark {
+		return t.Accent.Mix(t.Text, 0.52)
+	}
+	return t.Accent.Mix(t.Text, 0.22)
+}
+
 // Content, elevation and rules keep Lobe's surface roles in both appearances.
 // There is no separate WinOne/Fluent palette underneath the new components.
 func studioColors(c *ui.Context) studio {

@@ -70,6 +70,55 @@ func modelLanguages(id string) []languageOption {
 	return out
 }
 
+// detectedLanguageName returns a localized display label for a detected or
+// routed language code (covering Qwen3-ASR and Parakeet-TDT languages beyond
+// the 11 manual OneAsr options).
+func detectedLanguageName(code string) string {
+	normalized := models.NormalizeLanguageCode(code)
+	for _, o := range sourceLanguages() {
+		if o.ID == normalized {
+			return o.Label
+		}
+	}
+	names := map[string]func() string{
+		"ar":  locales.LanguageArabic,
+		"bg":  locales.LanguageBulgarian,
+		"cs":  locales.LanguageCzech,
+		"da":  locales.LanguageDanish,
+		"el":  locales.LanguageGreek,
+		"et":  locales.LanguageEstonian,
+		"fa":  locales.LanguagePersian,
+		"fi":  locales.LanguageFinnish,
+		"fil": locales.LanguageFilipino,
+		"hi":  locales.LanguageHindi,
+		"hr":  locales.LanguageCroatian,
+		"hu":  locales.LanguageHungarian,
+		"id":  locales.LanguageIndonesian,
+		"lt":  locales.LanguageLithuanian,
+		"lv":  locales.LanguageLatvian,
+		"mk":  locales.LanguageMacedonian,
+		"ms":  locales.LanguageMalay,
+		"mt":  locales.LanguageMaltese,
+		"nl":  locales.LanguageDutch,
+		"pl":  locales.LanguagePolish,
+		"ro":  locales.LanguageRomanian,
+		"sk":  locales.LanguageSlovak,
+		"sl":  locales.LanguageSlovenian,
+		"sv":  locales.LanguageSwedish,
+		"th":  locales.LanguageThai,
+		"tr":  locales.LanguageTurkish,
+		"uk":  locales.LanguageUkrainian,
+		"vi":  locales.LanguageVietnamese,
+	}
+	if fn := names[normalized]; fn != nil {
+		return fn() + "-" + strings.ToUpper(normalized)
+	}
+	if normalized == "" {
+		return code
+	}
+	return strings.ToUpper(normalized)
+}
+
 // asrModelChanged restores this model's language, or defaults a first choice
 // to its own detection when supported. It never resets a later user override.
 func (a *NativeApp) asrModelChanged() {

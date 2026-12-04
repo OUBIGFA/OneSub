@@ -94,8 +94,27 @@ func TestRoutesCoverEveryGroup(t *testing.T) {
 			t.Fatal(group, model, err)
 		}
 	}
-	if RouteGroup("nl") != "eu" || RouteGroup("yue") != "yue" || RouteGroup("th") != "" {
+	if NormalizeLanguageCode("TL") != "fil" || NormalizeLanguageCode(" AR ") != "ar" {
+		t.Fatal("language normalization")
+	}
+	if RouteGroup("nl") != "eu" || RouteGroup("yue") != "yue" || RouteGroup("ja") != "ja-ko" || RouteGroup("ko") != "ja-ko" || RouteGroup("ar") != "other" || RouteGroup("th") != "other" || RouteGroup("auto") != "" {
 		t.Fatal("language groups")
+	}
+	qwen, err := ByID("Qwen3-ASR-0.6B-hf")
+	if err != nil || !qwen.Supports("ar") || !qwen.Supports("tl") || !qwen.GroupSupported("ja-ko") || !qwen.GroupSupported("other") {
+		t.Fatal("qwen language coverage", qwen, err)
+	}
+	parakeet, err := ByID("sherpa-parakeet-tdt-0.6b-v3-int8")
+	if err != nil || parakeet.GroupSupported("ja-ko") || parakeet.GroupSupported("other") {
+		t.Fatal("parakeet group support", parakeet, err)
+	}
+	ultra, err := ByID("Qwen3-ForcedAligner-Ultra")
+	if err != nil || ultra.Supports("ar") || !ultra.Supports("zh") {
+		t.Fatal("ultra aligner language coverage", ultra, err)
+	}
+	ctc, err := ByID("omniASR-CTC-300M-v2-hf")
+	if err != nil || !ctc.Supports("ar") || !ctc.Supports("th") || ctc.Supports("auto") {
+		t.Fatal("ctc aligner language coverage", ctc, err)
 	}
 	if lid, err := ByID(LanguageDetector); err != nil || lid.Kind != "lid" {
 		t.Fatal(lid, err)

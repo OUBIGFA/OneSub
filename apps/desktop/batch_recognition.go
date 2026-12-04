@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/importing"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
@@ -259,7 +261,17 @@ func (a *NativeApp) startBatchRecognition() {
 	}
 	prefs, style, aspect := a.recognitionPreferences(), a.currentStyle, a.frameAspect
 	t := a.toolset()
-	if _, _, err := t.recognitionModels(prefs); err != nil {
+	if prefs.RecognitionMode == recognitionRouted {
+		if detector, err := models.ByID(models.LanguageDetector); err != nil {
+			a.showError(locales.BatchRecognition(), err.Error())
+			return
+		} else if !detector.FilesPresent(t.modelPath(prefs, detector.ID)) {
+			missing := &missingRouteModelError{Detector: true, Message: locales.ErrLanguageDetectorNeeded()}
+			a.routePrompt = missing
+			a.showError(locales.BatchRecognition(), missing.Message)
+			return
+		}
+	} else if _, _, err := t.recognitionModels(prefs); err != nil {
 		if err.Error() == locales.ErrModelsNeeded() {
 			a.settingsOpen, a.settingsTab = true, 1
 		}
@@ -276,6 +288,7 @@ func (a *NativeApp) startBatchRecognition() {
 	}
 	items := slices.Clone(a.batchItems)
 	a.runTimed(timingRecognition, continuing, locales.BatchRecognition(), func(ctx context.Context) (func(), error) {
+		var missingPrompt *missingRouteModelError
 		for i, item := range items {
 			if ctx.Err() != nil {
 				break
@@ -289,6 +302,12 @@ func (a *NativeApp) startBatchRecognition() {
 			// run releases its context before queued UI updates execute. Freeze
 			// cancellation now so cleanup cannot relabel a published file.
 			cancelled := ctx.Err() != nil
+			if err != nil && !cancelled && missingPrompt == nil {
+				var missing *missingRouteModelError
+				if errors.As(err, &missing) {
+					missingPrompt = missing
+				}
+			}
 			a.updateBatchItem(i, func(item *batchItem) {
 				item.Stage = ""
 				switch {
@@ -303,6 +322,9 @@ func (a *NativeApp) startBatchRecognition() {
 			})
 		}
 		return func() {
+			if missingPrompt != nil {
+				a.routePrompt = missingPrompt
+			}
 			done, failed := a.batchCounts()
 			if failed > 0 {
 				a.status = locales.BatchDoneWithFailures(strconv.Itoa(done), strconv.Itoa(failed), strconv.Itoa(len(a.batchItems)))

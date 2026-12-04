@@ -45,7 +45,7 @@ func subtitleTableWithGuide(c *ui.Context, state *ui.ListState, columns []ui.Tab
 	// reading alignment and center only the list's non-subtitle headings.
 	state.HeaderCell = func(header ui.Element, col int) {
 		header.FontSize(em(c, captionSize)).FontWeight(600).TextColor(normal.TextMuted)
-		if col < contentColumns && columns[col].Title != locales.ListColumnText() {
+		if col < contentColumns && columns[col].Title != locales.ListColumnText() && columns[col].Title != locales.TabSource() && columns[col].Title != locales.TabTranslation() {
 			header.Justify(ui.Center)
 		}
 	}

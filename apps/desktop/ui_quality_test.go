@@ -43,6 +43,8 @@ func TestInterfaceTextContrast(t *testing.T) {
 			{"warning", theme.Warning, theme.Surface},
 			{"primary action", theme.AccentText, theme.Accent},
 			{"panel navigation", navigationInk(&theme), surfaces.panel},
+			{"downloaded tag on panel", downloadedInk(&theme), surfaces.selected.Over(surfaces.panel)},
+			{"downloaded tag on selected row", downloadedInk(&theme), surfaces.selected.Over(surfaces.rowSelected)},
 			{"status caption", theme.TextMuted, surfaces.chrome},
 			{"selected row text", theme.Text, surfaces.rowSelected},
 			{"selected row secondary", theme.TextMuted, surfaces.rowSelected},

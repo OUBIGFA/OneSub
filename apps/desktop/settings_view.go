@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"path/filepath"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
@@ -233,10 +234,20 @@ func (a *NativeApp) mcpSettingsView(c *ui.Context) {
 // routeField chooses among downloaded models that recognize the language
 // group. Missing saved choices stay in preferences, not in the usable menu.
 func (a *NativeApp) routeField(c *ui.Context, group string) {
-	title := locales.RouteGroupEu()
-	for _, o := range sourceLanguages() {
-		if o.ID == group {
-			title = o.Label
+	var title string
+	switch group {
+	case "ja-ko":
+		title = locales.RouteGroupJaKo()
+	case "eu":
+		title = locales.RouteGroupEu()
+	case "other":
+		title = locales.RouteGroupOther()
+	default:
+		for _, o := range sourceLanguages() {
+			if o.ID == group {
+				title = o.Label
+				break
+			}
 		}
 	}
 	designField(c, title, func() ui.Element {
@@ -350,6 +361,69 @@ func modelStageLabel(stage string) string {
 	return stage
 }
 
+type modelSeriesGroup struct {
+	Title  string
+	Models []models.Model
+}
+
+func modelSeriesGroups() []modelSeriesGroup {
+	byID := map[string]models.Model{}
+	for _, m := range models.Catalog() {
+		byID[m.ID] = m
+	}
+	pick := func(ids ...string) []models.Model {
+		out := make([]models.Model, 0, len(ids))
+		for _, id := range ids {
+			if m, ok := byID[id]; ok {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	return []modelSeriesGroup{
+		{Title: locales.ModelSeriesQwenAsr(), Models: pick("Qwen3-ASR-0.6B-hf", "Qwen3-ASR-1.7B-hf", "Qwen3-ASR-0.6B-int8", "Qwen3-ASR-1.7B-int8")},
+		{Title: locales.ModelSeriesParakeet(), Models: pick("sherpa-parakeet-tdt-0.6b-v3-int8", "sherpa-parakeet-tdt-0.6b-v3-fp32")},
+		{Title: locales.ModelSeriesSherpaAsr(), Models: pick("sherpa-sense-voice-small-int8", "sherpa-paraformer-zh-int8")},
+		{Title: locales.ModelSeriesAligner(), Models: pick("Qwen3-ForcedAligner-Ultra", "omniASR-CTC-300M-v2-hf")},
+		{Title: locales.ModelSeriesAux(), Models: pick("sherpa-whisper-tiny-int8", "htdemucs_ft", "SenseVoiceSmall", "speaker-segmentation", "speaker-embedding")},
+	}
+}
+
+func modelRoleTag(m models.Model) string {
+	switch m.Kind {
+	case "lid":
+		return locales.ModelKindLid()
+	case "separation":
+		return locales.ModelKindDemucs()
+	case "hotword":
+		return locales.ModelKindHotword()
+	case "diarization":
+		return locales.SpeakerTitle()
+	}
+	return ""
+}
+
+func modelSeriesAndRole(m models.Model) string {
+	for _, g := range modelSeriesGroups() {
+		for _, candidate := range g.Models {
+			if candidate.ID == m.ID {
+				if role := modelRoleTag(m); role != "" {
+					return g.Title + " · " + role
+				}
+				return g.Title
+			}
+		}
+	}
+	switch m.Kind {
+	case "asr":
+		return locales.ModelKindAsr()
+	case "aligner":
+		return locales.ModelKindAligner()
+	default:
+		return modelRoleTag(m)
+	}
+}
+
 func (a *NativeApp) modelManagerView(c *ui.Context) {
 	if !a.modelOpen {
 		return
@@ -359,33 +433,122 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 		confirmationDialog(c, &a.modelOpen, locales.ModelFiles(), err.Error(), locales.ActionClose())
 		return
 	}
-	downloaded := model.FilesPresent(a.modelPath(model.ID))
+	groups := modelSeriesGroups()
+	present := map[string]bool{}
+	downloadedTotal, totalCount := 0, 0
+	for _, g := range groups {
+		for _, candidate := range g.Models {
+			totalCount++
+			if candidate.FilesPresent(a.modelPath(candidate.ID)) {
+				present[candidate.ID] = true
+				downloadedTotal++
+			}
+		}
+	}
+	downloaded := present[model.ID]
 	assets, assetErr := modelAssetPaths(model, a.modelPath(model.ID))
-	fixedDialog(c, &a.modelOpen, model.Label, 720, 0, func() {
-		dialogSection(c, locales.ModelFiles(), nil, func() {
-			ui.Row(c).Gap(em(c, 16)).Wrap().AlignItems(ui.Center).Children(func() {
-				catalog := make([]menuCommand, 0, len(models.Catalog()))
-				for _, candidate := range models.Catalog() {
-					label := candidate.Label
-					if !candidate.FilesPresent(a.modelPath(candidate.ID)) {
-						label += " · " + locales.ModelNotDownloaded()
-					}
-					catalog = append(catalog, menuCommand{Key: candidate.ID, Label: label, Checkable: true, Checked: candidate.ID == model.ID, Run: func() { a.modelSelection = candidate.ID }})
-				}
-				lobeMenuButton(c, locales.ModelCatalog(), "chevron-down", false, func() []menuCommand { return catalog }).Disabled(a.busy)
-				ui.Text(c, locales.ModelSize(float64(model.Size())/1e9))
-				ui.Spacer(c)
+	look := studioColors(c)
+	t := c.Theme()
+	fixedDialog(c, &a.modelOpen, locales.ModelManageTitle(), 860, 520, func() {
+		ui.Row(c).Grow(1).MinHeight(0).Gap(em(c, 20)).AlignItems(ui.Stretch).Children(func() {
+			// Left pane: grouped series catalog with download status indicators.
+			ui.Column(c).Width(em(c, 344)).Shrink(0).MinHeight(0).Background(modalInsetSurface(c)).Border(1, look.hairline).Radius(em(c, 12)).Clip().Role(ui.RoleGroup).Label(locales.ModelCatalog()).Children(func() {
+				ui.Row(c).Padding(em(c, 12), em(c, 16)).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
+					ui.Text(c, locales.ModelCatalog()).FontSize(em(c, bodySize)).FontWeight(600).Grow(1).MinWidth(0)
+					muted(c, locales.ModelDownloadedCount(downloadedTotal, totalCount)).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+				})
+				separator(c)
+				ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
+					ui.Column(c).Padding(em(c, 8)).Gap(em(c, 12)).Children(func() {
+						for gi, g := range groups {
+							if gi > 0 {
+								separator(c)
+							}
+							groupDownloaded := 0
+							for _, candidate := range g.Models {
+								if present[candidate.ID] {
+									groupDownloaded++
+								}
+							}
+							ui.Column(c).Gap(em(c, 4)).Children(func() {
+								ui.Row(c).Padding(em(c, 4), em(c, 8)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+									muted(c, g.Title).FontSize(em(c, captionSize)).FontWeight(600).Grow(1).MinWidth(0)
+									muted(c, fmt.Sprintf("%d / %d", groupDownloaded, len(g.Models))).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+								})
+								for _, candidate := range g.Models {
+									candidate := candidate
+									selected := candidate.ID == model.ID
+									hasFiles := present[candidate.ID]
+									row := ui.ButtonBase(c.Key(candidate.ID)).Disabled(a.busy).Label(candidate.Label).
+										FillWidth().AlignItems(ui.Center).Gap(em(c, 8)).Padding(em(c, 8), em(c, 12)).
+										Radius(em(c, 8)).Cursor(ui.CursorPointer)
+									borderColor := ui.Transparent
+									if selected {
+										borderColor = t.Accent
+										row.Background(look.rowSelected)
+									} else if row.Hovered() {
+										row.Background(t.SurfaceHover)
+									}
+									row.Border(1, borderColor)
+									row.Children(func() {
+										dot := ui.Box(c).Size(em(c, 8), em(c, 8)).Radius(em(c, 4)).Shrink(0)
+										if hasFiles {
+											dot.Background(t.Accent)
+										} else {
+											dot.Border(1, t.Border)
+										}
+										ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).Children(func() {
+											name := elidedText(c, candidate.Label).FontSize(em(c, bodySize))
+											if selected || hasFiles {
+												name.FontWeight(500)
+											} else {
+												name.TextColor(t.TextMuted)
+											}
+											if role := modelRoleTag(candidate); role != "" {
+												muted(c, role).FontSize(em(c, captionSize)).SingleLine()
+											}
+										})
+										if hasFiles {
+											ui.Box(c).Padding(em(c, 4), em(c, 8)).Radius(em(c, 8)).Background(look.selected).Shrink(0).Children(func() {
+												ui.Text(c, locales.ModelDownloaded()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(downloadedInk(t)).NoWrap()
+											})
+										} else {
+											muted(c, locales.ModelNotDownloaded()).FontSize(em(c, captionSize)).NoWrap().Shrink(0)
+										}
+									})
+									if row.Clicked() {
+										a.modelSelection = candidate.ID
+									}
+								}
+							})
+						}
+					})
+				})
+			})
+			// Right pane: selected model details and local storage folder.
+			ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 16)).Padding(em(c, 4), 0).Children(func() {
 				state := a.modelStates[model.ID]
 				if !downloaded && (state == "" || state == locales.ModelStateVerified()) {
 					state = locales.ModelNotDownloaded()
 				} else if downloaded && state == "" {
 					state = locales.ModelDownloaded()
 				}
-				lobeBadge(c, state).Label(locales.A11yModelState())
-			})
-			path := a.modelPath(model.ID)
-			designField(c, locales.A11yModelFolder(), func() ui.Element {
-				return lobeTextInput(c, &path).ReadOnly(true).Label(locales.A11yModelFolder()).Tooltip(path)
+				ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Start).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).Children(func() {
+						designHeading(c, model.Label, headingSize, 2)
+						muted(c, modelSeriesAndRole(model)).FontSize(em(c, captionSize))
+					})
+					lobeBadge(c, state).Label(locales.A11yModelState()).Shrink(0)
+				})
+				if summary := modelSummary(model.ID); summary != "" {
+					muted(c, summary).FontSize(em(c, captionSize)).LineHeight(1.4)
+				}
+				ui.Text(c, locales.ModelSize(float64(model.Size())/1e9)).FontFeatures("tnum")
+				separator(c)
+				path := a.modelPath(model.ID)
+				designField(c, locales.A11yModelFolder(), func() ui.Element {
+					return lobeTextInput(c, &path).ReadOnly(true).Label(locales.A11yModelFolder()).Tooltip(path)
+				})
 			})
 		})
 	}, func() {

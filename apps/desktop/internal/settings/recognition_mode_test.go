@@ -40,4 +40,18 @@ func TestRecognitionModeMigratesAndPersistsChoices(t *testing.T) {
 			t.Fatal("legacy manual source language was not retained per model", c.raw, restored.ManualLanguages)
 		}
 	}
+	legacy := `{"version":7,"languageModels":{"ja":"Qwen3-ASR-1.7B-hf","ko":"sherpa-sense-voice-small-int8"}}`
+	if err := os.WriteFile(path, []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	migrated, err := Load(path)
+	if err != nil || migrated.LanguageModels["ja-ko"] != "Qwen3-ASR-1.7B-hf" {
+		t.Fatal("legacy ja/ko route models did not migrate", migrated.LanguageModels, err)
+	}
+	if _, ok := migrated.LanguageModels["ja"]; ok {
+		t.Fatal("legacy ja key survived migration")
+	}
+	if _, ok := migrated.LanguageModels["ko"]; ok {
+		t.Fatal("legacy ko key survived migration")
+	}
 }
