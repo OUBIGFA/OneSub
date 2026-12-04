@@ -1,0 +1,19 @@
+{
+  "module": "github.com/vinta/pangu/v4",
+  "version": "v4.0.0",
+  "repository": "https://github.com/vinta/pangu",
+  "revision": "5de35da5ee1dc03bdcd0f18337ed3a0b8d3b0fff",
+  "checkedAt": "2026-12-04",
+  "download": "https://proxy.golang.org/github.com/vinta/pangu/v4/@v/v4.0.0.zip",
+  "bytes": 43998,
+  "sha256": "4fa95bc2b4320f40800afc25600de2df083474caa32c6c3e837d3e7249a02c4f",
+  "goModuleSum": "h1:gr2HLc3Gp+DECb6THJ1V4vkaP5exjSX0AO526U7DWsw=",
+  "goModSum": "h1:XdHfIvYil/XejyrfEohGu0Mr2QjrjEh5fBPVrRMEQdI=",
+  "spdx": "MIT",
+  "copyright": "Copyright (c) 2015 Vinta",
+  "license": "third_party/licenses/pangu.txt",
+  "licenseSha256": "391ac4e91c59e204bbc3b284796f0355cdd5d6a607a17830a8237e22bb05ff06",
+  "usage": "Manual subtitle spacing and optional local cleanup of accepted translations; compiled into OneSub.exe",
+  "modifications": "Unmodified library; OneSub applies only inserted spaces to visible subtitle text, preserving original characters, whitespace, markup and entities",
+  "runtimeDependencies": []
+}

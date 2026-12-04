@@ -19,7 +19,10 @@ type Config struct {
 	// OptimizeTimeline rebuilds an ordinary SRT's timeline by sense groups
 	// before translating (see segment.go). When false, batches translate
 	// original cues directly, without context, style workflow or reading budgets.
-	Punctuation      *subtitle.PunctuationOptions // local output only; never sent to the service
+	Punctuation *subtitle.PunctuationOptions // local output only; never sent to the service
+	// AutoSpacing adds local Pangu spacing after existing language rules.
+	// Disabling it leaves the sense-group workflow's own spacing intact.
+	AutoSpacing      bool
 	OptimizeTimeline bool
 	OnlyMissing      bool         // explicit continuation of an accepted partial track
 	MaxRequests      int          // requests a run may send, retries included

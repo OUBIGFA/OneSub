@@ -398,21 +398,29 @@ func Translate(ctx context.Context, config Config, document subtitle.Document) (
 			continue
 		}
 		cue := &result.Document.Cues[i]
-		cue.TranslationSource = subtitle.SourceText(*cue)
-		cue.Translated = true
 		outputLanguage := lang
 		if config.Punctuation != nil {
 			// Explicit local preferences supersede the profile's mechanical
 			// trailing trim, not its prompt or any model-generated wording.
 			outputLanguage.FinalPunctuation = ""
 		}
-		cue.Text = text
 		if !e.plain {
-			cue.Text = polish(text, outputLanguage)
+			text = polish(text, outputLanguage)
 		}
 		if config.Punctuation != nil {
-			cue.Text = config.Punctuation.Apply(cue.Text)
+			text = config.Punctuation.Apply(text)
 		}
+		if config.AutoSpacing {
+			spaced, spacingErr := subtitle.AutoSpace(text)
+			if spacingErr != nil {
+				err = errors.Join(err, spacingErr)
+				continue // An invalid local projection must not become accepted output.
+			}
+			text = spaced
+		}
+		cue.TranslationSource = subtitle.SourceText(*cue)
+		cue.Translated = true
+		cue.Text = text
 		if missing := missingNumbers(cue.TranslationSource, cue.Text); len(missing) > 0 {
 			e.report.Warnings = append(e.report.Warnings, locales.WarnNumbers(i+1, strings.Join(missing, locales.ListSeparator())))
 		}

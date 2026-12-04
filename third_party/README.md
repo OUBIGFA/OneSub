@@ -63,4 +63,6 @@ OneAsr 的默认对齐器为 Qwen3-ForcedAligner-Ultra；Qwen 中英文热词使
 
 字幕列表简繁转换直接复用 [opencc-js 1.4.2](https://github.com/nk2028/opencc-js/tree/ba20c6eda99e7ec385bcf706da2776372675b898)（MIT AND Apache-2.0）及内嵌的 opencc-data 1.4.2 字词典，通过已有本地工作进程批量转换，不新增网络服务或运行时。转换先规范香港／台湾字形，再选择简体或标准繁体，保留地区词汇、字幕标签、时间与未选文本；不把“軟體”改写为“软件”。版本、完整性、许可、对应源码和上游生僻扩展字限制见 [OpenCC 登记](manifests/opencc.json)。
 
+字幕自动空格直接引用 [Pangu Go v4.0.0](https://github.com/vinta/pangu/tree/5de35da5ee1dc03bdcd0f18337ed3a0b8d3b0fff)（MIT），复用中日韩文字与字母、数字及符号之间的社区排版规则。适配层仅将新增空格映射回字幕正文，保留原标点、已有空白、标签、实体与换行，不复制或修改上游算法。列表按钮支持当前文本层和勾选范围；翻译选项默认开启，在本地处理已接受的译文，不改变模型请求、时间轴或人工锁定。关闭新增选项时，意群翻译原有语言排版规则照常运行。版本、校验值与许可见 [自动空格登记](manifests/subtitle-spacing.json)。
+
 2026-12-03 升级并锁定 MyGo v0.11.1，逐项适配现有补丁；菜单 DPI 改用上游修复，提示框与控件引用适配新版内部接口，安装器保留新版目录保护与卸载回调，并继续提供许可页。冲突原因与保留行为见 [补丁登记](patches/mygo/README.md)。Lobe MyGo 主分支仍为当前锁定修订。

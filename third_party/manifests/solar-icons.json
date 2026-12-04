@@ -311,6 +311,12 @@
       "bytes": 916
     },
     {
+      "path": "apps/desktop/icons/text-format.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/text-formatting/Linear/text-format.svg",
+      "sha256": "fdda3e1ac1635d1eb7b40034cd79add2626fec1b2fb2561baaa2b8a00eedc874",
+      "bytes": 455
+    },
+    {
       "path": "apps/desktop/icons/text-search.svg",
       "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/search/Linear/magnifier.svg",
       "sha256": "3cf85ed5efae91a9fda3278f9279216d1bcc655a833b8c9c1a3179c6fc263260",

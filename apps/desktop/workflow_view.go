@@ -245,6 +245,7 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 				}).Margin(0, 0, 0, em(c, 24))
 			})
 			lobeCheckbox(c, &a.settings.ReplacePeriods, locales.WorkflowReplacePeriods()).Tooltip(locales.WorkflowReplacePeriodsHint()).OnChange(a.saveSettings)
+			lobeCheckbox(c, &a.settings.AutoSpacing, locales.TextAutoSpace()).Tooltip(locales.WorkflowAutoSpaceHint()).OnChange(a.saveSettings)
 		})
 	})
 }

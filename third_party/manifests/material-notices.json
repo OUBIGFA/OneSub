@@ -8201,13 +8201,13 @@
     {
       "group": "go",
       "noticeSha256": "972e42b5227a1a538de65f9473b6b238a1d637bcb1486caed9caf3841164fe23",
-      "archive": "go-github_com-lobehub-lobe-mygo-v0.0.0-20261116124832-d88b4ad7f238.zip",
+      "archive": "go-github_com-lobehub-lobe-mygo-v0.0.0-20261204063053-301314e86855.zip",
       "member": "LICENSE"
     },
     {
       "group": "go",
       "noticeSha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
-      "archive": "go-github_com-lobehub-lobe-mygo-v0.0.0-20261116124832-d88b4ad7f238.zip",
+      "archive": "go-github_com-lobehub-lobe-mygo-v0.0.0-20261204063053-301314e86855.zip",
       "member": "pkg/lucide/LICENSE"
     },
     {
@@ -13630,6 +13630,12 @@
       "archive": "v0.11.1.zip",
       "member": "github.com/egoist/mygo@v0.11.1/LICENSE",
       "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v0.11.1.zip"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "391ac4e91c59e204bbc3b284796f0355cdd5d6a607a17830a8237e22bb05ff06",
+      "archive": "go-github_com-vinta-pangu-v4-v4.0.0.zip",
+      "member": "LICENSE"
     }
   ]
 }

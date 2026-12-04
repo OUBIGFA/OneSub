@@ -38,15 +38,26 @@ func TestPunctuationControlsBelongToTranslationOnly(t *testing.T) {
 		inLocale(t, language, func() {
 			a := nativeForTest(t)
 			tt := settled(a.workflowPanel, 600, 1400)
-			if tt.HasText(locales.WorkflowStripPunctuation()) || tt.HasText(locales.WorkflowReplacePeriods()) {
+			if tt.HasText(locales.WorkflowStripPunctuation()) || tt.HasText(locales.WorkflowReplacePeriods()) || tt.HasText(locales.TextAutoSpace()) {
 				t.Fatal("recognition still contains local translation cleanup")
 			}
 			a.workflowTab = 1
 			tt.Frame()
-			for _, label := range []string{locales.WorkflowTranslationAdvanced(), locales.TranslationBatchSize(), locales.WorkflowStripPunctuation(), locales.WorkflowKeepPunctuation(), locales.WorkflowReplacePeriods()} {
+			for _, label := range []string{locales.WorkflowTranslationAdvanced(), locales.TranslationBatchSize(), locales.WorkflowStripPunctuation(), locales.WorkflowKeepPunctuation(), locales.WorkflowReplacePeriods(), locales.TextAutoSpace()} {
 				if _, ok := tt.Find(label); !ok {
 					t.Fatal("translation cleanup control missing", label)
 				}
+			}
+			frozen := a.translationConfig()
+			if !a.settings.AutoSpacing || !frozen.AutoSpacing {
+				t.Fatal("automatic spacing is not enabled in new translation tasks")
+			}
+			if err := tt.Click(locales.TextAutoSpace()); err != nil {
+				t.Fatal(err)
+			}
+			updated := a.translationConfig()
+			if a.settings.AutoSpacing || updated.AutoSpacing || !frozen.AutoSpacing {
+				t.Fatal("spacing checkbox did not disable translation spacing")
 			}
 			for _, width := range []int{320, 500, 900} {
 				for _, scale := range []float32{1, 1.5, 2} {
@@ -57,7 +68,7 @@ func TestPunctuationControlsBelongToTranslationOnly(t *testing.T) {
 					}, int(float32(width)*scale), int(850*scale))
 					tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 					tt.Scroll(float32(width)*scale/2, 500*scale, 0, 3000)
-					visibleRedesign(t, tt, locales.TranslationConcurrency(), locales.TranslationBatchSize(), locales.WorkflowStripPunctuation(), locales.WorkflowKeepPunctuation(), locales.WorkflowReplacePeriods())
+					visibleRedesign(t, tt, locales.TranslationConcurrency(), locales.TranslationBatchSize(), locales.WorkflowStripPunctuation(), locales.WorkflowKeepPunctuation(), locales.WorkflowReplacePeriods(), locales.TextAutoSpace())
 					if scale == 1 {
 						captureRedesign(t, tt, fmt.Sprintf("translation-advanced-%s-%d", language, width))
 						tt.SetDark(true)

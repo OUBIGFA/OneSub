@@ -504,7 +504,7 @@ diff --git a/pkg/field/select.go b/pkg/field/select.go
  			default:
  				ui.Text(c, p.Placeholder).TextColor(tk.TextPlaceholder).SingleLine()
  			}
-@@ -84,23 +95,30 @@
+@@ -84,25 +95,30 @@
  		arrow.Rotate(arrow.AnimateTo("turn", turn, arrowTurn))
  	})
  
@@ -515,19 +515,20 @@ diff --git a/pkg/field/select.go b/pkg/field/select.go
  			Background(tk.BgElevated).Transition(motion.Popup()).AttachedOrigin()
  		tk.Elevate(panel, theme.BoxShadowSecondary)
  		panel.Children(func() {
--			for _, o := range p.Options {
--				selectOption(c.Key(o.Value), tk, sel, o, o.Value == *selected)
+-			ui.Scroll(c).Shrink(1).Children(func() {
 +			choices := func() {
-+				for _, o := range p.Options {
+ 				for _, o := range p.Options {
+-					selectOption(c.Key(o.Value), tk, sel, o, o.Value == *selected)
 +					selectOption(c.Key(o.Value), tk, sel, o, o.Value == *selected, p.RenderLabel)
-+				}
+ 				}
+-			})
 +			}
 +			if p.ShowAll {
 +				choices()
 +			} else {
 +				// The native scroll container clips and exposes every long-list item.
-+				ui.Scroll(c).MaxHeight(248).Children(choices)
- 			}
++				ui.Scroll(c).Shrink(1).MaxHeight(248).Children(choices)
++			}
  		})
  	})
  	return tr
@@ -542,7 +543,7 @@ diff --git a/pkg/field/select.go b/pkg/field/select.go
  	switch {
  	case o.Disabled:
  		item.TextColor(tk.TextDisabled).Cursor(ui.CursorNotAllowed)
-@@ -113,9 +131,22 @@
+@@ -115,9 +131,22 @@
  		if o.Icon != nil {
  			ui.Icon(c, o.Icon).FontSize(14).TextColor(tk.TextSecondary)
  		}

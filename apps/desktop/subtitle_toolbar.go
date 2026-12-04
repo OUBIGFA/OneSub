@@ -34,6 +34,7 @@ func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) 
 					a.listPunctuationTools(c, layout)
 				}
 				a.chineseConversionMenu(c, layout)
+				a.subtitleSpacingButton(c, layout)
 			}).Padding(0).Gap(layout.spacing(c)).Shrink(0)
 			ui.Toolbar(c, func() {
 				a.subtitleSelectionActions(c, layout)
@@ -59,7 +60,7 @@ func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) 
 // menus. Once whitespace is exhausted, review/cleanup labels yield one at a
 // time; Find and replace retains icon + text for longest.
 func (a *NativeApp) subtitleToolbarDensity(c *ui.Context, width float32, narrow bool) subtitleToolbarLayout {
-	labels := []string{locales.SubtitleSelectShort(), locales.ChineseConvert()}
+	labels := []string{locales.SubtitleSelectShort(), locales.ChineseConvert(), locales.TextAutoSpace()}
 	if count := len(a.checkedSubtitleIDs()); count > 0 {
 		labels = append(labels, locales.SubtitleDeleteSelected(count))
 	}
@@ -125,7 +126,7 @@ func (a *NativeApp) subtitleToolbarDensity(c *ui.Context, width float32, narrow 
 		if layout.icons == nil {
 			layout.icons = make(map[string]bool)
 		}
-		for _, label := range []string{locales.ChineseConvert(), locales.SubtitleSelectShort(), locales.FindReplace(), locales.TranslationResults(), locales.RetranslateSelect(), locales.RetranslateCheckAll(), locales.RetranslateClear()} {
+		for _, label := range []string{locales.ChineseConvert(), locales.TextAutoSpace(), locales.SubtitleSelectShort(), locales.FindReplace(), locales.TranslationResults(), locales.RetranslateSelect(), locales.RetranslateCheckAll(), locales.RetranslateClear()} {
 			layout.icons[label] = true
 		}
 		if count := len(a.checkedRetranslationIDs()); count > 0 {

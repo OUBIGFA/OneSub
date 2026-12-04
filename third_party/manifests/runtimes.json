@@ -19,8 +19,8 @@
     "licenseSha256": "f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4",
     "usage": "Native desktop controls, layout, themes, menus and embedded media WebView",
     "modifications": "Six native/UI patches and a build-only license-page hook; see third_party/patches/mygo/README.md",
-    "checkedAt": "2026-12-03",
-    "latestMainRevision": "6c848a1d2817a651f6c4ac67a5d9891ef7f07334",
+    "checkedAt": "2026-12-04",
+    "latestMainRevision": "e577a4d76f94326295a74b8d543c10faebe784f0",
     "latestRelease": "v0.11.1"
   },
   "mcpGoSdk": {
@@ -1071,7 +1071,7 @@
   "fontRedistribution": "No system font files are copied into the installer. Runtime preview uses the user's installed fonts through local capability URLs.",
   "lobeMygo": {
     "module": "github.com/lobehub/lobe-mygo",
-    "version": "v0.0.0-20261116124832-d88b4ad7f238",
+    "version": "v0.0.0-20261204063053-301314e86855",
     "manifest": "third_party/manifests/lobe-mygo.json",
     "license": "third_party/licenses/lobe-mygo.txt",
     "spdx": "MIT",
@@ -1092,5 +1092,12 @@
     "manifest": "third_party/manifests/dxc.json",
     "version": "1.9.2609.5",
     "usage": "Unmodified Windows redistributables used by the separate MIT OneAsr process; original licenses apply."
+  },
+  "subtitleSpacing": {
+    "module": "github.com/vinta/pangu/v4",
+    "version": "v4.0.0",
+    "manifest": "third_party/manifests/subtitle-spacing.json",
+    "license": "third_party/licenses/pangu.txt",
+    "spdx": "MIT"
   }
 }

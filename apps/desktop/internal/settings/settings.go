@@ -121,6 +121,7 @@ type Settings struct {
 	StripPunctuation bool   `json:"stripPunctuation"`
 	KeepPunctuation  string `json:"keepPunctuation"`
 	ReplacePeriods   bool   `json:"replacePeriods"`
+	AutoSpacing      bool   `json:"autoSpacing"`
 	// BatchSources are the media files waiting in the recognition queue.
 	// The queue survives a restart, so a long list of files is not lost.
 	BatchSources []string `json:"batchSources,omitempty"`
@@ -191,6 +192,7 @@ func Default() Settings {
 		StyleContentWidth:      100.0 / 3,
 		StripPunctuation:       true,
 		ReplacePeriods:         true,
+		AutoSpacing:            true,
 		KeepPunctuation:        "?",
 	}
 }
