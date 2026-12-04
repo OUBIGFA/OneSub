@@ -41,6 +41,31 @@ func bulkTranslationReviewApp(t *testing.T) *NativeApp {
 	return a
 }
 
+// Long reports must not stretch across an ultrawide workbench. Resizing the
+// host still has to fit the same reader and retain its current selection.
+func TestTranslationReviewFitsViewportWithoutStretching(t *testing.T) {
+	a := bulkTranslationReviewApp(t)
+	a.translationCandidate.Checks.Errors[0] = strings.Repeat("Detailed diagnostic ", 120)
+	tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.translationView(c) }, 3440, 1440)
+	wide, ok := tt.Find(locales.TranslationResults())
+	if !ok || wide.W > 1200 || wide.H > 850 || wide.X < 800 {
+		t.Fatal("check results stretched across the wide workbench", wide)
+	}
+	for _, size := range [][2]int{{900, 640}, {1360, 640}, {3440, 1440}} {
+		tt.SetSize(size[0], size[1])
+		firstFrameSettled(t, tt, "resize", func() {})
+		insideRedesign(t, tt, locales.TranslationResults(), locales.ReviewFindingsList(), locales.ReviewSearchFindings(), locales.ReviewChecks(), locales.ActionClose())
+		box, _ := tt.Find(locales.TranslationResults())
+		if box.X < 0 || box.Y < 0 || box.X+box.W > float32(size[0]) || box.Y+box.H > float32(size[1]) || box.W > 1200 {
+			t.Fatal("check results did not adapt to the available space", size, box)
+		}
+		if a.translationIssueSelected != 0 {
+			t.Fatal("resizing changed the selected finding")
+		}
+		captureRedesign(t, tt, fmt.Sprintf("check-results-responsive-%d", size[0]))
+	}
+}
+
 // Checks, not subtitle editing, own the default page and its working height.
 // Filters, themes, text scales and long diagnostics must not resize the shell.
 func TestTranslationReviewPrioritizesFindingsAndStableLayout(t *testing.T) {
@@ -55,8 +80,7 @@ func TestTranslationReviewPrioritizesFindingsAndStableLayout(t *testing.T) {
 						}
 						a.translationReview = false
 						tt := settled(func(c *ui.Context) {
-							theme, _ := studioTheme(c.Theme(), false)
-							c.SetTheme(&theme)
+							applyStudioTheme(c)
 							a.translationView(c)
 						}, int(float32(size[0])*scale), int(float32(size[1])*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})

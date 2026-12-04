@@ -12,6 +12,56 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// Workbench preferences use real switches so labels, keyboard activation and
+// saved settings keep the same meaning after replacing the checkboxes.
+func TestWorkflowSwitchesKeepSettingsAndAlignedActions(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		inLocale(t, language, func() {
+			a := nativeForTest(t)
+			tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.workflowPanel(c) }, 400, 1600)
+			for _, item := range []struct {
+				tab   int
+				label string
+				value *bool
+			}{
+				{0, locales.SpeakerShow(), &a.settings.ShowSpeakers},
+				{0, locales.SpeakerAnnotate(), &a.settings.Diarize},
+				{1, locales.WorkflowStripPunctuation(), &a.settings.StripPunctuation},
+				{1, locales.WorkflowReplacePeriods(), &a.settings.ReplacePeriods},
+				{1, locales.TextAutoSpace(), &a.settings.AutoSpacing},
+			} {
+				a.workflowTab = item.tab
+				tt.Frame()
+				control, found := tt.AccessByRole(ui.RoleSwitch, item.label)
+				if !found || !control.Focusable || control.Checked != *item.value {
+					t.Fatal("preference is not an accessible native switch", item.label, control)
+				}
+				before := *item.value
+				if err := tt.Click(item.label); err != nil || *item.value == before {
+					t.Fatal("switch label did not toggle the preference", item.label, err)
+				}
+				tt.Key(0, ui.KeySpace)
+				if *item.value != before {
+					t.Fatal("switch keyboard activation did not toggle the preference", item.label)
+				}
+			}
+			prefs, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
+			if err != nil || prefs.ShowSpeakers != a.settings.ShowSpeakers || prefs.Diarize != a.settings.Diarize || prefs.StripPunctuation != a.settings.StripPunctuation || prefs.ReplacePeriods != a.settings.ReplacePeriods || prefs.AutoSpacing != a.settings.AutoSpacing {
+				t.Fatal("switch preferences were not saved", err)
+			}
+			var right float32
+			for _, label := range []string{locales.WorkflowStripPunctuation(), locales.WorkflowReplacePeriods(), locales.TextAutoSpace()} {
+				control, _ := tt.AccessByRole(ui.RoleSwitch, label)
+				if right != 0 && math.Abs(float64(control.Bounds.X+control.Bounds.W-right)) > 1 {
+					t.Fatal("translation switch actions are not aligned", label, control.Bounds)
+				}
+				right = control.Bounds.X + control.Bounds.W
+			}
+			captureRedesign(t, tt, "workflow-switches-"+language)
+		})
+	}
+}
+
 func TestWorkflowFieldsHaveTaskHierarchy(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {

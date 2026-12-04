@@ -217,7 +217,7 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 }
 
 func (a *NativeApp) speakerSettings(c *ui.Context, manualAnalysis bool) {
-	lobeCheckbox(c, &a.settings.Diarize, locales.SpeakerAnnotate()).Disabled(a.busy).OnChange(a.saveSettings)
+	preferenceSwitch(c, &a.settings.Diarize, locales.SpeakerAnnotate()).Disabled(a.busy).OnChange(a.saveSettings)
 	if !manualAnalysis && !a.settings.Diarize {
 		return
 	}

@@ -57,13 +57,12 @@ func TestPunctuationControlsBelongToTranslationOnly(t *testing.T) {
 			}
 			updated := a.translationConfig()
 			if a.settings.AutoSpacing || updated.AutoSpacing || !frozen.AutoSpacing {
-				t.Fatal("spacing checkbox did not disable translation spacing")
+				t.Fatal("spacing switch did not disable translation spacing")
 			}
 			for _, width := range []int{320, 500, 900} {
 				for _, scale := range []float32{1, 1.5, 2} {
 					tt := settled(func(c *ui.Context) {
-						theme, _ := studioTheme(c.Theme(), false)
-						c.SetTheme(&theme)
+						applyStudioTheme(c)
 						a.workflowPanel(c)
 					}, int(float32(width)*scale), int(850*scale))
 					tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})

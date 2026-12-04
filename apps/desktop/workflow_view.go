@@ -126,7 +126,7 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 			return idSelect(c, &a.settings.RecognitionFormat, []option{{"srt", "SRT"}, {"vtt", "VTT"}, {"ass", "ASS"}}).Label(locales.ExportFormat()).OnChange(a.saveSettings)
 		})
 		folderField(c, a.settings.RecognitionDir, locales.RecognitionBesideMedia(), a.busy, a.pickRecognitionDir, func() { a.settings.RecognitionDir = ""; a.saveSettings() })
-		lobeCheckbox(c, &a.settings.ShowSpeakers, locales.SpeakerShow()).OnChange(a.saveSettings)
+		preferenceSwitch(c, &a.settings.ShowSpeakers, locales.SpeakerShow()).OnChange(a.saveSettings)
 	})
 	separator(c)
 	parameterGroup(c, locales.SpeakerTitle(), nil, func() {
@@ -218,9 +218,8 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 	})
 	separator(c)
 	parameterGroup(c, locales.WorkflowTranslationAdvanced(), nil, func() {
-		// Scheduling is a pair of peer fields. Punctuation has its own
-		// group, with the exception field indented under its controlling check.
-		// The fields sit flat in the group, as in the other groups: no card.
+		// Scheduling stays paired above three aligned preferences. The marks
+		// field belongs directly below the punctuation switch it depends on.
 		ui.Column(c).Gap(em(c, 16)).Children(func() {
 			cells := []func(){}
 			for _, field := range []struct {
@@ -238,14 +237,15 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 				})
 			}
 			parameterGrid(c, 160, 2, cells...)
-			ui.Column(c).Gap(em(c, 12)).Children(func() {
-				lobeCheckbox(c, &a.settings.StripPunctuation, locales.WorkflowStripPunctuation()).OnChange(a.saveSettings)
-				designField(c, locales.WorkflowKeepPunctuation(), func() ui.Element {
-					return lobeTextInput(c, &a.settings.KeepPunctuation).Width(em(c, 120)).Placeholder("?").Label(locales.WorkflowKeepPunctuation()).Disabled(!a.settings.StripPunctuation).OnChange(a.saveSettings)
-				}).Margin(0, 0, 0, em(c, 24))
+			ui.Column(c).Gap(em(c, 8)).Children(func() {
+				preferenceSwitch(c, &a.settings.StripPunctuation, locales.WorkflowStripPunctuation()).OnChange(a.saveSettings)
+				ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+					label := muted(c, locales.WorkflowKeepPunctuation()).FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
+					lobeTextInput(c, &a.settings.KeepPunctuation).Width(em(c, 96)).Shrink(0).Placeholder("?").LabelledBy(label).Disabled(!a.settings.StripPunctuation).OnChange(a.saveSettings)
+				})
 			})
-			lobeCheckbox(c, &a.settings.ReplacePeriods, locales.WorkflowReplacePeriods()).Tooltip(locales.WorkflowReplacePeriodsHint()).OnChange(a.saveSettings)
-			lobeCheckbox(c, &a.settings.AutoSpacing, locales.TextAutoSpace()).Tooltip(locales.WorkflowAutoSpaceHint()).OnChange(a.saveSettings)
+			preferenceSwitch(c, &a.settings.ReplacePeriods, locales.WorkflowReplacePeriods()).Tooltip(locales.WorkflowReplacePeriodsHint()).OnChange(a.saveSettings)
+			preferenceSwitch(c, &a.settings.AutoSpacing, locales.TextAutoSpace()).Tooltip(locales.WorkflowAutoSpaceHint()).OnChange(a.saveSettings)
 		})
 	})
 }

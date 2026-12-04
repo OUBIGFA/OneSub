@@ -116,7 +116,7 @@ func auditControls(tt *ui.Tester) []ui.AccessInfo {
 	var controls []ui.AccessInfo
 	for _, control := range tt.AccessAll() {
 		switch control.Role {
-		case ui.RoleButton, ui.RoleMenuButton, ui.RoleTextField, ui.RoleComboBox, ui.RoleCheckBox, ui.RoleTab, ui.RoleRadio, ui.RoleToggleButton:
+		case ui.RoleButton, ui.RoleMenuButton, ui.RoleTextField, ui.RoleComboBox, ui.RoleCheckBox, ui.RoleSwitch, ui.RoleTab, ui.RoleRadio, ui.RoleToggleButton:
 			if !control.Offscreen && control.Bounds.W > 0 && control.Bounds.H > 0 {
 				controls = append(controls, control)
 			}

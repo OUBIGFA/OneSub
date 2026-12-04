@@ -173,6 +173,17 @@ func lobeCheckbox(c *ui.Context, checked *bool, label string) ui.Element {
 	return lobeChoice.Checkbox(c, checked, label, lobeChoice.CheckboxProps{})
 }
 
+// A preference reads from its wrapping label to a right-aligned native switch.
+// LabelledBy preserves label clicks, keyboard focus and the accessible name.
+func preferenceSwitch(c *ui.Context, checked *bool, label string) ui.Element {
+	var control ui.Element
+	ui.Row(c).MinHeight(em(c, 36)).Gap(em(c, fieldGap)).AlignItems(ui.Center).Children(func() {
+		caption := ui.Text(c, label).Grow(1).MinWidth(0)
+		control = ui.Switch(c, checked).LabelledBy(caption).Shrink(0)
+	})
+	return control
+}
+
 func lobeToggle(c *ui.Context, checked *bool, label string) ui.Element {
 	variant := lobeAction.Filled
 	if *checked {
@@ -299,9 +310,9 @@ func dialogTitle(c *ui.Context, text string) ui.Element {
 }
 
 // Forms take their natural content height. A positive height is reserved for
-// unbounded readers/lists; these use the available viewport rather than letting
-// a large document resize the window. Width is a readable minimum, not a cap
-// that can truncate a longer translated label or action.
+// unbounded readers/lists; these fit their preferred size to the viewport so
+// long content cannot stretch them. Form width remains a readable minimum,
+// allowing longer translated labels and actions to take their natural space.
 func fixedDialog(c *ui.Context, open *bool, title string, width, height float32, body, actions func()) {
 	vw, vh := c.Size()
 	look := studioColors(c)
@@ -318,7 +329,9 @@ func fixedDialog(c *ui.Context, open *bool, title string, width, height float32,
 			shell.Shadow(0, em(c, 8), em(c, 24), 0, ui.RGB(0, 0, 0).Alpha(alpha))
 		}
 		if height > 0 {
-			shell.Height(min(em(c, height+40), vh-em(c, 40)))
+			shell.Width(min(em(c, width+40), vw-em(c, 40))).
+				MaxWidth(min(em(c, width+40), vw-em(c, 40))).
+				Height(min(em(c, height+40), vh-em(c, 40)))
 		}
 		shell.Children(func() {
 			ui.Row(c).Padding(em(c, 12), em(c, formInset)).Gap(em(c, 16)).AlignItems(ui.Center).Shrink(0).Children(func() {

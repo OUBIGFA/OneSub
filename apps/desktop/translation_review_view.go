@@ -41,7 +41,7 @@ func (candidate *translationCandidate) reviewFindings(filter int, query string) 
 // This window only reads batch diagnostics. Subtitle browsing and editing
 // belong to the workbench, never to the check report.
 func (a *NativeApp) translationView(c *ui.Context) {
-	fixedDialog(c, &a.translationReview, locales.TranslationResults(), 1600, 1000, func() {
+	fixedDialog(c, &a.translationReview, locales.TranslationResults(), 1080, 720, func() {
 		candidate := a.translationCandidate
 		if candidate == nil {
 			ui.Column(c).Fill().AlignItems(ui.Center).Justify(ui.Center).Children(func() {

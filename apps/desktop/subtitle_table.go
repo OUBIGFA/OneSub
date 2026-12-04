@@ -77,6 +77,17 @@ func subtitleTableWithGuide(c *ui.Context, state *ui.ListState, columns []ui.Tab
 		// the upper controls instead of pushing the actions menu below the list.
 		ui.Column(c).Absolute().Top(0).Bottom(0).Right(0).Width(railWidth).
 			ClipY().KeepFocus().PassThrough().Children(func() {
+			// One continuous backing matches the list at rest and separates all
+			// rail actions from a selected row, including the gaps between them.
+			if locate != nil || actions != nil {
+				capsuleHeight := 2*buttonSize + edgeGap + actionsHeight
+				if locate != nil {
+					capsuleHeight += 2 * buttonSize
+				}
+				ui.Box(c).Absolute().Right(em(c, 4)).Bottom(em(c, bottomInset-4)).
+					Width(em(c, buttonSize+8)).Height(em(c, capsuleHeight+8)).
+					Radius(em(c, (buttonSize+8)/2)).Background(studioColors(c).panel).IgnoreInput(true)
+			}
 			ui.Column(c).Absolute().Right(em(c, 8)).Bottom(em(c, bottomInset+actionsHeight)).
 				Width(em(c, buttonSize)).Gap(em(c, edgeGap)).PassThrough().Children(func() {
 				toolIcon(c, locales.ListTop(), "arrow-up-to-line").Disabled(count == 0).OnClick(func() {

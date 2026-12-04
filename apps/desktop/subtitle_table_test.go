@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image/color"
 	"math"
 	"testing"
 	"time"
@@ -9,6 +10,48 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
+
+// A selected row may cover the whole rail. One continuous neutral backing
+// must cover the gaps as well as the icons, while the row still reaches the edge.
+func TestSubtitleNavigationCapsuleSeparatesSelectedRow(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		a := storeApp(t, navigationCues(1)...)
+		a.selected = 0
+		var panel, accent ui.Color
+		tt := settled(func(c *ui.Context) {
+			panel = applyStudioTheme(c).panel
+			accent = c.Theme().Accent
+			ui.Column(c).Fill().Background(panel).Children(func() {
+				subtitleTableWithGuide(c, &a.list, []ui.TableColumn{{Title: "Subtitle"}}, 1, func(int, int) {
+					ui.Text(c, "Selected subtitle").Height(800)
+				}, func(bool) {}, func(c *ui.Context) {
+					toolIcon(c, locales.ListLocate(), "locate-fixed")
+				}, func(c *ui.Context) {
+					toolIcon(c, locales.SubtitleActionsMenu(), "ellipsis")
+				}, nil, 0)
+			})
+		}, 600, 500)
+		a.list.Selected = &a.selected
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		tt.SetDark(dark)
+		tt.Frame()
+		locate, _ := tt.Find(locales.ListLocate())
+		top, _ := tt.Find(locales.ListTop())
+		bottom, _ := tt.Find(locales.ListBottom())
+		actions, _ := tt.Find(locales.SubtitleActionsMenu())
+		for _, y := range []float32{(locate.Y + locate.H + top.Y) / 2, (top.Y + top.H + bottom.Y) / 2, (bottom.Y + bottom.H + actions.Y) / 2} {
+			pixel := tt.Image().RGBAAt(int(top.X+top.W/2), int(y))
+			if pixel != (color.RGBA{panel.R, panel.G, panel.B, 255}) {
+				t.Fatal("navigation group has no continuous theme-colored capsule", dark, pixel, panel)
+			}
+			edge := tt.Image().RGBAAt(598, int(y))
+			if edge != (color.RGBA{accent.R, accent.G, accent.B, 255}) {
+				t.Fatal("capsule replaced the selected row outside its bounds", edge, accent)
+			}
+		}
+		captureRedesign(t, tt, fmt.Sprintf("subtitle-navigation-capsule-dark%t", dark))
+	}
+}
 
 func TestSubtitleLocateAndActionsShareBottomNavigationRail(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
