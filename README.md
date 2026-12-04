@@ -1,18 +1,12 @@
-<div align="center">
+<p align="center"><img src="apps/desktop/branding/logo.png" width="160" alt="OneSub logo"></p>
 
-<img src="apps/desktop/branding/logo.png" width="160" alt="OneSub Logo">
+<h1 align="center">OneSub</h1>
 
-# OneSub
+<p align="center">本地优先的智能字幕工作台：识别、拆分、翻译、校对、处理音视频、合成</p>
 
-本地优先的智能字幕工作台：识别、拆分、翻译、校对、处理音视频、合成
+<p align="center">简体中文 | <a href="README.en.md">English</a></p>
 
-[开源协议：AGPL-3.0-or-later](LICENSE)
-
-简体中文 | [English](README.en.md)
-
-![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-555555) ![WebView2](https://img.shields.io/badge/WebView2-runtime-555555)
-
-</div>
+<p align="center"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-555555" alt="Platform"> <img src="https://img.shields.io/badge/WebView2-runtime-555555" alt="WebView2"></p>
 
 ## OneSub 是什么
 
@@ -94,7 +88,7 @@ OneSub 将重建结果存入“优化字幕”，并独立保留“原始字幕�
 | 标点 | 译文标点混乱 | 本地规则处理，受保护项不变 |
 | 预览与成片 | 样式不一致 | 预览与合成共用样式、字体和字幕配置 |
 | 工作流 | 先建工程，分多个页面 | 拖入即播放，识别、翻译、合成在同一工作台 |
-| 隐私 | 常需上传媒体 | 识别在本机运行；只把字幕文本发给你选的 AI 服务 |
+| 隐私 | 常需上传媒体 | 识别在本机运行；只把字幕文本发给你选的 AI 服务
 
 ## 下载
 
@@ -129,7 +123,7 @@ OneSub 将重建结果存入“优化字幕”，并独立保留“原始字幕�
 | GPU | 按需选择近无损、高画质或紧凑体积 | 使用支持的显卡加速，优先 AV1，不支持时使用 HEVC；相近画质下文件可能更大 |
 | 翻译并发批数 | 2 到 5 | 过高易触发服务限流 |
 | 每批字幕数 | 50 | 兼顾上下文与稳定性 |
-| 按意群重建时间轴 | 使用 gpt-6-luna 或更强模型时开启 | 提升译文准确度与时间轴合理性 |
+| 按意群重建时间轴 | 使用 gpt-6-luna 或更强模型时开启 | 提升译文准确度与时间轴合理性
 
 视频压缩与硬字幕合成都提供两种 CPU 方案和一种 GPU 方案，记住各自的选择。CPU（SVT-AV1）与 GPU 会分析样本，并在预计无明显缩小时停止；CPU（H.264）直接编码，不预估压缩收益。重编码不保证文件一定变小，可先导出 5 秒预览检查效果。不同方案的画质档位不能直接等同。
 
@@ -138,14 +132,6 @@ OneSub 将重建结果存入“优化字幕”，并独立保留“原始字幕�
 ## 免费获取 API
 
 <https://blog.bigfa.cc.cd/posts/2026053112195521/>
-
-## 用 ChatGPT 账号获得 gpt-6-luna 用量
-
-1. 注册 ChatGPT 账号，并登录 Codex。
-2. 使用 [CLIProxyAPI（CPA）](https://github.com/router-for-me/CLIProxyAPI) 或 [magpie](https://github.com/yetone/magpie-releases) 反向代理该登录，获取本地 OpenAI 兼容地址。
-3. 打开 OneSub 设置，添加 AI 服务，填入该地址并选择 `gpt-6-luna`。
-
-OneSub 支持 OpenAI Chat Completions 与 Responses 协议。CPA 与 magpie 是第三方项目，与 OneSub 无关联。OpenAI 决定可用额度、限制和使用条款，且可能随时变更。使用前请阅读相关条款。
 
 ## 智能体调用
 

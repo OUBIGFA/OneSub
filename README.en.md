@@ -1,18 +1,12 @@
-<div align="center">
+<p align="center"><img src="apps/desktop/branding/logo.png" width="160" alt="OneSub logo"></p>
 
-<img src="apps/desktop/branding/logo.png" width="160" alt="OneSub Logo">
+<h1 align="center">OneSub</h1>
 
-# OneSub
+<p align="center">Local-first subtitle workbench: transcribe, split, translate, proofread, process media, and export</p>
 
-Local-first subtitle workbench: transcribe, split, translate, proofread, process media, and export
+<p align="center"><a href="README.md">简体中文</a> | English</p>
 
-[License: AGPL-3.0-or-later](LICENSE)
-
-[简体中文](README.md) | English
-
-![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-555555) ![WebView2](https://img.shields.io/badge/WebView2-runtime-555555)
-
-</div>
+<p align="center"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-555555" alt="Platform"> <img src="https://img.shields.io/badge/WebView2-runtime-555555" alt="WebView2"></p>
 
 ## What OneSub is
 
@@ -138,14 +132,6 @@ Turn off "Rebuild timing by sense groups" if a weaker model fails to return stab
 ## Get free API access
 
 <https://blog.bigfa.cc.cd/posts/2026053112195521/>
-
-## Get gpt-6-luna usage with a ChatGPT account
-
-1. Register a ChatGPT account and sign in to Codex.
-2. Proxy that sign-in with [CLIProxyAPI (CPA)](https://github.com/router-for-me/CLIProxyAPI) or [magpie](https://github.com/yetone/magpie-releases) to get a local OpenAI-compatible endpoint.
-3. Open OneSub settings, add an AI service, enter the endpoint, and select `gpt-6-luna`.
-
-OneSub supports the OpenAI Chat Completions and Responses protocols. CPA and magpie are third-party projects with no affiliation to OneSub. OpenAI controls quota, limits, and terms, and can change them at any time. Read the terms before use.
 
 ## Agent workflows
 
