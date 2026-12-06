@@ -206,6 +206,7 @@
   "workflowTranslate": "AI translation",
   "workflowStartRecognize": "Transcribe subtitles",
   "workflowStartTranslate": "Translate subtitles",
+  "workflowRetranslate": "Retranslate subtitles",
   "workflowStripPunctuation": "Remove punctuation at line ends",
   "workflowReplacePeriods": "Change sentence periods",
   "workflowReplacePeriodsHint": "Change sentence periods to commas locally; Keep email addresses, URLs, numbers, abbreviations, filenames and ellipses; Remove final punctuation first when that option is on",

@@ -205,6 +205,7 @@
   "workflowTranslate": "AI 翻译",
   "workflowStartRecognize": "开始识别字幕",
   "workflowStartTranslate": "开始翻译字幕",
+  "workflowRetranslate": "重新翻译字幕",
   "workflowStripPunctuation": "移除句末标点",
   "workflowReplacePeriods": "转换句号",
   "workflowReplacePeriodsHint": "本地将句号转为逗号；保留邮箱、网址、数字、缩写、文件名和省略号；开启移除句末标点时先移除",

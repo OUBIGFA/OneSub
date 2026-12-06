@@ -42,7 +42,7 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 				}
 			} else {
 				hasCues := a.snapshot != nil && len(a.snapshot.Document.Cues) > 0
-				startButton(c, locales.WorkflowStartTranslate(), "languages", a.busy || !hasCues, a.translate)
+				startButton(c, a.translationActionLabel(), "languages", a.busy || !hasCues, a.translate)
 			}
 		})
 		separator(c)
@@ -65,6 +65,22 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 	if paths := panel.DroppedFiles(); len(paths) > 0 {
 		a.acceptFiles(paths)
 	}
+}
+
+// The whole-file action always starts a new task. Keep it visibly distinct
+// from Continue processing, which retains completed answers after interruption.
+func (a *NativeApp) translationActionLabel() string {
+	if a.snapshot != nil {
+		for _, cue := range a.snapshot.Document.Cues {
+			if cue.Translated {
+				return locales.WorkflowRetranslate()
+			}
+		}
+	}
+	if a.translationLive != nil && len(a.translationLive.texts) > 0 {
+		return locales.WorkflowRetranslate()
+	}
+	return locales.WorkflowStartTranslate()
 }
 
 func (a *NativeApp) recognizeTab(c *ui.Context) {

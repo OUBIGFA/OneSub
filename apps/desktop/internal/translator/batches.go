@@ -159,7 +159,9 @@ func (e *engine) translateUnits(ctx context.Context, units []subtitle.Cue, group
 			if _, inGroup := ids[unitID(i)]; inGroup || units[i].ReadOnly {
 				continue
 			}
-			line := unitLine{ID: unitID(i), Text: units[i].Text, Speaker: units[i].Speaker}
+			// Locked edits stay in the result, but only their source belongs in
+			// context; accepted translations below come from this task alone.
+			line := unitLine{ID: unitID(i), Text: subtitle.SourceText(units[i]), Speaker: units[i].Speaker}
 			if i < group[0] {
 				line.Translation = e.accepted[i]
 			}

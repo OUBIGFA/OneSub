@@ -86,6 +86,7 @@ if ($CoreOnly) {
                 'MCPServerTools', 'MCPPreflightAvoidsExpensiveWork',
                 'MCPTranslationSavesAndResumes', 'MCPFileWorkflow',
                 'PlainTranslationTrackIsNotLabeledOptimized',
+                'TranslationRestartAction', 'FreshTranslationUsesCurrentModelAndSource',
                 'PlainTranslationCountUsesActualTimeline', 'StatusBarCountsActualTracksAndSurvivesTasks',
                 'StatusBarCountsFitBeforeOutputInBothThemes', 'UsedModuleTimesAndCountsShareOneFooterRow',
                 'InstallerReleaseDetectsPublishedVersionWithoutSignedArchive',

@@ -208,10 +208,17 @@ func ValidateTranslation(base, candidate Document, allowMissing ...bool) error {
 		for i, source := range base.Cues {
 			got := candidate.Cues[i]
 			want := source
-			if !source.ReadOnly && !source.TextLocked && !(len(allowMissing) > 0 && allowMissing[0] && got.MissingTranslation()) {
-				want.TranslationSource, want.Translated, want.Text = SourceText(source), true, got.Text
-				if strings.TrimSpace(got.Text) == "" || len(got.Text) > 24000 {
-					direct = false
+			if !source.ReadOnly && !source.TextLocked {
+				if len(allowMissing) > 0 && allowMissing[0] && got.MissingTranslation() {
+					// Skipping a failed fresh run replaces old answers with source
+					// gaps, while still requiring unchanged source metadata.
+					want.Text = SourceText(source)
+					want.Translated, want.TranslationSource = false, ""
+				} else {
+					want.TranslationSource, want.Translated, want.Text = SourceText(source), true, got.Text
+					if strings.TrimSpace(got.Text) == "" || len(got.Text) > 24000 {
+						direct = false
+					}
 				}
 			}
 			direct = direct && reflect.DeepEqual(want, got)
@@ -262,6 +269,8 @@ func ValidateTranslation(base, candidate Document, allowMissing ...bool) error {
 		// source disguised as an incomplete translation. Coverage and locks
 		// above are still checked against the full document.
 		if len(allowMissing) > 0 && allowMissing[0] && got.MissingTranslation() {
+			want.Text = SourceText(want)
+			want.Translated, want.TranslationSource = false, ""
 			if !reflect.DeepEqual(want, got) {
 				return errors.New(locales.ErrTranslationMetadata())
 			}

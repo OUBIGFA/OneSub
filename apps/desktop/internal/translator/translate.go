@@ -28,7 +28,7 @@ import (
 
 const (
 	// version changes the cache key whenever the prompts change.
-	version = "onesub-translate/6"
+	version = "onesub-translate/7"
 	// contextChars: sources up to this size go whole to every request;
 	// longer ones are read once into a summary and working glossary.
 	contextChars = 12000
@@ -272,6 +272,9 @@ func Translate(ctx context.Context, config Config, document subtitle.Document) (
 		writable = writable || !config.OnlyMissing || cue.MissingTranslation()
 		if !config.OnlyMissing || cue.MissingTranslation() {
 			cue.Text = subtitle.SourceText(*cue)
+			// A fresh run must earn each completion again. If it stops midway,
+			// missing cues remain gaps rather than inheriting the old track's flags.
+			cue.Translated, cue.TranslationSource = false, ""
 		}
 		size += len(cue.Text)
 		e.markup = e.markup || markupTags.MatchString(cue.Text)
@@ -479,7 +482,9 @@ func (e *engine) analyze(ctx context.Context, doc subtitle.Document) (*overview,
 		if cue.ReadOnly {
 			continue // drawings and other protected non-dialogue are not read
 		}
-		line := strings.Join(strings.Fields(cue.Text), " ") + "\n"
+		// Locked translations can remain in the document. Analyze their source
+		// so a new provider never inherits the previous provider's wording.
+		line := strings.Join(strings.Fields(subtitle.SourceText(cue)), " ") + "\n"
 		if window.Len()+len(line) > summaryChars {
 			if err := read(); err != nil {
 				return nil, err
