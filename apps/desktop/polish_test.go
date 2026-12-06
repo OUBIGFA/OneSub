@@ -149,9 +149,17 @@ func TestTrayLogoAtPhysicalSizes(t *testing.T) {
 }
 
 func TestSubtitlePlaybackActionsAndBoundaries(t *testing.T) {
-	for action, tail := range map[string]string{"none": "", "seek": "", "seek-pause": "video.currentTime=1.250000;video.pause()", "seek-play": "video.currentTime=1.250000;video.play()"} {
-		if got := subtitleSeekScript(action, 1250); got != tail {
-			t.Fatal(got, tail)
+	for _, action := range []string{"none", "seek", "seek-pause", "seek-play"} {
+		a := storeApp(t, subtitle.Cue{ID: "cue", StartMs: 1250, EndMs: 1800})
+		a.player = testNativePlayer(t)
+		a.mediaPath = "fixture.gif"
+		a.seekSubtitle(action)
+		if action == "seek-pause" || action == "seek-play" {
+			if a.player.Position() != 1250*time.Millisecond || a.player.Playing() != (action == "seek-play") {
+				t.Fatal("native subtitle action", action)
+			}
+		} else if a.player.Position() != 0 || a.player.Playing() {
+			t.Fatal("select-only moved playback", action)
 		}
 	}
 	cues := []subtitle.Cue{{StartMs: 100, EndMs: 1000}, {StartMs: 1200, EndMs: 2000}}
@@ -201,14 +209,14 @@ func TestComposeNamesTermsAndPlayerProgress(t *testing.T) {
 	}
 }
 
-// Volume and mute apply to the page and are remembered like other
+// Volume and mute apply to the native player and are remembered like other
 // preferences; the volume starts at half, and a silent slider unmutes to it.
 func TestVolumeAndMuteAreRemembered(t *testing.T) {
 	a := nativeForTest(t)
 	a.setVolume(35, false, time.Now())
 	a.toggleMute(time.Now())
-	if !a.settings.Muted || a.volumeScript() != "video.volume=0.000;video.muted=true;" {
-		t.Fatal(a.volumeScript())
+	if !a.settings.Muted || a.audibleVolume() != 0 {
+		t.Fatal(a.audibleVolume())
 	}
 	a.saveSettings()
 	prefs, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))

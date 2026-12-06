@@ -8,12 +8,11 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo"
 )
 
 func TestPlayerViewportSurvivesTasksAndResizing(t *testing.T) {
 	a := nativeForTest(t)
-	a.player = &mygo.WebView{}
+	a.player = testNativePlayer(t)
 	a.frameAspect = 16.0 / 9
 	tt := settled(a.playerView, 900, 600)
 	for _, state := range []string{"empty", "import", "video", "translate", "compose", "recognize", "done"} {
@@ -21,7 +20,7 @@ func TestPlayerViewportSurvivesTasksAndResizing(t *testing.T) {
 		a.composeRunning = state == "compose"
 		a.recognitionRunning = state == "recognize"
 		if state != "empty" {
-			a.mediaURL = "test-media"
+			a.mediaPath = "test-media"
 		}
 		for _, size := range [][2]int{{900, 600}, {550, 900}, {1200, 500}, {700, 650}} {
 			tt.SetSize(size[0], size[1])
@@ -69,8 +68,8 @@ func TestMuteShowsZeroAndRestoresVolume(t *testing.T) {
 	if err := tt.Click(locales.PlayerMute()); err != nil {
 		t.Fatal(err)
 	}
-	if a.audibleVolume() != 0 || a.volumeScript() != "video.volume=0.000;video.muted=true;" {
-		t.Fatal("mute did not zero actual volume", a.volumeScript())
+	if a.audibleVolume() != 0 || !a.settings.Muted {
+		t.Fatal("mute did not zero actual volume", a.audibleVolume())
 	}
 	a.saveSettings()
 	prefs, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))

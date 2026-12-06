@@ -2,14 +2,13 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"time"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 func stamp(seconds float64) string {
@@ -19,82 +18,121 @@ func stamp(seconds float64) string {
 	ms := int64(math.Round(seconds * 1000))
 	return fmt.Sprintf("%02d:%02d:%02d.%03d", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
 }
-func (a *NativeApp) evalPlayer(script string) {
-	if a.player == nil {
+func (a *NativeApp) loadVideo() {
+	a.closePlayer()
+	if a.mediaPath == "" || a.win == nil {
 		return
 	}
-	generation := a.mediaGeneration
+	ctx, cancel := context.WithCancel(context.Background())
+	a.playerLoadCancel = cancel
+	path, generation, win := a.mediaPath, a.mediaGeneration, a.win
 	go func() {
-		_, err := a.player.Page().Eval(script)
-		a.win.Update(func() {
+		info, err := media.Probe(ctx, a.probe, path)
+		if ctx.Err() != nil {
+			return
+		}
+		win.Update(func() {
 			if generation != a.mediaGeneration {
 				return
 			}
-			if err != nil {
-				a.showError("player-command", locales.ErrPlayer(err.Error()))
-			} else {
-				a.clearError("player-command")
+			cancel()
+			a.playerLoadCancel = nil
+			if err == nil {
+				a.player, err = openNativePlayer(path, a.ffmpeg, info)
 			}
+			if err != nil {
+				a.playerError = locales.ErrPlayer(err.Error())
+				a.showError("player", a.playerError)
+				return
+			}
+			a.position, a.duration, a.paused = 0, float64(info.DurationMs())/1000, true
+			a.frameAspect = info.FrameAspect()
+			a.applyPlayerSettings()
+			a.playerReady, a.previewPending = true, true
+			a.clearError("player")
 		})
 	}()
 }
-func (a *NativeApp) loadVideo() {
-	if !a.playerReady {
+
+// Read the same clock used by the native video or audio output. Video schedules
+// its own frames; only audio and loading need an explicit view refresh.
+func (a *NativeApp) syncPlayer(c *ui.Context) {
+	if a.player == nil {
 		return
 	}
-	a.previewPending = true
-	a.mediaGeneration++
-	value, _ := json.Marshal(a.mediaURL)
-	// Load commands run asynchronously; a delayed older command cannot
-	// restore the previous video after clear or a second import.
-	a.evalPlayer(fmt.Sprintf("loadMedia(%s,%d);", value, a.mediaGeneration) + a.volumeScript() + a.rateScript())
+	p := a.player
+	paused := !p.Playing()
+	if a.paused && !paused && !a.followHeld && a.pendingClick == nil {
+		a.list.StopScroll()
+		a.activeCue = -1
+		a.resumeFollow()
+	}
+	if p.Ready() {
+		a.position, a.paused = p.Position().Seconds(), paused
+		if duration := p.Duration().Seconds(); duration > 0 {
+			a.duration = duration
+		}
+	}
+	message := ""
+	if err := p.Err(); err != nil {
+		message = locales.ErrPlayer(err.Error())
+	}
+	if message != a.playerError {
+		a.playerError = message
+		a.showError("player", message)
+	}
+	if message == "" && (!p.Ready() || p.audio != nil && !paused) {
+		c.After(33 * time.Millisecond)
+	}
 }
 
-// syncPlayer mirrors the page's playback state into the native controls.
-func (a *NativeApp) syncPlayer() {
-	ticker := time.NewTicker(250 * time.Millisecond)
-	defer ticker.Stop()
-	for range ticker.C {
-		if a.player == nil {
-			continue
-		}
-		result, err := mygo.EvalAs[struct {
-			Position float64 `json:"position"`
-			Duration float64 `json:"duration"`
-			Paused   bool    `json:"paused"`
-			Error    string  `json:"error"`
-			Source   string  `json:"source"`
-			Aspect   float64 `json:"aspect"`
-		}](a.player.Page(), "({position:video.currentTime,duration:Number.isFinite(video.duration)?video.duration:0,paused:video.paused,error:window.previewError||'',source:video.getAttribute('src')||'',aspect:video.videoHeight?video.videoWidth/video.videoHeight:0})")
-		if err != nil {
-			if errors.Is(err, context.Canceled) {
-				return
-			}
-			continue
-		}
-		a.win.Update(func() {
-			if result.Source != a.mediaURL {
-				return // an older media poll cannot overwrite a newly loaded source
-			}
-			if result.Aspect > 0 {
-				a.frameAspect = result.Aspect
-			}
-			// Playing again follows the playhead again, from its cue.
-			if a.paused && !result.Paused && !a.followHeld && a.pendingClick == nil {
-				a.list.StopScroll()
-				a.activeCue = -1
-				a.resumeFollow()
-			}
-			a.position = result.Position
-			a.duration = result.Duration
-			a.paused = result.Paused
-			// A page error shows once, as it happens, not again every poll.
-			if result.Error != a.playerError {
-				a.playerError = result.Error
-				a.showError("player", playerErrorText(result.Error))
-			} else if result.Error == "" {
-				a.clearError("player")
-			}
-		})
+func (a *NativeApp) applyPlayerSettings() {
+	if a.player == nil {
+		return
 	}
+	a.player.SetVolume(a.audibleVolume()/100, a.settings.Muted)
+	a.player.SetRate(a.playbackRate())
+	a.player.SetLoop(a.loop)
+}
+
+func (a *NativeApp) pausePlayback() {
+	if a.player != nil {
+		a.player.Pause()
+	}
+	a.paused = true
+}
+
+func (a *NativeApp) seekPlayback(seconds float64) {
+	if math.IsNaN(seconds) || math.IsInf(seconds, 0) {
+		return
+	}
+	seconds = max(0, seconds)
+	if a.duration > 0 {
+		seconds = min(seconds, a.duration)
+	}
+	a.position = seconds
+	a.subtitleEpoch++
+	a.subtitleFrameTime = -1
+	if a.player != nil {
+		a.player.Seek(time.Duration(seconds * float64(time.Second)))
+	}
+}
+
+func (a *NativeApp) closePlayer() {
+	a.mediaGeneration++
+	if a.playerLoadCancel != nil {
+		a.playerLoadCancel()
+		a.playerLoadCancel = nil
+	}
+	if a.previewCancel != nil {
+		a.previewCancel()
+	}
+	a.previewRunning = false
+	if a.player != nil {
+		a.player.Close()
+		a.player = nil
+	}
+	a.clearNativeSubtitles()
+	a.playerReady = false
+	a.playerError = ""
 }

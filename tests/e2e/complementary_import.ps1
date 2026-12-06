@@ -37,7 +37,7 @@ public static class ComplementaryDrop {
   try {
    SetForegroundWindow(window);
    if(!SetCursorPos(x,y))throw new Exception("Desktop pointer unavailable");
-   // WebView2 child HWNDs can have a renderer PID. The root owner, not
+   // Child HWNDs may belong to another process. The root owner, not
    // that embedded child process, must be this test's OneSub window.
    IntPtr root=GetAncestor(WindowFromPoint(new Point{X=x,Y=y}),2);
    uint owner;GetWindowThreadProcessId(root,out owner);
@@ -88,7 +88,7 @@ if(Test-Path $workPath){throw 'Use a fresh complementary-import directory'}
 New-Item -ItemType Directory "$workPath/input","$workPath/data","$workPath/ipc" -Force | Out-Null
 $env:ONESUB_DATA_ROOT="$workPath/data"
 $env:XDG_RUNTIME_DIR="$workPath/ipc"
-$env:WEBVIEW2_USER_DATA_FOLDER="$workPath/webview"
+
 if($env:XDG_RUNTIME_DIR.Length -gt 65){throw 'Use a shorter isolated IPC path'}
 [IO.File]::WriteAllText("$workPath/data/settings.json",'{"version":5,"uiLanguage":"zh-Hans","closeToTray":false,"appearance":"light","topHeight":55}',[Text.UTF8Encoding]::new($false))
 if($Packaged){

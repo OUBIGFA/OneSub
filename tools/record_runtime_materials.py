@@ -57,27 +57,6 @@ def main():
     ffmpeg_license = media_manifest["licenseFile"]
     mygo_license = notice(ROOT / f".local/gomodcache/github.com/egoist/mygo@{mygo_version}/LICENSE", "mygo.txt")
     libse_license = notice(ROOT / "third_party/sources/subtitleedit-e316223ca1cfe8861acb4da4cd0e4ef5cce634f9/src/libse/LICENSE.txt", "libse.txt")
-    node = ROOT / "apps/desktop/player/node_modules"
-    player = []
-    reviewed_player = {entry["name"]: entry for entry in registered.get("player", [])}
-    for name in ("jassub", "abslink", "lfa-ponyfill", "rvfc-polyfill", "throughput"):
-        package = node / name
-        meta = json.loads((package / "package.json").read_text(encoding="utf-8"))
-        license_path = next((package / filename for filename in ("LICENSE", "LICENSE.md", "license", "LICENSE.txt") if (package / filename).is_file()), None)
-        reviewed = reviewed_player.get(name, {})
-        if reviewed.get("version") != meta["version"] or reviewed.get("spdx") != meta.get("license"):
-            reviewed = {}
-        if license_path:
-            license_notice = notice(license_path, name + ".txt")
-        else:
-            license_notice = reviewed.get("notice")
-            if license_notice:
-                reviewed_path = ROOT / license_notice
-                digest = hashlib.sha256(reviewed_path.read_bytes()).hexdigest()
-                if digest != reviewed.get("noticeSha256"):
-                    raise ValueError(f"Reviewed player notice changed: {name}")
-        player.append({**reviewed, "name": name, "version": meta["version"], "spdx": meta.get("license"),
-                       "notice": license_notice})
     manifest = {
         # This tool refreshes measured artifacts, not reviewed provenance or
         # registrations maintained by other dependency-specific build entries.
@@ -91,9 +70,9 @@ def main():
         "mediaManifest": media_manifest_path.relative_to(ROOT).as_posix(),
         "mediaLicense": ffmpeg_license,
         "oneasr": {**registered.get("oneasr", {}), **artifact(ROOT / "build/output/oneasr/oneasr-cli.exe")},
-        "player": player,
-        "wasm": [artifact(path) for path in sorted((node / "jassub/dist/wasm").glob("*.wasm"))],
-        "fontRedistribution": "No system font files are copied into the installer. Runtime preview uses the user's installed fonts through local capability URLs."
+        "player": [],
+        "wasm": [],
+        "fontRedistribution": "No system font files are copied into the installer. Native libass preview reads only the hash-verified SmartSub-resolved fonts."
     }
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 

@@ -7,7 +7,6 @@
     "github": "OUBIGFA/OneSub",
     "deltas": 0
   },
-  "webview": true,
   "icon": "branding/logo.png",
   "i18n": {
     "dir": "locales",

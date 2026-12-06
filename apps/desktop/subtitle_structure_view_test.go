@@ -40,7 +40,7 @@ func TestSubtitleContextMenuTargetsClickedCue(t *testing.T) {
 				a.loadDraft()
 				a.draft = "Edited first cue"
 				a.changed(time.Now())
-				a.mediaURL = "test-video"
+				a.mediaPath = "test-video"
 				a.settings.SingleClickAction = "seek-play"
 				a.activeCue = -1
 				if filtered {
@@ -94,7 +94,7 @@ func TestSubtitleContextLocateVideoBothTracks(t *testing.T) {
 							a.setSnapshot(state)
 							a.changeSubtitleTab(tab)
 							a.settings.SingleClickAction, a.settings.DoubleClickAction = action, action
-							a.mediaURL, a.position, a.paused = "local-test-video", 9.4, paused
+							a.mediaPath, a.position, a.paused = "local-test-video", 9.4, paused
 							cue := a.activeDocument().Cues[1]
 							a.query = cueDisplayText(cue, tab)
 							tt := settled(a.subtitlesView, 900, 500)
@@ -128,9 +128,9 @@ func TestSubtitleContextLocateVideoAvailability(t *testing.T) {
 	for _, state := range []string{"protected", "no-media", "busy", "compose", "recognize", "translate"} {
 		t.Run(state, func(t *testing.T) {
 			a := storeApp(t, subtitle.Cue{ID: "cue", Text: "Target subtitle", StartMs: 2000, EndMs: 4000, ReadOnly: state == "protected"})
-			a.mediaURL, a.position, a.paused = "local-test-video", 9.4, true
+			a.mediaPath, a.position, a.paused = "local-test-video", 9.4, true
 			if state == "no-media" {
-				a.mediaURL = ""
+				a.mediaPath = ""
 			}
 			a.busy = state == "busy"
 			a.composeRunning, a.recognitionRunning, a.translationRunning = state == "compose", state == "recognize", state == "translate"

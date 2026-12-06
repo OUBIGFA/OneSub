@@ -59,7 +59,7 @@ func (a *NativeApp) recognizeWithTranslation(translate bool, continuing ...bool)
 	a.recognitionRunning = true
 	a.recognitionStarted = time.Now()
 	a.recognitionStep, a.recognitionRoute = recognitionStep{Stage: "verify"}, recognitionRoute{}
-	a.evalPlayer("video.pause()")
+	a.pausePlayback()
 	a.runTimed(timingRecognition, len(continuing) > 0 && continuing[0], locales.ActionRecognize(), func(ctx context.Context) (func(), error) {
 		recognized, err := t.recognizeDocument(ctx, prefs, source, a.recognitionStepChanged)
 		if err != nil {

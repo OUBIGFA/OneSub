@@ -49,8 +49,7 @@ def picture_aspect(image):
 
 
 def native_media_bounds(hwnd):
-    # Read the production native surface, not DOM geometry: evaluating page
-    # layout can itself unstick WebView2's stale first video plane and mask it.
+    # Measure the production native viewport through UI Automation.
     script = r'''
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -89,7 +88,7 @@ def main():
     parser.add_argument('--codec', choices=('h264', 'av1'), default='h264')
     parser.add_argument('--development', action='store_true')
     args = parser.parse_args()
-    # Affected WebView2 presentation differs with the host executable name.
+    # Keep the packaged executable identity for production pixel checks.
     # A renamed byte-identical probe can pass while the real product fails.
     if not args.baseline and Path(args.exe).name.lower() != 'onesub.exe':
         parser.error('Native acceptance must use the product executable name OneSub.exe')
@@ -104,10 +103,9 @@ def main():
         (work/'resize.srt').write_text('1\n00:00:00,000 --> 00:00:04,000\nResize check\n', encoding='utf-8')
     (work/'data').mkdir(); (work/'ipc').mkdir()
     (work/'data/settings.json').write_text('{"version":5,"uiLanguage":"zh-Hans","closeToTray":false}', encoding='utf-8')
-    env = dict(os.environ, ONESUB_DATA_ROOT=str(work/'data'), XDG_RUNTIME_DIR=str(work/'ipc'), WEBVIEW2_USER_DATA_FOLDER=str(work/'webview'))
+    env = dict(os.environ, ONESUB_DATA_ROOT=str(work/'data'), XDG_RUNTIME_DIR=str(work/'ipc'))
     # Verify the product's runtime configuration, not a developer's browser
     # flags (which could mask the first-frame defect or enable debugging).
-    env.pop('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', None)
     if not args.development:
         for key in ('ONESUB_FFMPEG','ONESUB_FFPROBE','ONESUB_SUBTITLE_WORKER','ONESUB_STYLE_WORKER','ONESUB_SKILL_WORKER','ONESUB_SKILL_ROOT'):
             env.pop(key,None)

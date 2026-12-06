@@ -20,7 +20,7 @@ func TestSubtitleClickActionMatrix(t *testing.T) {
 				t.Run(fmt.Sprintf("paused=%t/%s/%s", paused, single, double), func(t *testing.T) {
 					a := storeApp(t, navigationCues(160)...)
 					a.settings.SingleClickAction, a.settings.DoubleClickAction = single, double
-					a.mediaURL, a.position, a.paused = "http://127.0.0.1/fixture", 20.2, paused
+					a.mediaPath, a.position, a.paused = "http://127.0.0.1/fixture", 20.2, paused
 					tt := settled(a.subtitlesView, 900, 500)
 					tt.Advance(time.Second)
 					_ = tt.Click(locales.ListBottom())
@@ -66,7 +66,7 @@ func TestSubtitleSingleClickActionsInBothPlaybackStates(t *testing.T) {
 				t.Run(fmt.Sprintf("paused=%t/follow=%t/%s", paused, follow, action), func(t *testing.T) {
 					a := storeApp(t, navigationCues(160)...)
 					a.settings.SingleClickAction, a.settings.FollowPlayback = action, follow
-					a.mediaURL, a.position, a.paused = "http://127.0.0.1/fixture", 20.2, paused
+					a.mediaPath, a.position, a.paused = "http://127.0.0.1/fixture", 20.2, paused
 					tt := settled(a.subtitlesView, 900, 500)
 					if err := tt.Click(locales.ListBottom()); err != nil {
 						t.Fatal(err)
@@ -108,7 +108,7 @@ func TestSubtitleSingleClickActionsInBothPlaybackStates(t *testing.T) {
 
 func TestSubtitleSingleClickHoldRepeatAndPlayFollow(t *testing.T) {
 	a := storeApp(t, navigationCues(160)...)
-	a.mediaURL, a.position, a.paused = "http://127.0.0.1/fixture", 20.2, false
+	a.mediaPath, a.position, a.paused = "http://127.0.0.1/fixture", 20.2, false
 	a.settings.SingleClickAction = "none"
 	tt := settled(a.subtitlesView, 900, 500)
 	tt.Advance(time.Second)
@@ -158,7 +158,7 @@ func TestSubtitleSingleClickHoldRepeatAndPlayFollow(t *testing.T) {
 
 func TestSinglePauseDoesNotCenterAndNavigationCancelsPending(t *testing.T) {
 	a := storeApp(t, navigationCues(160)...)
-	a.mediaURL, a.position, a.paused = "http://127.0.0.1/fixture", 20.2, false
+	a.mediaPath, a.position, a.paused = "http://127.0.0.1/fixture", 20.2, false
 	tt := settled(a.subtitlesView, 900, 500)
 	tt.Advance(time.Second)
 	_ = tt.Click(locales.ListBottom())

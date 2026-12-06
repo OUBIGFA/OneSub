@@ -6,7 +6,7 @@
 
 <p align="center">简体中文 | <a href="README.en.md">English</a></p>
 
-<p align="center"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-555555" alt="Platform"> <img src="https://img.shields.io/badge/WebView2-runtime-555555" alt="WebView2"></p>
+<p align="center"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-555555" alt="Platform"></p>
 
 ## OneSub 是什么
 
@@ -70,7 +70,7 @@ OneSub 将重建结果存入“优化字幕”，并独立保留“原始字幕�
 
 - **纯字幕模式**：无需视频，直接导入字幕完成编辑、翻译、检查和导出。
 - **音视频处理**：无需字幕即可压缩视频为 MP4 或 MKV，可选 CPU（SVT-AV1）、CPU（H.264）或 GPU。保留音轨与章节，不覆盖源文件。支持提取首条音轨为 MP3、M4A、AAC、WAV、FLAC、OGG 或 Opus。
-- **预览与合成一致**：使用 JASSUB 实时预览 ASS 效果，提供 9 套内置预设、自定义预设、双语独立样式和缺字检查。支持软字幕（封装）与硬字幕（烧录，可选上述三种编码方案），可先导出 5 秒预览或在后台合成。
+- **预览与合成一致**：实时预览 ASS 字幕效果，提供 9 套内置预设、自定义预设、双语独立样式和缺字检查。支持软字幕（封装）与硬字幕（烧录，可选上述三种编码方案），可先导出 5 秒预览或在后台合成。
 - **双语界面与托盘**：支持中英文界面、深浅色主题及最小化到托盘。
 - **存储清理**：在“设置 → 存储”查看并清理缓存、日志、下载残留和历史项目。保留当前及待续项目、原始媒体、导出文件和完整模型。
 
@@ -101,8 +101,8 @@ OneSub 将重建结果存入“优化字幕”，并独立保留“原始字幕�
 
 ## 系统要求
 
-- Windows x64（Windows 10 兼容性取决于 WebView2 和随包依赖的支持范围）
-- WebView2 运行时（安装器自动安装）
+- Windows x64（Windows 10 兼容性取决于系统媒体组件和随包依赖的支持范围）
+- 视频播放使用系统媒体组件，部分 HEVC、AV1、VP9 文件需要对应的系统解码扩展
 - Qwen3-ASR 支持 GPU（自动检测）和 CPU；SenseVoiceSmall、Paraformer-zh 和 Parakeet-TDT v3 使用 CPU
 
 ## 快速开始

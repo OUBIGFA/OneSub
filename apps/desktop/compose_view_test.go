@@ -54,7 +54,7 @@ func TestComposeDestinationAndDialogPreferences(t *testing.T) {
 
 func TestBackgroundComposeReturnsPlaybackToPlayer(t *testing.T) {
 	a := nativeForTest(t)
-	a.mediaURL = "local-test-video"
+	a.mediaPath = "local-test-video"
 	a.busy, a.composeRunning = true, true
 	a.cancel = func() {}
 	a.composeProgress = media.ComposeProgress{Stage: media.StageEncode, Fraction: .42}
@@ -85,7 +85,7 @@ func TestBackgroundComposeCanReturnFromTopBar(t *testing.T) {
 		inLocale(t, language, func() {
 			a := draftApp(t)
 			a.snapshot.Manifest.MediaPath = "source.mp4"
-			a.mediaURL = "local-test-video"
+			a.mediaPath = "local-test-video"
 			a.busy, a.composeRunning, a.composeInBackground = true, true, true
 			a.composeProgress = media.ComposeProgress{Stage: media.StageEncode, Fraction: .42}
 			tt := settled(func(c *ui.Context) { a.topBar(c, applyStudioTheme(c)) }, 1800, 100)

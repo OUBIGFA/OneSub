@@ -27,7 +27,7 @@ func TestPlayerCueButtonsFollowVisibleTrackAndKeepPlaybackState(t *testing.T) {
 	if a.adjacentPlayerCue(1) != -1 {
 		t.Fatal("next should stop at the last matching cue")
 	}
-	a.mediaURL, a.duration, a.paused, a.loop = "test-media", 4, false, true
+	a.mediaPath, a.duration, a.paused, a.loop = "test-media", 4, false, true
 	tt.Frame()
 	if err := tt.Click(locales.PlayerPreviousCue()); err != nil || a.selected != 0 || a.paused || a.position != 0 || a.query != "TARGET" {
 		t.Fatal("previous should keep playing the selected filtered cue", err, a.position, a.selected)
@@ -50,7 +50,7 @@ func TestPlayerCueButtonsFollowVisibleTrackAndKeepPlaybackState(t *testing.T) {
 
 func TestFullscreenPreviewRestoresWorkbench(t *testing.T) {
 	a := nativeForTest(t)
-	a.mediaURL, a.position, a.duration, a.rate = "test-media", 12, 30, 1.25
+	a.mediaPath, a.position, a.duration, a.rate = "test-media", 12, 30, 1.25
 	tt := settled(a.view, 1360, 800)
 	before, _ := tt.Find(locales.A11yPlayer())
 	if err := tt.Click(locales.PlayerFullscreen()); err != nil {
@@ -69,7 +69,7 @@ func TestFullscreenPreviewRestoresWorkbench(t *testing.T) {
 	if err := tt.Click(locales.PlayerExitFullscreen()); err != nil || a.playerFullscreen {
 		t.Fatal("F11 and the exit button did not round trip", err)
 	}
-	a.mediaURL = ""
+	a.mediaPath = ""
 	tt.Frame()
 	tt.Key(0, ui.KeyF11)
 	if a.playerFullscreen {
@@ -88,7 +88,7 @@ func TestPlayerTransportGroupsFitNarrowPanes(t *testing.T) {
 						a := nativeForTest(t)
 						a.position, a.duration = 123, 456
 						a.rate = 1.25
-						a.mediaURL = "http://127.0.0.1/video"
+						a.mediaPath = "http://127.0.0.1/video"
 						tt := settled(func(c *ui.Context) {
 							theme, _ := studioTheme(c.Theme(), false)
 							c.SetTheme(&theme)
@@ -120,13 +120,13 @@ func TestPlayerTransportGroupsFitNarrowPanes(t *testing.T) {
 
 func TestPlayerPlayPauseHasNoBackgroundBlock(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		for _, mediaURL := range []string{"", "test-media"} {
+		for _, mediaPath := range []string{"", "test-media"} {
 			for _, paused := range []bool{true, false} {
-				if mediaURL == "" && !paused {
+				if mediaPath == "" && !paused {
 					continue
 				}
 				a := nativeForTest(t)
-				a.mediaURL, a.duration, a.paused = mediaURL, 10, paused
+				a.mediaPath, a.duration, a.paused = mediaPath, 10, paused
 				tt := settled(func(c *ui.Context) {
 					applyStudioTheme(c)
 					a.playerView(c)
@@ -134,12 +134,12 @@ func TestPlayerPlayPauseHasNoBackgroundBlock(t *testing.T) {
 				tt.SetDark(dark)
 				tt.Frame()
 				label := locales.PlayerPlay()
-				if mediaURL != "" && !paused {
+				if mediaPath != "" && !paused {
 					label = locales.PlayerPause()
 				}
 				play, ok := tt.Find(label)
 				if !ok {
-					t.Fatalf("missing play/pause button %q (dark=%t media=%q paused=%t)", label, dark, mediaURL, paused)
+					t.Fatalf("missing play/pause button %q (dark=%t media=%q paused=%t)", label, dark, mediaPath, paused)
 				}
 				panel := ui.Hex("#FFFFFF")
 				if dark {
@@ -149,7 +149,7 @@ func TestPlayerPlayPauseHasNoBackgroundBlock(t *testing.T) {
 				for _, x := range []float32{play.X + 3, play.X + play.W - 4} {
 					got := img.RGBAAt(int(x), int(play.Y+play.H/2))
 					if got.R != panel.R || got.G != panel.G || got.B != panel.B || got.A != 255 {
-						t.Fatalf("dark=%t media=%q paused=%t play/pause button painted background %v at (%.1f, %.1f), want %v", dark, mediaURL, paused, got, x, play.Y+play.H/2, panel)
+						t.Fatalf("dark=%t media=%q paused=%t play/pause button painted background %v at (%.1f, %.1f), want %v", dark, mediaPath, paused, got, x, play.Y+play.H/2, panel)
 					}
 				}
 			}

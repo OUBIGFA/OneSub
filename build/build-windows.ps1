@@ -31,11 +31,10 @@ $bunRevision = (& $bunCommand.Source --revision).Trim()
 if ($LASTEXITCODE -ne 0 -or $bunRevision -ne $materials.bun.cliRevision) { throw 'Pinned Bun CLI revision differs' }
 $patchedMod = & python (Join-Path $root 'tools/prepare_mygo.py')
 if ($LASTEXITCODE -ne 0) { throw 'MyGo menu patch preparation failed' }
-$env:GOFLAGS = "`"-modfile=$patchedMod`""
+$env:GOFLAGS = "`"-modfile=$patchedMod`" -tags=mygo_nowebview"
 $env:MYGO_LDFLAGS = "-X main.BuildNumber=$BuildNumber"
 Push-Location $root
 try {
-    & (Join-Path $PSScriptRoot 'build-player.ps1')
     & (Join-Path $PSScriptRoot 'build-subtitle.ps1')
     & (Join-Path $PSScriptRoot 'build-skill-tools.ps1')
     Push-Location workers/style-core

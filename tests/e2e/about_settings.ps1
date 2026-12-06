@@ -54,14 +54,14 @@ $exePath=[IO.Path]::GetFullPath($Exe)
 if(Test-Path $workPath){throw 'Use a fresh about-settings test directory'}
 New-Item -ItemType Directory "$workPath/data","$workPath/ipc" -Force | Out-Null
 if("$workPath/ipc".Length -gt 65){throw 'Use a shorter isolated IPC path'}
-$names=@('ONESUB_DATA_ROOT','XDG_RUNTIME_DIR','WEBVIEW2_USER_DATA_FOLDER','ONESUB_SUBTITLE_WORKER','ONESUB_STYLE_WORKER','ONESUB_SKILL_WORKER','ONESUB_SKILL_ROOT','ONESUB_FFMPEG','ONESUB_FFPROBE','ONESUB_ONEASR_ROOT','ONESUB_SHERPA_ROOT')
+$names=@('ONESUB_DATA_ROOT','XDG_RUNTIME_DIR','ONESUB_SUBTITLE_WORKER','ONESUB_STYLE_WORKER','ONESUB_SKILL_WORKER','ONESUB_SKILL_ROOT','ONESUB_FFMPEG','ONESUB_FFPROBE','ONESUB_ONEASR_ROOT','ONESUB_SHERPA_ROOT')
 $previous=@{}
 foreach($name in $names){$previous[$name]=[Environment]::GetEnvironmentVariable($name,'Process')}
 $existing=@(Get-Process OneSub -ErrorAction SilentlyContinue | ForEach-Object {$_.Id})
 $env:ONESUB_DATA_ROOT="$workPath/data"
 $env:XDG_RUNTIME_DIR="$workPath/ipc"
-$env:WEBVIEW2_USER_DATA_FOLDER="$workPath/webview"
-foreach($name in $names | Where-Object {$_ -notin @('ONESUB_DATA_ROOT','XDG_RUNTIME_DIR','WEBVIEW2_USER_DATA_FOLDER')}){[Environment]::SetEnvironmentVariable($name,$null,'Process')}
+
+foreach($name in $names | Where-Object {$_ -notin @('ONESUB_DATA_ROOT','XDG_RUNTIME_DIR')}){[Environment]::SetEnvironmentVariable($name,$null,'Process')}
 $preferences="$workPath/data/settings.json"
 # Omit autoUpdate to exercise the actual default, not a pre-checked fixture.
 [IO.File]::WriteAllText($preferences,(@{version=5;uiLanguage=$Language;appearance=$Appearance;closeToTray=$false}|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
@@ -169,7 +169,7 @@ try {
  }
  throw $failure
 } finally {
- # This process was created with isolated data, IPC and WebView state.
+ # This process was created with isolated data and IPC state.
  # A teardown failure cannot authorize closing the user's original app.
  if($p -and -not $p.HasExited){
   [void][AboutTestWindow]::PostMessage(([AboutTestWindow]::TestWindow($p.Id)),16,[IntPtr]::Zero,[IntPtr]::Zero)

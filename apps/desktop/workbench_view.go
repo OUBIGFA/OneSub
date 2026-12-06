@@ -22,7 +22,7 @@ func (a *NativeApp) view(c *ui.Context) {
 	surface := ui.Column(c).Fill().Background(look.chrome)
 	surface.Children(func() {
 		if a.playerFullscreen {
-			// Reuse the native WebView and subtitle renderer at the new size.
+			// Reuse the native player and subtitle renderer at the new size.
 			// None of the four saved dividers participates in fullscreen layout.
 			a.playerView(c)
 			return
@@ -127,7 +127,7 @@ func (a *NativeApp) view(c *ui.Context) {
 	}
 	// Style previews use their own worker and revision checks. Unrelated
 	// background work must not delay a visible style change until it finishes.
-	if a.previewPending && !a.previewRunning && !a.storage.cleaning && !a.editPending && a.playerReady && a.mediaURL != "" && len(a.styleCatalog.Presets) > 0 {
+	if a.previewPending && !a.previewRunning && !a.storage.cleaning && !a.editPending && a.playerReady && a.mediaPath != "" && len(a.styleCatalog.Presets) > 0 {
 		if !c.Now().Before(a.previewDue) {
 			a.refreshSubtitles()
 		} else {

@@ -317,7 +317,7 @@ func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*medi
 	a.sizeExportRunning = size != nil
 	a.composeInBackground = false
 	a.composeProgress = media.ComposeProgress{Stage: media.StageChooseOutput, Fraction: -1}
-	a.evalPlayer("video.pause()")
+	a.pausePlayback()
 	module := timingCompose
 	if compress {
 		module = timingMedia

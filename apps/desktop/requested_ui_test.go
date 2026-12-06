@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
@@ -251,12 +250,6 @@ func TestExplicitNonMatchingSubtitleImportIntegration(t *testing.T) {
 	a := nativeForTest(t)
 	a.probe = probe
 	a.worker = subtitle.Client{Executable: worker, Scratch: t.TempDir()}
-	server, err := media.NewServer()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer server.Close()
-	a.preview = server
 	folder := t.TempDir()
 	video := filepath.Join(folder, "lesson.mp4")
 	if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=size=320x180:rate=30:duration=2", "-c:v", "libx264", video).CombinedOutput(); err != nil {

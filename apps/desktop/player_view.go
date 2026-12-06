@@ -1,13 +1,13 @@
 package main
 
 import (
-	"fmt"
 	"math"
 	"strconv"
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,29 +19,44 @@ func (a *NativeApp) playerView(c *ui.Context) {
 }
 
 func (a *NativeApp) playerViewAtWidth(c *ui.Context, width float32) {
+	scale := 1.0
+	if a.win != nil {
+		// Window bounds select the display's pixel density only; native layout
+		// still determines every control and media rectangle in this frame.
+		scale = mygo.Screen.DisplayMatching(a.win.Bounds()).ScaleFactor
+	}
+	a.subtitleTargetWidth = int(math.Ceil(float64(width) * max(1, scale)))
 	ui.Column(c).Fill().Label(locales.A11yPlayer()).Children(func() {
 		a.playerSurface(c)
 		a.transportBar(c, width)
 	})
 }
 
-// playerSurface keeps the same WebView mounted throughout import and tasks.
-// Native letterboxing keeps its viewport at the media aspect, so WebView2's
-// asynchronous resize cannot stretch an old wide page into a tall rectangle.
+// Video and ASS are ordinary native scene layers. They share a contained
+// viewport resolved by this frame's layout, including during fullscreen resize.
 func (a *NativeApp) playerSurface(c *ui.Context) {
-	area := ui.Column(c).Grow(1).MinHeight(0).Center().Clip().Background(ui.RGB(0, 0, 0)).Label(locales.A11yPlayerSurface())
-	area.Children(func() {
-		if a.player != nil {
-			aspect := a.frameAspect
-			if !(aspect > 0) || math.IsInf(aspect, 0) {
-				aspect = 16.0 / 9
-			}
-			// Native containment resolves both the WebView placement and its
-			// hole from this frame, not the previous frame's Bounds().
-			ui.WebView(c.Key("player-webview"), a.player).Fill().MinHeight(0).AspectRatio(float32(aspect)).Fit(ui.Contain).Label(locales.A11yPlayerViewport())
+	ui.Column(c).Grow(1).MinHeight(0).Center().Clip().Background(ui.RGB(0, 0, 0)).Label(locales.A11yPlayerSurface()).Children(func() {
+		aspect := a.frameAspect
+		if !(aspect > 0) || math.IsInf(aspect, 0) {
+			aspect = 16.0 / 9
 		}
-		// Controls and task progress overlay the fixed media area; they do
-		// not become children that contribute intrinsic height to the WebView.
+		ui.Column(c).Fill().MinHeight(0).Center().Label(locales.A11yPlayerViewport()).Children(func() {
+			if a.player != nil && a.player.video != nil {
+				// System textures contain coded pixels. Correct non-square pixels
+				// with a native transform before fitting to the display aspect.
+				correction := 1.0
+				if a.player.codedAspect > 0 {
+					correction = aspect / a.player.codedAspect
+				}
+				if w, h := a.player.video.Size(); w > 0 && h > 0 {
+					correction = aspect / (float64(w) / float64(h))
+				}
+				ui.Video(c, a.player.video).WidthPercent(float32(100/correction)).HeightPercent(100).MinWidth(0).MinHeight(0).Shrink(0).Fit(ui.Contain).Scale(float32(correction), 1)
+			}
+			if a.subtitleBitmap != nil {
+				ui.Image(c, a.subtitleBitmap).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain)
+			}
+		})
 		ui.Column(c.Key("player-overlay")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Children(func() {
 			switch {
 			case a.recognitionRunning:
@@ -53,6 +68,10 @@ func (a *NativeApp) playerSurface(c *ui.Context) {
 			}
 		})
 	})
+	// Video advances its native state while building its element. Read that
+	// state before controls and subtitles so the final frame shows paused.
+	a.syncPlayer(c)
+	a.renderNativeSubtitles()
 }
 
 // Equal grid tracks center transport on the picture, independently of the
@@ -63,7 +82,7 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, stamp(a.position)).FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(c.Theme().TextMuted).NoWrap().Shrink(0)
 			value := a.position
-			lobeSlider(c, &value, 0, math.Max(a.duration, .001)).Grow(1).MinWidth(0).Label(locales.PlayerPosition()).Disabled(disabled).OnChange(func() { a.evalPlayer(fmt.Sprintf("video.currentTime = %f", value)) })
+			lobeSlider(c, &value, 0, math.Max(a.duration, .001)).Grow(1).MinWidth(0).Label(locales.PlayerPosition()).Disabled(disabled).OnChange(func() { a.seekPlayback(value) })
 			ui.Text(c, stamp(a.duration)).FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(c.Theme().TextMuted).NoWrap().Shrink(0)
 		})
 		compact := width < em(c, 640)
@@ -106,7 +125,7 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 					}
 				}
 				if loop.Children(func() { icon(c, "repeat") }).Changed() {
-					a.evalPlayer(a.rateScript())
+					a.applyPlayerSettings()
 				}
 			}).Padding(0).Gap(em(c, 4)).ColumnStart(1).RowStart(sideRow).JustifySelf(ui.Start)
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).ColumnStart(audioColumn).RowStart(sideRow).JustifySelf(ui.End).Children(func() {
@@ -129,15 +148,11 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 	})
 }
 
-// playerOverlay is a transparent native layer over the page. It takes the
-// pointer there, so clicks toggle playback and the context menu is MyGo's,
-// in the app's language, never WebView2's media menu.
+// playerOverlay handles native clicks, imports and the context menu.
 func (a *NativeApp) playerOverlay(c *ui.Context) {
-	// The empty player must own pointer/drop hit testing too. Otherwise
-	// WebView2 receives the first file drop as a browser navigation instead
-	// of the application's native import service (subsequent drops differ).
+	// Empty and populated viewports share the same native import target.
 	layer := ui.Column(c).Fill().Center().OnClick(a.togglePlayback)
-	if a.mediaURL == "" {
+	if a.mediaPath == "" {
 		layer.Children(func() {
 			button := iconButton(c, locales.PlayerAddVideo(), "folder-open").MinHeight(em(c, 40)).Padding(em(c, 8), em(c, 20)).Radius(em(c, 8)).Disabled(a.busy).OnClick(a.pickFiles)
 			if !c.Preferences().HighContrast {
@@ -176,12 +191,18 @@ func (a *NativeApp) playerOverlay(c *ui.Context) {
 // Progress owns the player's interaction until the task ends. All native
 // playback entry points share this gate; unrelated busy operations do not.
 func (a *NativeApp) playbackAvailable() bool {
-	return a.mediaURL != "" && (!a.composeRunning || a.composeInBackground) && !a.recognitionRunning && !a.translationRunning
+	return a.mediaPath != "" && a.playerLoadCancel == nil && a.playerError == "" && (!a.composeRunning || a.composeInBackground) && !a.recognitionRunning && !a.translationRunning
 }
 
 func (a *NativeApp) togglePlayback() {
 	if a.playbackAvailable() {
-		a.evalPlayer("video.paused ? video.play() : video.pause()")
+		if a.player != nil {
+			if a.player.Playing() {
+				a.player.Pause()
+			} else {
+				a.player.Play()
+			}
+		}
 	}
 }
 
@@ -194,7 +215,7 @@ func (a *NativeApp) playbackShortcut(c *ui.Context) bool {
 // Seeking to the beginning must not change play/pause, speed, or loop state.
 func (a *NativeApp) seekStart() {
 	if a.playbackAvailable() {
-		a.evalPlayer("video.currentTime=0")
+		a.seekPlayback(0)
 	}
 }
 
@@ -202,18 +223,15 @@ func (a *NativeApp) seekBy(seconds float64) {
 	if !a.playbackAvailable() {
 		return
 	}
-	if seconds < 0 {
-		a.evalPlayer(fmt.Sprintf("video.currentTime=Math.max(0,video.currentTime-%g)", -seconds))
-		return
-	}
-	a.evalPlayer(fmt.Sprintf("video.currentTime=Math.min(Number.isFinite(video.duration)?video.duration:video.currentTime+%g,video.currentTime+%g)", seconds, seconds))
+	a.seekPlayback(a.position + seconds)
 }
 
 // Pause before seeking so an enabled loop cannot restart at the end.
 func (a *NativeApp) seekEnd() {
 	if a.playbackAvailable() && a.duration > 0 {
 		a.position, a.paused = a.duration, true
-		a.evalPlayer("if (Number.isFinite(video.duration)) { video.pause(); video.currentTime=video.duration; }")
+		a.pausePlayback()
+		a.seekPlayback(a.duration)
 	}
 }
 
@@ -234,7 +252,7 @@ func (a *NativeApp) setPlayerFullscreen(full bool) {
 func (a *NativeApp) setVolume(percent float64, muted bool, now time.Time) {
 	a.settings.Volume = max(0, min(100, percent))
 	a.settings.Muted = muted
-	a.evalPlayer(a.volumeScript())
+	a.applyPlayerSettings()
 	a.prefsSaveDue = now.Add(400 * time.Millisecond)
 }
 
@@ -256,12 +274,7 @@ func (a *NativeApp) audibleVolume() float64 {
 	return a.settings.Volume
 }
 
-func (a *NativeApp) volumeScript() string {
-	return fmt.Sprintf("video.volume=%.3f;video.muted=%t;", a.audibleVolume()/100, a.settings.Muted)
-}
-
-// playbackRates are the speeds of the speed menu, slow to fast. The page's
-// video element cannot play backwards (Chromium rejects negative rates).
+// playbackRates are the supported forward playback speeds, slow to fast.
 var playbackRates = []float64{0.5, 0.75, 1, 1.25, 1.5, 2}
 
 // playbackRate is the speed chosen for this session, normal until one is.
@@ -276,24 +289,10 @@ func (a *NativeApp) playbackRate() float64 {
 // at the default rate, which is set with it.
 func (a *NativeApp) setPlaybackRate(rate float64) {
 	a.rate = rate
-	a.evalPlayer(a.rateScript())
-}
-func (a *NativeApp) rateScript() string {
-	return fmt.Sprintf("video.defaultPlaybackRate=%g;video.playbackRate=%g;video.loop=%t;", a.playbackRate(), a.playbackRate(), a.loop)
+	a.applyPlayerSettings()
 }
 
 // rateLabel writes a speed as players do: 0.75×, 1×, 2×.
 func rateLabel(rate float64) string {
 	return strconv.FormatFloat(rate, 'f', -1, 64) + "×"
-}
-
-// playerErrorText says the page's error codes in the app's language.
-func playerErrorText(code string) string {
-	switch code {
-	case "unsupported-video":
-		return locales.ErrVideoUnsupported()
-	case "subtitle-preview":
-		return locales.ErrSubtitlePreview()
-	}
-	return code
 }

@@ -40,7 +40,7 @@ if (-not (Test-Path $asr) -or -not (Test-Path $aligner)) { throw 'Existing opt-i
 $media = Join-Path $workPath 'media'
 $output = Join-Path $workPath 'output'
 $env:ONESUB_DATA_ROOT = Join-Path $workPath 'data'
-$env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $workPath 'webview'
+
 $env:XDG_RUNTIME_DIR = Join-Path $workPath 'ipc'
 if ($env:XDG_RUNTIME_DIR.Length -gt 65) { throw 'Use a shorter queue test directory for IPC' }
 New-Item -ItemType Directory -Path $media,$output,$env:ONESUB_DATA_ROOT,$env:XDG_RUNTIME_DIR | Out-Null

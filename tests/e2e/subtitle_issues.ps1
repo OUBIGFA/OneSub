@@ -13,7 +13,7 @@ function Toggle-IssueFilter {
 $before=[IO.File]::ReadAllBytes($translated)
 Set-PlaybackPosition 0.6
 Start-Sleep -Seconds 1
-Preview-Probe 'missing'
+Capture-NativePreview 'missing'
 for($i=0;$i -lt 100;$i++){
     if(Find-UI '1 条异常字幕 · 1 项'){break}
     Start-Sleep -Milliseconds 100
@@ -45,7 +45,7 @@ for($i=0;$i -lt 100;$i++){
     Start-Sleep -Milliseconds 100
 }
 Start-Sleep -Seconds 2
-Preview-Probe 'corrected'
+Capture-NativePreview 'corrected'
 if(Find-UI '1 条异常字幕 · 1 项'){throw 'Correcting the caption left a stale issue count'}
 if([Convert]::ToBase64String([IO.File]::ReadAllBytes($translated)) -ne [Convert]::ToBase64String($before)){throw 'Correcting the draft silently overwrote the saved translation'}
 & $ScreenshotTool $p.Id (Join-Path $workPath 'subtitle-issue-corrected.png') | Out-Null

@@ -7,8 +7,7 @@ $env:GOMODCACHE = Join-Path $root '.local/gomodcache'
 $env:GOCACHE = Join-Path $root '.local/gocache'
 $patchedMod = & python (Join-Path $root 'tools/prepare_mygo.py')
 if ($LASTEXITCODE -ne 0) { throw 'MyGo menu patch preparation failed' }
-$env:GOFLAGS = "`"-modfile=$patchedMod`""
-& (Join-Path $PSScriptRoot 'build-player.ps1')
+$env:GOFLAGS = "`"-modfile=$patchedMod`" -tags=mygo_nowebview"
 $config = [IO.File]::ReadAllText((Join-Path $root 'apps/desktop/mygo.json')) | ConvertFrom-Json
 $out = Join-Path $root $Output
 New-Item -ItemType Directory (Split-Path $out -Parent) -Force | Out-Null
@@ -17,7 +16,7 @@ Push-Location (Join-Path $root 'apps/desktop')
 try {
     & go run github.com/egoist/mygo/cmd/mygo generate
     if ($LASTEXITCODE -ne 0) { throw 'Message catalog generation failed' }
-    & go build -ldflags $flags -o $out .
+    & go build -tags mygo_nowebview -ldflags $flags -o $out .
     if ($LASTEXITCODE -ne 0) { throw 'Native preview build failed' }
 } finally { Pop-Location }
 # Development-only dependency overrides; final package tests do not use these.

@@ -4,14 +4,12 @@ import (
 	"context"
 	"embed"
 	"fmt"
-	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/importing"
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
@@ -26,8 +24,6 @@ var iconFiles embed.FS
 //go:embed branding/logo.png
 var appLogo []byte
 
-//go:embed player/index.html player/generated
-var playerFiles embed.FS
 var icons = map[string]*ui.SVG{}
 var BuildNumber = "native-development"
 
@@ -55,22 +51,10 @@ func main() {
 		}
 		return
 	}
-	// Keep WebView2's supported composition path. Disabling DirectComposition
-	// leaves composition-hosted media invisible on newer WebView2 runtimes,
-	// even while the page decodes video and reports no playback error.
-	// Configure the video presentation path before MyGo initializes WebView2.
-	if err := configurePlayerRuntime(); err != nil {
-		log.Fatal(err)
-	}
 	// Claim the application before any worker, data store or tray is created.
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
-	playerFS, err := fs.Sub(playerFiles, "player")
-	if err != nil {
-		log.Fatal(err)
-	}
-	mygo.SetFrontend(playerFS)
 	names, err := iconFiles.ReadDir("icons")
 	if err != nil {
 		log.Fatal(err)
@@ -99,17 +83,11 @@ func main() {
 		log.Fatal(err)
 	}
 	prefs, prefsErr := settings.Load(filepath.Join(data, "settings.json"))
-	// The interface language is chosen before any web view exists: WebView2
-	// keeps the language of its environment, which the first web view makes.
+	// Apply the saved language before building the native interface.
 	mygo.App.SetLocale(prefs.UILanguage)
 	// The title bar, the menus and the native view follow the saved appearance.
 	mygo.Theme.SetSource(mygo.ThemeSource(prefs.Appearance))
-	preview, err := media.NewServer()
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer preview.Close()
-	a := &NativeApp{resources: resources, dataRoot: data, settings: prefs, settingsError: prefsErr != nil, preview: preview, worker: subtitle.Client{Executable: filepath.Join(resources, "subtitle-core", "OneSub.SubtitleCore.exe"), Scratch: scratch}, probe: filepath.Join(resources, "media-tools", "ffprobe.exe"), ffmpeg: filepath.Join(resources, "media-tools", "ffmpeg.exe"), splitX: float32(prefs.PlayerWidth), splitY: float32(prefs.TopHeight), editorSplit: float32(prefs.EditorWidth), subtitleSplit: float32(prefs.SubtitleHeight), selected: -1, paused: true, activeCue: -1, locateCue: -1, modelStates: map[string]string{}, exportFormat: "srt"}
+	a := &NativeApp{resources: resources, dataRoot: data, settings: prefs, settingsError: prefsErr != nil, worker: subtitle.Client{Executable: filepath.Join(resources, "subtitle-core", "OneSub.SubtitleCore.exe"), Scratch: scratch}, probe: filepath.Join(resources, "media-tools", "ffprobe.exe"), ffmpeg: filepath.Join(resources, "media-tools", "ffmpeg.exe"), splitX: float32(prefs.PlayerWidth), splitY: float32(prefs.TopHeight), editorSplit: float32(prefs.EditorWidth), subtitleSplit: float32(prefs.SubtitleHeight), selected: -1, paused: true, activeCue: -1, locateCue: -1, modelStates: map[string]string{}, exportFormat: "srt"}
 	a.refreshDownloadedAsrModels()
 	if prefsErr != nil {
 		a.showError("settings", locales.ErrSettingsUnreadable())
@@ -147,25 +125,11 @@ func main() {
 	mygo.App.WhenReady(func() {
 		display := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint())
 		bounds := initialWindowBounds(display.WorkArea)
-		// Under the native view and the player's page is black: where the page
-		// lags behind a fast resize of its pane, black shows, as the page is.
+		// The native media viewport and its letterboxing use a black surface.
 		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "OneSub", X: bounds.X, Y: bounds.Y, Width: bounds.Width, Height: bounds.Height, MinWidth: min(minimumWindowWidth, bounds.Width), MinHeight: min(640, bounds.Height), StateKey: "main", BackgroundColor: "#000000", Content: ui.View(a.view)})
 		a.win.OnLeaveFullScreen(func() {
 			a.win.Update(func() { a.playerFullscreen = false })
 		})
-		// Black fills the player until its page paints, as the page itself is.
-		a.player, err = a.win.NewWebView(mygo.WebViewOptions{URL: "/", BackgroundColor: "#000000"})
-		if err != nil {
-			a.showError("player", err.Error())
-		} else {
-			a.player.Page().OnDOMReady(func() {
-				a.win.Update(func() {
-					a.playerReady = true
-					a.evalPlayer(a.volumeScript() + a.rateScript())
-					a.loadVideo()
-				})
-			})
-		}
 		if err = a.makeTray(); err != nil {
 			a.showError("tray", locales.ErrTrayUnavailable())
 		}
@@ -200,7 +164,6 @@ func main() {
 			a.restoreProcessing()
 		}
 		a.startUpdates()
-		go a.syncPlayer()
 	})
 	if err = mygo.App.Run(); err != nil {
 		log.Fatal(err)

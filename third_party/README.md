@@ -2,13 +2,13 @@
 
 工作台组件与主题使用 MIT 的 [Lobe MyGo](patches/lobe-mygo/README.md)，底层窗口、布局、虚拟表格与媒体承载使用 MyGo。旧版 WinOne 和 Fluent UI 设计来源记录保留用于追溯，不再作为当前界面的主题实现。
 
-当前已引入 MyGo、官方 MCP Go SDK、libse worker、SmartSub 样式模块、OneAsr 模型目录与开发运行时、完整字幕技能快照、Lucide 图标以及 JASSUB 播放渲染依赖。所有识别模型及自动语言检测共用 FireRedVAD `v1.0.0` 的 VAD 候选与 AED 说话确认，使用同一已打包二进制和默认模型参数，见 [集成登记](ports/oneasr/README.md)。SenseVoice、Paraformer 与 Parakeet-TDT 由 Apache-2.0 的 sherpa-onnx `v2.0.3` 官方 CPU 运行时执行，模型由用户按固定修订下载，不随安装器分发，见 [集成登记](ports/sherpa-onnx/README.md)。精确记录位于 `manifests/`，移植边界位于 `ports/`。
+当前已引入 MyGo、官方 MCP Go SDK、libse worker、SmartSub 样式模块、OneAsr 模型目录与开发运行时、完整字幕技能快照、Lucide 图标以及 MyGo 原生播放器与 libass 字幕渲染。所有识别模型及自动语言检测共用 FireRedVAD `v1.0.0` 的 VAD 候选与 AED 说话确认，使用同一已打包二进制和默认模型参数，见 [集成登记](ports/oneasr/README.md)。SenseVoice、Paraformer 与 Parakeet-TDT 由 Apache-2.0 的 sherpa-onnx `v2.0.3` 官方 CPU 运行时执行，模型由用户按固定修订下载，不随安装器分发，见 [集成登记](ports/sherpa-onnx/README.md)。精确记录位于 `manifests/`，移植边界位于 `ports/`。
 
-发行需保留传递许可、对应源码、构建材料、SBOM、摘要及真实签名状态。Windows 桌面、Windows 10、干净机器、安装、升级、失败回滚和卸载验收不作为构建或发布门槛，未实测的范围如实标注。JASSUB 的包装层 MIT 不代表其 WASM 只有 MIT 许可。
+发行需保留传递许可、对应源码、构建材料、SBOM、摘要及真实签名状态。Windows 桌面、Windows 10、干净机器、安装、升级、失败回滚和卸载验收不作为构建或发布门槛，未实测的范围如实标注。
 
 对应源码与构建材料登记在 [材料清单](manifests/distribution-materials.json)，原始许可来源与摘要登记在 [通知来源](manifests/material-notices.json)。发行随包保留通知正文；源码材料留在本地，并在公开二进制前通过经确认的合规渠道提供，不自动作为 Release 附件上传。恢复固定输入和重建说明见 [分发源码说明](../build/DISTRIBUTION-SOURCES.md)。源码集合含保守的开发／非 Windows 依赖超集，不冒充完整静态链接符号清单。
 
-播放器许可登记见 [player-licenses.json](manifests/player-licenses.json)。abslink、lfa-ponyfill 和 throughput 的发布包明确声明 Apache-2.0 或 MIT；随包附标准许可正文、原有作者署名和来源校验，不编造版权年份。throughput 保留其来源 speedometer 的原许可。JASSUB 固定源码的库许可正文见 [jassub-bundled-libraries.txt](licenses/jassub-bundled-libraries.txt)，完整对应源码与安装包内许可材料仍单独核对。
+播放器使用 MIT 的 MyGo `ui/video` 与 `audio`，字幕直接调用已经锁定的 MSYS2 libass 0.17.5，沿用 [媒体运行时清单](manifests/media-runtime.json) 的 DLL、许可和对应源码。SmartSub 继续提供同一 ASS 与字体集合；字体读取前核对 SHA-256。JASSUB、WASM 和媒体 WebView 已移除。
 
 TXT 文稿导出直接调用固定 libse 的 `HtmlUtil.RemoveHtmlTags`、`HtmlUtil.RemoveOpenCloseTags`、`Utilities.RemoveSsaTags` 与 `AdvancedSubStationAlpha.RemoveDrawingTag`；没有复制上游导出界面或引入新的运行时。字幕 worker 的定时写入与格式保护保持不变。
 
@@ -22,13 +22,11 @@ TXT 文稿导出直接调用固定 libse 的 `HtmlUtil.RemoveHtmlTags`、`HtmlUt
 
 旧版浅色主题的 WinOne 来源、许可副本、哈希与适配边界见 [历史配色登记](ports/winone/README.md)；当前浅深色主题均使用 Lobe MyGo 的主题令牌。
 
-MyGo 原生 UI 锁定为 2026-12-03 核查时的最新正式发布 `v0.11.1`，满足当前 Lobe MyGo `v0.0.0-20261116124832-d88b4ad7f238` 的依赖；源码 ZIP 与许可校验见 [运行时清单](manifests/runtimes.json)，有限补丁与行为边界见 [补丁登记](patches/mygo/README.md)。
+MyGo 原生 UI 锁定为 2026-12-06 核查时的最新正式发布 `v0.11.1`，满足当前 Lobe MyGo `v0.0.0-20261204063053-301314e86855` 的依赖；源码 ZIP 与许可校验见 [运行时清单](manifests/runtimes.json)，有限补丁与行为边界见 [补丁登记](patches/mygo/README.md)。
 
-MyGo 的签名更新直接复用 `mygo.Updater.Check`／`Update.Install`，包括 HTTPS／系统代理、Ed25519 校验、解包与替换／回滚。签名清单返回 404 时，应用通过 MyGo 同一系统代理读取 GitHub 最新正式发布，按产品版本识别安装器，并提供浏览器下载入口；安装器须手动安装，不进入自动安装路径。没有引入另一套下载器或安装器。设置“关于”与任务协调由应用原生 UI 承担，产品版本为 `0.1.4`，用数值第四段区分内部构建。归档与签名由 MyGo 构建器生成，只调整清单中的内部构建号与不可变 Release URL，见 [构建与更新说明](../build/README.md)。新增 GitHub 和“关于”图标继续直接复用同一固定 Lucide 修订，原字节、大小和哈希见 [图标清单](manifests/lucide.json)。
+MyGo 的签名更新直接复用 `mygo.Updater.Check`／`Update.Install`，包括 HTTPS／系统代理、Ed25519 校验、解包与替换／回滚。签名清单返回 404 时，应用通过 MyGo 同一系统代理读取 GitHub 最新正式发布，按产品版本识别安装器，并提供浏览器下载入口；安装器须手动安装，不进入自动安装路径。没有引入另一套下载器或安装器。设置“关于”与任务协调由应用原生 UI 承担，产品版本以 `apps/desktop/mygo.json` 为准，用数值第四段区分内部构建。归档与签名由 MyGo 构建器生成，只调整清单中的内部构建号与不可变 Release URL，见 [构建与更新说明](../build/README.md)。新增 GitHub 和“关于”图标继续直接复用同一固定 Lucide 修订，原字节、大小和哈希见 [图标清单](manifests/lucide.json)。
 
-OneSub 在创建 Windows 播放器环境前启用 Chromium 的 `--disable_direct_composition_video_overlays` 驱动兼容项，只停用独立视频叠加平面，保留 GPU 解码、JASSUB 及 MyGo 必需的 DirectComposition 宿主。选项原名由 [`GpuDriverBugList::AppendWorkaroundsFromCommandLine`](https://github.com/chromium/chromium/blob/c6b1ec7e3f83227fa110f2effbd1b1695b22d089/gpu/config/gpu_driver_bug_list.cc) 解析，再由 [`SetProcessGlWorkaroundsFromGpuFeatures`](https://github.com/chromium/chromium/blob/c6b1ec7e3f83227fa110f2effbd1b1695b22d089/gpu/config/gpu_util.cc) 传给视频叠加支持判断；保留下划线名称，不替换为连字符版本。这里只调用已有运行时配置，没有复制 Chromium 代码或引入新依赖。
-
-Windows 11 / WebView2 `158.0.4370.1` 的正式 `OneSub.exe` 对照中，正常 16:9 视频的首个暂停画面被显示为约 1.328:1，位置和尺寸也未铺入原生视口；调整窗口后恢复。仅关闭硬件解码、CSS 绝对定位或 `loadeddata` 强制测量均未修复。启用上述兼容项后，H.264 与 1920×1080/60 fps AV1 的首帧、留边及连续调整尺寸通过真实窗口像素检查。测试使用 `tests/e2e/player_resize.py`，以原生 UI Automation 画面区域核对居中及铺满，不读取网页几何来干扰首帧；改名的同字节程序会掩盖本机异常，正式验收因此要求进程名为 `OneSub.exe`。不能以无错误码或 DOM 尺寸正常代替画面验收。后续更新 WebView2/MyGo 时复核此兼容项，其他 GPU 与混合 DPI 仍须实机验证。
+2026-12-06 核查 MyGo 最新正式版 v0.11.1、主分支 e577a4d76f94，Lobe MyGo 主分支 301314e86855，FFmpeg 9.1 / MSYS2 UCRT64 9.1-2，均与当前锁定版本一致。Windows 视频通过 Media Foundation 播放，格式支持取决于系统解码器；纯音频通过现有 FFmpeg 流式解码后交给 MyGo audio 播放。应用不再创建 WebView 或修改 Chromium 启动参数。
 
 实际引入组件时，先建立 `manifests/`，逐项记录：名称、用途、项目 URL、精确 SHA、下载 URL、文件 SHA-256/字节数、许可证文件、SPDX、版权、全部传递依赖、构建选项及修改范围。未解决项阻止该组件分发，不用空清单冒充已冻结。
 

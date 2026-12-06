@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 )
@@ -22,13 +21,7 @@ func associationFixture(t *testing.T) (*NativeApp, string, string) {
 	a := nativeForTest(t)
 	a.probe = probe
 	a.worker = subtitle.Client{Executable: worker, Scratch: t.TempDir()}
-	server, err := media.NewServer()
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.preview = server
 	t.Cleanup(func() {
-		server.Close()
 		if a.store != nil {
 			a.store.Close()
 		}

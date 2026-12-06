@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "checkedAt": "2026-12-04",
+  "checkedAt": "2026-12-06",
   "scope": "Fixed corresponding-source and build-recipe material. Cargo includes a conservative dev/non-Windows source superset; this is not an exhaustive linked-symbol inventory.",
   "bun": {
     "version": "1.3.9",
@@ -18,7 +18,7 @@
   "buildInputs": [
     {
       "file": "apps/desktop/go.mod",
-      "sha256": "be517afea42ab691b1a622d8aea1ee8e7fca4e16b7abfe086f3333e16010d80c"
+      "sha256": "a58c7f905ab61e5883e6a9744a5529342b982b9348caf9f356a17cb27bbf2f6a"
     },
     {
       "file": "apps/desktop/go.sum",
@@ -34,7 +34,7 @@
     },
     {
       "file": "third_party/manifests/media-runtime.json",
-      "sha256": "1c51f02f72d6b6403b78d646160f4a6c7d7f02801db50c1d574b826c8f3daaac"
+      "sha256": "68a5cf8bfc44959a2f705da57703aa8a4ad3157861447ac1edce10f4e32cd11e"
     },
     {
       "file": "third_party/manifests/media-cargo.json",
@@ -111,10 +111,6 @@
     {
       "file": "third_party/manifests/oneasr.json",
       "sha256": "36345c61b91978c5bd8f924c4c7c320e54eccf0f2dcc5c858ec1e724fe9d5bda"
-    },
-    {
-      "file": "third_party/manifests/player-licenses.json",
-      "sha256": "266c8ae4cb7ed8dcb9061178d7cf12a6af3e34664b6570f5e6a65238c7f812f4"
     },
     {
       "file": "third_party/manifests/dxc.json",
@@ -835,66 +831,6 @@
         "sha256": "4a44bfafc2c68ed908959387bc1aac52da156917faad5a0474dd831c28ec3356"
       },
       "purl": "pkg:golang/modernc.org/sqlite@v1.61.0"
-    },
-    {
-      "name": "JASSUB",
-      "version": "2.5.23",
-      "repository": "https://github.com/ThaUnknown/jassub",
-      "source": {
-        "url": "https://github.com/ThaUnknown/jassub/tree/482a2fed6c8976550f09383e90d92b6ac3360fc9",
-        "sha256": "d0cd6c999d32364f1703a1e499fb67bb0d2ea2a80d37a40141fcb28f15e02854"
-      },
-      "license": "MIT"
-    },
-    {
-      "name": "brotli",
-      "version": "028fb5a23661f123017c060daa546b55cf4bde29",
-      "repository": "https://github.com/google/brotli",
-      "source": {
-        "url": "https://codeload.github.com/google/brotli/tar.gz/028fb5a23661f123017c060daa546b55cf4bde29",
-        "sha256": "0afe09a53c8bad9861c8dd1fc1284308d54f19d2979ba3541cfdcc9b05fe360f"
-      },
-      "license": "MIT"
-    },
-    {
-      "name": "freetype",
-      "version": "0a0221a1347e2f1e07c395263540026e9a0aa7c7",
-      "repository": "https://github.com/freetype/freetype",
-      "source": {
-        "url": "https://codeload.github.com/freetype/freetype/tar.gz/0a0221a1347e2f1e07c395263540026e9a0aa7c7",
-        "sha256": "11cd478953fc1d382f20a233b8e2aed6c31b47cbf0568c4bdb3334bcc1550698"
-      },
-      "license": "FTL OR GPL-2.0-or-later"
-    },
-    {
-      "name": "fribidi",
-      "version": "68162babff4f39c4e2dc164a5e825af93bda9983",
-      "repository": "https://github.com/fribidi/fribidi",
-      "source": {
-        "url": "https://codeload.github.com/fribidi/fribidi/tar.gz/68162babff4f39c4e2dc164a5e825af93bda9983",
-        "sha256": "fa34a057a414c85f7e1f3c0fd717bc93d74d370ed474ef2feca90868b4938f72"
-      },
-      "license": "LGPL-2.1-or-later"
-    },
-    {
-      "name": "harfbuzz",
-      "version": "30485ee8c3d43c553afb9d78b9924cb71c8d2f19",
-      "repository": "https://github.com/harfbuzz/harfbuzz",
-      "source": {
-        "url": "https://github.com/harfbuzz/harfbuzz/tree/30485ee8c3d43c553afb9d78b9924cb71c8d2f19",
-        "sha256": "0121382f21177fb117984e8c7daca59ec4c67f72080aab7cf9fd98fa3f32ff22"
-      },
-      "license": "MIT-Modern-Variant"
-    },
-    {
-      "name": "libass",
-      "version": "fbe73bf18bd98e3ba14ce6d5e4bd1ba202a25ef4",
-      "repository": "https://github.com/libass/libass",
-      "source": {
-        "url": "https://github.com/libass/libass/tree/fbe73bf18bd98e3ba14ce6d5e4bd1ba202a25ef4",
-        "sha256": "9c4c0c3cfced254c0cda8f3ab04d55073af5042d0f2cf19866f3708eabb6be22"
-      },
-      "license": "ISC"
     },
     {
       "name": "libse",
@@ -5970,14 +5906,6 @@
       "group": "cargo"
     },
     {
-      "archive": "brotli-028fb5a23661f123017c060daa546b55cf4bde29.tar.gz",
-      "file": ".local/downloads/distribution-extra/brotli-028fb5a23661f123017c060daa546b55cf4bde29.tar.gz",
-      "url": "https://codeload.github.com/google/brotli/tar.gz/028fb5a23661f123017c060daa546b55cf4bde29",
-      "sha256": "0afe09a53c8bad9861c8dd1fc1284308d54f19d2979ba3541cfdcc9b05fe360f",
-      "bytes": 646475,
-      "group": "runtime"
-    },
-    {
       "archive": "brotli-1.3.3.tgz",
       "file": ".local/downloads/style-packages/brotli-1.3.3.tgz",
       "url": "https://registry.npmjs.org/brotli/-/brotli-1.3.3.tgz",
@@ -7112,22 +7040,6 @@
       "group": "oneasr-cargo"
     },
     {
-      "archive": "freetype-0a0221a1347e2f1e07c395263540026e9a0aa7c7.tar.gz",
-      "file": ".local/downloads/distribution-extra/freetype-0a0221a1347e2f1e07c395263540026e9a0aa7c7.tar.gz",
-      "url": "https://codeload.github.com/freetype/freetype/tar.gz/0a0221a1347e2f1e07c395263540026e9a0aa7c7",
-      "sha256": "11cd478953fc1d382f20a233b8e2aed6c31b47cbf0568c4bdb3334bcc1550698",
-      "bytes": 2517889,
-      "group": "runtime"
-    },
-    {
-      "archive": "fribidi-68162babff4f39c4e2dc164a5e825af93bda9983.tar.gz",
-      "file": ".local/downloads/distribution-extra/fribidi-68162babff4f39c4e2dc164a5e825af93bda9983.tar.gz",
-      "url": "https://codeload.github.com/fribidi/fribidi/tar.gz/68162babff4f39c4e2dc164a5e825af93bda9983",
-      "sha256": "fa34a057a414c85f7e1f3c0fd717bc93d74d370ed474ef2feca90868b4938f72",
-      "bytes": 2144204,
-      "group": "runtime"
-    },
-    {
       "archive": "funty-2.0.0.crate",
       "file": ".local/downloads/media-crates/funty-2.0.0.crate",
       "url": "https://static.crates.io/crates/funty/funty-2.0.0.crate",
@@ -7632,20 +7544,6 @@
       "group": "oneasr-cargo"
     },
     {
-      "archive": "harfbuzz-30485ee8c3d43c553afb9d78b9924cb71c8d2f19-library-source.tar.gz",
-      "file": ".local/downloads/distribution-extra/harfbuzz-30485ee8c3d43c553afb9d78b9924cb71c8d2f19-library-source.tar.gz",
-      "url": "https://github.com/harfbuzz/harfbuzz/tree/30485ee8c3d43c553afb9d78b9924cb71c8d2f19",
-      "sha256": "0121382f21177fb117984e8c7daca59ec4c67f72080aab7cf9fd98fa3f32ff22",
-      "bytes": 7400280,
-      "group": "runtime",
-      "originArchive": {
-        "url": "https://codeload.github.com/harfbuzz/harfbuzz/tar.gz/30485ee8c3d43c553afb9d78b9924cb71c8d2f19",
-        "sha256": "815c5895fc393e9b302ae0dd9d9ad7149224c039b3044ac334de638e0d3ea98f"
-      },
-      "exportScope": "Corresponding library/build source and original notices; font files are excluded. SkiaSharp tests, samples and prebuilt artifacts are also excluded.",
-      "excludedFontFiles": 1942
-    },
-    {
       "archive": "hashbrown-0.13.2.crate",
       "file": ".local/downloads/media-crates/hashbrown-0.13.2.crate",
       "url": "https://static.crates.io/crates/hashbrown/hashbrown-0.13.2.crate",
@@ -8022,20 +7920,6 @@
       "group": "oneasr-cargo"
     },
     {
-      "archive": "jassub-482a2fed6c8976550f09383e90d92b6ac3360fc9-library-source.tar.gz",
-      "file": ".local/downloads/distribution-extra/jassub-482a2fed6c8976550f09383e90d92b6ac3360fc9-library-source.tar.gz",
-      "url": "https://github.com/ThaUnknown/jassub/tree/482a2fed6c8976550f09383e90d92b6ac3360fc9",
-      "sha256": "d0cd6c999d32364f1703a1e499fb67bb0d2ea2a80d37a40141fcb28f15e02854",
-      "bytes": 3290667,
-      "group": "runtime",
-      "originArchive": {
-        "url": "https://codeload.github.com/ThaUnknown/jassub/tar.gz/482a2fed6c8976550f09383e90d92b6ac3360fc9",
-        "sha256": "24da07c2429546a5edf5b2f73c00be9381fdd2e78a7362bea4bcd3677b036122"
-      },
-      "exportScope": "Corresponding library/build source and original notices; font files are excluded. SkiaSharp tests, samples and prebuilt artifacts are also excluded.",
-      "excludedFontFiles": 11
-    },
-    {
       "archive": "jiff-0.2.38.crate",
       "file": ".local/downloads/media-crates/jiff-0.2.38.crate",
       "url": "https://static.crates.io/crates/jiff/jiff-0.2.38.crate",
@@ -8162,20 +8046,6 @@
       "sha256": "944db9ab58a3cbdb5d947db4f04a3cc15f83b3147fcf7830ada592ba8d4a102c",
       "bytes": 5920582,
       "group": "runtime"
-    },
-    {
-      "archive": "libass-fbe73bf18bd98e3ba14ce6d5e4bd1ba202a25ef4-library-source.tar.gz",
-      "file": ".local/downloads/distribution-extra/libass-fbe73bf18bd98e3ba14ce6d5e4bd1ba202a25ef4-library-source.tar.gz",
-      "url": "https://github.com/libass/libass/tree/fbe73bf18bd98e3ba14ce6d5e4bd1ba202a25ef4",
-      "sha256": "9c4c0c3cfced254c0cda8f3ab04d55073af5042d0f2cf19866f3708eabb6be22",
-      "bytes": 353956,
-      "group": "runtime",
-      "originArchive": {
-        "url": "https://codeload.github.com/libass/libass/tar.gz/fbe73bf18bd98e3ba14ce6d5e4bd1ba202a25ef4",
-        "sha256": "d838c3587735f94759c5ae54507843e8142fcf34339c1eddd1239ea24f751691"
-      },
-      "exportScope": "Corresponding library/build source and original notices; font files are excluded. SkiaSharp tests, samples and prebuilt artifacts are also excluded.",
-      "excludedFontFiles": 2
     },
     {
       "archive": "libc-0.2.172.crate",

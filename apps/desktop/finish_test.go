@@ -85,10 +85,11 @@ func TestErrorsLeaveTheStatusBar(t *testing.T) {
 }
 
 // The speed menu offers slow to fast speeds beside the transport, and the
-// chosen one applies to the page and to the next videos.
+// chosen one applies to the native player and to the next videos.
 func TestPlaybackSpeed(t *testing.T) {
 	a := nativeForTest(t)
-	a.mediaURL = "http://127.0.0.1/video"
+	a.mediaPath = "fixture.gif"
+	a.player = testNativePlayer(t)
 	tt := settled(a.view, 1400, 900)
 	if err := tt.Click("播放速度"); err != nil {
 		t.Fatal(err)
@@ -99,8 +100,8 @@ func TestPlaybackSpeed(t *testing.T) {
 	if err := tt.ChooseMenuItem("1.5×"); err != nil {
 		t.Fatal(err)
 	}
-	if a.playbackRate() != 1.5 || a.rateScript() != "video.defaultPlaybackRate=1.5;video.playbackRate=1.5;video.loop=false;" || !tt.HasText("1.5×") {
-		t.Fatal(a.rateScript(), tt.Texts())
+	if a.playbackRate() != 1.5 || a.player.video.Rate() != 1.5 || !tt.HasText("1.5×") {
+		t.Fatal(a.playbackRate(), tt.Texts())
 	}
 	speed, _ := tt.Find("播放速度")
 	forward, _ := tt.Find("前进 15 秒")
@@ -232,10 +233,11 @@ func TestStripTrailingPunctuation(t *testing.T) {
 }
 
 // Loop playback is off until chosen, beside the transport, and applies to
-// the page.
+// the native player.
 func TestLoopPlayback(t *testing.T) {
 	a := nativeForTest(t)
-	a.mediaURL = "http://127.0.0.1/video"
+	a.mediaPath = "fixture.gif"
+	a.player = testNativePlayer(t)
 	tt := settled(a.view, 1400, 900)
 	if a.loop {
 		t.Fatal("loop on by default")
@@ -243,7 +245,7 @@ func TestLoopPlayback(t *testing.T) {
 	if err := tt.Click("循环播放"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.loop || !strings.HasSuffix(a.rateScript(), "video.loop=true;") {
-		t.Fatal(a.rateScript())
+	if !a.loop || !a.player.video.Loop() {
+		t.Fatal(a.playbackRate())
 	}
 }

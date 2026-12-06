@@ -5,7 +5,7 @@ Add-Type -AssemblyName UIAutomationTypes
 $workPath=[IO.Path]::GetFullPath($Work)
 if(Test-Path $workPath){throw 'Use a fresh weighted-association directory'}
 New-Item -ItemType Directory "$workPath/input","$workPath/data","$workPath/ipc" -Force | Out-Null
-$env:ONESUB_DATA_ROOT="$workPath/data";$env:XDG_RUNTIME_DIR="$workPath/ipc";$env:WEBVIEW2_USER_DATA_FOLDER="$workPath/webview"
+$env:ONESUB_DATA_ROOT="$workPath/data";$env:XDG_RUNTIME_DIR="$workPath/ipc";
 if($env:XDG_RUNTIME_DIR.Length -gt 65){throw 'Use a shorter isolated IPC path'}
 [IO.File]::WriteAllText("$workPath/data/settings.json",'{"version":5,"uiLanguage":"zh-Hans","closeToTray":false,"appearance":"light"}',[Text.UTF8Encoding]::new($false))
 if($Packaged){foreach($name in @('ONESUB_FFMPEG','ONESUB_FFPROBE','ONESUB_SUBTITLE_WORKER','ONESUB_STYLE_WORKER','ONESUB_SKILL_WORKER','ONESUB_SKILL_ROOT')){Remove-Item "Env:$name" -ErrorAction SilentlyContinue}}

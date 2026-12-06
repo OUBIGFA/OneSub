@@ -38,7 +38,7 @@ func TestRetranslationChecksDoNotSelectOrSeekAndSurviveFiltering(t *testing.T) {
 	a := checkedReviewApp(t)
 	a.retranslation = nil
 	a.subtitleChecked[0] = nil
-	a.mediaURL = "test-video"
+	a.mediaPath = "test-video"
 	a.settings.SingleClickAction = "seek-play"
 	selected, position := a.selected, a.position
 	tt := settled(a.subtitlesView, 850, 650)

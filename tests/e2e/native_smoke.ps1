@@ -264,15 +264,7 @@ if($Packaged){
     $env:ONESUB_FFPROBE = (Get-Command ffprobe).Source
     $env:ONESUB_FFMPEG = (Get-Command ffmpeg).Source
 }
-$env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $workPath 'webview'
-if($SubtitleIssues){
-    if(-not $PrivateDesktop -or -not $InterruptTranslation){throw 'Subtitle issue acceptance requires isolated translation recovery'}
-    # Observe only this test-owned media page. The installed application and
-    # its WebView never receive a debugging option or a document observer.
-    $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
-    $listener.Start();$previewProbePort=$listener.LocalEndpoint.Port;$listener.Stop()
-    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=$previewProbePort"
-}
+
 # MyGo's single-instance socket must be isolated as well as the project
 # data. Otherwise a packaged smoke run activates the user's installed app.
 $env:XDG_RUNTIME_DIR = Join-Path $workPath 'ipc'
@@ -383,9 +375,18 @@ function Start-TimedUI([string]$name) {
     return $watch
 }
 function Read-Preferences { return ([IO.File]::ReadAllText((Join-Path $env:ONESUB_DATA_ROOT 'settings.json'))|ConvertFrom-Json) }
-function Preview-Probe([string]$mode) {
-    & node (Join-Path (Split-Path $ScreenshotTool) 'preview_probe.mjs') $previewProbePort $mode (Join-Path $workPath ('preview-'+$mode))
-    if($LASTEXITCODE -ne 0){throw "Current subtitle preview check failed: $mode"}
+# Native preview evidence comes from the window pixels and playback controls.
+# ASS timing, font validation and alpha composition have dedicated core tests.
+function Capture-NativePreview([string]$mode) {
+    $viewport=Find-UI '媒体视口'
+    if(-not $viewport){throw 'Native media viewport is missing'}
+    if($mode -ne 'observe') {
+        $position=Read-PlaybackPosition
+        if($position -le 0.1 -or $position -ge 1.4){throw 'The fixture cue is outside the visible playback position'}
+        if(-not (Find-UI '播放')){throw 'The native preview must remain paused'}
+    }
+    & $ScreenshotTool $p.Id (Join-Path $workPath ('preview-'+$mode+'.png'))
+    if($LASTEXITCODE -ne 0){throw 'Native preview capture failed'}
 }
 function Scroll-PanelEnd($name) {
     $panel=Find-UI $name
@@ -1042,7 +1043,7 @@ try {
             if((Read-PlaybackPosition) -le 0){throw 'Recovered video did not advance'}
             Click-UI '暂停'
             & $ScreenshotTool $p.Id (Join-Path $workPath 'translation-restored.png')
-            if($SubtitleIssues){Preview-Probe 'observe'}
+            if($SubtitleIssues){Capture-NativePreview 'observe'}
             Click-UI '继续处理'
         }
         for($i=0;$i -lt 200;$i++){if(Test-Path $translated){break};Start-Sleep -Milliseconds 100}

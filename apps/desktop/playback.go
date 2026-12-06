@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"math"
 	"strings"
 
@@ -57,7 +56,7 @@ func (a *NativeApp) seekSubtitle(action string) {
 		return
 	}
 	cue := a.activeDocument().Cues[a.selected]
-	if script := subtitleSeekScript(action, cue.StartMs); script != "" {
+	if action == "seek-pause" || action == "seek-play" {
 		a.activeCue = a.selected
 		a.position = float64(cue.StartMs) / 1000
 		a.paused = action == "seek-pause"
@@ -66,29 +65,21 @@ func (a *NativeApp) seekSubtitle(action string) {
 			// already active or ordinary playback-follow is disabled.
 			a.locateCue = a.selected
 		}
-		a.evalPlayer(script)
-	}
-}
-
-func subtitleSeekScript(action string, startMs int64) string {
-	if action == "none" || action == "" {
-		return ""
-	}
-	script := fmt.Sprintf("video.currentTime=%f", float64(startMs)/1000)
-	switch action {
-	case "seek-pause":
-		return script + ";video.pause()"
-	case "seek-play":
-		return script + ";video.play()"
-	default:
-		return ""
+		a.seekPlayback(float64(cue.StartMs) / 1000)
+		if a.player != nil {
+			if action == "seek-play" {
+				a.player.Play()
+			} else {
+				a.player.Pause()
+			}
+		}
 	}
 }
 
 // Step in document order, including for overlapping ASS events. A filtered
 // list keeps its search and its issue filter; never land on an invisible row.
 func (a *NativeApp) adjacentPlayerCue(direction int) int {
-	if a.snapshot == nil || a.busy || a.composing || a.subtitleSelectionMode() || a.showsTranslationProgress() || a.mediaURL != "" && !a.playbackAvailable() {
+	if a.snapshot == nil || a.busy || a.composing || a.subtitleSelectionMode() || a.showsTranslationProgress() || a.mediaPath != "" && !a.playbackAvailable() {
 		return -1
 	}
 	cues := a.activeDocument().Cues

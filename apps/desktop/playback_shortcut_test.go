@@ -8,7 +8,7 @@ import (
 
 func TestSpaceRoutesToPlaybackWithoutTakingTextOrDialogKeys(t *testing.T) {
 	a := nativeForTest(t)
-	a.mediaURL = "local-test-video"
+	a.mediaPath = "local-test-video"
 	text := "subtitle"
 	open := false
 	presses := 0
@@ -40,11 +40,11 @@ func TestSpaceRoutesToPlaybackWithoutTakingTextOrDialogKeys(t *testing.T) {
 	}
 	open = false
 	for _, state := range []string{"no-media", "recognizing", "composing", "translating"} {
-		a.mediaURL = "local-test-video"
+		a.mediaPath = "local-test-video"
 		a.recognitionRunning, a.composeRunning, a.translationRunning = false, false, false
 		switch state {
 		case "no-media":
-			a.mediaURL = ""
+			a.mediaPath = ""
 		case "recognizing":
 			a.recognitionRunning = true
 		case "composing":

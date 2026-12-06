@@ -44,6 +44,7 @@ func (a *NativeApp) requestExit() {
 	if a.previewCancel != nil {
 		a.previewCancel()
 	}
+	a.closePlayer()
 	if a.tray != nil {
 		a.tray.Destroy()
 	}

@@ -2,6 +2,8 @@
 
 上游：`egoist/mygo v0.11.1`，修订 `a6b1443931c10e6308c5fec726ec9544ee54bba5`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。工作台控件由 Lobe MyGo 提供；MyGo 保留布局、表格、媒体承载与系统菜单行为。
 
+2026-12-06 原生播放器迁移：已删除 Windows 强制 DirectComposition、WebView 布局与组合切换补丁，以及对应的透明挖孔回归。视频和字幕由同一个 MyGo 原生场景绘制。以下升级记录中的媒体 WebView 补丁说明仅描述历史状态；当前差异以补丁文件为准。
+
 2026-12-03 核查最新正式版 `v0.11.1`，主分支 `6c848a1d2817a651f6c4ac67a5d9891ef7f07334`。锁定该正式版并适配现有补丁；Lobe MyGo 主分支仍为 `d88b4ad7f238`，无须变更。补丁无法直接应用不代表新版不兼容，也不是停留旧版的理由。
 
 ## 本版适配

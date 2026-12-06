@@ -17,6 +17,10 @@ application, an artifact, a log or a pull request.
 MyGo signs update archives with Ed25519. This is separate from Windows
 Authenticode: the current installer is not Authenticode-signed.
 
+The player is native MyGo video/audio with the pinned media runtime's libass.
+The build entry sets `mygo_nowebview`; no browser runtime or JavaScript player
+bundle is required. Preview and composition keep the same SmartSub ASS and fonts.
+
 ## Build and test
 
 Prepare the fixed runtimes, verify their hashes and stage only the reviewed

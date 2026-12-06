@@ -32,7 +32,7 @@ func TestWholeStudioPresentation(t *testing.T) {
 				a.snapshot.Document.Cues[i].OriginalText = a.snapshot.Document.Cues[i].Text
 			}
 			a.snapshot.SourceDocument = a.snapshot.Document
-			a.mediaURL, a.duration = "http://127.0.0.1/test-media", 60
+			a.mediaPath, a.duration = "http://127.0.0.1/test-media", 60
 			a.loadDraft()
 			for _, size := range [][2]int{{1600, 1100}, {1920, 1200}, {900, 720}} {
 				tt := settled(a.view, size[0], size[1])

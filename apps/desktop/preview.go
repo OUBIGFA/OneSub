@@ -2,15 +2,17 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
-	"fmt"
+	"math"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitlerender"
+	"github.com/egoist/mygo/ui"
 )
 
 // styledDocument is the only renderer input path for both preview and compose.
@@ -62,10 +64,10 @@ func (a *NativeApp) observeStyle(now time.Time) {
 func (a *NativeApp) refreshSubtitles() {
 	if a.snapshot != nil && len(a.snapshot.OutputDocument(a.settings.SubtitleOutput).Cues) == 0 {
 		a.previewPending = false
-		a.evalPlayer("setSubtitles(null)")
+		a.clearNativeSubtitles()
 		return
 	}
-	if a.snapshot == nil || a.mediaURL == "" || !a.playerReady || len(a.snapshot.Document.Cues) == 0 {
+	if a.snapshot == nil || a.mediaPath == "" || !a.playerReady || len(a.snapshot.Document.Cues) == 0 {
 		a.previewPending = false
 		return
 	}
@@ -77,21 +79,26 @@ func (a *NativeApp) refreshSubtitles() {
 	a.previewPending, a.previewRunning = false, true
 	ctx, cancel := context.WithCancel(context.Background())
 	a.previewCancel = cancel
+	generation := a.mediaGeneration
 	// Preview has its own latest-wins lifetime. It must never put the whole
 	// workbench into the busy state or disable controls while a slider moves.
 	go func() {
 		document, err := a.styledDocument(ctx, state, style, secondary, options, aspect)
-		var fonts []string
+		var renderer *subtitlerender.Renderer
 		if err == nil {
-			fonts, err = a.preview.RegisterFonts(ctx, document)
-		}
-		var payload []byte
-		if err == nil {
-			fontData, _ := json.Marshal(document.Fonts)
-			payload, err = json.Marshal(map[string]any{"ass": document.ASS, "fonts": fonts, "defaultFont": document.Style.FontName, "fontKey": fmt.Sprintf("%x", sha256.Sum256(fontData))})
+			renderer, err = subtitlerender.Open(ctx, filepath.Dir(a.ffmpeg), document)
 		}
 		cancel()
 		a.win.Update(func() {
+			// Ownership moves to the view only for a still-current document.
+			defer func() {
+				if renderer != nil {
+					renderer.Close()
+				}
+			}()
+			if generation != a.mediaGeneration {
+				return
+			}
 			a.previewRunning = false
 			a.previewCancel = nil
 			if a.snapshot == nil || a.snapshot.Manifest.ID != state.Manifest.ID {
@@ -113,7 +120,7 @@ func (a *NativeApp) refreshSubtitles() {
 			if err != nil {
 				// A failed replacement must not leave the previous language or
 				// document visible under the newly selected subtitle-content mode.
-				a.evalPlayer("setSubtitles(null)")
+				a.clearNativeSubtitles()
 				a.showError("preview", err.Error())
 				return
 			}
@@ -128,7 +135,67 @@ func (a *NativeApp) refreshSubtitles() {
 					a.clearError("preview")
 				}
 			}
-			a.evalPlayer("setSubtitles(" + string(payload) + ")")
+			a.clearNativeSubtitles()
+			a.subtitleRenderer, renderer = renderer, nil
+		})
+	}()
+}
+
+func (a *NativeApp) clearNativeSubtitles() {
+	a.subtitleEpoch++
+	a.subtitleBitmap = nil
+	a.subtitleFrameTime = -1
+	a.subtitleRendering = false
+	if r := a.subtitleRenderer; r != nil {
+		a.subtitleRenderer = nil
+		go r.Close()
+	}
+}
+
+// Render at the displayed width, using the media aspect for the same native
+// containment as the video. No previous-frame bounds or layout retries enter
+// this calculation. Static ASS returns no new bitmap until its pixels change.
+func (a *NativeApp) renderNativeSubtitles() {
+	if a.subtitleRenderer == nil || a.subtitleRendering || a.win == nil {
+		return
+	}
+	width := max(1, a.subtitleTargetWidth)
+	aspect := a.frameAspect
+	if !(aspect > 0) || math.IsInf(aspect, 0) {
+		aspect = 16.0 / 9
+	}
+	height := max(1, int(math.Round(float64(width)/aspect)))
+	milliseconds := int64(math.Round(a.position * 1000))
+	if a.subtitleFrameTime == milliseconds && a.subtitleFrameWidth == width && a.subtitleFrameHeight == height {
+		return
+	}
+	// A callback can request another view immediately; keep animated ASS to
+	// the native player's frame cadence instead of creating a busy redraw loop.
+	if !a.paused && milliseconds >= a.subtitleFrameTime && milliseconds-a.subtitleFrameTime < 16 && a.subtitleFrameWidth == width && a.subtitleFrameHeight == height {
+		return
+	}
+	r, epoch := a.subtitleRenderer, a.subtitleEpoch
+	a.subtitleRendering = true
+	a.subtitleFrameTime, a.subtitleFrameWidth, a.subtitleFrameHeight = milliseconds, width, height
+	go func() {
+		frame, changed, err := r.Render(milliseconds, width, height)
+		a.win.Update(func() {
+			if r != a.subtitleRenderer {
+				return
+			}
+			a.subtitleRendering = false
+			if epoch != a.subtitleEpoch {
+				a.subtitleFrameTime = -1
+				return
+			}
+			if err != nil {
+				a.clearNativeSubtitles()
+				a.showError("preview", err.Error())
+				return
+			}
+			if changed {
+				a.subtitleBitmap = ui.NewBitmap(frame)
+			}
 		})
 	}()
 }

@@ -236,7 +236,7 @@ func TestLeavingCueCommitsOrRestores(t *testing.T) {
 // viewport where the reader left it until the locate button is pressed.
 func TestPlaybackKeepsManualScrollUntilLocate(t *testing.T) {
 	a := storeApp(t, navigationCues(160)...)
-	a.mediaURL = "http://127.0.0.1/fixture"
+	a.mediaPath = "http://127.0.0.1/fixture"
 	tt := settled(a.view, 1400, 900)
 	centered := func(row int) bool {
 		first, last := a.list.Visible()

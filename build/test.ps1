@@ -44,14 +44,14 @@ if ($CoreOnly) {
     $env:ONESUB_FFPROBE = Join-Path $root 'build/output/media-tools/ffprobe.exe'
     $patchedMod = & python (Join-Path $root 'tools/prepare_mygo.py')
     if ($LASTEXITCODE -ne 0) { throw 'MyGo patch preparation failed' }
-    $env:GOFLAGS = "`"-modfile=$patchedMod`""
+    $env:GOFLAGS = "`"-modfile=$patchedMod`" -tags=mygo_nowebview"
     $defaultCorePackages = -not $PSBoundParameters.ContainsKey('Packages')
     if ($defaultCorePackages) { $Packages = @('./internal/...') }
     Push-Location (Join-Path $root 'apps/desktop')
     try {
         & go run github.com/egoist/mygo/cmd/mygo generate
         if ($LASTEXITCODE -ne 0) { throw 'Message catalog generation failed' }
-        $arguments = @('-timeout=10m')
+        $arguments = @('-tags=mygo_nowebview', '-timeout=10m')
         if ($TestName) { $arguments += @('-run', $TestName) }
         & go test @Packages @arguments
         if ($LASTEXITCODE -ne 0) { throw 'Core unit tests failed' }
@@ -60,6 +60,15 @@ if ($CoreOnly) {
             # test with a similar prefix. The design checks use software rendering only.
             $applicationTests = @(
                 'BusinessPackagesDoNotImportViews', 'VideoEncodingChoices',
+                'NativePlayerBuildExcludesWebView', 'NativePlayerControlsAndSubtitleSeek', 'NativePlayerRendersOpaqueVideoAndSubtitleLayer',
+                'NativePlayerOpensAndSeeksH264File', 'NativePlayerUsesDisplayAspect', 'PlayerKeepsNativeViewport',
+                'PlayerViewportSurvivesTasksAndResizing', 'SubtitlePlaybackActionsAndBoundaries',
+                'PlaybackSpeed', 'LoopPlayback', 'VolumeAndMuteAreRemembered',
+                'PlayerCueButtonsFollowVisibleTrackAndKeepPlaybackState', 'FullscreenPreviewRestoresWorkbench',
+                'PlayerTransportGroupsFitNarrowPanes', 'TaskProgressBlocksSubtitlePlayback',
+                'TaskProgressPreservesPlayingVideo', 'TaskDiscardsPendingSubtitlePlayback',
+                'TaskDisablesPlayerContextActionsAndRestoresThem',
+                'StyleChangesRefreshWithoutWaitingForInputToStop', 'BackgroundTaskDoesNotBlockPendingPreview',
                 'ShortSubtitleSelectionAndBatchDelete', 'ShortSubtitleSelectionReplacesChecksAndUsesActiveLayer',
                 'BatchDeleteLastTranslationKeepsSaveAndUndo', 'ChineseConversionUsesActiveLayerSelectionAndOneUndo',
                 'ChineseConversionToolbarFitsAndShowsDirections',
@@ -88,7 +97,7 @@ if ($CoreOnly) {
                 'OrderedUpdateVersionKeepsTheProductAndComparesBuilds',
                 'AutomaticCheckScheduleStopsOnActualExit'
             )
-            & go test . -timeout=5m -run ('^Test(' + ($applicationTests -join '|') + ')$')
+            & go test . -tags=mygo_nowebview -timeout=5m -run ('^Test(' + ($applicationTests -join '|') + ')$')
             if ($LASTEXITCODE -ne 0) { throw 'Application unit tests failed' }
         }
     } finally { Pop-Location }
@@ -125,7 +134,7 @@ $env:GOMODCACHE = Join-Path $root '.local/gomodcache'
 $env:GOCACHE = Join-Path $root '.local/gocache'
 $patchedMod = & python (Join-Path $root 'tools/prepare_mygo.py')
 if ($LASTEXITCODE -ne 0) { throw 'MyGo menu patch preparation failed' }
-$env:GOFLAGS = "`"-modfile=$patchedMod`""
+$env:GOFLAGS = "`"-modfile=$patchedMod`" -tags=mygo_nowebview"
 $env:PYTHONUTF8 = '1'
 $env:ONESUB_SUBTITLE_WORKER = Join-Path $root 'build/output/subtitle-core/OneSub.SubtitleCore.exe'
 $env:ONESUB_STYLE_WORKER = Join-Path $root 'build/output/style-core/OneSub.StyleCore.exe'

@@ -28,7 +28,7 @@ func TestStyleChangesRefreshWithoutWaitingForInputToStop(t *testing.T) {
 func TestBackgroundTaskDoesNotBlockPendingPreview(t *testing.T) {
 	a := withStyleCatalog(t)
 	a.snapshot.Document.Cues = nil
-	a.playerReady, a.mediaURL, a.busy = true, "test-media", true
+	a.playerReady, a.mediaPath, a.busy = true, "test-media", true
 	a.observeStyle(time.Now().Add(-time.Second))
 	settled(a.view, 1700, 1100)
 	if a.previewPending {

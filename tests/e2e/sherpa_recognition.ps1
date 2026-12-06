@@ -18,7 +18,7 @@ $video=Join-Path $workPath 'sherpa.mp4'
 & ffmpeg -v error -f lavfi -i 'testsrc2=size=320x180:rate=10:duration=40' -i (Join-Path $ModelsRoot "test_wavs/$Wav") -f lavfi -t 20 -i 'anullsrc=r=16000:cl=mono' -filter_complex '[1:a]asplit=2[a][b];[a][2:a][b]concat=n=3:v=0:a=1[out]' -map 0:v -map '[out]' -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac $video
 if($LASTEXITCODE -ne 0){throw 'Video fixture creation failed'}
 $env:ONESUB_DATA_ROOT=Join-Path $workPath 'data'
-$env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $workPath 'webview'
+
 $env:XDG_RUNTIME_DIR=Join-Path $workPath 'ipc'
 if($env:XDG_RUNTIME_DIR.Length -gt 65){throw 'Use a shorter test directory for the isolated IPC socket'}
 New-Item -ItemType Directory -Path $env:ONESUB_DATA_ROOT,$env:XDG_RUNTIME_DIR | Out-Null

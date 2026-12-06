@@ -94,7 +94,7 @@ if(Test-Path $workPath){throw 'Use a fresh test directory'}
 New-Item -ItemType Directory "$workPath/data","$workPath/ipc" -Force | Out-Null
 $env:ONESUB_DATA_ROOT="$workPath/data"
 $env:XDG_RUNTIME_DIR="$workPath/ipc"
-$env:WEBVIEW2_USER_DATA_FOLDER="$workPath/webview"
+
 if($env:XDG_RUNTIME_DIR.Length -gt 65){throw 'Use a shorter isolated IPC path'}
 [IO.File]::WriteAllText("$workPath/data/settings.json",('{"version":5,"uiLanguage":"zh-Hans","closeToTray":false,"appearance":"'+$Appearance+'"}'),[Text.UTF8Encoding]::new($false))
 if($LayoutFile) {

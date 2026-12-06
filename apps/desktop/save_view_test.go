@@ -361,7 +361,7 @@ func TestClearWorkbenchConfirmsAndCloses(t *testing.T) {
 	if err := tt.Click("不保存并清空"); err != nil {
 		t.Fatal(err)
 	}
-	if a.store != nil || a.snapshot != nil || a.mediaURL != "" || a.clearOpen {
+	if a.store != nil || a.snapshot != nil || a.mediaPath != "" || a.clearOpen {
 		t.Fatal("workbench not cleared")
 	}
 	tt.Frame()

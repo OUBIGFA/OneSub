@@ -16,7 +16,7 @@ func TestTaskProgressBlocksSubtitlePlayback(t *testing.T) {
 		for _, double := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/double=%t", task, double), func(t *testing.T) {
 				a := storeApp(t, navigationCues(3)...)
-				a.mediaURL, a.position, a.paused = "local-test-video", 9.4, true
+				a.mediaPath, a.position, a.paused = "local-test-video", 9.4, true
 				a.settings.SingleClickAction, a.settings.DoubleClickAction = "seek-play", "seek-play"
 				a.composeRunning = task == "compose"
 				a.translationRunning = task == "translate"
@@ -67,7 +67,7 @@ func TestTaskProgressPreservesPlayingVideo(t *testing.T) {
 		for _, action := range []string{"seek-play", "seek-pause"} {
 			t.Run(task+"/"+action, func(t *testing.T) {
 				a := storeApp(t, navigationCues(3)...)
-				a.mediaURL, a.position, a.paused = "local-test-video", 9.4, false
+				a.mediaPath, a.position, a.paused = "local-test-video", 9.4, false
 				a.composeRunning, a.translationRunning = task == "compose", task == "translate"
 				a.settings.DoubleClickAction = action
 				a.clickSubtitle(1, true, time.Now())
@@ -84,7 +84,7 @@ func TestTaskDiscardsPendingSubtitlePlayback(t *testing.T) {
 	for _, task := range []string{"compose", "translate"} {
 		t.Run(task, func(t *testing.T) {
 			a := storeApp(t, navigationCues(3)...)
-			a.mediaURL, a.position = "local-test-video", 9.4
+			a.mediaPath, a.position = "local-test-video", 9.4
 			a.settings.SingleClickAction = "seek-play"
 			now := time.Now()
 			a.clickSubtitle(1, false, now)
@@ -104,7 +104,7 @@ func TestTaskDisablesPlayerContextActionsAndRestoresThem(t *testing.T) {
 	for _, task := range []string{"compose", "translate", "recognize"} {
 		t.Run(task, func(t *testing.T) {
 			a := nativeForTest(t)
-			a.mediaURL = "local-test-video"
+			a.mediaPath = "local-test-video"
 			a.composeRunning = task == "compose"
 			a.translationRunning = task == "translate"
 			a.recognitionRunning = task == "recognize"

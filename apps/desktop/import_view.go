@@ -101,12 +101,12 @@ func (a *NativeApp) importFilesEvidence(ctx context.Context, paths []string, wor
 		if err != nil {
 			return nil, err
 		}
-		url, previewErr := a.preview.Register(loaded.Selection.Media)
+		path := loaded.Selection.Media
 		return func() {
 			a.setSnapshot(state)
 			a.loadDraft()
 			a.pending, a.candidatesOpen = &loaded, false
-			a.mediaURL = url
+			a.mediaPath = path
 			a.duration, a.frameAspect = float64(loaded.Media.DurationMs())/1000, loaded.Media.FrameAspect()
 			a.position, a.activeCue, a.paused = 0, -1, true
 			a.pendingClick, a.rowClick = nil, nil
@@ -114,9 +114,6 @@ func (a *NativeApp) importFilesEvidence(ctx context.Context, paths []string, wor
 			a.resumeFollow()
 			a.loadVideo()
 			a.showImportResult(loaded)
-			if previewErr != nil {
-				a.showError("player", previewErr.Error())
-			}
 		}, nil
 	}
 	name := selection.Subtitle
@@ -148,17 +145,14 @@ func (a *NativeApp) importFilesEvidence(ctx context.Context, paths []string, wor
 			return nil, err
 		}
 	}
-	url, previewErr := a.preview.Register(loaded.Selection.Media)
+	path := loaded.Selection.Media
 	return func() {
-		a.replaceProject(next, state, url)
+		a.replaceProject(next, state, path)
 		a.pending = &loaded
 		a.candidatesOpen = len(selection.Candidates) > 0
 		a.duration = float64(loaded.Media.DurationMs()) / 1000
 		a.frameAspect = loaded.Media.FrameAspect()
 		a.showImportResult(loaded)
-		if previewErr != nil {
-			a.showError("player", previewErr.Error())
-		}
 	}, nil
 }
 
@@ -170,7 +164,7 @@ func (a *NativeApp) showImportResult(loaded importing.Loaded) {
 
 // replaceProject switches the workbench to another project. The subtitle
 // file it came from is the saved baseline of the source track.
-func (a *NativeApp) replaceProject(next *project.Store, state project.Snapshot, url string) {
+func (a *NativeApp) replaceProject(next *project.Store, state project.Snapshot, path string) {
 	a.setPlayerFullscreen(false)
 	if a.store != nil {
 		a.store.Close()
@@ -199,7 +193,7 @@ func (a *NativeApp) replaceProject(next *project.Store, state project.Snapshot, 
 	a.markSaved(0, a.originalSubtitlePath())
 	a.markSaved(1, "")
 	a.loadDraft()
-	a.mediaURL = url
+	a.mediaPath = path
 	a.position = 0
 	a.activeCue = -1
 	a.paused = true

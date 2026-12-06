@@ -6,7 +6,7 @@
 
 <p align="center"><a href="README.md">简体中文</a> | English</p>
 
-<p align="center"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-555555" alt="Platform"> <img src="https://img.shields.io/badge/WebView2-runtime-555555" alt="WebView2"></p>
+<p align="center"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-555555" alt="Platform"></p>
 
 ## What OneSub is
 
@@ -70,7 +70,7 @@ Workflow: **Import → Transcribe → Rebuild timing → Translate and review �
 
 - **Subtitles alone**: Import subtitles without a video to edit, translate, check, and export.
 - **Media tools**: Compress video to MP4 or MKV without subtitles. Choose CPU (SVT-AV1), CPU (H.264), or GPU. Keep audio tracks and chapters without overwriting source files. Extract the first audio track to MP3, M4A, AAC, WAV, FLAC, OGG, or Opus.
-- **Consistent preview and output**: Preview real-time ASS styles with JASSUB using 9 presets, custom presets, bilingual styles, and glyph checks. Export soft subtitles (muxed) or hard subtitles (burn-in with any of the three encoding options), test a 5-second sample, or run in background.
+- **Consistent preview and output**: Preview ASS subtitle styles in real time, with 9 presets, custom presets, bilingual styles, and glyph checks. Export soft subtitles (muxed) or hard subtitles (burn-in with any of the three encoding options), test a 5-second sample, or run in background.
 - **Bilingual interface**: Switch between Chinese and English interfaces, light and dark themes, and tray mode.
 - **Storage cleanup**: Use Settings → Storage to inspect and clear caches, logs, partial downloads and past projects. Current and pending projects, source files, exports and complete models are kept.
 
@@ -101,8 +101,8 @@ Starting with 0.1.5, selection requests send only the selected source cues. Stan
 
 ## System requirements
 
-- Windows x64 (Windows 10 compatibility depends on WebView2 and bundled dependencies)
-- WebView2 runtime (the installer installs it automatically)
+- Windows x64 (Windows 10 compatibility depends on system media components and bundled dependencies)
+- Video playback uses system media components; some HEVC, AV1, and VP9 files need the corresponding system codec extensions
 - Qwen3-ASR supports GPU (auto-detected) and CPU; SenseVoiceSmall, Paraformer-zh, and Parakeet-TDT v3 run on the CPU
 
 ## Quick start

@@ -45,19 +45,6 @@ class RuntimeMaterialsTests(unittest.TestCase):
                 media_files.append({"path": name + ".exe", "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
             put("third_party/manifests/media-runtime.json", json.dumps({"licenseFile": "third_party/licenses/fixture-media.txt", "packages": [{"name": "fixture-media", "version": "9.0.2-4", "files": media_files}]}))
             put("build/output/oneasr/oneasr-cli.exe", "OneAsr fixture")
-            for name in ("jassub", "abslink", "lfa-ponyfill", "rvfc-polyfill", "throughput"):
-                put(f"apps/desktop/player/node_modules/{name}/package.json", json.dumps({"version": "1", "license": "MIT"}))
-                if name != "abslink":
-                    put(f"apps/desktop/player/node_modules/{name}/LICENSE", "Player license")
-            reviewed = put("third_party/licenses/abslink.txt", "Verified published license")
-            registered = json.loads(manifest_path.read_text(encoding="utf-8"))
-            registered["player"] = [{
-                "name": "abslink", "version": "1", "spdx": "MIT",
-                "notice": "third_party/licenses/abslink.txt",
-                "noticeSha256": hashlib.sha256(reviewed.read_bytes()).hexdigest(),
-                "source": "https://registry.npmjs.org/abslink/1",
-            }]
-            manifest_path.write_text(json.dumps(registered), encoding="utf-8")
             before = json.loads(manifest_path.read_text(encoding="utf-8"))
             version = "ffmpeg version 9.0.2\ncompiler\nconfiguration: --enable-gpl"
             with patch.object(RECORDER, "ROOT", root), patch.object(RECORDER, "LICENSES", root / "third_party/licenses"), \
@@ -75,10 +62,9 @@ class RuntimeMaterialsTests(unittest.TestCase):
             self.assertEqual(after["media"][0]["bytes"], len("pinned ffmpeg"))
             self.assertEqual(after["mediaManifest"], "third_party/manifests/media-runtime.json")
             self.assertEqual(after["mediaSource"], "https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg")
-            recorded = next(entry for entry in after["player"] if entry["name"] == "abslink")
-            self.assertEqual(recorded["notice"], "third_party/licenses/abslink.txt")
-            self.assertEqual(recorded["noticeSha256"], registered["player"][0]["noticeSha256"])
-            self.assertEqual(recorded["source"], "https://registry.npmjs.org/abslink/1")
+            self.assertEqual(after["player"], [])
+            self.assertEqual(after["wasm"], [])
+
 
 
 if __name__ == "__main__":

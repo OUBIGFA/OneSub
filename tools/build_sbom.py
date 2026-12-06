@@ -121,34 +121,14 @@ def material_components(package, manifest):
 
 
 def verified_declarations(package):
-    """Verify that reviewed player metadata and license bytes match this build."""
-    manifest = json.loads((ROOT / 'third_party/manifests/player-licenses.json').read_text('utf-8'))
-    for entry in manifest['packages']:
-        metadata = ROOT / 'apps/desktop/player/node_modules' / entry['name'] / 'package.json'
-        if hashlib.sha256(metadata.read_bytes()).hexdigest() != entry['packageMetadataSha256']:
-            raise ValueError('Player package metadata changed: ' + entry['name'])
-        notice = package / 'licenses' / Path(entry['notice']).name
-        if hashlib.sha256(notice.read_bytes()).hexdigest() != entry['noticeSha256']:
-            raise ValueError('Packaged player notice changed: ' + entry['name'])
-    binary = (package / 'OneSub.exe').read_bytes()
-    for entry in manifest['jassubSource']['wasm']:
-        asset = ROOT / 'apps/desktop/player/generated' / entry['file']
-        if hashlib.sha256(asset.read_bytes()).hexdigest() != entry['sha256']:
-            raise ValueError('JASSUB asset differs from its fixed source registration')
-    for asset in (ROOT / 'apps/desktop/player/generated').iterdir():
-        if asset.is_file() and asset.read_bytes() not in binary:
-            raise ValueError('Player asset differs from the packaged binary: ' + asset.name)
-    components = javascript_components(ROOT / 'apps/desktop/player')
-    components.extend(javascript_components(ROOT / 'workers/style-core'))
+    """Verify packaged native runtimes and the remaining style worker inputs."""
+    components = javascript_components(ROOT / 'workers/style-core')
     runtime = json.loads((ROOT / 'third_party/manifests/runtimes.json').read_text('utf-8'))
     for key in ('mygo', 'lobeMygo'):
         entry = runtime[key]
         name = entry.get('module', 'github.com/egoist/mygo')
         purl = 'pkg:golang/' + name + '@' + entry['version']
         components.append({'bom-ref': purl, 'type': 'library', 'name': name, 'version': entry['version'], 'purl': purl, 'licenses': [{'expression': entry['spdx']}], 'properties': [{'name': 'onesub:evidence', 'value': 'Pinned Go source; local build patch is registered separately'}]})
-    for entry in manifest.get('wasmLibraries', []):
-        purl = 'pkg:generic/' + entry['name'] + '@' + entry['revision']
-        components.append({'bom-ref': purl, 'type': 'library', 'name': entry['name'], 'version': entry['revision'], 'purl': purl, 'licenses': [{'expression': entry['spdx']}], 'externalReferences': [{'type': 'vcs', 'url': entry['source']}], 'properties': [{'name': 'onesub:evidence', 'value': 'Pinned build submodule of the byte-verified JASSUB source snapshot'}]})
     media = json.loads((ROOT / 'third_party/manifests/media-runtime.json').read_text('utf-8'))
     components.extend(media_components(package, media))
     material_path = ROOT / 'third_party/manifests/distribution-materials.json'

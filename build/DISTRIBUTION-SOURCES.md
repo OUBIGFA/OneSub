@@ -30,13 +30,15 @@ offer. Do not claim the installer-only Release includes these archives.
 The media archive contains pinned MSYS2 source packages. Each package retains
 its PKGBUILD, upstream source and patches. Use the recorded UCRT64 package
 versions and original MSYS2 recipes for FFmpeg and its library dependencies.
-The runtime archive contains the pinned Go module, npm, Bun, JSCOnly WebKit,
+The 0.1.0 runtime archive contains the pinned Go module, npm, Bun, JSCOnly WebKit,
 JASSUB, subtitle library, .NET, Skia and Python source/build material.
 
-JASSUB's fixed Dockerfile uses Emscripten 6.0.12. Restore its five library
+For that historical build, JASSUB's fixed Dockerfile uses Emscripten 6.0.12. Restore its five library
 submodules to the recorded revisions, then use its original build scripts
-for both WASM variants. The application source embeds these resources; it
-can be rebuilt with modified/relinked resources. Bun retains its original
+for both WASM variants. The 0.1.0 application source embeds these resources; it
+can be rebuilt with modified/relinked resources. Current builds use MyGo's
+native video/audio and the pinned media runtime's libass; they do not embed
+JASSUB or WASM player resources. Bun retains its original
 CMake recipes and the corresponding JSCOnly source export. Hardcoded Bun
 version strings are not treated as proof of actual binary linkage.
 

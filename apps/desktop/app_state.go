@@ -10,6 +10,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitlerender"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -21,12 +22,20 @@ type NativeApp struct {
 	speakers                             speakerUI
 	playerFullscreen                     bool
 	win                                  *mygo.Window
-	player                               *mygo.WebView
+	player                               *nativePlayer
+	playerLoadCancel                     context.CancelFunc
+	subtitleRenderer                     *subtitlerender.Renderer
+	subtitleBitmap                       *ui.Bitmap
+	subtitleRendering                    bool
+	subtitleFrameTime                    int64
+	subtitleFrameWidth                   int
+	subtitleFrameHeight                  int
+	subtitleTargetWidth                  int
+	subtitleEpoch                        uint64
 	tray                                 *mygo.Tray
 	store                                *project.Store
 	snapshot                             *project.Snapshot
 	worker                               subtitle.Client
-	preview                              *media.Server
 	probe, ffmpeg, resources, dataRoot   string
 	settings                             settings.Settings
 	settingsOpen                         bool
@@ -39,7 +48,7 @@ type NativeApp struct {
 	mediaGeneration                      uint64    // rejects out-of-order media load commands
 	errorShown                           string    // the error the status bar shows, since errorSince
 	errorSince                           time.Time // when it began to show
-	playerError                          string    // the page's last error code
+	playerError                          string    // last native playback error
 	rate                                 float64   // the playback speed; 0 is normal
 	loop                                 bool      // the video starts again at its end
 	busy                                 bool
@@ -80,7 +89,7 @@ type NativeApp struct {
 	afterSave                            func()
 	position, duration                   float64
 	paused                               bool
-	mediaURL                             string
+	mediaPath                            string
 	playerReady                          bool
 	previewPending                       bool
 	previewRunning                       bool
@@ -103,7 +112,7 @@ type NativeApp struct {
 	downloadedAsr                        []option // complete local ASR files; nil refreshes once
 	modelSelection                       string
 	modelOpen                            bool
-	modelRecycle                         string                 // model ID awaiting a native recycle confirmation
+	modelRecycle                         string                  // model ID awaiting a native recycle confirmation
 	routePrompt                          *missingRouteModelError // smart-routing missing model modal prompt
 	exportOpen                           bool
 	exportFormat                         string

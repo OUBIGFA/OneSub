@@ -6,8 +6,7 @@ Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Speech
 Add-Type -AssemblyName System.Drawing
-# Test actual desktop pixels: successful decoding and a running clock can
-# coexist with an invisible composition-hosted WebView.
+# Test actual desktop pixels as well as the native playback clock.
 Add-Type -ReferencedAssemblies System.Drawing @'
 using System;
 using System.Drawing;
@@ -50,7 +49,7 @@ $video=Join-Path $workPath 'pipeline.mp4'
 & ffmpeg -v error -f lavfi -i 'testsrc2=size=320x180:rate=10:duration=15' -i $voice -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac $video
 if($LASTEXITCODE -ne 0){throw 'Speech fixture creation failed'}
 $env:ONESUB_DATA_ROOT=Join-Path $workPath 'data'
-$env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $workPath 'webview'
+
 $env:XDG_RUNTIME_DIR=Join-Path $workPath 'ipc'
 if($env:XDG_RUNTIME_DIR.Length -gt 65){throw 'Use a shorter test directory for the isolated IPC socket'}
 New-Item -ItemType Directory -Path $env:ONESUB_DATA_ROOT,$env:XDG_RUNTIME_DIR | Out-Null

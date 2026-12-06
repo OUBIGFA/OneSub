@@ -20,7 +20,7 @@ $body="1`n00:00:00,000 --> 00:00:16,000`n$first`n`n2`n00:00:17,000 --> 00:00:18,
 $initialHash=(Get-FileHash $source).Hash
 $env:ONESUB_DATA_ROOT=Join-Path $workPath 'data'
 $env:XDG_RUNTIME_DIR=Join-Path $workPath 'ipc'
-$env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $workPath 'webview'
+
 if($env:XDG_RUNTIME_DIR.Length -gt 65){throw 'Use a shorter isolated IPC path'}
 New-Item -ItemType Directory $env:ONESUB_DATA_ROOT,$env:XDG_RUNTIME_DIR | Out-Null
 $prefs=@{version=5;uiLanguage='zh-Hans';appearance=$Appearance;closeToTray=$false;providerUrl=$Endpoint;providerModel='local-subtitle-tools';optimizeTimeline=$false;stripPunctuation=$false;replacePeriods=$false}

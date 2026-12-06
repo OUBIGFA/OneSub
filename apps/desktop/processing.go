@@ -86,18 +86,15 @@ func (a *NativeApp) restoreProcessing() {
 			store.Close()
 			return nil, err
 		}
-		url, previewErr := a.preview.Register(state.Manifest.MediaPath)
+		path := state.Manifest.MediaPath
 		return func() {
-			a.replaceProject(store, state, url)
+			a.replaceProject(store, state, path)
 			a.settings.Processing = pending
 			a.savedHash, a.savedPath = pending.SavedHash, pending.SavedPath
 			a.proofreadingSourceTracked = pending.SavedHash[2] != "" || pending.SavedPath[2] != ""
 			a.refreshUnsaved()
 			a.saveSettings()
 			a.status = locales.ProcessingInterrupted()
-			if previewErr != nil {
-				a.showError("player", previewErr.Error())
-			}
 		}, nil
 	})
 }

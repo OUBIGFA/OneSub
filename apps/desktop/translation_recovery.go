@@ -215,9 +215,9 @@ func (a *NativeApp) restoreTranslationProgress() {
 		if result != nil && state.Revision == task.Revision+1 && reflect.DeepEqual(state.Document, result.Document) {
 			finished = true
 		}
-		url, previewErr := a.preview.Register(state.Manifest.MediaPath)
+		path := state.Manifest.MediaPath
 		return func() {
-			a.replaceProject(store, state, url)
+			a.replaceProject(store, state, path)
 			a.taskTimes[timingTranslation] = &taskTiming{elapsed: live.elapsed, finished: true}
 			a.savedHash, a.savedPath = task.SavedHash, task.SavedPath
 			a.proofreadingSourceTracked = task.SavedHash[2] != "" || task.SavedPath[2] != ""
@@ -233,9 +233,6 @@ func (a *NativeApp) restoreTranslationProgress() {
 			} else {
 				a.settings.TranslationRecovery = ""
 				a.saveSettings()
-			}
-			if previewErr != nil {
-				a.showError("player", previewErr.Error())
 			}
 		}, nil
 	})

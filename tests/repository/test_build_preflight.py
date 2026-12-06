@@ -152,7 +152,7 @@ class BuildPreflightTests(unittest.TestCase):
         runtime.write_bytes(b"fixture-runtime")
         manifest = {"media": media, "oneasr": {"sha256": hashlib.sha256(runtime.read_bytes()).hexdigest()}}
         (self.root / "third_party/manifests/runtimes.json").write_text(json.dumps(manifest), encoding="utf-8")
-        for name in ("build-player", "build-subtitle", "build-skill-tools", "build-oneasr", "prepare-vad", "prepare-sherpa"):
+        for name in ("build-subtitle", "build-skill-tools", "build-oneasr", "prepare-vad", "prepare-sherpa"):
             (self.root / f"build/{name}.ps1").write_text("", encoding="utf-8")
         (self.root / "build/test.ps1").write_text("throw 'fixture-stop-after-build-info'\n", encoding="utf-8")
         subprocess.run(["git", "-C", str(self.root), "add", "."], check=True, capture_output=True)
