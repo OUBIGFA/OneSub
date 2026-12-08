@@ -67,7 +67,7 @@ func koreanNounForm(word, noun string) bool {
 
 func koreanConnective(word string) bool {
 	switch word {
-	case "하지만", "그러나", "그래서", "따라서", "그리고", "그러면", "그런데":
+	case "하지만", "그러나", "그래서", "따라서", "그리고", "그러면", "그런데", "및", "또는", "혹은":
 		return true
 	}
 	return false

@@ -85,3 +85,21 @@ func TestCJKSubtitleKeepsIndependentNounsAvailable(t *testing.T) {
 		}
 	}
 }
+
+func TestKoreanSubtitleKeepsCoordinatorsWithFollowingWords(t *testing.T) {
+	// Both cuts around the coordinator are timed. A speaker's pause after a
+	// list marker must not strand the marker at the end of a subtitle.
+	for _, marker := range []string{"및", "또는", "혹은"} {
+		left := "올해의 장기 관측 자료는 국립연구소 측정팀"
+		right := " 수도권에 있는 기상 관측소에서 함께 검토할 예정입니다."
+		text := left + " " + marker + right
+		cue := Cue{ID: "list", Text: text, OriginalText: text, EndMs: 9200, Words: []Word{
+			{Text: left, StartMs: 0, EndMs: 3300}, {Text: " " + marker, StartMs: 3300, EndMs: 3500}, {Text: right, StartMs: 4100, EndMs: 9200},
+		}}
+		out, err := SegmentRecognition(context.Background(), Document{Format: "srt", Cues: []Cue{cue}})
+		if err != nil || len(out.Cues) != 2 || out.Cues[0].Text != left || out.Cues[1].Text != marker+right {
+			t.Fatalf("stranded %s: %v, %v", marker, out.Cues, err)
+		}
+		assertSplitEnvelope(t, cue, out.Cues)
+	}
+}
