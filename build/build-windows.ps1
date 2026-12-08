@@ -105,6 +105,16 @@ try {
     Copy-Item (Join-Path $package "windows-amd64/onesub-setup-$version-amd64.exe") $setup -Force
     $hash=(Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
     [IO.File]::WriteAllText(($setup+'.sha256'),"$hash  $setupName`n",[Text.UTF8Encoding]::new($false))
+    # Retire older installers only after the replacement exists, and keep
+    # recovery possible through the Recycle Bin. Other release material stays.
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    $releaseDirectory = (Resolve-Path -LiteralPath $out).ProviderPath
+    Get-ChildItem -LiteralPath $releaseDirectory -File -Filter 'OneSub-*-Setup.exe*' |
+        Where-Object { $_.Name -match '^OneSub-\d+\.\d+\.\d+-Setup\.exe(?:\.sha256)?$' -and $_.Name -ne $setupName -and $_.Name -ne ($setupName + '.sha256') } |
+        ForEach-Object {
+            if ($_.DirectoryName -ne $releaseDirectory) { throw 'Installer cleanup escaped the release directory' }
+            [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($_.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin', 'ThrowException')
+        }
     Copy-Item 'build/output/build-info.json' $out -Force
     & python (Join-Path $root 'tools/build_sbom.py') --package (Join-Path $package 'windows-amd64') --output $out --work (Join-Path $package 'sbom')
     if ($LASTEXITCODE -ne 0) { throw 'Release SBOM generation failed' }
