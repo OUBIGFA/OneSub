@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +11,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 // The pinned OneAsr CLI's stage lines, in either system language, become
@@ -60,27 +63,46 @@ func TestRecognitionShowsItsStage(t *testing.T) {
 	}
 }
 
-// An error shows in the status bar for a while, then the status returns.
-func TestErrorsLeaveTheStatusBar(t *testing.T) {
-	a := nativeForTest(t)
-	a.status = "已完成"
-	a.errorText = "出错了"
-	tt := settled(a.view, 1400, 900)
-	if !tt.HasText("出错了") {
-		t.Fatal(tt.Texts())
-	}
-	tt.Advance(errorDuration - time.Second)
-	if !tt.HasText("出错了") {
-		t.Fatal("the error left too early")
-	}
-	tt.Advance(2 * time.Second)
-	if tt.HasText("出错了") || !tt.HasText("已完成") || a.errorText != "" {
-		t.Fatal("the error stayed", tt.Texts())
-	}
-	a.errorText = "出错了"
-	tt.Frame()
-	if !tt.HasText("出错了") {
-		t.Fatal("the same error, again, did not show")
+// Every worker failure keeps its actual reason visible until the operation
+// is retried or resolved; elapsed time and unrelated successes cannot hide it.
+func TestTaskFailuresKeepReasonInStatusBar(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		inLocale(t, language, func() {
+			for _, task := range []struct{ label, reason string }{
+				{"compose", "video encode: Permission denied"},
+				{"recognize", "model file is missing"},
+				{"translate", "translation service: HTTP 429"},
+			} {
+				t.Run(language+"/"+task.label, func(t *testing.T) {
+					a := nativeForTest(t)
+					a.busy = true
+					a.finishTask(task.label, nil, errors.New(task.reason))
+					tt := settled(func(c *ui.Context) { a.statusBar(c, applyStudioTheme(c)) }, 1360, 32)
+					for _, elapsed := range []time.Duration{0, 9 * time.Second, time.Hour} {
+						tt.Advance(elapsed)
+						if !tt.HasText(task.reason) || tt.HasText(locales.StatusOwnerStatus()+locales.StatusFailed()) {
+							t.Fatal("failure reason disappeared from the footer", elapsed, tt.Texts())
+						}
+					}
+					captureRedesign(t, tt, "task-failure-"+language+"-"+task.label)
+					a.finishTask("unrelated", func() {}, nil)
+					tt.Frame()
+					if !tt.HasText(task.reason) {
+						t.Fatal("unrelated success hid the failure", tt.Texts())
+					}
+					a.finishTask(task.label, func() {}, nil)
+					tt.Frame()
+					if tt.HasText(task.reason) || !tt.HasText(locales.StatusDone()) {
+						t.Fatal("successful retry kept the failure", tt.Texts())
+					}
+					a.finishTask(task.label, nil, context.Canceled)
+					tt.Frame()
+					if !tt.HasText(locales.StatusCancelled()) || a.errorText != "" {
+						t.Fatal("cancellation was reported as failure", tt.Texts())
+					}
+				})
+			}
+		})
 	}
 }
 

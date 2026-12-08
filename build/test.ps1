@@ -85,6 +85,7 @@ if ($CoreOnly) {
                 'DesignAlignment', 'InterfaceTextContrast', 'ViewsDoNotLayOutFromEarlierFrames', 'SizeExportForm', 'SizeExportEntryAndTextScaling',
                 'ElapsedTimeUsesReadableUnits', 'TaskTimingExcludesPausedAndFinishedWait',
                 'FinishTaskFreezesPreviousModuleBeforeStartingNext',
+                'TaskFailuresKeepReasonInStatusBar', 'SuccessfulRetryClearsOnlyItsError',
                 'MCPServerTools', 'MCPPreflightAvoidsExpensiveWork',
                 'MCPTranslationSavesAndResumes', 'MCPFileWorkflow',
                 'PlainTranslationTrackIsNotLabeledOptimized',

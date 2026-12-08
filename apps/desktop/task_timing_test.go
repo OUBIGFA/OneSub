@@ -29,10 +29,10 @@ func TestStatusBarShowsUsedModuleTimes(t *testing.T) {
 	a.busy, a.translationRunning = true, true
 	a.translationLive = newTranslationLive()
 	tt.Frame()
-	tt.Advance(errorDuration)
+	tt.Advance(time.Minute)
 	for _, label := range labels {
 		if !tt.HasText(label) {
-			t.Fatal("task or error expiry hid a module's elapsed time", label)
+			t.Fatal("task or persistent error hid a module's elapsed time", label)
 		}
 	}
 	bar, _ := tt.Find("状态栏")

@@ -2,7 +2,7 @@ package main
 
 // A success only dismisses an error from the same operation. Independent
 // background successes (settings autosave, player polling) must not erase an
-// unrelated failure. The status bar's existing timeout remains a fallback.
+// unrelated failure, and elapsed time does not dismiss it either.
 func (a *NativeApp) showError(scope, message string) {
 	if message == "" {
 		a.clearError(scope)
@@ -13,6 +13,6 @@ func (a *NativeApp) showError(scope, message string) {
 
 func (a *NativeApp) clearError(scope string) {
 	if a.errorScope == scope {
-		a.errorText, a.errorShown, a.errorScope = "", "", ""
+		a.errorText, a.errorScope = "", ""
 	}
 }

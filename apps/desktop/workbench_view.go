@@ -273,23 +273,9 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 // Both split sizing and the toolbar use this height in the first frame.
 const toolbarSize = 56
 
-// errorDuration is how long the status bar shows an error before it goes
-// back to the last status.
-const errorDuration = 8 * time.Second
-
-// statusBar reports the last result in caption text. An error shows in the
-// danger color, with its full text in the tooltip, for errorDuration.
+// Keep the failure reason visible until its operation clears or replaces it.
+// Elapsed time alone cannot resolve an error; long reasons remain in a tooltip.
 func (a *NativeApp) statusBar(c *ui.Context, look studio) {
-	if a.errorText != a.errorShown {
-		a.errorShown, a.errorSince = a.errorText, c.Now()
-	}
-	if a.errorText != "" {
-		if left := errorDuration - c.Now().Sub(a.errorSince); left > 0 {
-			c.After(left)
-		} else {
-			a.errorText, a.errorShown, a.errorScope = "", "", ""
-		}
-	}
 	width, _ := c.Size()
 	compact := width < em(c, 680) || a.lastOutput != "" && width < em(c, 1600)
 	original, optimized := a.subtitleCounts()
@@ -307,7 +293,7 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 	// The 24-DIP actions fit inside the 32-DIP bar with four DIP above/below.
 	// Keep the same inset for icon-only and labelled actions at every text scale.
 	ui.Row(c).Height(em(c, 32)).Shrink(0).Padding(em(c, 4), em(c, 16)).Gap(em(c, 12)).AlignItems(ui.Center).Background(look.chrome).FontSize(em(c, captionSize)).Label(locales.A11yStatusBar()).Children(func() {
-		// Reading warnings and transient results stay on the left. Track counts
+		// Reading warnings and operation results stay on the left. Track counts
 		// have a separate stable slot immediately before the output action.
 		readingHint := false
 		if !a.showsTranslationProgress() {

@@ -47,8 +47,6 @@ type NativeApp struct {
 	errorText, status                    string
 	errorScope                           string         // the operation whose error is currently displayed
 	mediaGeneration                      uint64         // rejects out-of-order media load commands
-	errorShown                           string         // the error the status bar shows, since errorSince
-	errorSince                           time.Time      // when it began to show
 	playerError                          string         // last native playback error
 	playerCodec                          *playbackCodec // a confirmed missing system decoder
 	rate                                 float64        // the playback speed; 0 is normal

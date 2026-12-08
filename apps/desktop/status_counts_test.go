@@ -46,9 +46,9 @@ func TestStatusBarCountsActualTracksAndSurvivesTasks(t *testing.T) {
 				if !footer.HasText(locales.StatusOriginalCount(3)) || !footer.HasText(locales.StatusOptimizedCount(2)) {
 					t.Fatal("task, error, tab or search hid the counts", footer.Texts())
 				}
-				footer.Advance(errorDuration + time.Second)
+				footer.Advance(time.Minute)
 				if !footer.HasText(locales.StatusOriginalCount(3)) || !footer.HasText(locales.StatusOptimizedCount(2)) {
-					t.Fatal("error timeout cleared persistent counts")
+					t.Fatal("elapsed time cleared persistent counts")
 				}
 				a.busy, a.translationRunning, a.translationLive = false, false, nil
 			}
