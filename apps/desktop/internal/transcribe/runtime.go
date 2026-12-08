@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 )
@@ -67,17 +68,70 @@ func CUDAReady(dir string) bool { return cudaPin().files().FilesPresent(dir) }
 func VerifyCUDA(ctx context.Context, dir string) error {
 	return models.Verify(ctx, cudaPin().files(), dir)
 }
-func CUDADownloadSize() int64 {
-	var size int64
+
+// A reused component stays in its original directory. Only install packages
+// whose files are missing, and always retain the pinned transcribe backend.
+func cudaPackages(needRuntime, needBLAS bool) runtimePin {
+	p := cudaPin()
+	p.Packages = nil
 	for _, pkg := range cudaPin().Packages {
-		size += pkg.Archive.Size
+		if !needRuntime && strings.HasPrefix(pkg.Archive.Name, "cuda_cudart-") {
+			continue
+		}
+		if !needBLAS && strings.HasPrefix(pkg.Archive.Name, "libcublas-") {
+			continue
+		}
+		p.Packages = append(p.Packages, pkg)
+	}
+	return p
+}
+func VerifyCUDABackend(ctx context.Context, dir string) error {
+	return models.Verify(ctx, cudaPackages(false, false).files(), dir)
+}
+
+// Compare each file against its own directory when the libraries are split.
+func PinnedCUDAFiles(ctx context.Context, files CUDAFiles) bool {
+	if !files.Complete() {
+		return false
+	}
+	for _, path := range files.Paths() {
+		if !pinnedCUDAFile(ctx, path) {
+			return false
+		}
+	}
+	return true
+}
+func pinnedCUDAFile(ctx context.Context, path string) bool {
+	for _, pkg := range cudaPin().Packages {
+		for _, member := range pkg.Members {
+			f := member.File
+			if strings.EqualFold(f.Name, filepath.Base(path)) {
+				return models.Verify(ctx, models.Model{Files: []models.File{f}}, filepath.Dir(path)) == nil
+			}
+		}
+	}
+	return false
+}
+func (pkg runtimePackage) files() models.Model {
+	var m models.Model
+	for _, member := range pkg.Members {
+		m.Files = append(m.Files, member.File)
+	}
+	return m
+}
+func CUDAMissingDownload(ctx context.Context, dir string, external CUDAFiles) int64 {
+	var size int64
+	for _, pkg := range cudaPackages(external.Runtime == "", external.BLAS == "" || external.BLASLt == "").Packages {
+		if models.Verify(ctx, pkg.files(), dir) != nil {
+			size += pkg.Archive.Size
+		}
 	}
 	return size
 }
 
-// InstallCUDA is an explicit user action. Recognition never starts a download.
-func InstallCUDA(ctx context.Context, client *http.Client, dir, bundled string, progress func(models.Progress)) error {
-	return cudaPin().install(ctx, client, dir, bundled, progress)
+// Recognition never calls the downloader. External files are read-only inputs.
+func InstallCUDA(ctx context.Context, client *http.Client, dir, bundled string, progress func(models.Progress), reuse CUDAFiles) error {
+	return cudaPackages(reuse.Runtime == "", reuse.BLAS == "" || reuse.BLASLt == "").install(ctx, client, dir, bundled, progress)
 }
 
 func (p runtimePin) install(ctx context.Context, client *http.Client, dir, bundled string, progress func(models.Progress)) error {
@@ -96,11 +150,7 @@ func (p runtimePin) install(ctx context.Context, client *http.Client, dir, bundl
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		m := models.Model{}
-		for _, member := range pkg.Members {
-			m.Files = append(m.Files, member.File)
-		}
-		if err := models.Verify(ctx, m, dir); err != nil {
+		if err := models.Verify(ctx, pkg.files(), dir); err != nil {
 			if err = models.Download(ctx, client, models.Model{Files: []models.File{pkg.Archive}}, cache, func(v models.Progress) {
 				progress(models.Progress{Done: completed + v.Done, Total: total, Stage: v.Stage})
 			}); err != nil {

@@ -1400,8 +1400,18 @@
   "modelFileMissing": "Missing",
   "cohereCudaDownload": "Download CUDA support",
   "cohereCudaRepair": "Check and repair CUDA",
-  "cohereCudaReady": "CUDA support ready",
-  "cohereCudaSize": "Optional download: {size}",
+  "cohereCudaScanning": "Checking local CUDA libraries",
+  "cohereCudaReuse": "Using CUDA 12 from {source}",
+  "@cohereCudaReuse": {"placeholders": {"source": {"type": "String"}}},
+  "cohereCudaOtherMajor": "CUDA 13 · {source}",
+  "@cohereCudaOtherMajor": {"placeholders": {"source": {"type": "String"}}},
+  "cohereCudaMajorNeeded": "This backend requires CUDA 12",
+  "cohereCudaFound": "Found CUDA 12 libraries in {source}",
+  "@cohereCudaFound": {"placeholders": {"source": {"type": "String"}}},
+  "cohereCudaFailed": "CUDA check failed",
+  "cohereCudaRescan": "Check again",
+  "cohereCudaFolder": "Choose CUDA folder",
+  "cohereCudaSize": "Download size: {size}",
   "@cohereCudaSize": {
     "placeholders": {
       "size": {

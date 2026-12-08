@@ -19,3 +19,11 @@ the runtime in versioned user data. It reuses the bundled patched inference DLL
 and VC runtime; it does not download a compiler or full CUDA Toolkit. The unused
 second Vulkan backend and nvBLAS DLL are not extracted. The generated downloader
 catalog comes from the same manifest through `tools/generate_transcribe_runtime.py`.
+
+Before offering a download, the app checks local CUDA 12 libraries against the
+pinned redistributables, official NVIDIA Windows wheel hashes, or an NVIDIA
+Authenticode signature. `tools/import_cuda_wheel_hashes.py` refreshes the offline
+catalog from the Windows wheel RECORDs for `nvidia-cuda-runtime-cu12` and
+`nvidia-cublas-cu12` on PyPI. Each entry identifies its source wheel and archive
+SHA-256. A worker loads the selected paths and checks GPU availability. Split
+cuBLAS and cuBLAS Lt files must match a pair from the same published build.

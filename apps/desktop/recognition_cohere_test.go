@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/transcribe"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -119,16 +121,24 @@ func TestCohereCUDAIsOptional(t *testing.T) {
 			}
 			a.settings.CohereBackend = "cuda"
 			view = settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 400, 1800)
+			if !view.HasText(locales.CohereCudaScanning()) || view.HasText(locales.CohereCudaDownload()) {
+				t.Fatal("download offered before discovery", view.Texts())
+			}
+			render := func() *ui.Tester {
+				return settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 400, 1800)
+			}
+			a.cudaScan.status = &cohereCUDAStatus{Download: 12345}
+			view = render()
 			if _, found := view.AccessByRole(ui.RoleButton, locales.CohereCudaDownload()); !found {
 				t.Fatal(view.Texts())
 			}
-			captureRedesign(t, view, "cohere-cuda-"+language)
-			if err := a.toolset().checkCohereCUDA(context.Background()); err == nil || err.Error() != locales.CohereCudaNeeded() {
-				t.Fatal(err)
+			captureRedesign(t, view, "cohere-cuda-missing-"+language)
+			a.cudaScan.status = &cohereCUDAStatus{Ready: true, Files: transcribe.CUDAFiles{Source: "LM Studio"}, Sources13: []string{"Ollama", "ComfyUI"}}
+			view = render()
+			if !view.HasText(locales.CohereCudaReuse("LM Studio")) || view.HasText(locales.CohereCudaDownload()) || !view.HasText(locales.CohereCudaFolder()) {
+				t.Fatal(view.Texts())
 			}
-			if got := a.toolset().cohereRuntime("cpu"); got != filepath.Join(a.resources, "transcribe", "cpu-vulkan") {
-				t.Fatal(got)
-			}
+			captureRedesign(t, view, "cohere-cuda-local-"+language)
 		})
 	}
 }
@@ -141,6 +151,7 @@ func TestCohereRealModel(t *testing.T) {
 	prefs := settings.Default()
 	prefs.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
 	prefs.CohereBackend = "cpu"
+	prefs.CohereCUDAFolder = os.Getenv("ONESUB_COHERE_TEST_CUDA_FOLDER")
 	if id := os.Getenv("ONESUB_COHERE_TEST_MODEL_ID"); id != "" {
 		prefs.AsrModel = id
 	}
@@ -171,6 +182,12 @@ func TestCohereRealModel(t *testing.T) {
 	duration := pcm.length / pcmBytesPerMs
 	pcm.Close()
 	tools := toolset{resources: os.Getenv("ONESUB_COHERE_TEST_RESOURCES"), dataRoot: os.Getenv("ONESUB_COHERE_TEST_DATA")}
+	if wanted := os.Getenv("ONESUB_COHERE_TEST_CUDA_RUNTIME"); wanted != "" {
+		state, err := tools.findCohereCUDA(context.Background(), prefs.CohereCUDAFolder)
+		if err != nil || !state.Ready || !strings.EqualFold(state.Files.Runtime, wanted) {
+			t.Fatal("selected CUDA runtime", state, err)
+		}
+	}
 	for _, mode := range []string{"verbatim", "clean"} {
 		prefs.CohereMode = mode
 		cues, err := tools.recognizeCohere(context.Background(), prefs, model, modelDir, wav, t.TempDir(), []speechRegion{{0, duration}}, func(recognitionStep) {})

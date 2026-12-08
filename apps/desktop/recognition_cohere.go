@@ -24,11 +24,6 @@ func cohereSelected(id string) bool {
 }
 
 func (t toolset) recognizeWithCohere(ctx context.Context, prefs settings.Settings, model models.Model, dir, vad, source string, step func(recognitionStep)) (srt string, words []byte, cleanup func(), err error) {
-	if prefs.CohereBackend == "cuda" {
-		if err = t.checkCohereCUDA(ctx); err != nil {
-			return
-		}
-	}
 	scratch, err := os.MkdirTemp(t.worker.Scratch, "cohere-")
 	if err != nil {
 		return
@@ -97,12 +92,23 @@ func (t toolset) recognizeCohere(ctx context.Context, prefs settings.Settings, m
 	if err != nil {
 		return nil, err
 	}
-	runtimeDir := t.cohereRuntime(prefs.CohereBackend)
+	runtimeDir := t.cohereCPU()
+	var cuda *transcribe.CUDAFiles
+	if prefs.CohereBackend == "cuda" {
+		status, err := t.findCohereCUDA(ctx, prefs.CohereCUDAFolder)
+		if err != nil {
+			return nil, err
+		}
+		if !status.Ready {
+			return nil, status.needed()
+		}
+		runtimeDir, cuda = status.Directory, &status.Files
+	}
 	self, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	request := cohereRequest{Model: rel, Audio: wav, Backend: prefs.CohereBackend, Language: prefs.Language, Mode: prefs.CohereMode, Regions: regions}
+	request := cohereRequest{CUDA: cuda, Model: rel, Audio: wav, Backend: prefs.CohereBackend, Language: prefs.Language, Mode: prefs.CohereMode, Regions: regions}
 	data, err := json.Marshal(request)
 	if err != nil {
 		return nil, err

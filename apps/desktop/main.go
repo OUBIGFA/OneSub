@@ -28,6 +28,13 @@ var icons = map[string]*ui.SVG{}
 var BuildNumber = "native-development"
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "cohere-probe" {
+		if err := runCohereProbe(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "cohere" {
 		if err := runCohere(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)

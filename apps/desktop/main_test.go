@@ -22,6 +22,13 @@ import (
 var testLocale = "zh-Hans"
 
 func TestMain(m *testing.M) {
+	if len(os.Args) == 2 && os.Args[1] == "cohere-probe" {
+		if err := runCohereProbe(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "cohere" {
 		if err := runCohere(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)

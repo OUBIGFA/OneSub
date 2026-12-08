@@ -1189,8 +1189,18 @@
   "modelFileMissing": "未下载",
   "cohereCudaDownload": "下载 CUDA 支持",
   "cohereCudaRepair": "检查并修复 CUDA",
-  "cohereCudaReady": "CUDA 支持已就绪",
-  "cohereCudaSize": "可选下载：{size}",
+  "cohereCudaScanning": "正在检测本机 CUDA 运行库",
+  "cohereCudaReuse": "复用 {source} 的 CUDA 12 运行库",
+  "@cohereCudaReuse": {"placeholders": {"source": {"type": "String"}}},
+  "cohereCudaOtherMajor": "CUDA 13 · {source}",
+  "@cohereCudaOtherMajor": {"placeholders": {"source": {"type": "String"}}},
+  "cohereCudaMajorNeeded": "当前后端需要 CUDA 12",
+  "cohereCudaFound": "已找到 {source} 的 CUDA 12 运行库",
+  "@cohereCudaFound": {"placeholders": {"source": {"type": "String"}}},
+  "cohereCudaFailed": "CUDA 验证失败",
+  "cohereCudaRescan": "重新检测",
+  "cohereCudaFolder": "选择 CUDA 目录",
+  "cohereCudaSize": "需下载 {size}",
   "@cohereCudaSize": {
     "placeholders": {
       "size": {

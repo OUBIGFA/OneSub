@@ -1,10 +1,11 @@
 package transcribe
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -62,17 +63,6 @@ type library struct {
 }
 
 func loadLibrary(dir string) (*library, error) {
-	// ggml loads its backend modules after transcribe.dll. Pin CUDA's sibling
-	// dependencies first because that later LoadLibrary call does not inherit
-	// this call's DLL_LOAD_DIR search flag.
-	for _, name := range []string{"cudart64_12.dll", "cublasLt64_12.dll", "cublas64_12.dll"} {
-		path := filepath.Join(dir, name)
-		if _, err := os.Stat(path); err == nil {
-			if _, err = windows.LoadLibraryEx(path, 0, windows.LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|windows.LOAD_LIBRARY_SEARCH_DEFAULT_DIRS); err != nil {
-				return nil, err
-			}
-		}
-	}
 	handle, err := windows.LoadLibraryEx(filepath.Join(dir, "transcribe.dll"), 0, windows.LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|windows.LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)
 	if err != nil {
 		return nil, err
@@ -135,7 +125,15 @@ type Recognizer struct {
 	language       []byte
 }
 
-func Open(directory, modelPath, backend, language, mode string) (*Recognizer, error) {
+func Open(directory, modelPath, backend, language, mode string, external *CUDAFiles) (*Recognizer, error) {
+	if backend == "cuda" {
+		if external == nil {
+			return nil, fmt.Errorf("CUDA libraries not selected")
+		}
+		if _, err := loadCUDA(*external); err != nil {
+			return nil, err
+		}
+	}
 	api, err := loadLibrary(directory)
 	if err != nil {
 		return nil, err
@@ -191,6 +189,112 @@ func Open(directory, modelPath, backend, language, mode string) (*Recognizer, er
 	}
 	ok = true
 	return r, nil
+}
+
+func validateCUDAPaths(files CUDAFiles) error {
+	if files.Major != 12 {
+		return fmt.Errorf("transcribe.cpp v0.6.0 CUDA backend requires CUDA 12; found CUDA %d", files.Major)
+	}
+	for i, path := range files.Paths() {
+		if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Base(path), cudaNames(12)[i]) || !amd64DLL(path) {
+			return fmt.Errorf("invalid CUDA library: %s", path)
+		}
+	}
+
+	return nil
+}
+
+// Load only verified libraries by absolute path. The CUDA runtime and BLAS Lt
+// are preloaded before BLAS, so dependencies can resolve across installations.
+// These handles live for the lifetime of the dedicated worker process.
+func loadCUDA(files CUDAFiles) ([]windows.Handle, error) {
+	if err := validateCUDAPaths(files); err != nil {
+		return nil, err
+	}
+	paths := files.Paths()
+	var hashes [3]string
+	for i, path := range paths {
+		name, err := windows.UTF16PtrFromString(path)
+		if err != nil {
+			return nil, err
+		}
+		// Keep all three files read-only while checking and mapping the set.
+		lock, err := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+		if err != nil {
+			return nil, err
+		}
+		defer windows.CloseHandle(lock)
+		digest, trusted := trustedCUDAIdentity(context.Background(), path)
+		if !trusted {
+			return nil, fmt.Errorf("unverified NVIDIA library: %s", filepath.Base(path))
+		}
+		hashes[i] = digest
+	}
+	if !strings.EqualFold(filepath.Dir(files.BLAS), filepath.Dir(files.BLASLt)) && !nvidiaDLLs.pairs[[2]string{hashes[2], hashes[1]}] {
+		return nil, fmt.Errorf("cuBLAS and cuBLASLt must belong to the same distribution")
+	}
+	var handles []windows.Handle
+	for _, path := range paths {
+		h, err := windows.LoadLibraryEx(path, 0, windows.LOAD_LIBRARY_SEARCH_SYSTEM32)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+		}
+		handles = append(handles, h)
+	}
+	return handles, nil
+}
+
+// The probe runs in a disposable worker so a rejected candidate cannot leave
+// DLLs mapped and affect the next choice or the desktop process.
+func ProbeCUDA(dir string, files CUDAFiles) error {
+	handles, err := loadCUDA(files)
+	if err != nil {
+		return err
+	}
+	bind := func(h windows.Handle, name string, fn any) error {
+		p, err := windows.GetProcAddress(h, name)
+		if err == nil {
+			purego.RegisterFunc(fn, p)
+		}
+		return err
+	}
+	var version func(*int32) int32
+	var count func(*int32) int32
+	if err := bind(handles[0], "cudaRuntimeGetVersion", &version); err != nil {
+		return err
+	}
+	if err := bind(handles[0], "cudaGetDeviceCount", &count); err != nil {
+		return err
+	}
+	var v, n int32
+	if code := version(&v); code != 0 || v/1000 != 12 {
+		return fmt.Errorf("CUDA runtime version rejected: %d (%d)", v, code)
+	}
+	if code := count(&n); code != 0 || n == 0 {
+		return fmt.Errorf("CUDA device unavailable: %d (%d)", n, code)
+	}
+	if dir != "" {
+		api, err := loadLibrary(dir)
+		if err != nil {
+			return err
+		}
+		defer api.close()
+		path, err := windows.BytePtrFromString(dir)
+		if err != nil {
+			return err
+		}
+		if err = api.check(api.initBackends(path)); err != nil {
+			return err
+		}
+		var available func(int32) bool
+		if err = bind(api.handle, "transcribe_backend_available", &available); err != nil {
+			return err
+		}
+		if !available(5) {
+			return fmt.Errorf("transcribe CUDA backend cannot use the detected libraries")
+		}
+	}
+	return nil
 }
 func (r *Recognizer) Close() {
 	if r.session != 0 {

@@ -58,7 +58,7 @@ func TestCUDARealInstall(t *testing.T) {
 	}
 	client := &http.Client{Transport: &http.Transport{Proxy: func(*http.Request) (*url.URL, error) { return nil, fmt.Errorf("unexpected network request") }}}
 	for range 2 {
-		if err := InstallCUDA(context.Background(), client, dir, bundled, func(models.Progress) {}); err != nil {
+		if err := InstallCUDA(context.Background(), client, dir, bundled, func(models.Progress) {}, CUDAFiles{}); err != nil {
 			t.Fatal(err)
 		}
 	}

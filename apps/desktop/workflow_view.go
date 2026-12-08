@@ -143,7 +143,12 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 				return idSelect(c, &a.settings.CohereMode, []option{{"verbatim", locales.CohereVerbatim()}, {"clean", locales.CohereClean()}}).Label(locales.CohereMode()).Tooltip(locales.CohereModeHint()).Disabled(a.busy).OnChange(a.saveSettings)
 			})
 			designField(c, locales.SettingsBackend(), func() ui.Element {
-				return idSelect(c, &a.settings.CohereBackend, []option{{"auto", locales.BackendAuto()}, {"cpu", "CPU"}, {"vulkan", "Vulkan"}, {"cuda", "CUDA"}}).Label(locales.SettingsBackend()).Disabled(a.busy).OnChange(a.saveSettings)
+				return idSelect(c, &a.settings.CohereBackend, []option{{"auto", locales.BackendAuto()}, {"cpu", "CPU"}, {"vulkan", "Vulkan"}, {"cuda", "CUDA"}}).Label(locales.SettingsBackend()).Disabled(a.busy).OnChange(func() {
+					a.saveSettings()
+					if a.settings.CohereBackend == "cuda" {
+						a.refreshCohereCUDA()
+					}
+				})
 			})
 			if a.settings.CohereBackend == "cuda" {
 				a.cohereCUDAView(c)

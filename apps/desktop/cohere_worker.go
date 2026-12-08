@@ -12,12 +12,13 @@ import (
 )
 
 type cohereRequest struct {
-	Model    string         `json:"model"`
-	Backend  string         `json:"backend"`
-	Language string         `json:"language"`
-	Mode     string         `json:"mode"`
-	Audio    string         `json:"audio"`
-	Regions  []speechRegion `json:"regions"`
+	CUDA     *transcribe.CUDAFiles `json:"cuda,omitempty"`
+	Model    string                `json:"model"`
+	Backend  string                `json:"backend"`
+	Language string                `json:"language"`
+	Mode     string                `json:"mode"`
+	Audio    string                `json:"audio"`
+	Regions  []speechRegion        `json:"regions"`
 }
 
 // runCohere owns the DLL/model in a windowless child. One model load serves all
@@ -35,7 +36,7 @@ func runCohere(args []string) error {
 		return err
 	}
 	defer pcm.Close()
-	r, err := transcribe.Open(args[0], request.Model, request.Backend, request.Language, request.Mode)
+	r, err := transcribe.Open(args[0], request.Model, request.Backend, request.Language, request.Mode, request.CUDA)
 	if err != nil {
 		return err
 	}
@@ -64,6 +65,14 @@ func runCohere(args []string) error {
 		}
 	}
 	return nil
+}
+
+func runCohereProbe() error {
+	var request cohereProbeRequest
+	if err := json.NewDecoder(io.LimitReader(os.Stdin, 64*1024)).Decode(&request); err != nil {
+		return err
+	}
+	return transcribe.ProbeCUDA(request.Directory, request.Files)
 }
 
 func coherePCMRange(region speechRegion, length int64) (int64, int64, error) {
