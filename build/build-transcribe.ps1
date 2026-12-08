@@ -36,6 +36,7 @@ if ($Force -or -not (Same-File $binary $pin.localBuild)) {
 }
 foreach ($lane in @('cpu-vulkan','cuda')) {
     $destination = Join-Path $root "build/output/transcribe/$lane/transcribe.dll"
+    if (-not (Test-Path -LiteralPath (Split-Path $destination -Parent))) { continue }
     if (-not (Same-File $destination $pin.localBuild)) { Copy-Item -LiteralPath $binary -Destination $destination -Force }
 }
 Write-Output 'Verified transcribe.cpp v0.6.0 with CJK timestamp patch'

@@ -11,3 +11,11 @@ Only `transcribe.dll` is rebuilt with `build/build-transcribe.ps1`; the official
 OneSub loads the C API in an isolated child process per recognition task and reuses a model/session across speech regions. The parent owns cancellation and validates result order, exact text coverage and timestamps. Native verbatim/clean, automatic or explicit language, long-form processing and word timing feed the same subtitle segmentation and output path as existing engines. Optional CTC realignment is off by default and uses the existing OneAsr `align` command without changing recognized text.
 
 Source archives, model weights, build directories and test logs stay outside Git. Windows desktop or installation acceptance is not implied by model inference tests.
+
+The default installer includes only CPU/Vulkan. CUDA is an explicit optional
+download from the pinned upstream and NVIDIA URLs. The application checks the
+archive and extracted file hashes, preserves the upstream licenses, and stores
+the runtime in versioned user data. It reuses the bundled patched inference DLL
+and VC runtime; it does not download a compiler or full CUDA Toolkit. The unused
+second Vulkan backend and nvBLAS DLL are not extracted. The generated downloader
+catalog comes from the same manifest through `tools/generate_transcribe_runtime.py`.

@@ -107,6 +107,32 @@ func TestCohereNativeControlsPersist(t *testing.T) {
 	}
 }
 
+func TestCohereCUDAIsOptional(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		inLocale(t, language, func() {
+			a := nativeForTest(t)
+			a.settings.RecognitionMode = recognitionManual
+			a.settings.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
+			view := settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 400, 1800)
+			if view.HasText(locales.CohereCudaDownload()) {
+				t.Fatal("default backend requested CUDA")
+			}
+			a.settings.CohereBackend = "cuda"
+			view = settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 400, 1800)
+			if _, found := view.AccessByRole(ui.RoleButton, locales.CohereCudaDownload()); !found {
+				t.Fatal(view.Texts())
+			}
+			captureRedesign(t, view, "cohere-cuda-"+language)
+			if err := a.toolset().checkCohereCUDA(context.Background()); err == nil || err.Error() != locales.CohereCudaNeeded() {
+				t.Fatal(err)
+			}
+			if got := a.toolset().cohereRuntime("cpu"); got != filepath.Join(a.resources, "transcribe", "cpu-vulkan") {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
 func TestCohereRealModel(t *testing.T) {
 	modelDir, wav := os.Getenv("ONESUB_COHERE_TEST_MODEL"), os.Getenv("ONESUB_COHERE_TEST_WAV")
 	if modelDir == "" || wav == "" {
@@ -144,7 +170,7 @@ func TestCohereRealModel(t *testing.T) {
 	}
 	duration := pcm.length / pcmBytesPerMs
 	pcm.Close()
-	tools := toolset{resources: os.Getenv("ONESUB_COHERE_TEST_RESOURCES")}
+	tools := toolset{resources: os.Getenv("ONESUB_COHERE_TEST_RESOURCES"), dataRoot: os.Getenv("ONESUB_COHERE_TEST_DATA")}
 	for _, mode := range []string{"verbatim", "clean"} {
 		prefs.CohereMode = mode
 		cues, err := tools.recognizeCohere(context.Background(), prefs, model, modelDir, wav, t.TempDir(), []speechRegion{{0, duration}}, func(recognitionStep) {})

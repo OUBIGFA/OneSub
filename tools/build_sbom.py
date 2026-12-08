@@ -133,6 +133,8 @@ def verified_declarations(package):
     components.extend(media_components(package, media))
     transcribe = json.loads((ROOT / 'third_party/manifests/transcribe-cpp.json').read_text('utf-8'))
     for entry in transcribe['packages'] + transcribe['redistributables']:
+        if entry['lane'] != 'cpu-vulkan':
+            continue
         for file in entry['files']:
             expected = transcribe['localBuild'] if file['path'] == 'transcribe.dll' else file
             binary = package / 'transcribe' / entry['lane'] / file['path']
@@ -142,12 +144,9 @@ def verified_declarations(package):
                        'licenses': [{'expression': 'MIT'}], 'hashes': [{'alg': 'SHA-256', 'content': transcribe['localBuild']['sha256']}],
                        'externalReferences': [{'type': 'vcs', 'url': transcribe['repository']}, {'type': 'distribution', 'url': transcribe['sourceArchive']['url']}],
                        'properties': [{'name': 'onesub:patch-sha256', 'value': transcribe['patch']['sha256']} ]})
-    for entry in transcribe['redistributables']:
-        components.append({'bom-ref': 'onesub:' + entry['name'], 'type': 'library', 'name': entry['name'], 'version': entry['version'],
-                           'licenses': [{'license': {'name': entry['license']}}],
-                           'externalReferences': [{'type': 'distribution', 'url': entry['url']}],
-                           'hashes': [{'alg': 'SHA-256', 'content': entry['sha256']}]})
-    for lane in ('cpu-vulkan', 'cuda'):
+    if (package / 'transcribe/cuda').exists():
+        raise ValueError('Optional CUDA runtime was included in the installer')
+    for lane in ('cpu-vulkan',):
         for entry in transcribe['msvcRuntime']['files']:
             if hashlib.sha256((package / 'transcribe' / lane / entry['path']).read_bytes()).hexdigest() != entry['sha256']:
                 raise ValueError('Visual C++ runtime changed: ' + entry['path'])

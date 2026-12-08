@@ -16,6 +16,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/transcribe"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/videoencoding"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -45,6 +46,7 @@ type mcpModel struct {
 }
 type capabilitiesOut struct {
 	CohereRuntime         bool       `json:"cohere_runtime"`
+	CohereCUDAReady       bool       `json:"cohere_cuda_ready"`
 	CohereMode            string     `json:"cohere_mode"`
 	CohereBackend         string     `json:"cohere_backend"`
 	CohereRealign         bool       `json:"cohere_realign"`
@@ -69,11 +71,11 @@ func (s mcpServer) capabilities(ctx context.Context, req *mcp.CallToolRequest, _
 	}
 	available := func(path string) bool { info, err := os.Stat(path); return err == nil && info.Mode().IsRegular() }
 	out := capabilitiesOut{SubtitleWorker: available(s.tools.worker.Executable), StyleWorker: available(s.tools.styles.Executable), MediaTools: available(s.tools.ffmpeg) && available(s.probePath()), TranslationConfigured: prefs.ProviderURL != "" && prefs.ProviderModel != "", TranslationModel: prefs.ProviderModel, TargetLanguage: prefs.TargetLanguage, RecognitionMode: prefs.RecognitionMode, RecognitionModel: prefs.AsrModel, Models: []mcpModel{}, SubtitleFormats: []string{"srt", "vtt", "ass", "ssa"}, ComposeModes: []string{"soft", "hard"}}
-	lane := "cpu-vulkan"
+	out.CohereCUDAReady = transcribe.CUDAReady(s.tools.cohereRuntime("cuda"))
+	out.CohereRuntime = available(filepath.Join(s.tools.cohereRuntime(prefs.CohereBackend), "transcribe.dll"))
 	if prefs.CohereBackend == "cuda" {
-		lane = "cuda"
+		out.CohereRuntime = out.CohereCUDAReady
 	}
-	out.CohereRuntime = available(filepath.Join(s.tools.resources, "transcribe", lane, "transcribe.dll"))
 	out.CohereMode, out.CohereBackend, out.CohereRealign = prefs.CohereMode, prefs.CohereBackend, prefs.CohereRealign
 	for _, model := range models.Catalog() {
 		if model.Kind == "asr" || model.Kind == "diarization" {

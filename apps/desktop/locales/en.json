@@ -1397,5 +1397,17 @@
   "modelLangCtcAligner": "Multilingual forced alignment",
   "modelFilePresent": "Ready",
   "modelFilePartial": "Incomplete",
-  "modelFileMissing": "Missing"
+  "modelFileMissing": "Missing",
+  "cohereCudaDownload": "Download CUDA support",
+  "cohereCudaRepair": "Check and repair CUDA",
+  "cohereCudaReady": "CUDA support ready",
+  "cohereCudaSize": "Optional download: {size}",
+  "@cohereCudaSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "cohereCudaNeeded": "Download CUDA support in the Cohere recognition settings, or select CPU or Vulkan"
 }

@@ -93,7 +93,14 @@ file replacement and byte progress. It does not modify an installed OneSub.
 ## Local OneAsr runtime
 
 The Cohere engines use `tools/prepare_transcribe.py` to verify the pinned
-transcribe.cpp v0.6.0 Windows packages and CUDA 12.8 redistribution DLLs.
+transcribe.cpp v0.6.0 CPU/Vulkan Windows package. CUDA support is an optional
+download in the Cohere recognition controls, with resumable official archives,
+size/SHA-256 verification and retained licenses. It lives under the user's
+`runtimes` directory and survives application updates. The installer contains
+only `build/output/transcribe-bundled/transcribe`; CUDA test caches are excluded.
+Use `tools/prepare_transcribe.py --with-cuda` only for local CUDA development.
+Regenerate `internal/transcribe/runtime_cuda.json` with
+`tools/generate_transcribe_runtime.py` when its source manifest changes.
 `build-transcribe.ps1` reuses the recorded local inference DLL or builds the
 registered CJK byte-timestamp fix against the pinned source archive. The
 upstream ggml CPU/Vulkan/CUDA backend DLLs are unchanged. Models remain separate

@@ -24,6 +24,11 @@ func cohereSelected(id string) bool {
 }
 
 func (t toolset) recognizeWithCohere(ctx context.Context, prefs settings.Settings, model models.Model, dir, vad, source string, step func(recognitionStep)) (srt string, words []byte, cleanup func(), err error) {
+	if prefs.CohereBackend == "cuda" {
+		if err = t.checkCohereCUDA(ctx); err != nil {
+			return
+		}
+	}
 	scratch, err := os.MkdirTemp(t.worker.Scratch, "cohere-")
 	if err != nil {
 		return
@@ -92,11 +97,7 @@ func (t toolset) recognizeCohere(ctx context.Context, prefs settings.Settings, m
 	if err != nil {
 		return nil, err
 	}
-	lane := "cpu-vulkan"
-	if prefs.CohereBackend == "cuda" {
-		lane = "cuda"
-	}
-	runtimeDir := filepath.Join(t.resources, "transcribe", lane)
+	runtimeDir := t.cohereRuntime(prefs.CohereBackend)
 	self, err := os.Executable()
 	if err != nil {
 		return nil, err

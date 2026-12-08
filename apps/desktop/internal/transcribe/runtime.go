@@ -1,0 +1,256 @@
+package transcribe
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"compress/gzip"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
+)
+
+// Generated from the same checksum manifest used to verify bundled DLLs.
+// Only official CUDA archives are fetched; the patched inference DLL and CRT
+// are reused from this app's CPU/Vulkan runtime.
+//
+//go:embed runtime_cuda.json
+var cudaJSON []byte
+
+type runtimeMember struct {
+	File   models.File `json:"file"`
+	Member string      `json:"member"`
+}
+type runtimePackage struct {
+	Archive models.File     `json:"archive"`
+	Members []runtimeMember `json:"members"`
+}
+type runtimePin struct {
+	Directory string           `json:"directory"`
+	Packages  []runtimePackage `json:"packages"`
+	Bundled   []models.File    `json:"bundled"`
+}
+
+var pinnedCUDA = func() runtimePin {
+	var pin runtimePin
+	if err := json.Unmarshal(cudaJSON, &pin); err != nil {
+		panic(err)
+	}
+	return pin
+}()
+
+func cudaPin() runtimePin { return pinnedCUDA }
+
+func (p runtimePin) files() models.Model {
+	m := models.Model{Files: append([]models.File{}, p.Bundled...)}
+	for _, pkg := range p.Packages {
+		for _, member := range pkg.Members {
+			m.Files = append(m.Files, member.File)
+		}
+	}
+	return m
+}
+
+// CUDAPath is versioned by the exact runtime/patch identity, so upgrades cannot
+// reuse a half-compatible DLL set. It is outside the installation directory.
+func CUDAPath(dataRoot string) string {
+	return filepath.Join(dataRoot, "runtimes", cudaPin().Directory)
+}
+func CUDAReady(dir string) bool { return cudaPin().files().FilesPresent(dir) }
+func VerifyCUDA(ctx context.Context, dir string) error {
+	return models.Verify(ctx, cudaPin().files(), dir)
+}
+func CUDADownloadSize() int64 {
+	var size int64
+	for _, pkg := range cudaPin().Packages {
+		size += pkg.Archive.Size
+	}
+	return size
+}
+
+// InstallCUDA is an explicit user action. Recognition never starts a download.
+func InstallCUDA(ctx context.Context, client *http.Client, dir, bundled string, progress func(models.Progress)) error {
+	return cudaPin().install(ctx, client, dir, bundled, progress)
+}
+
+func (p runtimePin) install(ctx context.Context, client *http.Client, dir, bundled string, progress func(models.Progress)) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := models.Verify(ctx, p.files(), dir); err == nil {
+		return nil
+	}
+	var total, completed int64
+	for _, pkg := range p.Packages {
+		total += pkg.Archive.Size
+	}
+	cache := filepath.Join(dir, ".downloads")
+	for _, pkg := range p.Packages {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		m := models.Model{}
+		for _, member := range pkg.Members {
+			m.Files = append(m.Files, member.File)
+		}
+		if err := models.Verify(ctx, m, dir); err != nil {
+			if err = models.Download(ctx, client, models.Model{Files: []models.File{pkg.Archive}}, cache, func(v models.Progress) {
+				progress(models.Progress{Done: completed + v.Done, Total: total, Stage: v.Stage})
+			}); err != nil {
+				return err
+			}
+			if err = extractRuntime(ctx, filepath.Join(cache, pkg.Archive.Name), pkg.Members, dir); err != nil {
+				return err
+			}
+		}
+		completed += pkg.Archive.Size
+	}
+	for _, file := range p.Bundled {
+		if err := models.Verify(ctx, models.Model{Files: []models.File{file}}, dir); err == nil {
+			continue
+		}
+		in, err := os.Open(filepath.Join(bundled, file.Name))
+		if err != nil {
+			return err
+		}
+		err = writeRuntimeFile(ctx, in, file, dir)
+		in.Close()
+		if err != nil {
+			return err
+		}
+	}
+	if err := models.Verify(ctx, p.files(), dir); err != nil {
+		return err
+	}
+	// These are private download caches, never user model files. Completed DLLs
+	// survive upgrades; retaining another full copy of the archives would waste
+	// roughly 790 MiB. Failed/cancelled downloads keep their resumable partials.
+	for _, pkg := range p.Packages {
+		if err := os.Remove(filepath.Join(cache, pkg.Archive.Name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	progress(models.Progress{Done: total, Total: total, Stage: models.StageDone})
+	return nil
+}
+
+// Archive names never select destinations. Only checksum-pinned regular files
+// are copied, with a bounded size and a hash check before the final rename.
+func extractRuntime(ctx context.Context, path string, members []runtimeMember, dir string) error {
+	wanted := make(map[string]models.File, len(members))
+	for _, member := range members {
+		wanted[member.Member] = member.File
+	}
+	if filepath.Ext(path) == ".zip" {
+		archive, err := zip.OpenReader(path)
+		if err != nil {
+			return err
+		}
+		defer archive.Close()
+		for _, entry := range archive.File {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			spec, found := wanted[entry.Name]
+			if !found {
+				continue
+			}
+			if !entry.Mode().IsRegular() || entry.UncompressedSize64 != uint64(spec.Size) {
+				return fmt.Errorf("invalid runtime member: %s", entry.Name)
+			}
+			in, err := entry.Open()
+			if err != nil {
+				return err
+			}
+			err = writeRuntimeFile(ctx, in, spec, dir)
+			in.Close()
+			if err != nil {
+				return err
+			}
+			delete(wanted, entry.Name)
+		}
+	} else {
+		file, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		gz, err := gzip.NewReader(file)
+		if err != nil {
+			return err
+		}
+		defer gz.Close()
+		archive := tar.NewReader(gz)
+		for {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			entry, err := archive.Next()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				return err
+			}
+			spec, found := wanted[entry.Name]
+			if !found {
+				continue
+			}
+			if !entry.FileInfo().Mode().IsRegular() || entry.Size != spec.Size {
+				return fmt.Errorf("invalid runtime member: %s", entry.Name)
+			}
+			if err = writeRuntimeFile(ctx, archive, spec, dir); err != nil {
+				return err
+			}
+			delete(wanted, entry.Name)
+		}
+	}
+	if len(wanted) != 0 {
+		return errors.New("missing runtime archive members")
+	}
+	return nil
+}
+
+type runtimeReader struct {
+	context.Context
+	io.Reader
+}
+
+func (r runtimeReader) Read(p []byte) (int, error) {
+	if err := r.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(p)
+}
+
+func writeRuntimeFile(ctx context.Context, in io.Reader, spec models.File, dir string) error {
+	final := filepath.Join(dir, spec.Name)
+	if err := os.MkdirAll(filepath.Dir(final), 0700); err != nil {
+		return err
+	}
+	out, err := os.OpenFile(final+".partial", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, io.LimitReader(runtimeReader{ctx, in}, spec.Size+1))
+	closeErr := out.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	partial := spec
+	partial.Name += ".partial"
+	if err = models.Verify(ctx, models.Model{Files: []models.File{partial}}, dir); err != nil {
+		return err
+	}
+	return os.Rename(final+".partial", final)
+}

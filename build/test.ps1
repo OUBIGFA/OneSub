@@ -77,7 +77,7 @@ if ($CoreOnly) {
                 'SubtitleSpacingToolbarFits',
                 'PunctuationControlsBelongToTranslationOnly',
                 'WorkflowSwitchesKeepSettingsAndAlignedActions',
-                'CohereNeedsOnlyNativeModelByDefault', 'CohereRouteKeepsNativeTiming', 'CohereNativeControlsPersist', 'CohereFinalPartialMillisecond',
+                'CohereNeedsOnlyNativeModelByDefault', 'CohereRouteKeepsNativeTiming', 'CohereNativeControlsPersist', 'CohereFinalPartialMillisecond', 'CohereCUDAIsOptional',
                 'TranslationReviewFitsViewportWithoutStretching',
                 'SubtitleNavigationCapsuleSeparatesSelectedRow',
                 'SubtitleSelectionReachesRightEdge', 'TranslationSelectionKeepsEveryColumnReadable',

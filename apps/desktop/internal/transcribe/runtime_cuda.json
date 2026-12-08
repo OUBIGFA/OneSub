@@ -1,0 +1,204 @@
+{
+  "directory": "transcribe-0.6.0-cuda-da36f31d718a",
+  "packages": [
+    {
+      "archive": {
+        "name": "transcribe-native-0.6.0-windows-x86_64-cuda.tar.gz",
+        "size": 260549781,
+        "sha256": "6478edc9fba3c0be3b7c8b53a657624175b61a10acbc3680ec4507f70f855246",
+        "url": "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.6.0/transcribe-native-0.6.0-windows-x86_64-cuda.tar.gz"
+      },
+      "members": [
+        {
+          "file": {
+            "name": "contract.json",
+            "size": 125,
+            "sha256": "fea95537602baea4f855dee07864e39b47aed8942ea28f5968cdf208dda81a0d"
+          },
+          "member": "transcribe-native-windows-x86_64-cuda/contract.json"
+        },
+        {
+          "file": {
+            "name": "ggml-base.dll",
+            "size": 712192,
+            "sha256": "d8f06a0a82bd0f899d42876c54aca52e1d794bb22bea2850e9d571c275313889"
+          },
+          "member": "transcribe-native-windows-x86_64-cuda/ggml-base.dll"
+        },
+        {
+          "file": {
+            "name": "ggml-cpu.dll",
+            "size": 862208,
+            "sha256": "a0fabf134cb7d755534ae552f8cebd113c0f7a2947d8e5721e43db0b74eea09f"
+          },
+          "member": "transcribe-native-windows-x86_64-cuda/ggml-cpu.dll"
+        },
+        {
+          "file": {
+            "name": "ggml-cuda.dll",
+            "size": 261259264,
+            "sha256": "e2ec487def48f15f1993c8a562efdf588455f7f66a118538859949b5e0ef866b"
+          },
+          "member": "transcribe-native-windows-x86_64-cuda/ggml-cuda.dll"
+        },
+        {
+          "file": {
+            "name": "ggml.dll",
+            "size": 61440,
+            "sha256": "83dd7e54f74daba793064e72e16773006fc6cdd06cdf65b722e92b5eac4b5583"
+          },
+          "member": "transcribe-native-windows-x86_64-cuda/ggml.dll"
+        },
+        {
+          "file": {
+            "name": "licenses/LICENSE",
+            "size": 1104,
+            "sha256": "acef7d1711847656cdeb0007784dbe19bd7fd069767b0b38bd62714c6a8f3159"
+          },
+          "member": "transcribe-native-windows-x86_64-cuda/licenses/LICENSE"
+        },
+        {
+          "file": {
+            "name": "licenses/LICENSE-ggml",
+            "size": 1099,
+            "sha256": "bcd8ec749126d45cb06737d0690295d73df4b6e7e194205bcf91190368f27285"
+          },
+          "member": "transcribe-native-windows-x86_64-cuda/licenses/LICENSE-ggml"
+        },
+        {
+          "file": {
+            "name": "licenses/LICENSE-miniz",
+            "size": 1184,
+            "sha256": "0115478d567121238cf6cc1c0c361926cf07a49d9e4c9e66da97fac6a01646b3"
+          },
+          "member": "transcribe-native-windows-x86_64-cuda/licenses/LICENSE-miniz"
+        },
+        {
+          "file": {
+            "name": "licenses/LICENSE-silero_vad",
+            "size": 1095,
+            "sha256": "9cb98d261a9f2dfd347ee43b314343c68fe063ecc7f31514e24b248b1be727c6"
+          },
+          "member": "transcribe-native-windows-x86_64-cuda/licenses/LICENSE-silero_vad"
+        }
+      ]
+    },
+    {
+      "archive": {
+        "name": "cuda_cudart-windows-x86_64-12.8.90-archive.zip",
+        "size": 3037735,
+        "sha256": "4a39058fd8519444a81cfc7ae055d136f48d1a31ffa41ae255b35b2edd61e13b",
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.8.90-archive.zip"
+      },
+      "members": [
+        {
+          "file": {
+            "name": "licenses/cuda_cudart-LICENSE.txt",
+            "size": 63021,
+            "sha256": "e2c71babfd18a8e69542dd7e9ca018f9caa438094001a58e6bc4d8c999bf0d07"
+          },
+          "member": "cuda_cudart-windows-x86_64-12.8.90-archive/LICENSE"
+        },
+        {
+          "file": {
+            "name": "cudart64_12.dll",
+            "size": 573952,
+            "sha256": "c2c9a9c22a9bcba90e261825968836787b331038047a26770cffb7a583c28344"
+          },
+          "member": "cuda_cudart-windows-x86_64-12.8.90-archive/bin/cudart64_12.dll"
+        }
+      ]
+    },
+    {
+      "archive": {
+        "name": "libcublas-windows-x86_64-12.8.4.1-archive.zip",
+        "size": 563660944,
+        "sha256": "57a470112cec7e112c95253dde8b3c7184d795dbd92b0bde77a4cb7f8c94c8aa",
+        "url": "https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/libcublas-windows-x86_64-12.8.4.1-archive.zip"
+      },
+      "members": [
+        {
+          "file": {
+            "name": "licenses/libcublas-LICENSE.txt",
+            "size": 63021,
+            "sha256": "e2c71babfd18a8e69542dd7e9ca018f9caa438094001a58e6bc4d8c999bf0d07"
+          },
+          "member": "libcublas-windows-x86_64-12.8.4.1-archive/LICENSE"
+        },
+        {
+          "file": {
+            "name": "cublas64_12.dll",
+            "size": 113716224,
+            "sha256": "9513540e4ec4c51ee9e7304138c2cc255c29a8c181f9e80c38efa25738becd99"
+          },
+          "member": "libcublas-windows-x86_64-12.8.4.1-archive/bin/cublas64_12.dll"
+        },
+        {
+          "file": {
+            "name": "cublasLt64_12.dll",
+            "size": 674667520,
+            "sha256": "b199d1ff892a81b7fd3d57ba1781549609b41500b36008fef326038393ad46c7"
+          },
+          "member": "libcublas-windows-x86_64-12.8.4.1-archive/bin/cublasLt64_12.dll"
+        }
+      ]
+    }
+  ],
+  "bundled": [
+    {
+      "name": "transcribe.dll",
+      "size": 2639360,
+      "sha256": "ca22aa46986ac879a6f6d70b66168914b51afaff464ee46a103fb00d71b78201"
+    },
+    {
+      "name": "concrt140.dll",
+      "size": 374352,
+      "sha256": "a5b9af428829ab7b61ceae9d88a37ce1053551379ee007d8df53a7ba4d33c251"
+    },
+    {
+      "name": "msvcp140.dll",
+      "size": 642720,
+      "sha256": "639342ea9a67c0009122238ce070a8257e2e04d367d627509fec29f8442afb42"
+    },
+    {
+      "name": "msvcp140_1.dll",
+      "size": 35920,
+      "sha256": "456aebccb449fcba35f1109c259ba0aa10923e660f4de812a490d35f37f54fc9"
+    },
+    {
+      "name": "msvcp140_2.dll",
+      "size": 274512,
+      "sha256": "7a403abf753d0bdf09776cf4bcb13b5a6ebe3a47670de124a3c621aa4b952f82"
+    },
+    {
+      "name": "msvcp140_atomic_wait.dll",
+      "size": 57936,
+      "sha256": "d759dd381bdbd6142372de4cb57acc382e1b80c106b7414a408816564ee1eb6a"
+    },
+    {
+      "name": "msvcp140_codecvt_ids.dll",
+      "size": 31312,
+      "sha256": "f781e1e0133c397c3a2c73fd4dbcdb442378ba20fced56a2f7db5822436ddd2a"
+    },
+    {
+      "name": "vccorlib140.dll",
+      "size": 350800,
+      "sha256": "9ce6f235791450717f8e05ecd729e95ec98e9630a9caae661ba6773b669ecbf7"
+    },
+    {
+      "name": "vcruntime140.dll",
+      "size": 178848,
+      "sha256": "19c293ac482fdb882cd29d2b0e6d807419efdcada04068f03e5723670895e17d"
+    },
+    {
+      "name": "vcruntime140_1.dll",
+      "size": 50256,
+      "sha256": "a253a12e4a8e9e23ebfe0ced829f7751e4f42c60066986bf20515ced8dcc68cd"
+    },
+    {
+      "name": "vcruntime140_threads.dll",
+      "size": 38560,
+      "sha256": "cd05a48a1183b074e81275d6c6472ecb5b09db8a0db8d1850b009ad041907ce9"
+    }
+  ]
+}

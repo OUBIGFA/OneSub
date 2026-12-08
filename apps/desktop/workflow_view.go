@@ -145,6 +145,9 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 			designField(c, locales.SettingsBackend(), func() ui.Element {
 				return idSelect(c, &a.settings.CohereBackend, []option{{"auto", locales.BackendAuto()}, {"cpu", "CPU"}, {"vulkan", "Vulkan"}, {"cuda", "CUDA"}}).Label(locales.SettingsBackend()).Disabled(a.busy).OnChange(a.saveSettings)
 			})
+			if a.settings.CohereBackend == "cuda" {
+				a.cohereCUDAView(c)
+			}
 			preferenceSwitch(c, &a.settings.CohereRealign, locales.CohereRealign()).Tooltip(locales.CohereRealignHint()).Disabled(a.busy).OnChange(a.saveSettings)
 			if a.settings.CohereRealign {
 				muted(c, locales.CohereRealignHint()).FontSize(em(c, captionSize))

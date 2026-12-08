@@ -1186,5 +1186,17 @@
   "modelLangCtcAligner": "多语言通用时间轴对齐",
   "modelFilePresent": "已就绪",
   "modelFilePartial": "下载未完成",
-  "modelFileMissing": "未下载"
+  "modelFileMissing": "未下载",
+  "cohereCudaDownload": "下载 CUDA 支持",
+  "cohereCudaRepair": "检查并修复 CUDA",
+  "cohereCudaReady": "CUDA 支持已就绪",
+  "cohereCudaSize": "可选下载：{size}",
+  "@cohereCudaSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "cohereCudaNeeded": "请在 Cohere 识别设置中下载 CUDA 支持，或选择 CPU 或 Vulkan"
 }
