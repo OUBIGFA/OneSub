@@ -102,7 +102,8 @@ Starting with 0.1.5, selection requests send only the selected source cues. Stan
 ## System requirements
 
 - Windows x64 (Windows 10 compatibility depends on system media components and bundled dependencies)
-- Video playback uses system media components; some HEVC, AV1, and VP9 files need the corresponding system codec extensions
+- Audio and video use a native player without WebView2. If an HEVC, AV1, or VP9 decoder is missing, download its extension from the player, install it, then select **Retry after installation**
+- HEVC offers Microsoft's free device-manufacturer version first, subject to device or account eligibility; the other Store version may require payment
 - Qwen3-ASR supports GPU (auto-detected) and CPU; SenseVoiceSmall, Paraformer-zh, and Parakeet-TDT v3 run on the CPU
 
 ## Quick start

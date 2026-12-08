@@ -102,7 +102,8 @@ OneSub 将重建结果存入“优化字幕”，并独立保留“原始字幕�
 ## 系统要求
 
 - Windows x64（Windows 10 兼容性取决于系统媒体组件和随包依赖的支持范围）
-- 视频播放使用系统媒体组件，部分 HEVC、AV1、VP9 文件需要对应的系统解码扩展
+- 音视频使用原生播放器，无需 WebView2 运行时。缺少 HEVC、AV1、VP9 解码器时，点击播放区的下载按钮，安装对应扩展后点击“安装后重试”
+- HEVC 优先提供微软免费设备制造商版入口，是否可获取取决于设备或账号；另有可能收费的商店版本
 - Qwen3-ASR 支持 GPU（自动检测）和 CPU；SenseVoiceSmall、Paraformer-zh 和 Parakeet-TDT v3 使用 CPU
 
 ## 快速开始

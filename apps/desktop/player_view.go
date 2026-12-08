@@ -166,6 +166,10 @@ func (a *NativeApp) playerOverlay(c *ui.Context) {
 		return
 	}
 	layer.Label(locales.A11yVideo())
+	if a.playerCodec != nil {
+		layer.Children(func() { a.playerCodecView(c) })
+		return
+	}
 	disabled := !a.playbackAvailable()
 	playLabel := locales.PlayerPlay()
 	if !a.paused {

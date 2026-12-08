@@ -61,6 +61,7 @@ if ($CoreOnly) {
             $applicationTests = @(
                 'BusinessPackagesDoNotImportViews', 'VideoEncodingChoices',
                 'NativePlayerBuildExcludesWebView', 'NativePlayerControlsAndSubtitleSeek', 'NativePlayerRendersOpaqueVideoAndSubtitleLayer',
+                'PlayerCodecDetection', 'PlayerCodecRecovery', 'PlayerCodecWorkbench',
                 'NativePlayerOpensAndSeeksH264File', 'NativePlayerUsesDisplayAspect', 'PlayerKeepsNativeViewport',
                 'PlayerViewportSurvivesTasksAndResizing', 'SubtitlePlaybackActionsAndBoundaries',
                 'PlaybackSpeed', 'LoopPlayback', 'VolumeAndMuteAreRemembered',

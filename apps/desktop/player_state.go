@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"runtime"
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
@@ -28,6 +29,11 @@ func (a *NativeApp) loadVideo() {
 	path, generation, win := a.mediaPath, a.mediaGeneration, a.win
 	go func() {
 		info, err := media.Probe(ctx, a.probe, path)
+		var missing *playbackCodec
+		var codecErr error
+		if err == nil {
+			missing, codecErr = missingPlaybackCodec(info, runtime.GOOS, media.SystemVideoDecoderAvailable)
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -38,15 +44,26 @@ func (a *NativeApp) loadVideo() {
 			cancel()
 			a.playerLoadCancel = nil
 			if err == nil {
+				a.position, a.duration, a.paused = 0, float64(info.DurationMs())/1000, true
+				a.frameAspect = info.FrameAspect()
+			}
+			if missing != nil {
+				a.playerCodec = missing
+				a.playerError = locales.PlayerCodecMissing(missing.name)
+				a.showError("player", a.playerError)
+				return
+			}
+			if err == nil {
 				a.player, err = openNativePlayer(path, a.ffmpeg, info)
 			}
 			if err != nil {
+				if codecErr != nil {
+					err = fmt.Errorf("%w; decoder check: %v", err, codecErr)
+				}
 				a.playerError = locales.ErrPlayer(err.Error())
 				a.showError("player", a.playerError)
 				return
 			}
-			a.position, a.duration, a.paused = 0, float64(info.DurationMs())/1000, true
-			a.frameAspect = info.FrameAspect()
 			a.applyPlayerSettings()
 			a.playerReady, a.previewPending = true, true
 			a.clearError("player")
@@ -135,4 +152,6 @@ func (a *NativeApp) closePlayer() {
 	a.clearNativeSubtitles()
 	a.playerReady = false
 	a.playerError = ""
+	a.playerCodec = nil
+	a.clearError("player")
 }

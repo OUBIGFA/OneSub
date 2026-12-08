@@ -382,6 +382,11 @@
     }
   },
   "playerAddVideo": "Add video",
+  "playerCodecMissing": "No {codec} video decoder is available in Windows",
+  "playerCodecDownload": "Download {codec} extension",
+  "playerCodecRetry": "Retry after installation",
+  "playerCodecHevcFree": "Get free HEVC extension",
+  "playerCodecHevcNote": "The free version requires an eligible device or account; the other Store version may require payment",
   "playerPlay": "Play",
   "playerPause": "Pause",
   "playerStart": "Go to start",
