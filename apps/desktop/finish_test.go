@@ -70,6 +70,7 @@ func TestTaskFailuresKeepReasonInStatusBar(t *testing.T) {
 		inLocale(t, language, func() {
 			for _, task := range []struct{ label, reason string }{
 				{"compose", "video encode: Permission denied"},
+				{"compose-chapter", locales.ErrCompose(locales.ErrComposeChapterEnd("7", "Final Touches", "00:38:27.000", "00:38:27.390"))},
 				{"recognize", "model file is missing"},
 				{"translate", "translation service: HTTP 429"},
 			} {

@@ -97,17 +97,22 @@ func compositionStreams(info Info) []Stream {
 	return streams
 }
 
-// chaptersPreserved compares chapter times on the same zero-based input
+// validateChapters compares chapter times on the same zero-based input
 // timeline FFmpeg uses for every stream. Chapters before that origin are
 // clipped/dropped, as in FFmpeg's chapter mapping; five-second samples clip
 // again at their end. A container may renumber IDs, but not change titles.
-func chaptersPreserved(source, output []Chapter, origin float64, sample bool) bool {
-	matched := 0
-	for _, chapter := range source {
+func validateChapters(source, output []Chapter, origin float64, sample bool) error {
+	type expectedChapter struct {
+		index      int
+		title      string
+		start, end float64
+	}
+	expected := make([]expectedChapter, 0, len(source))
+	for i, chapter := range source {
 		start, startErr := strconv.ParseFloat(chapter.StartTime, 64)
 		end, endErr := strconv.ParseFloat(chapter.EndTime, 64)
 		if startErr != nil || endErr != nil || math.IsNaN(start) || math.IsNaN(end) || math.IsInf(start, 0) || math.IsInf(end, 0) || end < start {
-			return false
+			return errors.New(locales.ErrComposeChapterSourceTiming(strconv.Itoa(i+1), chapter.Tags["title"], chapter.StartTime, chapter.EndTime))
 		}
 		if end < origin {
 			continue
@@ -119,18 +124,40 @@ func chaptersPreserved(source, output []Chapter, origin float64, sample bool) bo
 			}
 			end = min(end, 5)
 		}
-		if matched >= len(output) {
-			return false
+		expected = append(expected, expectedChapter{i + 1, chapter.Tags["title"], start, end})
+	}
+	if len(expected) != len(output) {
+		return errors.New(locales.ErrComposeChapterCount(strconv.Itoa(len(expected)), strconv.Itoa(len(output))))
+	}
+	for i, want := range expected {
+		got := output[i]
+		index := strconv.Itoa(want.index)
+		if got.Tags["title"] != want.title {
+			return errors.New(locales.ErrComposeChapterTitle(index, want.title, got.Tags["title"]))
 		}
-		got := output[matched]
 		gotStart, startErr := strconv.ParseFloat(got.StartTime, 64)
 		gotEnd, endErr := strconv.ParseFloat(got.EndTime, 64)
-		if startErr != nil || endErr != nil || !(math.Abs(gotStart-start) <= .001) || !(math.Abs(gotEnd-end) <= .001) || got.Tags["title"] != chapter.Tags["title"] {
-			return false
+		if startErr != nil || endErr != nil || math.IsNaN(gotStart) || math.IsNaN(gotEnd) || math.IsInf(gotStart, 0) || math.IsInf(gotEnd, 0) || gotEnd < gotStart {
+			return errors.New(locales.ErrComposeChapterOutputTiming(index, want.title, got.StartTime, got.EndTime))
 		}
-		matched++
+		if math.Abs(gotStart-want.start) > .001 {
+			return errors.New(locales.ErrComposeChapterStart(index, want.title, mediaTimestamp(want.start), mediaTimestamp(gotStart)))
+		}
+		if math.Abs(gotEnd-want.end) > .001 {
+			return errors.New(locales.ErrComposeChapterEnd(index, want.title, mediaTimestamp(want.end), mediaTimestamp(gotEnd)))
+		}
 	}
-	return matched == len(output)
+	return nil
+}
+
+// Millisecond timecodes keep validation errors readable beside subtitle times.
+func mediaTimestamp(seconds float64) string {
+	ms := int64(math.Round(seconds * 1000))
+	sign := ""
+	if ms < 0 {
+		sign, ms = "-", -ms
+	}
+	return fmt.Sprintf("%s%02d:%02d:%02d.%03d", sign, ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
 }
 
 type streamPlan struct {
@@ -289,7 +316,7 @@ func ComposeArgs(options ComposeOptions, info Info, assPath, partial string) ([]
 		args = append(args, "-c:s", "mov_text")
 	}
 	if plan.ext == ".mp4" {
-		args = append(args, "-movflags", "+faststart")
+		args = append(args, mp4MuxArgs()...)
 	}
 	if options.Sample {
 		args = append(args, "-t", "5")
@@ -298,6 +325,14 @@ func ComposeArgs(options ComposeOptions, info Info, assPath, partial string) ([]
 	// offset. Do not let the muxer shift the whole output a second time,
 	// moving the new subtitle track away from the frozen subtitle times.
 	return append(args, "-avoid_negative_ts", "disabled", "-progress", "pipe:1", "-nostats", "-y", partial), nil
+}
+
+// FFmpeg 9.1 shares its automatic movie timescale with QuickTime chapters.
+// Audio/video/cover time bases can make long chapter packets exceed INT_MAX.
+// Keep the historical millisecond movie scale; individual media track time
+// bases stay unchanged, and the existing 1 ms chapter validation still applies.
+func mp4MuxArgs() []string {
+	return []string{"-movflags", "+faststart", "-movie_timescale", "1000"}
 }
 
 func containerLanguage(tag string) string {
@@ -551,10 +586,12 @@ func Compose(ctx context.Context, ffmpeg, probe, scratchRoot string, options Com
 		}
 	}
 	if duration <= 0 || math.Abs(float64(outputDuration-duration)) > 250 {
-		return report, errors.New(locales.ErrComposeDuration())
+		return report, errors.New(locales.ErrComposeDurationMismatch(mediaTimestamp(float64(duration)/1000), mediaTimestamp(float64(outputDuration)/1000)))
 	}
-	if options.Mode != "audio" && !chaptersPreserved(info.Chapters, output.Chapters, report.SourceStart, options.Sample) {
-		return report, errors.New(locales.ErrComposeChapters())
+	if options.Mode != "audio" {
+		if err := validateChapters(info.Chapters, output.Chapters, report.SourceStart, options.Sample); err != nil {
+			return report, err
+		}
 	}
 	// Full decode is intentionally stronger than merely finding streams in headers.
 	decode := []string{"-nostdin", "-v", "error", "-xerror", "-i", partial}

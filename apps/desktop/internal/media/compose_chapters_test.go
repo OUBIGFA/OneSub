@@ -224,8 +224,8 @@ func TestChapterValidationChecksTitlesAndTimes(t *testing.T) {
 		{"sample-not-clipped", source, true, false},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			if got := chaptersPreserved(source, scenario.output, 0, scenario.sample); got != scenario.want {
-				t.Fatal("incorrect chapter preservation result", got, scenario.want)
+			if err := validateChapters(source, scenario.output, 0, scenario.sample); (err == nil) != scenario.want {
+				t.Fatal("incorrect chapter preservation result", err, scenario.want)
 			}
 		})
 	}

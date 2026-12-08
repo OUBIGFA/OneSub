@@ -232,7 +232,7 @@ func sizeEncodeArgs(options ComposeOptions, info Info, output, passlog string, p
 			}
 		}
 		if plan.ext == ".mp4" {
-			args = append(args, "-movflags", "+faststart")
+			args = append(args, mp4MuxArgs()...)
 		}
 	}
 	return append(args, "-avoid_negative_ts", "disabled", "-progress", "pipe:1", "-nostats", "-y", output), nil

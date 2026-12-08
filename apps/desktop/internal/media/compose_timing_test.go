@@ -165,7 +165,7 @@ func TestCompositionFailureAndCancellationLeaveNoSidecars(t *testing.T) {
 func TestChapterTimesShareSourceOrigin(t *testing.T) {
 	input := []Chapter{{StartTime: "2", EndTime: "4", Tags: map[string]string{"title": "A"}}, {StartTime: "4", EndTime: "8", Tags: map[string]string{"title": "B"}}}
 	output := []Chapter{{StartTime: "0", EndTime: "2", Tags: input[0].Tags}, {StartTime: "2", EndTime: "5", Tags: input[1].Tags}}
-	if !chaptersPreserved(input, output, 2, true) || chaptersPreserved(input, output, 0, true) {
+	if validateChapters(input, output, 2, true) != nil || validateChapters(input, output, 0, true) == nil {
 		t.Fatal("chapters did not share normalized PTS")
 	}
 }
