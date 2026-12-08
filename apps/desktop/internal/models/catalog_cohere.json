@@ -1,0 +1,192 @@
+{
+  "source": "handy-computer/transcribe.cpp v0.6.0",
+  "license": "Apache-2.0",
+  "models": [
+    {
+      "id": "cohere-transcribe-2.0-nano-q8_0",
+      "label": "Cohere Transcribe 2.0 Nano Q8_0",
+      "kind": "asr",
+      "engine": "cohere-v2",
+      "languages": [
+        "auto",
+        "ar",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fr",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "pl",
+        "pt",
+        "vi",
+        "zh"
+      ],
+      "files": [
+        {
+          "name": "cohere-transcribe-2.0-nano-Q8_0.gguf",
+          "size": 527797280,
+          "sha256": "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89",
+          "url": "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf"
+        }
+      ]
+    },
+    {
+      "id": "cohere-transcribe-2.0-nano-q4_k_m",
+      "label": "Cohere Transcribe 2.0 Nano Q4_K_M",
+      "kind": "asr",
+      "engine": "cohere-v2",
+      "languages": [
+        "auto",
+        "ar",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fr",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "pl",
+        "pt",
+        "vi",
+        "zh"
+      ],
+      "files": [
+        {
+          "name": "cohere-transcribe-2.0-nano-Q4_K_M.gguf",
+          "size": 334728224,
+          "sha256": "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81",
+          "url": "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q4_K_M.gguf"
+        }
+      ]
+    },
+    {
+      "id": "cohere-transcribe-2.0-nano-f16",
+      "label": "Cohere Transcribe 2.0 Nano F16",
+      "kind": "asr",
+      "engine": "cohere-v2",
+      "languages": [
+        "auto",
+        "ar",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fr",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "pl",
+        "pt",
+        "vi",
+        "zh"
+      ],
+      "files": [
+        {
+          "name": "cohere-transcribe-2.0-nano-F16.gguf",
+          "size": 941902880,
+          "sha256": "05349ae07c7278173f733ee443a6f8e094e13ed2172c63ff4ec7e652696011aa",
+          "url": "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-F16.gguf"
+        }
+      ]
+    },
+    {
+      "id": "cohere-transcribe-2.0-2b-q8_0",
+      "label": "Cohere Transcribe 2.0 2B Q8_0",
+      "kind": "asr",
+      "engine": "cohere-v2",
+      "languages": [
+        "auto",
+        "ar",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fr",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "pl",
+        "pt",
+        "vi",
+        "zh"
+      ],
+      "files": [
+        {
+          "name": "cohere-transcribe-2.0-Q8_0.gguf",
+          "size": 2352361856,
+          "sha256": "5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca",
+          "url": "https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q8_0.gguf"
+        }
+      ]
+    },
+    {
+      "id": "cohere-transcribe-2.0-2b-q4_k_m",
+      "label": "Cohere Transcribe 2.0 2B Q4_K_M",
+      "kind": "asr",
+      "engine": "cohere-v2",
+      "languages": [
+        "auto",
+        "ar",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fr",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "pl",
+        "pt",
+        "vi",
+        "zh"
+      ],
+      "files": [
+        {
+          "name": "cohere-transcribe-2.0-Q4_K_M.gguf",
+          "size": 1404711296,
+          "sha256": "27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890",
+          "url": "https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q4_K_M.gguf"
+        }
+      ]
+    },
+    {
+      "id": "cohere-transcribe-2.0-2b-f16",
+      "label": "Cohere Transcribe 2.0 2B F16",
+      "kind": "asr",
+      "engine": "cohere-v2",
+      "languages": [
+        "auto",
+        "ar",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fr",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "pl",
+        "pt",
+        "vi",
+        "zh"
+      ],
+      "files": [
+        {
+          "name": "cohere-transcribe-2.0-F16.gguf",
+          "size": 4343263616,
+          "sha256": "f5a2c13d6c99ec4f86a9107c997b776bb025c934f4b517985b409b26e8bee3f2",
+          "url": "https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-F16.gguf"
+        }
+      ]
+    }
+  ]
+}

@@ -281,6 +281,12 @@ func modelSummary(id string) string {
 	if id == "speaker-segmentation" || id == "speaker-embedding" {
 		return locales.SpeakerModelSummary()
 	}
+	if strings.HasPrefix(id, "cohere-transcribe-2.0-nano-") {
+		return locales.CohereSummaryNano()
+	}
+	if strings.HasPrefix(id, "cohere-transcribe-2.0-2b-") {
+		return locales.CohereSummaryLarge()
+	}
 	switch id {
 	case "Qwen3-ASR-0.6B-hf":
 		return locales.ModelSummaryQwenSmall()
@@ -383,6 +389,7 @@ func modelSeriesGroups() []modelSeriesGroup {
 		return out
 	}
 	return []modelSeriesGroup{
+		{Title: locales.CohereTitle(), Models: pick("cohere-transcribe-2.0-nano-q8_0", "cohere-transcribe-2.0-2b-q8_0", "cohere-transcribe-2.0-nano-f16", "cohere-transcribe-2.0-2b-f16", "cohere-transcribe-2.0-nano-q4_k_m", "cohere-transcribe-2.0-2b-q4_k_m")},
 		{Title: locales.ModelSeriesQwenAsr(), Models: pick("Qwen3-ASR-0.6B-hf", "Qwen3-ASR-1.7B-hf", "Qwen3-ASR-0.6B-int8", "Qwen3-ASR-1.7B-int8")},
 		{Title: locales.ModelSeriesParakeet(), Models: pick("sherpa-parakeet-tdt-0.6b-v3-int8", "sherpa-parakeet-tdt-0.6b-v3-fp32")},
 		{Title: locales.ModelSeriesSherpaAsr(), Models: pick("sherpa-sense-voice-small-int8", "sherpa-paraformer-zh-int8")},
@@ -451,6 +458,9 @@ func modelKindLabel(m models.Model) string {
 }
 
 func modelLanguageSummary(m models.Model) string {
+	if m.Cohere() {
+		return locales.CohereLanguages()
+	}
 	switch {
 	case strings.HasPrefix(m.ID, "Qwen3-ASR-"):
 		return locales.ModelLangQwen()

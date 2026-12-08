@@ -142,13 +142,17 @@ func (s mcpServer) listLanguages(ctx context.Context, req *mcp.CallToolRequest, 
 }
 
 type transcribeIn struct {
-	Diarize      *bool  `json:"diarize,omitempty" jsonschema:"annotate speakers locally; requires downloaded speaker models"`
-	SpeakerCount int    `json:"speaker_count,omitempty" jsonschema:"known number of speakers, or zero for automatic grouping"`
-	ShowSpeakers bool   `json:"show_speakers,omitempty" jsonschema:"prefix speaker names in the exported subtitle"`
-	MediaPath    string `json:"media_path" jsonschema:"absolute path of the video or audio file"`
-	Language     string `json:"language,omitempty" jsonschema:"spoken language ID from list_languages; default: the one set in OneSub"`
-	Format       string `json:"format,omitempty" jsonschema:"srt, vtt or ass; default: the one set in OneSub"`
-	OutputDir    string `json:"output_dir,omitempty" jsonschema:"absolute folder for the subtitle file; default: the one set in OneSub, else the media's folder"`
+	Model         string `json:"model,omitempty" jsonschema:"optional downloaded ASR model ID, overrides language routing"`
+	CohereMode    string `json:"cohere_mode,omitempty" jsonschema:"verbatim or clean for Cohere, defaults to saved preference"`
+	CohereBackend string `json:"cohere_backend,omitempty" jsonschema:"auto, cpu, vulkan or cuda for Cohere"`
+	CohereRealign *bool  `json:"cohere_realign,omitempty" jsonschema:"optional omniASR CTC realignment after Cohere, off by default"`
+	Diarize       *bool  `json:"diarize,omitempty" jsonschema:"annotate speakers locally; requires downloaded speaker models"`
+	SpeakerCount  int    `json:"speaker_count,omitempty" jsonschema:"known number of speakers, or zero for automatic grouping"`
+	ShowSpeakers  bool   `json:"show_speakers,omitempty" jsonschema:"prefix speaker names in the exported subtitle"`
+	MediaPath     string `json:"media_path" jsonschema:"absolute path of the video or audio file"`
+	Language      string `json:"language,omitempty" jsonschema:"spoken language ID from list_languages; default: the one set in OneSub"`
+	Format        string `json:"format,omitempty" jsonschema:"srt, vtt or ass; default: the one set in OneSub"`
+	OutputDir     string `json:"output_dir,omitempty" jsonschema:"absolute folder for the subtitle file; default: the one set in OneSub, else the media's folder"`
 }
 type subtitleOut struct {
 	SpeakerArtifact string   `json:"speaker_artifact,omitempty" jsonschema:"absolute internal JSON file containing the document and speaker annotations"`
@@ -165,6 +169,33 @@ func (s mcpServer) transcribe(ctx context.Context, req *mcp.CallToolRequest, in 
 	if err = mcpInputFile(in.MediaPath); err != nil {
 		return nil, subtitleOut{}, err
 	}
+	if in.Model != "" {
+		model, lookupErr := models.ByID(in.Model)
+		if lookupErr != nil || model.Kind != "asr" {
+			return nil, subtitleOut{}, errors.New("model must be a registered ASR model ID")
+		}
+		prefs.AsrModel, prefs.RecognitionMode = in.Model, recognitionManual
+		if in.Language == "" && model.Supports(languageAuto) {
+			prefs.Language = languageAuto
+		}
+	}
+	if in.CohereMode != "" {
+		if in.CohereMode != "verbatim" && in.CohereMode != "clean" {
+			return nil, subtitleOut{}, errors.New("cohere_mode must be verbatim or clean")
+		}
+		prefs.CohereMode = in.CohereMode
+	}
+	if in.CohereBackend != "" {
+		switch in.CohereBackend {
+		case "auto", "cpu", "vulkan", "cuda":
+			prefs.CohereBackend = in.CohereBackend
+		default:
+			return nil, subtitleOut{}, errors.New("invalid cohere_backend")
+		}
+	}
+	if in.CohereRealign != nil {
+		prefs.CohereRealign = *in.CohereRealign
+	}
 	if in.Language != "" {
 		known := false
 		for _, o := range sourceLanguages() {
@@ -176,11 +207,13 @@ func (s mcpServer) transcribe(ctx context.Context, req *mcp.CallToolRequest, in 
 		// "auto" is smart routing; a named language skips detection and
 		// uses the model set for its language.
 		prefs.RecognitionMode, prefs.Language = recognitionManual, in.Language
-		if in.Language == languageAuto {
+		if in.Model != "" {
+			// Explicit models keep their native automatic-language path.
+		} else if in.Language == languageAuto {
 			prefs.RecognitionMode = recognitionRouted
 		} else if group := models.RouteGroup(in.Language); group != "" {
 			prefs.AsrModel = routeModel(prefs, group)
-			if asr, err := models.ByID(prefs.AsrModel); err == nil && !asr.Sherpa() {
+			if asr, err := models.ByID(prefs.AsrModel); err == nil && asr.OneAsr() {
 				if aligner, _, _, _, ok := pickAligner(prefs, in.Language, func(m models.Model) bool {
 					return m.FilesPresent(s.tools.modelPath(prefs, m.ID))
 				}); ok {

@@ -44,6 +44,10 @@ type mcpModel struct {
 	Downloaded bool   `json:"downloaded"`
 }
 type capabilitiesOut struct {
+	CohereRuntime         bool       `json:"cohere_runtime"`
+	CohereMode            string     `json:"cohere_mode"`
+	CohereBackend         string     `json:"cohere_backend"`
+	CohereRealign         bool       `json:"cohere_realign"`
 	SpeakerModelsReady    bool       `json:"speaker_models_ready"`
 	SubtitleWorker        bool       `json:"subtitle_worker"`
 	StyleWorker           bool       `json:"style_worker"`
@@ -65,6 +69,12 @@ func (s mcpServer) capabilities(ctx context.Context, req *mcp.CallToolRequest, _
 	}
 	available := func(path string) bool { info, err := os.Stat(path); return err == nil && info.Mode().IsRegular() }
 	out := capabilitiesOut{SubtitleWorker: available(s.tools.worker.Executable), StyleWorker: available(s.tools.styles.Executable), MediaTools: available(s.tools.ffmpeg) && available(s.probePath()), TranslationConfigured: prefs.ProviderURL != "" && prefs.ProviderModel != "", TranslationModel: prefs.ProviderModel, TargetLanguage: prefs.TargetLanguage, RecognitionMode: prefs.RecognitionMode, RecognitionModel: prefs.AsrModel, Models: []mcpModel{}, SubtitleFormats: []string{"srt", "vtt", "ass", "ssa"}, ComposeModes: []string{"soft", "hard"}}
+	lane := "cpu-vulkan"
+	if prefs.CohereBackend == "cuda" {
+		lane = "cuda"
+	}
+	out.CohereRuntime = available(filepath.Join(s.tools.resources, "transcribe", lane, "transcribe.dll"))
+	out.CohereMode, out.CohereBackend, out.CohereRealign = prefs.CohereMode, prefs.CohereBackend, prefs.CohereRealign
 	for _, model := range models.Catalog() {
 		if model.Kind == "asr" || model.Kind == "diarization" {
 			out.Models = append(out.Models, mcpModel{model.ID, model.FilesPresent(s.tools.modelPath(prefs, model.ID))})

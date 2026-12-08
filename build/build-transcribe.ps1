@@ -1,0 +1,41 @@
+# Rebuild only the inference DLL for the registered v0.6.0 CJK byte fix.
+param([switch]$Force)
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1')
+$root = Split-Path $PSScriptRoot -Parent
+$pin = Get-Content -LiteralPath (Join-Path $root 'third_party/manifests/transcribe-cpp.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+function Same-File([string]$Path, $Spec) {
+    (Test-Path -LiteralPath $Path) -and (Get-Item -LiteralPath $Path).Length -eq $Spec.bytes -and (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -eq $Spec.sha256
+}
+$patch = Join-Path $root $pin.patch.file
+if ((Get-FileHash -LiteralPath $patch).Hash.ToLowerInvariant() -ne $pin.patch.sha256) { throw 'Transcribe patch hash differs' }
+$binary = Join-Path $root '.local/transcribe-build-0.6.0/bin/Release/transcribe.dll'
+if ($Force -or -not (Same-File $binary $pin.localBuild)) {
+    $archive = Join-Path $root ('.local/downloads/transcribe-0.6.0/' + $pin.sourceArchive.file)
+    if (-not (Same-File $archive $pin.sourceArchive)) { throw 'Provide the pinned transcribe.cpp source archive' }
+    $source = Join-Path $root 'third_party/sources/transcribe-fcdf11ce'
+    if (-not (Test-Path -LiteralPath $source)) {
+        New-Item -ItemType Directory -Path $source -Force | Out-Null
+        & "$env:SystemRoot/System32/tar.exe" -xf $archive -C $source --strip-components=1
+        if ($LASTEXITCODE -ne 0) { throw 'Transcribe source extraction failed' }
+    }
+    $textSource = Join-Path $source $pin.patch.sourceFile
+    $hash = (Get-FileHash -LiteralPath $textSource).Hash.ToLowerInvariant()
+    if ($hash -eq $pin.patch.originalSha256) {
+        & git -C $source apply -- $patch
+        if ($LASTEXITCODE -ne 0) { throw 'Transcribe patch failed' }
+    } elseif ($hash -ne $pin.patch.patchedSha256) { throw 'Transcribe source differs from registered patch' }
+    $cmake = Get-ChildItem -Path (Join-Path $env:ProgramFiles 'Microsoft Visual Studio/*/*/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe') | Sort-Object FullName -Descending | Select-Object -First 1
+    if (-not $cmake) { throw 'Visual Studio CMake is required' }
+    $build = Join-Path $root '.local/transcribe-build-0.6.0'
+    & $cmake.FullName -S $source -B $build -G 'Visual Studio 18 2026' -A x64 -DTRANSCRIBE_BUILD_SHARED=ON -DTRANSCRIBE_BUILD_EXAMPLES=OFF -DTRANSCRIBE_BUILD_TESTS=OFF -DTRANSCRIBE_VULKAN=OFF -DTRANSCRIBE_CUDA=OFF -DTRANSCRIBE_USE_OPENMP=OFF -DGGML_BACKEND_DL=ON -DGGML_NATIVE=OFF -DGGML_CPU_ALL_VARIANTS=ON '-DCMAKE_CXX_FLAGS=/utf-8 /DWIN32 /D_WINDOWS /W3 /GR /EHsc' '-DCMAKE_C_FLAGS=/utf-8 /DWIN32 /D_WINDOWS /W3'
+    if ($LASTEXITCODE -ne 0) { throw 'Transcribe CMake configuration failed' }
+    & $cmake.FullName --build $build --config Release --target transcribe -j 12
+    if ($LASTEXITCODE -ne 0) { throw 'Transcribe C++ build failed' }
+    if (-not (Same-File $binary $pin.localBuild)) { throw 'Rebuilt transcribe DLL differs; verify and record the new build before packaging' }
+}
+foreach ($lane in @('cpu-vulkan','cuda')) {
+    $destination = Join-Path $root "build/output/transcribe/$lane/transcribe.dll"
+    if (-not (Same-File $destination $pin.localBuild)) { Copy-Item -LiteralPath $binary -Destination $destination -Force }
+}
+Write-Output 'Verified transcribe.cpp v0.6.0 with CJK timestamp patch'

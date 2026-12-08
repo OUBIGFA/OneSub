@@ -47,7 +47,7 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 	if asr, err = models.ByID(prefs.AsrModel); err != nil {
 		return
 	}
-	if asr.Sherpa() {
+	if !asr.OneAsr() {
 		switch {
 		case !asr.Supports(prefs.Language):
 			return asr, aligner, errors.New(locales.ErrLanguageUnsupported(asr.Label))
@@ -56,6 +56,15 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 		}
 		if _, statErr := os.Stat(t.modelPath(prefs, asr.ID)); statErr != nil {
 			return asr, aligner, errors.New(locales.ErrAsrModelNeeded())
+		}
+		if asr.Cohere() && prefs.CohereRealign {
+			aligner, err = models.ByID("omniASR-CTC-300M-v2-hf")
+			if err != nil {
+				return
+			}
+			if _, statErr := os.Stat(t.modelPath(prefs, aligner.ID)); statErr != nil {
+				return asr, aligner, errors.New(locales.ErrRouteModelMissing(aligner.Label))
+			}
 		}
 	} else {
 		if aligner, err = models.ByID(prefs.Aligner); err != nil {
@@ -76,7 +85,7 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 	if strings.TrimSpace(prefs.Hotwords) != "" {
 		// The upstream phonetic recall stage supports Qwen Chinese/English
 		// only. Reject unsupported routes instead of silently losing the words.
-		if asr.Sherpa() || (prefs.Language != "zh" && prefs.Language != "en") {
+		if !asr.OneAsr() || (prefs.Language != "zh" && prefs.Language != "en") {
 			return asr, aligner, errors.New(locales.ErrHotwordsUnsupported())
 		}
 		if info, statErr := os.Stat(t.modelPath(prefs, "SenseVoiceSmall")); statErr != nil || !info.IsDir() {
@@ -218,7 +227,7 @@ func (t toolset) recognizeNative(ctx context.Context, prefs settings.Settings, s
 		model models.Model
 		dir   string
 	}{{asr, asrDir}}
-	if !asr.Sherpa() {
+	if aligner.ID != "" {
 		checks = append(checks, struct {
 			model models.Model
 			dir   string
@@ -245,6 +254,9 @@ func (t toolset) recognizeNative(ctx context.Context, prefs settings.Settings, s
 	}
 	if asr.Sherpa() {
 		return t.recognizeWithSherpa(ctx, asr, asrDir, install, prefs.Language, source, step)
+	}
+	if asr.Cohere() {
+		return t.recognizeWithCohere(ctx, prefs, asr, asrDir, install, source, step)
 	}
 	root, removeRoot, err := models.RuntimeRoot(ctx, t.worker.Scratch, map[string]string{asr.ID: asrDir, aligner.ID: alignDir})
 	if err != nil {

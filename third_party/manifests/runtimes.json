@@ -19,9 +19,10 @@
     "licenseSha256": "f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4",
     "usage": "Native desktop controls, layout, themes, menus, system video playback and audio output",
     "modifications": "Six native/UI patches and a build-only license-page hook; see third_party/patches/mygo/README.md",
-    "checkedAt": "2026-12-06",
-    "latestMainRevision": "e577a4d76f94326295a74b8d543c10faebe784f0",
-    "latestRelease": "v0.11.1"
+    "checkedAt": "2026-12-08",
+    "latestMainRevision": "6e531b0de0d7a7f77d1cf3a6133a3433c288809c",
+    "latestRelease": "v0.11.1",
+    "latestPrerelease": "v1.0.0-beta.6"
   },
   "mcpGoSdk": {
     "module": "github.com/modelcontextprotocol/go-sdk",
@@ -1053,5 +1054,12 @@
     "subtitles": "libass-9.dll from the pinned MSYS2 media runtime",
     "upstreamMain": "e577a4d76f94326295a74b8d543c10faebe784f0",
     "webview": false
+  },
+  "transcribeCpp": {
+    "manifest": "third_party/manifests/transcribe-cpp.json",
+    "version": "v0.6.0",
+    "spdx": "MIT",
+    "license": "third_party/licenses/transcribe-cpp.txt",
+    "usage": "Cohere Transcribe 2B and Nano native recognition, optional existing CTC realignment"
   }
 }

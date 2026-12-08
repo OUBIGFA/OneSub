@@ -1,0 +1,265 @@
+package main
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo/ui"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func TestCohereNeedsOnlyNativeModelByDefault(t *testing.T) {
+	prefs := settings.Default()
+	prefs.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
+	prefs.Language = "auto"
+	prefs.ModelPaths[prefs.AsrModel] = t.TempDir()
+	tools := toolset{dataRoot: t.TempDir()}
+	model, aligner, err := tools.recognitionModels(prefs)
+	if err != nil || !model.Cohere() || aligner.ID != "" {
+		t.Fatal(model, aligner, err)
+	}
+	prefs.CohereRealign = true
+	if _, _, err = tools.recognitionModels(prefs); err == nil {
+		t.Fatal("missing optional aligner accepted")
+	}
+	prefs.ModelPaths["omniASR-CTC-300M-v2-hf"] = t.TempDir()
+	_, aligner, err = tools.recognitionModels(prefs)
+	if err != nil || aligner.ID != "omniASR-CTC-300M-v2-hf" {
+		t.Fatal(aligner, err)
+	}
+	prefs.CohereRealign = false
+	prefs.Hotwords = "OneSub"
+	if _, _, err = tools.recognitionModels(prefs); err == nil {
+		t.Fatal("unsupported hotwords accepted")
+	}
+}
+
+func TestCohereRouteKeepsNativeTiming(t *testing.T) {
+	prefs := settings.Default()
+	prefs.LanguageModels["other"] = "cohere-transcribe-2.0-nano-q8_0"
+	available := func(m models.Model) bool { return m.Cohere() }
+	out, route, err := resolveRoute(prefs, "ar", true, available)
+	if err != nil || out.AsrModel != prefs.LanguageModels["other"] || route.Aligner != "" {
+		t.Fatal(out.AsrModel, route, err)
+	}
+	prefs.CohereRealign = true
+	if _, _, err = resolveRoute(prefs, "ar", true, available); err == nil {
+		t.Fatal("optional CTC model missing")
+	}
+	for _, id := range []string{"cohere-transcribe-2.0-nano-q8_0", "cohere-transcribe-2.0-2b-q8_0"} {
+		if langs := modelLanguages(id); len(langs) != 15 {
+			t.Fatal(id, langs)
+		}
+	}
+}
+
+func TestCohereFinalPartialMillisecond(t *testing.T) {
+	for _, test := range []struct {
+		region speechRegion
+		length int64
+		valid  bool
+	}{
+		{speechRegion{0, 1001}, 32030, true},
+		{speechRegion{0, 1002}, 32030, false},
+		{speechRegion{-1, 1000}, 32030, false},
+		{speechRegion{1001, 1002}, 32030, false},
+	} {
+		start, end, err := coherePCMRange(test.region, test.length)
+		if (err == nil) != test.valid {
+			t.Fatal(test, err)
+		}
+		if err == nil && (start < 0 || end > test.length || end <= start) {
+			t.Fatal(start, end)
+		}
+	}
+}
+
+func TestCohereNativeControlsPersist(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		inLocale(t, language, func() {
+			a := nativeForTest(t)
+			a.settings.RecognitionMode = recognitionManual
+			a.settings.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
+			view := settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 400, 1800)
+			control, found := view.AccessByRole(ui.RoleSwitch, locales.CohereRealign())
+			if !found || control.Checked || !view.HasText(locales.CohereVerbatim()) {
+				t.Fatal("native defaults", control, view.Texts())
+			}
+			if err := view.Click(locales.CohereRealign()); err != nil {
+				t.Fatal(err)
+			}
+			saved, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
+			if err != nil || !saved.CohereRealign {
+				t.Fatal(saved.CohereRealign, err)
+			}
+		})
+	}
+}
+
+func TestCohereRealModel(t *testing.T) {
+	modelDir, wav := os.Getenv("ONESUB_COHERE_TEST_MODEL"), os.Getenv("ONESUB_COHERE_TEST_WAV")
+	if modelDir == "" || wav == "" {
+		t.Skip("set Cohere model and public test WAV")
+	}
+	prefs := settings.Default()
+	prefs.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
+	prefs.CohereBackend = "cpu"
+	if id := os.Getenv("ONESUB_COHERE_TEST_MODEL_ID"); id != "" {
+		prefs.AsrModel = id
+	}
+	prefs.ModelPaths[prefs.AsrModel] = modelDir
+	prefs.Language = os.Getenv("ONESUB_COHERE_TEST_LANGUAGE")
+	if prefs.Language == "" {
+		prefs.Language = "en"
+	}
+	if backend := os.Getenv("ONESUB_COHERE_TEST_BACKEND"); backend != "" {
+		prefs.CohereBackend = backend
+	}
+	if aligner := os.Getenv("ONESUB_COHERE_TEST_ALIGNER"); aligner != "" {
+		prefs.CohereRealign = true
+		prefs.ModelPaths["omniASR-CTC-300M-v2-hf"] = aligner
+		prefs.Backend = "cpu"
+	}
+	model, err := models.ByID(prefs.AsrModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = models.Verify(context.Background(), model, modelDir); err != nil {
+		t.Fatal(err)
+	}
+	pcm, err := openPCM(wav)
+	if err != nil {
+		t.Fatal(err)
+	}
+	duration := pcm.length / pcmBytesPerMs
+	pcm.Close()
+	tools := toolset{resources: os.Getenv("ONESUB_COHERE_TEST_RESOURCES")}
+	for _, mode := range []string{"verbatim", "clean"} {
+		prefs.CohereMode = mode
+		cues, err := tools.recognizeCohere(context.Background(), prefs, model, modelDir, wav, t.TempDir(), []speechRegion{{0, duration}}, func(recognitionStep) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cues) != 1 || len(cues[0].Words) == 0 || cues[0].Text == "" {
+			t.Fatal(cues)
+		}
+		t.Log(mode, filepath.Base(wav), cues[0].Text, len(cues[0].Words))
+	}
+	if os.Getenv("ONESUB_COHERE_TEST_EXTENDED") != "1" {
+		return
+	}
+	// The detector rounds duration to milliseconds, while PCM keeps all samples.
+	odd := filepath.Join(t.TempDir(), "odd.wav")
+	p, err := openPCM(wav)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = p.write(odd, speechRegion{0, duration}); err != nil {
+		t.Fatal(err)
+	}
+	p.Close()
+	raw, err := os.ReadFile(odd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = append(raw, make([]byte, 30)...)
+	binary.LittleEndian.PutUint32(raw[4:], uint32(len(raw)-8))
+	binary.LittleEndian.PutUint32(raw[40:], uint32(len(raw)-44))
+	if err = os.WriteFile(odd, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tools.recognizeCohere(context.Background(), prefs, model, modelDir, odd, t.TempDir(), []speechRegion{{0, duration + 1}}, func(recognitionStep) {}); err != nil {
+		t.Fatal("partial millisecond", err)
+	}
+	prefs.CohereMode = "verbatim"
+	prefs.CohereRealign = false
+	prefs.Language = "auto"
+	regions := []speechRegion{{0, duration / 2}, {duration / 2, duration}}
+	cues, err := tools.recognizeCohere(context.Background(), prefs, model, modelDir, wav, t.TempDir(), regions, func(recognitionStep) {})
+	if err != nil || len(cues) != 2 || cues[1].StartMs < duration/2 {
+		t.Fatal("multiple regions", cues, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+	if cues, err := tools.recognizeCohere(ctx, prefs, model, modelDir, wav, t.TempDir(), regions, func(recognitionStep) {}); err == nil || len(cues) > 0 {
+		t.Fatal("cancellation published output", cues, err)
+	}
+	tools.ffmpeg = os.Getenv("ONESUB_FFMPEG")
+	tools.worker = subtitle.Client{Executable: os.Getenv("ONESUB_SUBTITLE_WORKER"), Scratch: t.TempDir()}
+	tools.styles = styles.Client{Executable: os.Getenv("ONESUB_STYLE_WORKER"), Scratch: t.TempDir()}
+	prefs.RecognitionMode = recognitionManual
+	prefs.Language = "en"
+	// Raw ASR can hallucinate on silence. The production VAD/AED boundary,
+	// not a hardcoded model-output filter, must prevent that inference entirely.
+	silence := filepath.Join(t.TempDir(), "silence.wav")
+	if err := jobs.Run(context.Background(), jobs.CommandContext(context.Background(), tools.ffmpeg, "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "5", "-c:a", "pcm_s16le", silence), nil); err != nil {
+		t.Fatal(err)
+	}
+	inferred := false
+	if result, err := tools.recognizeDocument(context.Background(), prefs, silence, func(s recognitionStep) { inferred = inferred || s.Stage == "load-asr" }); err == nil || inferred || result.Cleanup != nil {
+		t.Fatal("silence reached ASR", inferred, err)
+	}
+	full, err := tools.recognizeDocument(context.Background(), prefs, wav, func(recognitionStep) {})
+	if err != nil {
+		t.Fatal("full VAD/subtitle pipeline", err)
+	}
+	defer full.Cleanup()
+	if len(full.Document.Cues) == 0 {
+		t.Fatal("empty pipeline subtitles")
+	}
+	catalog, err := tools.styles.Catalog(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []string{"srt", "vtt", "ass"} {
+		prefs.RecognitionFormat = format
+		data, err := tools.renderRecognition(context.Background(), full.Document, prefs, catalog.DefaultStyle, 16.0/9)
+		if err != nil || len(data) == 0 {
+			t.Fatal(format, err)
+		}
+	}
+	// Real MCP arguments override saved routing and preserve native auto mode.
+	dataRoot := t.TempDir()
+	if err := settings.Save(filepath.Join(dataRoot, "settings.json"), prefs); err != nil {
+		t.Fatal(err)
+	}
+	server, err := newMCPServer(tools.resources, dataRoot, tools.ffmpeg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverSide, clientSide := mcp.NewInMemoryTransports()
+	serverSession, err := server.Connect(context.Background(), serverSide, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serverSession.Close()
+	client := mcp.NewClient(&mcp.Implementation{Name: "cohere-test", Version: "1"}, nil)
+	session, err := client.Connect(context.Background(), clientSide, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "transcribe_media", Arguments: map[string]any{"media_path": wav, "output_dir": t.TempDir(), "model": model.ID, "language": "auto", "cohere_mode": "clean", "cohere_backend": "cpu", "cohere_realign": false, "format": "srt"}})
+	if err != nil || result.IsError {
+		t.Fatal(result, err)
+	}
+	raw, err = json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var published subtitleOut
+	if err = json.Unmarshal(raw, &published); err != nil || published.Cues == 0 {
+		t.Fatal(string(raw), err)
+	}
+}

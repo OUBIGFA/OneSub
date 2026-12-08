@@ -88,6 +88,11 @@ func TestModelSummariesFitFixedSettings(t *testing.T) {
 						for _, dark := range []bool{false, true} {
 							tt.SetDark(dark)
 							for _, model := range models.Catalog() {
+								// Speaker assets live in the model manager, not these
+								// ASR/aligner selector fields (covered by manager tests).
+								if model.Kind == "diarization" {
+									continue
+								}
 								a.settingsTab = 1
 								title := ""
 								switch model.Kind {

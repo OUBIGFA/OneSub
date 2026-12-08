@@ -241,7 +241,7 @@ func TestWorkflowSherpaModelLanguagesAndOptions(t *testing.T) {
 						t.Fatal("unsupported language kept", a.settings.Language)
 					}
 					// Only a model that detects the language lists "auto".
-					if got := modelLanguages(a.settings.AsrModel); len(got) != 7 || got[0].ID != "en" {
+					if got := modelLanguages(a.settings.AsrModel); len(got) != 10 || got[0].ID != "en" {
 						t.Fatal(got)
 					}
 					tt := settled(a.workflowPanel, width, 900)

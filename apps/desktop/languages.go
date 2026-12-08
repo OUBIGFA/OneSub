@@ -36,11 +36,7 @@ var languageFlags = sync.OnceValue(func() map[string]*ui.SVG {
 
 type languageOption struct{ ID, Country, Label string }
 
-// OneAsr v1.3.0 requires an explicit language throughout ASR + alignment:
-// its forced aligner covers these 11 languages, and "auto" is read as
-// Chinese, not detected. The sherpa-onnx models recognize the subsets in
-// their catalog entries; "auto" is SenseVoiceSmall's own detection. Smart
-// routing (see routeRecognition) needs no language or model at all.
+// Manual choices are filtered by the selected model capability list.
 func sourceLanguages() []languageOption {
 	return []languageOption{
 		{languageAuto, "", locales.LanguageAuto()},
@@ -50,6 +46,9 @@ func sourceLanguages() []languageOption {
 		{"fr", "fr", locales.LanguageFrance() + "-FR"}, {"es", "es", locales.LanguageSpain() + "-ES"},
 		{"it", "it", locales.LanguageItaly() + "-IT"}, {"pt", "pt", locales.LanguagePortugal() + "-PT"},
 		{"ru", "ru", locales.LanguageRussia() + "-RU"},
+		{"ar", "", locales.LanguageArabic() + "-AR"}, {"el", "", locales.LanguageGreek() + "-EL"},
+		{"nl", "", locales.LanguageDutch() + "-NL"}, {"pl", "", locales.LanguagePolish() + "-PL"},
+		{"vi", "", locales.LanguageVietnamese() + "-VI"},
 	}
 }
 

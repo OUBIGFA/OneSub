@@ -16,7 +16,7 @@ import (
 
 func TestCatalogHasOneAsrAndSherpaChoices(t *testing.T) {
 	c := Catalog()
-	if len(c) != 15 {
+	if len(c) != 21 {
 		t.Fatal(len(c))
 	}
 	ids := map[string]bool{}
@@ -25,7 +25,7 @@ func TestCatalogHasOneAsrAndSherpaChoices(t *testing.T) {
 			t.Fatal(m)
 		}
 		ids[m.ID] = true
-		if (m.Kind == "asr" && m.Sherpa()) != (len(m.Languages) > 0) || (m.Sherpa() && m.Kind != "asr" && m.Kind != "lid") {
+		if (m.Kind == "asr" && !m.OneAsr()) != (len(m.Languages) > 0) || (m.Sherpa() && m.Kind != "asr" && m.Kind != "lid") {
 			t.Fatal(m)
 		}
 		for _, f := range m.Files {

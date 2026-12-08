@@ -62,6 +62,8 @@ try {
     if ((Get-FileHash 'build/output/oneasr/oneasr-cli.exe' -Algorithm SHA256).Hash.ToLowerInvariant() -ne $runtime.oneasr.sha256) { throw 'OneAsr hash differs from the recorded build' }
     & (Join-Path $PSScriptRoot 'prepare-vad.ps1')
     & (Join-Path $PSScriptRoot 'prepare-sherpa.ps1')
+    & python (Join-Path $root 'tools/prepare_transcribe.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned transcribe.cpp preparation failed' }
     $channel = if ($ReleaseTag) { 'release' } else { 'local-test' }
     $tag = if ($ReleaseTag) { $ReleaseTag } else { "build-$BuildNumber" }
     $info = [ordered]@{version=$version;build=$BuildNumber;updateVersion="$version.$BuildNumber";releaseTag=$tag;updatesSigned=$true;channel=$channel;signed=$false;sourceTree=$sourceTree;worktree='staged source snapshot'}

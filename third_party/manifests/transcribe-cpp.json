@@ -1,0 +1,328 @@
+{
+  "repository": "https://github.com/handy-computer/transcribe.cpp",
+  "version": "v0.6.0",
+  "revision": "fcdf11ce393741db1bf7a84c9d3b6d74c6684866",
+  "checkedAt": "2026-12-08",
+  "spdx": "MIT",
+  "license": "third_party/licenses/transcribe-cpp.txt",
+  "headerHash": "bbf5386cbd965136",
+  "packages": [
+    {
+      "lane": "cpu-vulkan",
+      "archive": "transcribe-native-0.6.0-windows-x86_64-cpu-vulkan.tar.gz",
+      "url": "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.6.0/transcribe-native-0.6.0-windows-x86_64-cpu-vulkan.tar.gz",
+      "bytes": 18044508,
+      "sha256": "d30604227513b5b6545544940806379b5d4e2349efd47265d4db6611cdab453f",
+      "prefix": "transcribe-native-windows-x86_64-cpu-vulkan",
+      "files": [
+        {
+          "path": "contract.json",
+          "bytes": 125,
+          "sha256": "659cb55b27f41e0a29821c6bc389139da5c2a9c7fa15a8211b59383cfb93b985"
+        },
+        {
+          "path": "ggml-base.dll",
+          "bytes": 712192,
+          "sha256": "1b654f23ed4e0a931966564eae842cbc592baa99ff186abf3c1f79faa472ba9c"
+        },
+        {
+          "path": "ggml-cpu-alderlake.dll",
+          "bytes": 1114624,
+          "sha256": "7f403f19221aec401ac729d56b92a2e81ed349dc5cd85e155dd07b1fe5f7f269"
+        },
+        {
+          "path": "ggml-cpu-cannonlake.dll",
+          "bytes": 1232896,
+          "sha256": "9213efa90456d00d7b638a19809ced43f1a0b3e2de76170a7483336e925e18d5"
+        },
+        {
+          "path": "ggml-cpu-cascadelake.dll",
+          "bytes": 1235456,
+          "sha256": "fe92aafc4d3070afcb7e3880fafa746e8e2bbd309daddf27ae35e379b3feefc1"
+        },
+        {
+          "path": "ggml-cpu-haswell.dll",
+          "bytes": 1116160,
+          "sha256": "45b56ae5547a86bb27ac4298fae6cb1a9444be6975fe99198192636b0ecd201e"
+        },
+        {
+          "path": "ggml-cpu-icelake.dll",
+          "bytes": 1235456,
+          "sha256": "1c085e030e136b525521b595f98219a2704f9e93526b67de673016e2d40ae3ba"
+        },
+        {
+          "path": "ggml-cpu-sandybridge.dll",
+          "bytes": 1094144,
+          "sha256": "5e9f9f9245db70a63aaf5fdfa7459ea66d46f7bb23083b871484e2fcdbe15858"
+        },
+        {
+          "path": "ggml-cpu-skylakex.dll",
+          "bytes": 1232896,
+          "sha256": "f3742dd33d3546df7d54bf19202190dbf38d8269646bc0e840d7b655f5781cf8"
+        },
+        {
+          "path": "ggml-cpu-sse42.dll",
+          "bytes": 861184,
+          "sha256": "db4ff45b3fd9fa8b8f371760cdb98aed53a3141c77e7b53b1938239979061a81"
+        },
+        {
+          "path": "ggml-cpu-x64.dll",
+          "bytes": 862208,
+          "sha256": "c636957d6b10291e8af897e33328534d5ae39fef4abbf5629da22143aa8de3eb"
+        },
+        {
+          "path": "ggml-vulkan.dll",
+          "bytes": 43355648,
+          "sha256": "fa8b8b13655cca70476c1792ad749aee3e2a60d2b376dea1c9979b2beeeefca2"
+        },
+        {
+          "path": "ggml.dll",
+          "bytes": 61440,
+          "sha256": "c2e0953c4ec01f71a0dfb991382d8c2d240a63ade24ec390d36dfb3319fe495a"
+        },
+        {
+          "path": "licenses/ggml/LICENSE",
+          "bytes": 1099,
+          "sha256": "bcd8ec749126d45cb06737d0690295d73df4b6e7e194205bcf91190368f27285"
+        },
+        {
+          "path": "licenses/LICENSE",
+          "bytes": 1104,
+          "sha256": "acef7d1711847656cdeb0007784dbe19bd7fd069767b0b38bd62714c6a8f3159"
+        },
+        {
+          "path": "licenses/src/third_party/miniz/LICENSE",
+          "bytes": 1184,
+          "sha256": "0115478d567121238cf6cc1c0c361926cf07a49d9e4c9e66da97fac6a01646b3"
+        },
+        {
+          "path": "licenses/src/third_party/silero_vad/LICENSE",
+          "bytes": 1095,
+          "sha256": "9cb98d261a9f2dfd347ee43b314343c68fe063ecc7f31514e24b248b1be727c6"
+        },
+        {
+          "path": "transcribe.dll",
+          "bytes": 2636288,
+          "sha256": "5b6e946a852b995b1e2454c105bc418a5af30628e203d83e57ab4e6a55b852e7"
+        }
+      ]
+    },
+    {
+      "lane": "cuda",
+      "archive": "transcribe-native-0.6.0-windows-x86_64-cuda.tar.gz",
+      "url": "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.6.0/transcribe-native-0.6.0-windows-x86_64-cuda.tar.gz",
+      "bytes": 260549781,
+      "sha256": "6478edc9fba3c0be3b7c8b53a657624175b61a10acbc3680ec4507f70f855246",
+      "prefix": "transcribe-native-windows-x86_64-cuda",
+      "files": [
+        {
+          "path": "contract.json",
+          "bytes": 125,
+          "sha256": "fea95537602baea4f855dee07864e39b47aed8942ea28f5968cdf208dda81a0d"
+        },
+        {
+          "path": "ggml-base.dll",
+          "bytes": 712192,
+          "sha256": "d8f06a0a82bd0f899d42876c54aca52e1d794bb22bea2850e9d571c275313889"
+        },
+        {
+          "path": "ggml-cpu.dll",
+          "bytes": 862208,
+          "sha256": "a0fabf134cb7d755534ae552f8cebd113c0f7a2947d8e5721e43db0b74eea09f"
+        },
+        {
+          "path": "ggml-cuda.dll",
+          "bytes": 261259264,
+          "sha256": "e2ec487def48f15f1993c8a562efdf588455f7f66a118538859949b5e0ef866b"
+        },
+        {
+          "path": "ggml-vulkan.dll",
+          "bytes": 43355648,
+          "sha256": "a3539192f8c4635b41f5196892a70cf0fed35a738164333f1e7a8f5945807545"
+        },
+        {
+          "path": "ggml.dll",
+          "bytes": 61440,
+          "sha256": "83dd7e54f74daba793064e72e16773006fc6cdd06cdf65b722e92b5eac4b5583"
+        },
+        {
+          "path": "licenses/LICENSE",
+          "bytes": 1104,
+          "sha256": "acef7d1711847656cdeb0007784dbe19bd7fd069767b0b38bd62714c6a8f3159"
+        },
+        {
+          "path": "licenses/LICENSE-ggml",
+          "bytes": 1099,
+          "sha256": "bcd8ec749126d45cb06737d0690295d73df4b6e7e194205bcf91190368f27285"
+        },
+        {
+          "path": "licenses/LICENSE-miniz",
+          "bytes": 1184,
+          "sha256": "0115478d567121238cf6cc1c0c361926cf07a49d9e4c9e66da97fac6a01646b3"
+        },
+        {
+          "path": "licenses/LICENSE-silero_vad",
+          "bytes": 1095,
+          "sha256": "9cb98d261a9f2dfd347ee43b314343c68fe063ecc7f31514e24b248b1be727c6"
+        },
+        {
+          "path": "transcribe.dll",
+          "bytes": 2636288,
+          "sha256": "d9234957f00818c099453f0eb900de385fd12a236349ec602755703cbc82c50a"
+        }
+      ]
+    }
+  ],
+  "redistributables": [
+    {
+      "name": "cuda_cudart",
+      "version": "12.8.90",
+      "license": "NVIDIA CUDA Toolkit EULA",
+      "lane": "cuda",
+      "archive": "cuda_cudart-windows-x86_64-12.8.90-archive.zip",
+      "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.8.90-archive.zip",
+      "bytes": 3037735,
+      "sha256": "4a39058fd8519444a81cfc7ae055d136f48d1a31ffa41ae255b35b2edd61e13b",
+      "files": [
+        {
+          "path": "licenses/cuda_cudart-LICENSE.txt",
+          "member": "cuda_cudart-windows-x86_64-12.8.90-archive/LICENSE",
+          "bytes": 63021,
+          "sha256": "e2c71babfd18a8e69542dd7e9ca018f9caa438094001a58e6bc4d8c999bf0d07"
+        },
+        {
+          "path": "cudart64_12.dll",
+          "member": "cuda_cudart-windows-x86_64-12.8.90-archive/bin/cudart64_12.dll",
+          "bytes": 573952,
+          "sha256": "c2c9a9c22a9bcba90e261825968836787b331038047a26770cffb7a583c28344"
+        }
+      ]
+    },
+    {
+      "name": "libcublas",
+      "version": "12.8.4.1",
+      "license": "NVIDIA CUDA Toolkit EULA",
+      "lane": "cuda",
+      "archive": "libcublas-windows-x86_64-12.8.4.1-archive.zip",
+      "url": "https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/libcublas-windows-x86_64-12.8.4.1-archive.zip",
+      "bytes": 563660944,
+      "sha256": "57a470112cec7e112c95253dde8b3c7184d795dbd92b0bde77a4cb7f8c94c8aa",
+      "files": [
+        {
+          "path": "licenses/libcublas-LICENSE.txt",
+          "member": "libcublas-windows-x86_64-12.8.4.1-archive/LICENSE",
+          "bytes": 63021,
+          "sha256": "e2c71babfd18a8e69542dd7e9ca018f9caa438094001a58e6bc4d8c999bf0d07"
+        },
+        {
+          "path": "cublas64_12.dll",
+          "member": "libcublas-windows-x86_64-12.8.4.1-archive/bin/cublas64_12.dll",
+          "bytes": 113716224,
+          "sha256": "9513540e4ec4c51ee9e7304138c2cc255c29a8c181f9e80c38efa25738becd99"
+        },
+        {
+          "path": "cublasLt64_12.dll",
+          "member": "libcublas-windows-x86_64-12.8.4.1-archive/bin/cublasLt64_12.dll",
+          "bytes": 674667520,
+          "sha256": "b199d1ff892a81b7fd3d57ba1781549609b41500b36008fef326038393ad46c7"
+        },
+        {
+          "path": "nvblas64_12.dll",
+          "member": "libcublas-windows-x86_64-12.8.4.1-archive/bin/nvblas64_12.dll",
+          "bytes": 335360,
+          "sha256": "99f3fae7b729417a3d2778e746f51258cd179c8df0c654d68fcafdad23d34779"
+        }
+      ]
+    }
+  ],
+  "sourceArchive": {
+    "file": "transcribe-source-fcdf11ce.tar.gz",
+    "url": "https://codeload.github.com/handy-computer/transcribe.cpp/tar.gz/fcdf11ce393741db1bf7a84c9d3b6d74c6684866",
+    "bytes": 54214066,
+    "sha256": "2549f11a50447b95db742844b0c1f7c9eb4a9fa9408aa23ff800e34aa7a1a8a2"
+  },
+  "patch": {
+    "file": "third_party/patches/transcribe-cpp/cjk-byte-timestamps.patch",
+    "sha256": "3c8f0c0fff8e0aaf7f3773aed6950c9d25a85d56dd0595a95578b6e3bea57464",
+    "sourceFile": "src/arch/cohere_v2/text.cpp",
+    "originalSha256": "a22780eb4b97e8a87a0c27d28e15f42b135c3d100cd17a7f59fa8f2106698264",
+    "patchedSha256": "f8fff1ef9f04476197620cb96f92d5c7200017281625edfca8e49b4701024fd5"
+  },
+  "localBuild": {
+    "file": "transcribe.dll",
+    "bytes": 2639360,
+    "sha256": "ca22aa46986ac879a6f6d70b66168914b51afaff464ee46a103fb00d71b78201",
+    "compiler": "MSVC 14.51.36231",
+    "configuration": "Release, x64, UTF-8, dynamic ggml backends",
+    "note": "Only transcribe.dll is rebuilt for the registered CJK timestamp fix; official ggml backends remain byte-identical"
+  },
+  "msvcRuntime": {
+    "version": "14.51.36231",
+    "license": "Microsoft Visual Studio redistribution terms",
+    "source": "VC/Redist/MSVC/14.51.36231/x64/Microsoft.VC145.CRT",
+    "redistributionList": "https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution",
+    "files": [
+      {
+        "path": "concrt140.dll",
+        "bytes": 374352,
+        "sha256": "a5b9af428829ab7b61ceae9d88a37ce1053551379ee007d8df53a7ba4d33c251"
+      },
+      {
+        "path": "msvcp140.dll",
+        "bytes": 642720,
+        "sha256": "639342ea9a67c0009122238ce070a8257e2e04d367d627509fec29f8442afb42"
+      },
+      {
+        "path": "msvcp140_1.dll",
+        "bytes": 35920,
+        "sha256": "456aebccb449fcba35f1109c259ba0aa10923e660f4de812a490d35f37f54fc9"
+      },
+      {
+        "path": "msvcp140_2.dll",
+        "bytes": 274512,
+        "sha256": "7a403abf753d0bdf09776cf4bcb13b5a6ebe3a47670de124a3c621aa4b952f82"
+      },
+      {
+        "path": "msvcp140_atomic_wait.dll",
+        "bytes": 57936,
+        "sha256": "d759dd381bdbd6142372de4cb57acc382e1b80c106b7414a408816564ee1eb6a"
+      },
+      {
+        "path": "msvcp140_codecvt_ids.dll",
+        "bytes": 31312,
+        "sha256": "f781e1e0133c397c3a2c73fd4dbcdb442378ba20fced56a2f7db5822436ddd2a"
+      },
+      {
+        "path": "vccorlib140.dll",
+        "bytes": 350800,
+        "sha256": "9ce6f235791450717f8e05ecd729e95ec98e9630a9caae661ba6773b669ecbf7"
+      },
+      {
+        "path": "vcruntime140.dll",
+        "bytes": 178848,
+        "sha256": "19c293ac482fdb882cd29d2b0e6d807419efdcada04068f03e5723670895e17d"
+      },
+      {
+        "path": "vcruntime140_1.dll",
+        "bytes": 50256,
+        "sha256": "a253a12e4a8e9e23ebfe0ced829f7751e4f42c60066986bf20515ced8dcc68cd"
+      },
+      {
+        "path": "vcruntime140_threads.dll",
+        "bytes": 38560,
+        "sha256": "cd05a48a1183b074e81275d6c6472ecb5b09db8a0db8d1850b009ad041907ce9"
+      }
+    ]
+  },
+  "modelLicense": {
+    "spdx": "Apache-2.0",
+    "file": "third_party/licenses/cohere-models.txt",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "models": [
+      "https://huggingface.co/CohereLabs/cohere-transcribe-2.0",
+      "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano"
+    ]
+  },
+  "licenseSha256": "acef7d1711847656cdeb0007784dbe19bd7fd069767b0b38bd62714c6a8f3159"
+}

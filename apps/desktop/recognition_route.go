@@ -194,7 +194,7 @@ func resolveRoute(prefs settings.Settings, language string, decided bool, downlo
 		}
 		var missingAlignerID, missingAlignerLabel string
 		var alignerUnsupported bool
-		if !targetAsr.Sherpa() {
+		if targetAsr.OneAsr() {
 			if _, _, neededID, unsupported, ok := pickAligner(prefs, language, downloaded); !ok && neededID != "" {
 				missingAlignerID = neededID
 				alignerUnsupported = unsupported
@@ -219,7 +219,7 @@ func resolveRoute(prefs settings.Settings, language string, decided bool, downlo
 	}
 
 	route := recognitionRoute{Language: language, Model: chosenAsr.Label, Fallback: fallbackUsed}
-	if !chosenAsr.Sherpa() {
+	if chosenAsr.OneAsr() {
 		aligner, switched, neededID, unsupported, ok := pickAligner(prefs, language, downloaded)
 		if !ok {
 			needed, err := models.ByID(neededID)
@@ -239,6 +239,16 @@ func resolveRoute(prefs settings.Settings, language string, decided bool, downlo
 		}
 		out.Aligner = aligner.ID
 		route.Aligner, route.AlignerSwitched = aligner.Label, switched
+	}
+	if chosenAsr.Cohere() && prefs.CohereRealign {
+		aligner, err := models.ByID("omniASR-CTC-300M-v2-hf")
+		if err != nil {
+			return prefs, recognitionRoute{}, err
+		}
+		if !downloaded(aligner) {
+			return prefs, recognitionRoute{}, &missingRouteModelError{Language: language, MissingAligner: aligner.ID, Message: locales.ErrRouteModelMissing(aligner.Label)}
+		}
+		route.Aligner = aligner.Label
 	}
 	out.AsrModel, out.Language = chosenAsr.ID, language
 	return out, route, nil

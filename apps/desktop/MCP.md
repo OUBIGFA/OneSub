@@ -24,6 +24,10 @@
 
 能力查询中的配置或文件存在状态不代表云端可用、模型可运行或字体齐全；实际调用会返回具体失败原因
 
+`transcribe_media` 可用 `model` 指定已下载的识别模型，指定后跳过语言模型路由。Cohere 支持 `language: "auto"` 原生自动语言，以及 `cohere_mode: "verbatim" | "clean"`、`cohere_backend: "auto" | "cpu" | "vulkan" | "cuda"`。两种常用模型 ID 是 `cohere-transcribe-2.0-nano-q8_0` 和 `cohere-transcribe-2.0-2b-q8_0`，其余精度可从 `get_capabilities` 查询
+
+Cohere 默认使用原生词时间。`cohere_realign: true` 启用额外的 omniASR CTC 重新对齐，需下载该对齐模型；省略时使用保存的设置，首次默认关闭。转写模式和重新对齐是独立选项，后者不修改识别文字
+
 ## 编排示例
 
 1. 调用 `get_capabilities` 和 `list_languages` 确认可用配置

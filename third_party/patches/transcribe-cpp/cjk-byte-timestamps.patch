@@ -1,0 +1,33 @@
+--- a/src/arch/cohere_v2/text.cpp
++++ b/src/arch/cohere_v2/text.cpp
+@@ -1104,7 +1104,29 @@
+         if (!no_space && !groups.empty() && tokens_[id].compare(0, 3, kWordStartUtf8) != 0) {
+             groups.back().push_back(id);
+         } else {
+-            groups.push_back({ id });
++            // A CJK character may occupy several byte-fallback tokens. Decode
++            // those bytes together before normalization; decoding each byte
++            // yields U+FFFD, which otherwise loses its CTC timing labels.
++            uint8_t byte = 0;
++            bool joined = false;
++            if (no_space && byte_token_value(tokens_[id], byte) && !groups.empty()) {
++                std::vector<uint8_t> pending;
++                for (int32_t previous : groups.back()) {
++                    uint8_t value = 0;
++                    if (!byte_token_value(tokens_[previous], value)) {
++                        pending.clear();
++                        break;
++                    }
++                    pending.push_back(value);
++                }
++                if (!pending.empty() && !utf8_valid(pending.data(), pending.size())) {
++                    groups.back().push_back(id);
++                    joined = true;
++                }
++            }
++            if (!joined) {
++                groups.push_back({ id });
++            }
+         }
+     }
+     for (const auto & g : groups) {

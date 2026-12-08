@@ -47,6 +47,11 @@ type Settings struct {
 	AsrModel   string            `json:"asrModel"`
 	Aligner    string            `json:"aligner"`
 	Backend    string            `json:"backend"`
+	// Cohere keeps native timestamps unless the user explicitly requests CTC
+	// realignment. Separate options never reinterpret the OneAsr preferences.
+	CohereMode    string `json:"cohereMode"`
+	CohereBackend string `json:"cohereBackend"`
+	CohereRealign bool   `json:"cohereRealign"`
 	// RecognitionMode is "route": detect the language and use the model
 	// LanguageModels names for its group (or the group's default model); or
 	// "manual": AsrModel with Language, which is "auto" only for a model
@@ -159,6 +164,8 @@ func Default() Settings {
 		AsrModel:               "Qwen3-ASR-0.6B-hf",
 		Aligner:                "Qwen3-ForcedAligner-Ultra",
 		Backend:                "auto",
+		CohereMode:             "verbatim",
+		CohereBackend:          "auto",
 		RecognitionMode:        "route",
 		Language:               "zh",
 		LanguageModels:         map[string]string{},
@@ -216,6 +223,14 @@ func Load(path string) (Settings, error) {
 	s.RecognitionMode = ""
 	if err = json.Unmarshal(raw, &s); err != nil {
 		return Default(), err
+	}
+	if s.CohereMode != "verbatim" && s.CohereMode != "clean" {
+		return Default(), errors.New("invalid Cohere transcript mode")
+	}
+	switch s.CohereBackend {
+	case "auto", "cpu", "vulkan", "cuda":
+	default:
+		return Default(), errors.New("invalid Cohere backend")
 	}
 	if err = s.translationSchedulingError(); err != nil {
 		return Default(), err
@@ -331,6 +346,14 @@ func upgrade(s *Settings) {
 	s.Version = version
 }
 func Save(path string, s Settings) error {
+	if s.CohereMode != "verbatim" && s.CohereMode != "clean" {
+		return errors.New("invalid Cohere transcript mode")
+	}
+	switch s.CohereBackend {
+	case "auto", "cpu", "vulkan", "cuda":
+	default:
+		return errors.New("invalid Cohere backend")
+	}
 	if err := s.translationSchedulingError(); err != nil {
 		return err
 	}

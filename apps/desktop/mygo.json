@@ -20,6 +20,7 @@
     "../../build/output/media-tools",
     "../../build/output/oneasr",
     "../../build/output/sherpa-onnx",
+    "../../build/output/transcribe",
     "../../third_party/skills/srt-subtitle-translator",
     "../../third_party/licenses",
     "../../third_party/manifests",

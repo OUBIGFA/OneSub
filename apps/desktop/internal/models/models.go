@@ -32,6 +32,11 @@ var catalogJSON []byte
 //go:embed catalog_sherpa.json
 var sherpaJSON []byte
 
+// Cohere's GGUF assets belong to transcribe.cpp, never to the ONNX loader.
+//
+//go:embed catalog_cohere.json
+var cohereJSON []byte
+
 type File struct {
 	ArchiveMember string `json:"archiveMember,omitempty"`
 	ArchiveSize   int64  `json:"archiveSize,omitempty"`
@@ -59,6 +64,7 @@ const (
 	EngineParaformer = "paraformer"
 	EngineTransducer = "transducer"
 	EngineWhisperLID = "whisper-lid"
+	EngineCohere     = "cohere-v2"
 )
 
 // Automatic recognition: the language detector, the model each language
@@ -128,9 +134,9 @@ func (m Model) GroupSupported(group string) bool {
 	case "ja-ko":
 		return m.Supports("ja") && m.Supports("ko")
 	case "eu":
-		return !m.Sherpa() || m.Engine == EngineTransducer
+		return m.OneAsr() || m.Cohere() || m.Engine == EngineTransducer
 	case "other":
-		return !m.Sherpa()
+		return m.OneAsr() || m.Cohere()
 	}
 	return m.Supports(group)
 }
@@ -150,7 +156,9 @@ func (m Model) Part(part string) string {
 
 // Sherpa reports whether sherpa-onnx, not OneAsr, runs the model. Such a
 // model needs no forced aligner: it times its own tokens.
-func (m Model) Sherpa() bool { return m.Engine != "" }
+func (m Model) Sherpa() bool { return m.Engine != "" && !m.Cohere() }
+func (m Model) Cohere() bool { return m.Engine == EngineCohere }
+func (m Model) OneAsr() bool { return m.Engine == "" }
 
 // qwenAsrLanguages are all 30 languages recognized by Qwen3-ASR.
 var qwenAsrLanguages = []string{
@@ -171,7 +179,7 @@ func (m Model) Supports(language string) bool {
 		}
 		return slices.Contains(qwenAlignerLanguages, code)
 	}
-	if !m.Sherpa() {
+	if m.OneAsr() {
 		return slices.Contains(qwenAsrLanguages, code)
 	}
 	return slices.Contains(m.Languages, code)
@@ -179,7 +187,7 @@ func (m Model) Supports(language string) bool {
 
 func Catalog() []Model {
 	models := []Model{}
-	for _, data := range [][]byte{catalogJSON, sherpaJSON} {
+	for _, data := range [][]byte{catalogJSON, sherpaJSON, cohereJSON} {
 		var c struct {
 			Models []Model `json:"models"`
 		}

@@ -136,6 +136,21 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 			})
 		})
 	})
+	if routed || cohereSelected(a.settings.AsrModel) {
+		separator(c)
+		parameterGroup(c, locales.CohereTitle(), nil, func() {
+			designField(c, locales.CohereMode(), func() ui.Element {
+				return idSelect(c, &a.settings.CohereMode, []option{{"verbatim", locales.CohereVerbatim()}, {"clean", locales.CohereClean()}}).Label(locales.CohereMode()).Tooltip(locales.CohereModeHint()).Disabled(a.busy).OnChange(a.saveSettings)
+			})
+			designField(c, locales.SettingsBackend(), func() ui.Element {
+				return idSelect(c, &a.settings.CohereBackend, []option{{"auto", locales.BackendAuto()}, {"cpu", "CPU"}, {"vulkan", "Vulkan"}, {"cuda", "CUDA"}}).Label(locales.SettingsBackend()).Disabled(a.busy).OnChange(a.saveSettings)
+			})
+			preferenceSwitch(c, &a.settings.CohereRealign, locales.CohereRealign()).Tooltip(locales.CohereRealignHint()).Disabled(a.busy).OnChange(a.saveSettings)
+			if a.settings.CohereRealign {
+				muted(c, locales.CohereRealignHint()).FontSize(em(c, captionSize))
+			}
+		})
+	}
 	separator(c)
 	parameterGroup(c, locales.WorkflowOutput(), nil, func() {
 		designField(c, locales.ExportFormat(), func() ui.Element {
@@ -156,7 +171,7 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 	// either, so they stay on.
 	oneAsr := true
 	if model, err := models.ByID(a.settings.AsrModel); err == nil && !routed {
-		oneAsr = !model.Sherpa()
+		oneAsr = model.OneAsr()
 	}
 	separator(c)
 	parameterGroup(c, locales.WorkflowRecognitionAdvanced(), nil, func() {

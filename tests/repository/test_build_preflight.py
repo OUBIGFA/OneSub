@@ -127,6 +127,7 @@ class BuildPreflightTests(unittest.TestCase):
         (self.root / "build/output/oneasr").mkdir(parents=True)
         (self.root / ".gitignore").write_text("/build/output/\n", encoding="utf-8")
         (self.root / "tools/prepare_mygo.py").write_text("print('fixture.mod')\n", encoding="utf-8")
+        (self.root / "tools/prepare_transcribe.py").write_text("", encoding="utf-8")
         media_program = self.root / "media.cs"
         media_program.write_text(
             'class FixtureMedia { static void Main() { System.Console.WriteLine("ffmpeg version 9.1"); '

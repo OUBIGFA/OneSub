@@ -92,6 +92,13 @@ file replacement and byte progress. It does not modify an installed OneSub.
 
 ## Local OneAsr runtime
 
+The Cohere engines use `tools/prepare_transcribe.py` to verify the pinned
+transcribe.cpp v0.6.0 Windows packages and CUDA 12.8 redistribution DLLs.
+`build-transcribe.ps1` reuses the recorded local inference DLL or builds the
+registered CJK byte-timestamp fix against the pinned source archive. The
+upstream ggml CPU/Vulkan/CUDA backend DLLs are unchanged. Models remain separate
+downloads; see `third_party/patches/transcribe-cpp/README.md`.
+
 The installer uses the pinned OneAsr v1.5.0 region-batch port, not a new inference engine.
 `third_party/manifests/oneasr.json` records the source archive, patch, Cargo inputs and Rust 1.96.0 distribution checksums.
 Keep the verified archives in `.local/downloads/` and the merged Rust compiler, Cargo, standard library, rustfmt and Clippy components in `.local/toolchains/rust1.96.0/`.

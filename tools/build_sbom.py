@@ -131,6 +131,29 @@ def verified_declarations(package):
         components.append({'bom-ref': purl, 'type': 'library', 'name': name, 'version': entry['version'], 'purl': purl, 'licenses': [{'expression': entry['spdx']}], 'properties': [{'name': 'onesub:evidence', 'value': 'Pinned Go source; local build patch is registered separately'}]})
     media = json.loads((ROOT / 'third_party/manifests/media-runtime.json').read_text('utf-8'))
     components.extend(media_components(package, media))
+    transcribe = json.loads((ROOT / 'third_party/manifests/transcribe-cpp.json').read_text('utf-8'))
+    for entry in transcribe['packages'] + transcribe['redistributables']:
+        for file in entry['files']:
+            expected = transcribe['localBuild'] if file['path'] == 'transcribe.dll' else file
+            binary = package / 'transcribe' / entry['lane'] / file['path']
+            if hashlib.sha256(binary.read_bytes()).hexdigest() != expected['sha256']:
+                raise ValueError('Transcribe runtime file changed: ' + file['path'])
+    components.append({'bom-ref': 'onesub:transcribe-cpp', 'type': 'library', 'name': 'transcribe.cpp', 'version': transcribe['version'],
+                       'licenses': [{'expression': 'MIT'}], 'hashes': [{'alg': 'SHA-256', 'content': transcribe['localBuild']['sha256']}],
+                       'externalReferences': [{'type': 'vcs', 'url': transcribe['repository']}, {'type': 'distribution', 'url': transcribe['sourceArchive']['url']}],
+                       'properties': [{'name': 'onesub:patch-sha256', 'value': transcribe['patch']['sha256']} ]})
+    for entry in transcribe['redistributables']:
+        components.append({'bom-ref': 'onesub:' + entry['name'], 'type': 'library', 'name': entry['name'], 'version': entry['version'],
+                           'licenses': [{'license': {'name': entry['license']}}],
+                           'externalReferences': [{'type': 'distribution', 'url': entry['url']}],
+                           'hashes': [{'alg': 'SHA-256', 'content': entry['sha256']}]})
+    for lane in ('cpu-vulkan', 'cuda'):
+        for entry in transcribe['msvcRuntime']['files']:
+            if hashlib.sha256((package / 'transcribe' / lane / entry['path']).read_bytes()).hexdigest() != entry['sha256']:
+                raise ValueError('Visual C++ runtime changed: ' + entry['path'])
+    components.append({'bom-ref': 'onesub:transcribe-msvc', 'type': 'library', 'name': 'Microsoft Visual C++ Runtime',
+                       'version': transcribe['msvcRuntime']['version'], 'licenses': [{'license': {'name': transcribe['msvcRuntime']['license']}}],
+                       'externalReferences': [{'type': 'license', 'url': transcribe['msvcRuntime']['redistributionList']}]})
     material_path = ROOT / 'third_party/manifests/distribution-materials.json'
     if hashlib.sha256((package / 'manifests/distribution-materials.json').read_bytes()).hexdigest() != hashlib.sha256(material_path.read_bytes()).hexdigest():
         raise ValueError('Packaged source-material registration changed')

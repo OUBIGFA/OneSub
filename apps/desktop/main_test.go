@@ -22,6 +22,13 @@ import (
 var testLocale = "zh-Hans"
 
 func TestMain(m *testing.M) {
+	if len(os.Args) >= 2 && os.Args[1] == "cohere" {
+		if err := runCohere(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	// The test binary is also the punctuation child, as OneSub.exe is.
 	if len(os.Args) >= 2 && os.Args[1] == punctuateArgument {
 		if err := runPunctuate(os.Args[2:]); err != nil {
