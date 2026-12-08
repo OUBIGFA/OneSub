@@ -56,3 +56,15 @@
 ## 限制
 
 这是带词性和上下文检查的确定性规则，不是完整依存句法解析器。相对从句、宾语从句、嵌套引语、长距离照应、ASR 错词和话语重启仍有歧义；不把 `that/who/which` 全部设为无条件切点。长无标点句可能继续采用普通短语边界，保护约束冲突时宁可保留较长条目。回归矩阵与真实样本只能证明已测试行为，不能证明对所有英语结构无误。
+
+## 英文从句的完整开头（2026-12-08）
+
+英语词性分析复用已打包的 prose。长句中，`even when`、`only if`、`just before` 等组合先匹配完整开头，再验证后面的分句。`stay perfectly even` 和 `break even` 中的 `even` 归前文。关系词或引出宾语从句的词有前后文支持时，规划器可以在它之前换字幕，例如 `passages | that you can reach` 或 `frame | on which the carriage rests`。切点不合时长或缺少词时间时，短语内部仍受保护。短句沿用原长度规则。
+
+| 核对的实现或论文 | 实际采用的方法 |
+| --- | --- |
+| [stable-ts，锁定词间边界](https://github.com/jianfch/stable-ts/blob/e312072cc024ae9fceb25b057d7d18524873a02b/stable_whisper/result.py#L707) | 参考其在按停顿或标点拆分前排除锁定切点的算法，用 OneSub 的词性与原文字节偏移确定整个从句开头的保护范围，沿用真实词时间 |
+| [Subtitle Edit，GetBreakCost](https://github.com/SubtitleEdit/subtitleedit/blob/e316223ca1cfe8861acb4da4cd0e4ef5cce634f9/src/libse/Common/Utilities.cs#L515) | 参考其将禁断位置与标点评分分开的做法。关系词内部禁止切开，关系词前只提供候选，由现有规划器比较长度和停顿 |
+| [Matusov、Wilken、Georgakopoulou，2019，第 2 节字幕分段](https://aclanthology.org/W19-5209/)；[Ponce、Etchegoyhen、Ruiz，2023，第 2 节](https://aclanthology.org/2023.acl-short.67/) | 核对全文。前者将逐词候选与显示约束联合搜索，后者比较原文候选切点。OneSub 应用候选和约束分开评估的原则，使用已有词性模型、词时间和动态规划。论文的 LSTM、掩码模型及训练数据均未分发 |
+
+真实英语演讲的 35 秒片段和 5 分钟版本分别覆盖短输入和跨块输入。`heart` 与 `even` 的词时间相隔 470 ms，`even` 与 `when` 相接，切点应在 `even when` 之前。该检查按真实字词和时间核对；自动语言与指定英语使用同一规则。

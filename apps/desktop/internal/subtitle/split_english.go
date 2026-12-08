@@ -53,17 +53,27 @@ func protectEnglishPhrases(text string, ws *splitAnalysis) {
 		return
 	}
 	tokens := englishSplitTokens(text)
-	// Multiword operators form one grammatical unit. Their words cannot be
-	// separated even when a later fallback uses ordinary lexical boundaries.
+	// A relative clause may be a useful split, but is often a short noun
+	// modifier. Offer its left edge to the length/pause planner without forcing
+	// every relative into a new cue. In both kinds of opener the internal
+	// boundaries stay locked, including in the lexical fallback.
 	for i := range tokens {
 		length := englishClauseMarker(tokens, i)
+		if length == 0 {
+			length = englishRelativeOpener(tokens, i)
+		}
 		if length > 0 && i+length < len(tokens) {
 			blockEnglishGap(ws, tokens[i].End(), tokens[i+length].Start)
-		}
-		for _, phrase := range englishProtectedOperators {
-			if matchEnglishTokens(tokens, i, phrase) {
-				blockEnglishGap(ws, tokens[i].End(), tokens[i+len(strings.Fields(phrase))-1].Start)
+			if i > 0 {
+				from, _ := slices.BinarySearch(ws.bytes, tokens[i-1].End())
+				to, _ := slices.BinarySearch(ws.bytes, tokens[i].Start)
+				for cut := from; cut <= to; cut++ {
+					ws.clauseHeads[cut] = true
+				}
 			}
+		}
+		if n := englishProtectedOperators.match(tokens, i); n > 0 {
+			blockEnglishGap(ws, tokens[i].End(), tokens[i+n-1].Start)
 		}
 	}
 	for i := 1; i < len(tokens); i++ {
@@ -101,7 +111,6 @@ func protectEnglishPhrases(text string, ws *splitAnalysis) {
 		bind = bind || auxiliary && (verb(r) || adverb(r) || adjective(r))
 		from, _ := slices.BinarySearch(ws.bytes, left.End())
 		to, _ := slices.BinarySearch(ws.bytes, right.Start)
-		clauseHead := englishClauseMarker(tokens, i) > 0
 		// Degree phrases use a noun-shaped "bit" as a modifier. Preserve
 		// "a (little) bit too bright" just as ordinary adverb/adjective chains.
 		if i >= 2 && strings.EqualFold(left.Text, "bit") && (adverb(r) || adjective(r)) {
@@ -109,9 +118,10 @@ func protectEnglishPhrases(text string, ws *splitAnalysis) {
 			bind = bind || previous == "a" || (previous == "little" || previous == "tiny") && i >= 3 && strings.EqualFold(tokens[i-3].Text, "a")
 		}
 		for cut := from; cut <= to; cut++ {
-			if clauseHead {
-				ws.clauseHeads[cut] = true
-			} else if bind {
+			if ws.clauseHeads[cut] { // a clause can follow a verb or another noun phrase
+				continue
+			}
+			if bind {
 				ws.blocked[cut] = true
 			} else if verb(l) && (r == "DT" || r == "PRP$" || noun(r)) || noun(l) && (verb(r) || r == "MD") {
 				ws.phraseCosts[cut] += 16
@@ -138,38 +148,66 @@ func blockEnglishGap(ws *splitAnalysis, fromByte, toByte int) {
 
 // Independently expressed grammar categories; not an imported collocation
 // dictionary. See the dated source review in the splitting integration notes.
-var englishClauseOperators = []string{
+var englishClauseOperators = indexEnglishPhrases(
 	"as soon as", "as long as", "so long as", "in order that", "in order to", "so as to",
-	"on condition that", "even if", "even though", "as if", "as though", "now that",
+	"on condition that", "as if", "as though", "now that",
 	"provided that", "providing that", "in case", "so that", "so because", "so if", "so when",
-}
-var englishProtectedOperators = []string{
+)
+var englishProtectedOperators = indexEnglishPhrases(
 	"because of", "in spite of", "in front of", "as well as", "instead of", "according to",
 	"not only", "but also", "rather than", "such as", "kind of", "sort of", "a little", "a tiny",
 	"look forward to", "take care of",
+)
+
+type englishPhrases map[string][][]string
+
+// Compile the small grammar once. Matching the longest phrase from its first
+// token avoids repeatedly tokenizing the grammar for every word in a lecture.
+func indexEnglishPhrases(phrases ...string) englishPhrases {
+	index := make(englishPhrases)
+	for _, phrase := range phrases {
+		words := strings.Fields(phrase)
+		index[words[0]] = append(index[words[0]], words)
+	}
+	return index
 }
 
-func matchEnglishTokens(tokens []tokenize.Token, index int, phrase string) bool {
-	words := strings.Fields(phrase)
-	if index+len(words) > len(tokens) {
-		return false
-	}
-	for j, word := range words {
-		if !strings.EqualFold(tokens[index+j].Text, word) {
-			return false
+func (p englishPhrases) match(tokens []tokenize.Token, i int) int {
+	longest := 0
+	for _, phrase := range p[strings.ToLower(tokens[i].Text)] {
+		if len(phrase) <= longest || i+len(phrase) > len(tokens) {
+			continue
+		}
+		j := 1 // the first token selected this group
+		for j < len(phrase) && strings.EqualFold(tokens[i+j].Text, phrase[j]) {
+			j++
+		}
+		if j == len(phrase) {
+			longest = j
 		}
 	}
-	return true
+	return longest
 }
 
 // Return the complete opener, only with evidence of a following clause/action.
 // Ambiguous temporal words such as "after lunch" are prepositions, not clauses.
 func englishClauseMarker(tokens []tokenize.Token, i int) int {
-	for _, phrase := range englishClauseOperators {
-		n := len(strings.Fields(phrase))
-		if matchEnglishTokens(tokens, i, phrase) && i+n < len(tokens) && englishClauseOpening(tokens[i+n:]) {
-			return n
+	// Scoping adverbs travel with the whole temporal, conditional or causal
+	// clause. Require the same following predicate as the unmodified opener.
+	if i+2 < len(tokens) && englishClauseModifier(tokens, i) {
+		switch strings.ToLower(tokens[i+1].Text) {
+		case "if", "when", "while", "before", "after", "because", "though", "as", "since", "until":
+			if n := englishClauseCore(tokens, i+1); n > 0 {
+				return n + 1
+			}
 		}
+	}
+	return englishClauseCore(tokens, i)
+}
+
+func englishClauseCore(tokens []tokenize.Token, i int) int {
+	if n := englishClauseOperators.match(tokens, i); n > 0 && englishClauseOpening(tokens[i+n:]) {
+		return n
 	}
 	if i+1 >= len(tokens) {
 		return 0
@@ -184,6 +222,62 @@ func englishClauseMarker(tokens []tokenize.Token, i int) int {
 		if englishClauseOpening(tokens[i+1:]) {
 			return 1
 		}
+	}
+	return 0
+}
+
+func englishClauseModifier(tokens []tokenize.Token, i int) bool {
+	switch strings.ToLower(tokens[i].Text) {
+	case "just", "only", "especially", "particularly":
+		return true
+	case "even":
+		// The tagger also labels predicative "perfectly even" as an adverb.
+		// A linking verb (or "break even") supplies evidence for the left cue.
+		j := i - 1
+		for j >= 0 && strings.HasPrefix(tokens[j].Tag, "RB") {
+			j--
+		}
+		if j >= 0 {
+			switch strings.ToLower(tokens[j].Text) {
+			case "be", "is", "was", "were", "are", "been", "stay", "stays", "stayed", "remain", "remains", "remained", "break", "breaks", "broke", "broken":
+				return false
+			}
+		}
+		return !strings.HasPrefix(tokens[i].Tag, "JJ")
+	}
+	return false
+}
+
+// Check both sides: a noun can have a relative clause, and a verb can take a
+// content clause. In either case the following predicate distinguishes these
+// from standalone "that". A fronted preposition travels with "which/whom".
+func englishRelativeOpener(tokens []tokenize.Token, i int) int {
+	if i == 0 || i+1 >= len(tokens) {
+		return 0
+	}
+	end := i
+	if tokens[i].Tag == "IN" || tokens[i].Tag == "TO" {
+		next := strings.ToLower(tokens[i+1].Text)
+		if next == "which" || next == "whom" {
+			end++
+		}
+	}
+	switch strings.ToLower(tokens[end].Text) {
+	case "that", "which", "who", "whom", "whose", "where":
+	default:
+		return 0
+	}
+	left := tokens[i-1].Tag
+	if !strings.HasPrefix(left, "NN") && !strings.HasPrefix(left, "VB") && left != "PRP" && left != "CD" {
+		return 0
+	}
+	// "on which the carriage rests" already identifies the clause even if
+	// a local tagger reads the ambiguous "rests" as a plural noun.
+	if end > i && end+1 < len(tokens) && englishSubjectStart(tokens[end+1].Tag) {
+		return end - i + 1
+	}
+	if englishClauseOpening(tokens[end+1:]) {
+		return end - i + 1
 	}
 	return 0
 }
@@ -228,7 +322,7 @@ func englishClauseOpening(tokens []tokenize.Token) bool {
 	}
 	// An explicit noun subject needs a finite predicate. An infinitive in
 	// "models and textures to download" does not make it a new clause.
-	if first != "DT" && first != "PRP$" && first != "PRP" && first != "EX" && !strings.HasPrefix(first, "NN") {
+	if !englishSubjectStart(first) {
 		return false
 	}
 	for _, t := range tokens[i+1:] {
@@ -240,4 +334,8 @@ func englishClauseOpening(tokens []tokenize.Token) bool {
 		}
 	}
 	return false
+}
+
+func englishSubjectStart(tag string) bool {
+	return tag == "DT" || tag == "PRP$" || tag == "PRP" || tag == "EX" || strings.HasPrefix(tag, "NN")
 }
