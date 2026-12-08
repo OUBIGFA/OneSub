@@ -43,6 +43,15 @@ func (s cohereCUDAStatus) needed() error {
 
 func (t toolset) cohereCPU() string { return filepath.Join(t.resources, "transcribe", "cpu-vulkan") }
 
+// Only prepare the versioned cache on CUDA use/selection. Capabilities queries
+// can still inspect the existing files without modifying application state.
+func (t toolset) prepareCohereCUDAStatus(ctx context.Context, folder string) (cohereCUDAStatus, error) {
+	if err := transcribe.ReusePreviousCUDA(ctx, t.dataRoot, t.cohereCPU()); err != nil {
+		return cohereCUDAStatus{}, err
+	}
+	return t.findCohereCUDA(ctx, folder)
+}
+
 func probeCohereCUDA(ctx context.Context, dir string, files transcribe.CUDAFiles) error {
 	self, err := os.Executable()
 	if err != nil {
@@ -147,7 +156,7 @@ func (a *NativeApp) refreshCohereCUDA() {
 	a.cudaScan = cohereCUDAScan{pending: true}
 	t, folder := a.toolset(), a.settings.CohereCUDAFolder
 	go func() {
-		status, err := t.findCohereCUDA(context.Background(), folder)
+		status, err := t.prepareCohereCUDAStatus(context.Background(), folder)
 		if err != nil {
 			status.Problem = err.Error()
 		}
@@ -218,7 +227,7 @@ func (a *NativeApp) prepareCohereCUDA() {
 		return
 	}
 	a.run(locales.CohereCudaDownload(), func(ctx context.Context) (func(), error) {
-		status, err := t.findCohereCUDA(ctx, folder)
+		status, err := t.prepareCohereCUDAStatus(ctx, folder)
 		// If an external install disappeared, show the new size before downloading.
 		if err == nil && !status.Ready && status.Download <= shown.Download && (status.Download > 0 || status.Problem == "") {
 			err = transcribe.InstallCUDA(ctx, &http.Client{Timeout: 2 * time.Hour}, transcribe.CUDAPath(t.dataRoot), t.cohereCPU(), func(p models.Progress) {

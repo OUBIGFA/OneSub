@@ -95,7 +95,7 @@ func (t toolset) recognizeCohere(ctx context.Context, prefs settings.Settings, m
 	runtimeDir := t.cohereCPU()
 	var cuda *transcribe.CUDAFiles
 	if prefs.CohereBackend == "cuda" {
-		status, err := t.findCohereCUDA(ctx, prefs.CohereCUDAFolder)
+		status, err := t.prepareCohereCUDAStatus(ctx, prefs.CohereCUDAFolder)
 		if err != nil {
 			return nil, err
 		}
