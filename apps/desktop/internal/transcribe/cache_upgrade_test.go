@@ -27,7 +27,7 @@ func TestReuseCUDAAfterTimingPatch(t *testing.T) {
 	write(old, core.Name, "old core")
 	write(old, plugin.Name, "gpu")
 	write(bundled, core.Name, "new core")
-	dst := filepath.Join(root, "current")
+	dst := filepath.Join(root, "new-user-cache", "current")
 	if err := p.reuseLocalCUDA(context.Background(), dst, old, bundled); err != nil {
 		t.Fatal(err)
 	}

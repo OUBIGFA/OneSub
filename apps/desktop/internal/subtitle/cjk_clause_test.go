@@ -69,3 +69,19 @@ func TestCJKSubtitleKeepsGrammaticalUnits(t *testing.T) {
 		})
 	}
 }
+
+func TestCJKSubtitleKeepsIndependentNounsAvailable(t *testing.T) {
+	// 米饭 is a food and 수도 here is a capital city. Prefix matches alone
+	// must not lock the only measured boundary before either noun.
+	for _, pair := range [][2]string{
+		{"工作人员记录了今天这桌的用餐人数正好是二十", "米饭和其他主食可以按照每个人的需要分别准备"},
+		{"이번 여름에 우리 가족이 처음으로 방문한 도시는 서울", " 수도 중심에는 오래된 도서관과 새로운 건물이 있습니다"},
+	} {
+		cue := Cue{ID: "nouns", Text: pair[0] + pair[1], EndMs: 6000, Words: []Word{{Text: pair[0], StartMs: 0, EndMs: 2400}, {Text: pair[1], StartMs: 3000, EndMs: 6000}}}
+		cue.OriginalText = cue.Text
+		out, err := SegmentRecognition(context.Background(), Document{Format: "srt", Cues: []Cue{cue}})
+		if err != nil || len(out.Cues) != 2 || out.Cues[0].Text != pair[0] || out.Cues[1].Text != strings.TrimSpace(pair[1]) {
+			t.Fatalf("lost independent noun boundary: %v, %v", out.Cues, err)
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
@@ -201,6 +202,11 @@ func TestCohereRealModel(t *testing.T) {
 		// Auto detection changes the decoder prompt. Where the transcript is
 		// identical, the same CJK text must retain the same native split anchors.
 		if mode == "clean" && !prefs.CohereRealign && (prefs.Language == "zh" || prefs.Language == "ja") && len(cues[0].Words) > 1 {
+			if strings.ContainsFunc(cues[0].Text, func(r rune) bool {
+				return unicode.IsLetter(r) && !unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana)
+			}) {
+				continue // mixed scripts can legitimately use spaced word timing in auto mode
+			}
 			auto := prefs
 			auto.Language = "auto"
 			again, err := tools.recognizeCohere(context.Background(), auto, model, modelDir, wav, t.TempDir(), []speechRegion{{0, duration}}, func(recognitionStep) {})

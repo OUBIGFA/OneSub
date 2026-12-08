@@ -16,7 +16,20 @@ import (
 func ReusePreviousCUDA(ctx context.Context, dataRoot, bundled string) error {
 	dst := CUDAPath(dataRoot)
 	old := filepath.Join(filepath.Dir(dst), "transcribe-0.6.0-cuda-da36f31d718a")
-	return cudaPin().reuseLocalCUDA(ctx, dst, old, bundled)
+	p := cudaPin()
+	if err := p.reuseLocalCUDA(ctx, dst, old, bundled); err != nil {
+		return err
+	}
+	if _, err := os.Stat(dst); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	// Before CUDA became an optional download, the same plugins shipped with
+	// the app. The normal resolver can use an up-to-date legacy lane directly.
+	legacy := filepath.Join(filepath.Dir(bundled), "cuda")
+	if models.Verify(ctx, models.Model{Files: p.Bundled}, legacy) == nil {
+		return nil
+	}
+	return p.reuseLocalCUDA(ctx, dst, legacy, bundled)
 }
 
 func (p runtimePin) reuseLocalCUDA(ctx context.Context, dst, old, bundled string) error {
@@ -39,6 +52,9 @@ func (p runtimePin) reuseLocalCUDA(ctx context.Context, dst, old, bundled string
 	}
 	if len(files) == 0 {
 		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
+		return err
 	}
 	stage, err := os.MkdirTemp(filepath.Dir(dst), ".cuda-upgrade-")
 	if err != nil {

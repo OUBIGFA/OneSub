@@ -32,7 +32,10 @@ if ($Force -or -not (Same-File $binary $pin.localBuild)) {
     if ((Get-FileHash -LiteralPath $textSource -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pin.patch.patchedSha256) { throw 'Transcribe source differs from registered patch' }
     $cmake = Get-ChildItem -Path (Join-Path $env:ProgramFiles 'Microsoft Visual Studio/*/*/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe') | Sort-Object FullName -Descending | Select-Object -First 1
     if (-not $cmake) { throw 'Visual Studio CMake is required' }
-    & $cmake.FullName -S $source -B $build -G 'Visual Studio 18 2026' -A x64 -DTRANSCRIBE_BUILD_SHARED=ON -DTRANSCRIBE_BUILD_EXAMPLES=OFF -DTRANSCRIBE_BUILD_TESTS=OFF -DTRANSCRIBE_VULKAN=OFF -DTRANSCRIBE_CUDA=OFF -DTRANSCRIBE_USE_OPENMP=OFF -DGGML_BACKEND_DL=ON -DGGML_NATIVE=OFF -DGGML_CPU_ALL_VARIANTS=ON '-DCMAKE_CXX_FLAGS=/utf-8 /DWIN32 /D_WINDOWS /W3 /GR /EHsc' '-DCMAKE_C_FLAGS=/utf-8 /DWIN32 /D_WINDOWS /W3'
+    # The DLL is pinned by SHA-256. Map __FILE__ and remove the wall-clock PE
+    # timestamp so the same reviewed source can be rebuilt in another checkout.
+    $flags = Join-Path $PSScriptRoot 'transcribe-flags.cmake'
+    & $cmake.FullName -S $source -B $build -C $flags -G 'Visual Studio 18 2026' -A x64 -DTRANSCRIBE_BUILD_SHARED=ON -DTRANSCRIBE_BUILD_EXAMPLES=OFF -DTRANSCRIBE_BUILD_TESTS=OFF -DTRANSCRIBE_VULKAN=OFF -DTRANSCRIBE_CUDA=OFF -DTRANSCRIBE_USE_OPENMP=OFF -DGGML_BACKEND_DL=ON -DGGML_NATIVE=OFF -DGGML_CPU_ALL_VARIANTS=ON
     if ($LASTEXITCODE -ne 0) { throw 'Transcribe CMake configuration failed' }
     & $cmake.FullName --build $build --config Release --target transcribe -j 12
     if ($LASTEXITCODE -ne 0) { throw 'Transcribe C++ build failed' }
