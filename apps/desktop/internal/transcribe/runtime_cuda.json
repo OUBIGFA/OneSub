@@ -1,5 +1,5 @@
 {
-  "directory": "transcribe-0.6.0-cuda-da36f31d718a",
+  "directory": "transcribe-0.6.0-cuda-2f5f5cb8e3a7",
   "packages": [
     {
       "archive": {
@@ -147,8 +147,8 @@
   "bundled": [
     {
       "name": "transcribe.dll",
-      "size": 2639360,
-      "sha256": "ca22aa46986ac879a6f6d70b66168914b51afaff464ee46a103fb00d71b78201"
+      "size": 2639872,
+      "sha256": "d6e9855f1e5901a6e49ec9dd64ac2df3cb98d96429552b2770f1ade534d839ac"
     },
     {
       "name": "concrt140.dll",

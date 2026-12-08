@@ -243,15 +243,15 @@
   },
   "patch": {
     "file": "third_party/patches/transcribe-cpp/cjk-byte-timestamps.patch",
-    "sha256": "3c8f0c0fff8e0aaf7f3773aed6950c9d25a85d56dd0595a95578b6e3bea57464",
+    "sha256": "cf6c5473eccffcdd31b4f1865655f19b3ce3eee28bbc73f279806d4655d28029",
     "sourceFile": "src/arch/cohere_v2/text.cpp",
     "originalSha256": "a22780eb4b97e8a87a0c27d28e15f42b135c3d100cd17a7f59fa8f2106698264",
-    "patchedSha256": "f8fff1ef9f04476197620cb96f92d5c7200017281625edfca8e49b4701024fd5"
+    "patchedSha256": "f534dcbc4920cacb377bf6fd61364a48199717093e5f60fe3ef06959ed555c3f"
   },
   "localBuild": {
     "file": "transcribe.dll",
-    "bytes": 2639360,
-    "sha256": "ca22aa46986ac879a6f6d70b66168914b51afaff464ee46a103fb00d71b78201",
+    "bytes": 2639872,
+    "sha256": "d6e9855f1e5901a6e49ec9dd64ac2df3cb98d96429552b2770f1ade534d839ac",
     "compiler": "MSVC 14.51.36231",
     "configuration": "Release, x64, UTF-8, dynamic ggml backends",
     "note": "Only transcribe.dll is rebuilt for the registered CJK timestamp fix; official ggml backends remain byte-identical"

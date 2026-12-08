@@ -84,7 +84,7 @@ type splitAnalysis struct {
 	wordCount, score, next     []int
 	units                      []float64
 	blocked, literals          []bool
-	clauseHeads                []bool // contextual English clause openers; separate from literal/word masks
+	clauseHeads                []bool // local evidence for a clause boundary, independent of hard word masks
 	phraseCosts                []float64
 }
 
@@ -188,13 +188,22 @@ func newSplitText(text string) splitText {
 			model = thaiPhrases()
 		}
 		for i := 1; i <= n; i++ {
-			if !nativeSplitRune(language, ws.runes[i-1]) {
-				continue
+			leftNative := nativeSplitRune(language, ws.runes[i-1])
+			// A Japanese particle can attach to a Latin name or a number. Ask
+			// BudouX about that transition too; UAX still owns the Latin word.
+			mixed := language == splitJapanese && (unicode.Is(unicode.Latin, ws.runes[i-1]) || unicode.IsDigit(ws.runes[i-1]))
+			if (leftNative || mixed) && i < n && nativeSplitRune(language, ws.runes[i]) {
+				margin := model.score(text, ws.bytes, i)
+				if margin <= 0 {
+					ws.blocked[i] = true
+					continue
+				}
+				if language == splitJapanese {
+					ws.phraseCosts[i] = 24 - min(24, float64(margin)/100)
+				}
 			}
-			if i == n || !nativeSplitRune(language, ws.runes[i]) || model.boundary(text, ws.bytes, i) {
+			if leftNative {
 				ws.wordEnd[i]++
-			} else {
-				ws.blocked[i] = true
 			}
 		}
 	}
@@ -234,6 +243,10 @@ func newSplitText(text string) splitText {
 	if language == splitChinese {
 		protectChineseConnections(text, ws)
 		scoreChinesePhrases(text, ws)
+	} else if language == splitJapanese {
+		protectJapanesePhrases(text, ws)
+	} else if language == splitKorean {
+		protectKoreanPhrases(text, ws)
 	} else if language == splitWords {
 		protectEnglishPhrases(text, ws)
 	}
@@ -313,7 +326,7 @@ func splitBoundaryPenalty(text string, index int, ws *splitAnalysis, language sp
 
 	right := strings.TrimLeftFunc(text[ws.bytes[index]:], unicode.IsSpace)
 	if ws.clauseHeads[index] {
-		return -5, true // "the so because ...": the speaker restarted before completing the noun phrase
+		return -5, true
 	}
 	if slices.Contains(noSplitAfterWords, lastSpacedWord(text[:ws.bytes[index]])) {
 		return 0, false

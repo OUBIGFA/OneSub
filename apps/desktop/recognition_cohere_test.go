@@ -198,6 +198,19 @@ func TestCohereRealModel(t *testing.T) {
 			t.Fatal(cues)
 		}
 		t.Log(mode, filepath.Base(wav), cues[0].Text, len(cues[0].Words))
+		// Auto detection changes the decoder prompt. Where the transcript is
+		// identical, the same CJK text must retain the same native split anchors.
+		if mode == "clean" && !prefs.CohereRealign && (prefs.Language == "zh" || prefs.Language == "ja") && len(cues[0].Words) > 1 {
+			auto := prefs
+			auto.Language = "auto"
+			again, err := tools.recognizeCohere(context.Background(), auto, model, modelDir, wav, t.TempDir(), []speechRegion{{0, duration}}, func(recognitionStep) {})
+			if err != nil || len(again) != 1 {
+				t.Fatal("automatic language", again, err)
+			}
+			if again[0].Text == cues[0].Text && len(again[0].Words) != len(cues[0].Words) {
+				t.Fatal("lost native CJK anchors in auto mode", len(again[0].Words), len(cues[0].Words))
+			}
+		}
 	}
 	if os.Getenv("ONESUB_COHERE_TEST_EXTENDED") != "1" {
 		return

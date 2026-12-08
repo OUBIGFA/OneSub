@@ -1,6 +1,17 @@
 --- a/src/arch/cohere_v2/text.cpp
 +++ b/src/arch/cohere_v2/text.cpp
-@@ -1104,7 +1104,29 @@
+@@ -1097,20 +1097,45 @@
+     words.clear();
+     label_error                                = false;
+     const std::vector<int32_t>        ids      = encode(text);
+-    const bool                        no_space = is_no_space_language(language);
++    // Match the reference processor: the automatic decoder does not report a
++    // language label. Infer spacing from this piece of text for alignment only.
++    const bool no_space = is_no_space_language(language) ||
++                          ((language.empty() || language == "auto") && is_chinese_or_japanese_script(text));
+     // _group_word_pieces
+     std::vector<std::vector<int32_t>> groups;
+     for (int32_t id : ids) {
          if (!no_space && !groups.empty() && tokens_[id].compare(0, 3, kWordStartUtf8) != 0) {
              groups.back().push_back(id);
          } else {
@@ -31,3 +42,10 @@
          }
      }
      for (const auto & g : groups) {
+         CtcWord w;
+         w.text                 = tokens_to_string(g.data(), g.size());
+-        const std::string norm = normalize_ctc_text(w.text, true, language);
++        const std::string norm = normalize_ctc_text(w.text, !no_space, language);
+         if (!norm.empty()) {
+             for (int32_t id : encode(norm)) {
+                 const int32_t label = token_to_label_[id];

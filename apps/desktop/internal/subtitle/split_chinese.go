@@ -2,6 +2,7 @@ package subtitle
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -84,6 +85,16 @@ var chineseForwardWords = func() map[string]bool {
 const chineseQuantifierPrefixes = "零〇一二两兩三四五六七八九十百千万萬亿億几幾数數这這那哪每各某此诸諸"
 const chineseNominalClassifiers = "个個位名项項件条條份种種本只支把张張篇座头頭套组組部台辆輛双雙门門场場些"
 const chineseNominalSuffixes = "性化者员員力度率型类類式感"
+
+var chineseMeasures = strings.Fields("公里 千米 公尺 米 分米 厘米 釐米 公分 毫米 平方米 立方米 公斤 千克 克 毫克 公升 升 毫升 摄氏度 攝氏度 秒 毫秒 分钟 分鐘 小时 小時 千瓦 赫兹 赫茲")
+
+// Match a whole numeric token before a measured unit. The DAG can tokenize
+// 二十五 as one word or several; a following noun like 米饭 is not the unit 米.
+func chineseNumeral(word string) bool {
+	return word != "" && strings.IndexFunc(word, func(r rune) bool {
+		return !unicode.IsDigit(r) && !strings.ContainsRune("零〇一二两兩三四五六七八九十百千万萬亿億半", r)
+	}) == -1
+}
 
 func chineseQuantifierPrefix(word string) bool {
 	if word == "" {
@@ -178,6 +189,10 @@ func protectChineseConnections(text string, ws *splitAnalysis) {
 			if unicode.IsLetter(ws.runes[right]) || unicode.IsDigit(ws.runes[right]) || opener {
 				bind = chineseBindsForward(word, previous)
 				bind = bind || chineseQuantifierPrefix(word) && strings.ContainsRune(chineseNominalClassifiers, ws.runes[right])
+				if chineseNumeral(word) && unicode.Is(unicode.Han, ws.runes[right]) {
+					next := text[ws.bytes[right]:ws.bytes[ws.next[right]]]
+					bind = bind || chineseNumeral(next) || slices.Contains(chineseMeasures, next)
+				}
 				bind = bind || chinese && end == start+1 && right == end && ws.runes[start] == ws.runes[right] // AA verb reduplication: 讲讲/看看
 			}
 		}

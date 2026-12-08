@@ -65,6 +65,6 @@
 | --- | --- |
 | [stable-ts，锁定词间边界](https://github.com/jianfch/stable-ts/blob/e312072cc024ae9fceb25b057d7d18524873a02b/stable_whisper/result.py#L707) | 参考其在按停顿或标点拆分前排除锁定切点的算法，用 OneSub 的词性与原文字节偏移确定整个从句开头的保护范围，沿用真实词时间 |
 | [Subtitle Edit，GetBreakCost](https://github.com/SubtitleEdit/subtitleedit/blob/e316223ca1cfe8861acb4da4cd0e4ef5cce634f9/src/libse/Common/Utilities.cs#L515) | 参考其将禁断位置与标点评分分开的做法。关系词内部禁止切开，关系词前只提供候选，由现有规划器比较长度和停顿 |
-| [Matusov、Wilken、Georgakopoulou，2019，第 2 节字幕分段](https://aclanthology.org/W19-5209/)；[Ponce、Etchegoyhen、Ruiz，2023，第 2 节](https://aclanthology.org/2023.acl-short.67/) | 核对全文。前者将逐词候选与显示约束联合搜索，后者比较原文候选切点。OneSub 应用候选和约束分开评估的原则，使用已有词性模型、词时间和动态规划。论文的 LSTM、掩码模型及训练数据均未分发 |
+| [Matusov、Wilken、Georgakopoulou，2019，第 5 节字幕分段](https://aclanthology.org/W19-5209/)；[Ponce、Etchegoyhen、Ruiz，2023，第 2 节](https://aclanthology.org/2023.acl-short.67/) | 核对全文。前者将逐词候选与显示约束联合搜索，后者比较原文候选切点。OneSub 应用候选和约束分开评估的原则，使用已有词性模型、词时间和动态规划。论文的 LSTM、掩码模型及训练数据均未分发 |
 
 真实英语演讲的 35 秒片段和 5 分钟版本分别覆盖短输入和跨块输入。`heart` 与 `even` 的词时间相隔 470 ms，`even` 与 `when` 相接，切点应在 `even when` 之前。该检查按真实字词和时间核对；自动语言与指定英语使用同一规则。
