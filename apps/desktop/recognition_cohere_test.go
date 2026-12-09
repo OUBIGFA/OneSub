@@ -135,9 +135,9 @@ func TestCohereCUDAIsOptional(t *testing.T) {
 				t.Fatal(view.Texts())
 			}
 			captureRedesign(t, view, "cohere-cuda-missing-"+language)
-			a.cudaScan.status = &cohereCUDAStatus{Ready: true, Files: transcribe.CUDAFiles{Source: "LM Studio"}, Sources13: []string{"Ollama", "ComfyUI"}}
+			a.cudaScan.status = &cohereCUDAStatus{Ready: true, Files: transcribe.CUDAFiles{Source: "LM Studio"}}
 			view = render()
-			if !view.HasText(locales.CohereCudaReuse("LM Studio")) || view.HasText(locales.CohereCudaDownload()) || !view.HasText(locales.CohereCudaFolder()) {
+			if !view.HasText(locales.CohereCudaReuse("LM Studio")) || view.HasText(locales.CohereCudaDownload()) || !view.HasText(locales.CohereCudaFolder()) || view.HasText("CUDA 13") {
 				t.Fatal(view.Texts())
 			}
 			captureRedesign(t, view, "cohere-cuda-local-"+language)

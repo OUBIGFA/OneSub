@@ -53,21 +53,17 @@ func TestCUDADiscoveryScatteredFiles(t *testing.T) {
 	discoveryDLL(t, filepath.Join(root, "split-a"), "cublas64_12.dll", 0x8664)
 	discoveryDLL(t, filepath.Join(root, "split-b"), "cublasLt64_12.dll", 0x8664)
 	sets, err := discoverCUDA(context.Background(), []SearchRoot{{Path: root, Source: "fixture", Depth: 7}})
-	if err != nil || len(sets) != 5 {
+	if err != nil || len(sets) != 4 {
 		t.Fatal(sets, err)
 	}
 	choices := CUDAChoices(sets, "")
 	if len(choices) != 1 || choices[0].Runtime != filepath.Join(root, "pip/nvidia/cuda_runtime/bin/cudart64_12.dll") || choices[0].BLAS != filepath.Join(blas, "cublas64_12.dll") {
 		t.Fatal(choices)
 	}
-	var saw13 bool
 	for _, set := range sets {
-		if set.Major == 13 && set.Complete() {
-			saw13 = true
+		if set.Major == 13 {
+			t.Fatal("unexpected CUDA 13 candidate returned:", sets)
 		}
-	}
-	if !saw13 {
-		t.Fatal(sets)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -80,7 +76,7 @@ func TestCUDADiscoveryComfyRegisteredPython(t *testing.T) {
 	root := t.TempDir()
 	python := filepath.Join(root, "custom-env", "Scripts", "python.exe")
 	lib := filepath.Join(root, "custom-env", "Lib", "site-packages", "torch", "lib")
-	for _, name := range cudaNames(13) {
+	for _, name := range cudaNames(12) {
 		discoveryDLL(t, lib, name, 0x8664)
 	}
 	config := filepath.Join(root, "Comfy Desktop")
@@ -89,7 +85,7 @@ func TestCUDADiscoveryComfyRegisteredPython(t *testing.T) {
 	}
 	writeComfyRegistration(t, filepath.Join(config, "installations.json"), python)
 	sets, err := discoverCUDA(context.Background(), comfySearchRoots(root))
-	if err != nil || len(sets) != 1 || sets[0].Runtime != filepath.Join(lib, "cudart64_13.dll") {
+	if err != nil || len(sets) != 1 || sets[0].Major != 12 || sets[0].Runtime != filepath.Join(lib, "cudart64_12.dll") {
 		t.Fatal(sets, err)
 	}
 }

@@ -47,7 +47,6 @@ type capabilitiesOut struct {
 	CohereRuntime         bool       `json:"cohere_runtime"`
 	CohereCUDASource      string     `json:"cohere_cuda_source,omitempty"`
 	CohereCUDACandidates  []string   `json:"cohere_cuda_candidates,omitempty"`
-	CohereCUDA13Sources   []string   `json:"cohere_cuda_13_sources,omitempty"`
 	CohereCUDAReady       bool       `json:"cohere_cuda_ready"`
 	CohereMode            string     `json:"cohere_mode"`
 	CohereBackend         string     `json:"cohere_backend"`
@@ -84,7 +83,6 @@ func (s mcpServer) capabilities(ctx context.Context, req *mcp.CallToolRequest, _
 			out.CohereCUDACandidates = append(out.CohereCUDACandidates, cand.Label)
 		}
 	}
-	out.CohereCUDA13Sources = cuda.Sources13
 	out.CohereRuntime = available(filepath.Join(s.tools.cohereCPU(), "transcribe.dll"))
 	if prefs.CohereBackend == "cuda" {
 		out.CohereRuntime = out.CohereCUDAReady

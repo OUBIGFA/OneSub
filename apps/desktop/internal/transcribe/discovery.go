@@ -69,7 +69,7 @@ func pythonRoots(base, source string) []SearchRoot {
 		return nil
 	}
 	var roots []SearchRoot
-	for _, rel := range []string{".", "Library/bin", "Lib/site-packages/torch/lib", "Lib/site-packages/nvidia/cublas/bin", "Lib/site-packages/nvidia/cuda_runtime/bin", "Lib/site-packages/nvidia/cu13/bin", "Lib/site-packages/nvidia/cu13/bin/x64"} {
+	for _, rel := range []string{".", "Library/bin", "Lib/site-packages/torch/lib", "Lib/site-packages/nvidia/cublas/bin", "Lib/site-packages/nvidia/cuda_runtime/bin"} {
 		roots = append(roots, SearchRoot{filepath.Join(base, rel), source, 0})
 	}
 	return roots
@@ -189,19 +189,17 @@ func discoverCUDA(ctx context.Context, roots []SearchRoot) ([]CUDAFiles, error) 
 			return
 		}
 		seen[key] = true
-		for _, major := range []int{12, 13} {
-			names := cudaNames(major)
-			file := func(name string) string {
-				path := filepath.Join(dir, name)
-				if amd64DLL(path) {
-					return path
-				}
-				return ""
+		names := cudaNames(12)
+		file := func(name string) string {
+			path := filepath.Join(dir, name)
+			if amd64DLL(path) {
+				return path
 			}
-			f := CUDAFiles{Major: major, Source: source, Runtime: file(names[0]), BLASLt: file(names[1]), BLAS: file(names[2])}
-			if f.Runtime != "" || f.BLAS != "" || f.BLASLt != "" {
-				sets = append(sets, f)
-			}
+			return ""
+		}
+		f := CUDAFiles{Major: 12, Source: source, Runtime: file(names[0]), BLASLt: file(names[1]), BLAS: file(names[2])}
+		if f.Runtime != "" || f.BLAS != "" || f.BLASLt != "" {
+			sets = append(sets, f)
 		}
 	}
 	for _, r := range roots {
@@ -331,7 +329,7 @@ func CUDAChoicesPrioritized(locations []CUDAFiles, preferred, selectedKey string
 
 var cudaGenericSegments = map[string]bool{
 	"": true, ".": true, "bin": true, "x64": true, "lib": true, "cuda": true,
-	"cublas": true, "cuda_runtime": true, "cu12": true, "cu13": true, "torch": true,
+	"cublas": true, "cuda_runtime": true, "cu12": true, "torch": true,
 	"site-packages": true, "library": true, "nvidia": true, "ollama": true,
 	"backends": true, "vendor": true, "resources": true, "app": true, ".webpack": true,
 	"runtimes": true, "extensions": true,

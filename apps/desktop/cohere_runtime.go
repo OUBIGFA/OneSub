@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -39,7 +38,6 @@ type cohereCUDAStatus struct {
 	SelectedKey  string
 	Candidates   []cohereCUDACandidate
 	BackendReady bool
-	Sources13    []string
 	Ready        bool
 	Download     int64
 	Problem      string
@@ -110,11 +108,6 @@ func (t toolset) findCohereCUDA(ctx context.Context, folder, selectedKey string,
 	locations, err := transcribe.DiscoverCUDA(ctx, folder, own, legacy)
 	if err != nil {
 		return status, err
-	}
-	for _, f := range locations {
-		if f.Major == 13 && !slices.Contains(status.Sources13, f.Source) {
-			status.Sources13 = append(status.Sources13, f.Source)
-		}
 	}
 	choices := transcribe.CUDAChoicesPrioritized(locations, folder, selectedKey)
 	if !discoverAll {
@@ -365,12 +358,6 @@ func (a *NativeApp) cohereCUDAView(c *ui.Context) {
 	}
 	if a.cudaScan.pending {
 		muted(c, locales.CohereCudaScanning()).FontSize(em(c, captionSize))
-	}
-	if len(s.Sources13) > 0 {
-		muted(c, locales.CohereCudaOtherMajor(strings.Join(s.Sources13, ", "))).FontSize(em(c, captionSize))
-		if !s.Ready && s.Files.Source == "" {
-			muted(c, locales.CohereCudaMajorNeeded()).FontSize(em(c, captionSize))
-		}
 	}
 	if s.Problem != "" {
 		muted(c, locales.CohereCudaFailed()).Tooltip(s.Problem).FontSize(em(c, captionSize))

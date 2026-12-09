@@ -95,8 +95,7 @@ file replacement and byte progress. It does not modify an installed OneSub.
 The Cohere engines use `tools/prepare_transcribe.py` to verify the pinned
 transcribe.cpp v0.6.0 CPU/Vulkan Windows package. CUDA support is an optional
 download in the Cohere recognition controls. OneSub first checks installed CUDA
-libraries and probes compatible CUDA 12 files in place. The official backend
-requires CUDA 12. The controls also report detected CUDA 13 locations. Missing
+libraries and probes compatible CUDA 12 files in place. The official backend requires CUDA 12. Missing
 packages use resumable official archives with size/SHA-256 checks and retained
 licenses in the user's versioned `runtimes` directory. The installer contains
 only `build/output/transcribe-bundled/transcribe`; CUDA test caches are excluded.
