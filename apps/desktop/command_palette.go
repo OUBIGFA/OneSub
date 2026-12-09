@@ -1,0 +1,557 @@
+package main
+
+import (
+	"strings"
+	"time"
+
+	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	lobeDisplay "github.com/lobehub/lobe-mygo/pkg/display"
+	lobeTheme "github.com/lobehub/lobe-mygo/pkg/theme"
+)
+
+type commandPaletteState struct {
+	open     bool
+	query    string
+	selected int
+	list     ui.ListState
+}
+
+type paletteCommand struct {
+	ID       string
+	Group    string
+	Label    string
+	Detail   string
+	Keywords string
+	Icon     string
+	Hotkey   string
+	Disabled bool
+	Run      func()
+}
+
+func (a *NativeApp) anyModalOpen() bool {
+	return a.palette.open ||
+		a.settingsOpen ||
+		a.modelOpen ||
+		a.modelRecycle != "" ||
+		a.routePrompt != nil ||
+		a.storage.confirm != "" ||
+		a.candidatesOpen ||
+		(a.proofreadingImport != nil && a.proofreadingImport.open) ||
+		a.exportOpen ||
+		a.composeOpen ||
+		a.compressOpen ||
+		a.sizeExportOpen ||
+		a.missingSaveOpen ||
+		(a.retranslation != nil && a.retranslation.open) ||
+		a.retranslationNext != nil ||
+		a.providerDelete ||
+		a.savePromptOpen ||
+		a.clearOpen ||
+		a.presetDialog != "" ||
+		a.insertOpen ||
+		a.findReplace.open ||
+		a.speakers.open ||
+		a.translationReview
+}
+
+func (a *NativeApp) openCommandPalette() {
+	if a.playerFullscreen || a.composing {
+		return
+	}
+	a.palette.query = ""
+	a.palette.selected = 0
+	a.palette.list.StopScroll()
+	a.palette.open = true
+}
+
+func (a *NativeApp) paletteCommands() []paletteCommand {
+	hasSnapshot := a.snapshot != nil
+	hasMedia := hasSnapshot && a.snapshot.Manifest.MediaPath != ""
+	hasCues := hasSnapshot && len(a.snapshot.Document.Cues) > 0
+	live := a.showsTranslationProgress()
+	activeCues := a.activeDocument().Cues
+	hasActiveCues := len(activeCues) > 0
+	unsaved := a.trackUnsaved(a.subtitleTab) || a.subtitleTab == 1 && a.trackUnsaved(2)
+	manualUnavailable := a.settings.RecognitionMode == recognitionManual && !a.selectedAsrDownloaded()
+	canUndo := a.snapshot != nil && (a.snapshot.CanUndo || a.editPending)
+	canRedo := a.snapshot != nil && a.snapshot.CanRedo
+
+	disabledReason := func(cond bool, fallback string) string {
+		if a.busy {
+			return locales.HintBusy()
+		}
+		if cond {
+			return fallback
+		}
+		return ""
+	}
+	undoDetail := locales.CommandPaletteGroupEdit()
+	if !canUndo {
+		undoDetail = locales.HintNothingToUndo()
+	}
+	redoDetail := locales.CommandPaletteGroupEdit()
+	if !canRedo {
+		redoDetail = locales.HintNothingToRedo()
+	}
+
+	nextAppearance := string(mygo.ThemeDark)
+	switch mygo.ThemeSource(a.settings.Appearance) {
+	case mygo.ThemeDark:
+		nextAppearance = string(mygo.ThemeLight)
+	case mygo.ThemeLight:
+		nextAppearance = string(mygo.ThemeSystem)
+	default:
+		nextAppearance = string(mygo.ThemeDark)
+	}
+
+	return []paletteCommand{
+		// File & Output
+		{
+			ID: "add-files", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionAddFiles(),
+			Detail: disabledReason(false, ""), Keywords: "open import video audio subtitle file 打开 导入 视频 音频 字幕",
+			Icon: "folder-open", Hotkey: "mod+o", Disabled: a.busy, Run: a.pickFiles,
+		},
+		{
+			ID: "import-subtitle", Group: locales.CommandPaletteGroupFile(), Label: locales.ListImport(),
+			Detail: disabledReason(false, ""), Keywords: "import srt vtt ass subtitle 导入 字幕",
+			Icon: "folder-open", Disabled: a.busy, Run: a.pickSubtitle,
+		},
+		{
+			ID: "save", Group: locales.CommandPaletteGroupFile(), Label: locales.ListSave(),
+			Detail: disabledReason(!unsaved, ""), Keywords: "save write srt 保存",
+			Icon: "save", Hotkey: "mod+s", Disabled: a.busy || live || a.snapshot == nil || !unsaved,
+			Run: func() { a.saveTrack(a.subtitleTab, false) },
+		},
+		{
+			ID: "save-as", Group: locales.CommandPaletteGroupFile(), Label: locales.ListSaveAs(),
+			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "save as copy 另存为",
+			Icon: "file-down", Hotkey: "mod+shift+s", Disabled: a.busy || live || !hasActiveCues || !(a.trackHasContent(a.subtitleTab) || a.proofreading && a.trackHasContent(2)),
+			Run: func() { a.saveTrack(a.subtitleTab, true) },
+		},
+		{
+			ID: "export-subtitles", Group: locales.CommandPaletteGroupFile(), Label: locales.MenuExportSubtitles(),
+			Detail: disabledReason(!hasCues, locales.HintNeedsSubtitles()), Keywords: "export srt vtt ass bilingual 导出 字幕",
+			Icon: "file-down", Hotkey: "mod+e", Disabled: a.busy || !hasCues, Run: a.requestExport,
+		},
+		{
+			ID: "compose-video", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionCompose(),
+			Detail: disabledReason(!hasMedia || !hasCues, locales.HintNeedsMediaAndSubtitles()), Keywords: "compose burn embed mp4 mkv 合成 压制 视频",
+			Icon: "clapperboard", Disabled: a.busy || !hasMedia || !hasCues, Run: a.compose,
+		},
+		{
+			ID: "media-tools", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionCompress(),
+			Detail: disabledReason(!hasMedia, locales.HintNeedsMedia()), Keywords: "compress extract audio mp4 wav 压缩 音视频 提取",
+			Icon: "file-video", Disabled: a.busy || !hasMedia, Run: func() { a.compressOpen = true },
+		},
+		{
+			ID: "size-export", Group: locales.CommandPaletteGroupFile(), Label: locales.SizeExportTitle(),
+			Detail: disabledReason(!hasMedia, locales.HintNeedsMedia()), Keywords: "size target mb 导出 按大小",
+			Icon: "file-down", Disabled: a.busy || !hasMedia, Run: func() { a.sizeExportOpen = true },
+		},
+		{
+			ID: "clear-workbench", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionClearWorkbench(),
+			Detail: disabledReason(!hasSnapshot, locales.HintNoWorkbench()), Keywords: "clear close reset 清空 关闭",
+			Icon: "eraser", Disabled: a.busy || !hasSnapshot, Run: a.requestClear,
+		},
+
+		// Workflow
+		{
+			ID: "one-click", Group: locales.CommandPaletteGroupWorkflow(), Label: a.processingLabel(),
+			Detail: disabledReason(!hasMedia, locales.HintNeedsMedia()), Keywords: "recognize translate one click 一键 识别 翻译",
+			Icon: "languages", Disabled: a.busy || !hasMedia, Run: a.processMedia,
+		},
+		{
+			ID: "start-recognize", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.WorkflowStartRecognize(),
+			Detail: disabledReason(!hasMedia || manualUnavailable, locales.HintNeedsMedia()), Keywords: "asr transcribe speech recognition cohere qwen sherpa cuda 识别 语音 转写",
+			Icon: "audio-lines", Disabled: a.busy || !hasMedia || manualUnavailable,
+			Run: func() { a.workflowTab, a.recognitionMode = 0, 0; a.recognize() },
+		},
+		{
+			ID: "batch-queue", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.RecognitionFileQueue(),
+			Detail: "", Keywords: "batch queue files 批量 队列 识别",
+			Icon: "list-checks",
+			Run: func() { a.workflowTab, a.recognitionMode = 0, 1; a.workflowScroll.Y = 0 },
+		},
+		{
+			ID: "start-translate", Group: locales.CommandPaletteGroupWorkflow(), Label: a.translationActionLabel(),
+			Detail: disabledReason(!hasCues, locales.HintNeedsSubtitles()), Keywords: "translate retranslate ai llm 翻译 重译",
+			Icon: "languages", Disabled: a.busy || !hasCues,
+			Run: func() { a.workflowTab = 1; a.translate() },
+		},
+		{
+			ID: "manage-models", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.WorkflowModels(),
+			Detail: "", Keywords: "model download qwen cohere sherpa 模型 下载 管理",
+			Icon: "settings", Disabled: a.busy,
+			Run: func() { a.settingsOpen, a.settingsTab = true, 1 },
+		},
+
+		// Edit & Review
+		{
+			ID: "undo", Group: locales.CommandPaletteGroupEdit(), Label: locales.EditorUndo(),
+			Detail: undoDetail, Keywords: "undo revert 撤销",
+			Icon: "undo-2", Hotkey: "mod+z", Disabled: a.busy || a.snapshot == nil || !(a.snapshot.CanUndo || a.editPending),
+			Run: func() { a.undo(false) },
+		},
+		{
+			ID: "redo", Group: locales.CommandPaletteGroupEdit(), Label: locales.EditorRedo(),
+			Detail: redoDetail, Keywords: "redo 重做",
+			Icon: "redo-2", Hotkey: "mod+y", Disabled: a.busy || a.snapshot == nil || !a.snapshot.CanRedo,
+			Run: func() { a.undo(true) },
+		},
+		{
+			ID: "focus-search", Group: locales.CommandPaletteGroupEdit(), Label: locales.ListSearch(),
+			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "search filter cue 搜索 筛选 字幕",
+			Icon: "text-search", Hotkey: "mod+f", Disabled: !hasActiveCues || live,
+			Run: func() { a.focusSearch = true },
+		},
+		{
+			ID: "find-replace", Group: locales.CommandPaletteGroupEdit(), Label: locales.FindReplace(),
+			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "find replace text 查找 替换",
+			Icon: "text-search", Hotkey: "mod+h", Disabled: a.busy || !hasActiveCues || live,
+			Run: a.openFindReplace,
+		},
+		{
+			ID: "smart-split", Group: locales.CommandPaletteGroupEdit(), Label: locales.ReadingSplit(),
+			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "split long lines readability 智能 拆分 断句 长句",
+			Icon: "scissors", Disabled: a.busy || !hasActiveCues || live || a.subtitleSelectionMode(),
+			Run: a.smartSplitSubtitles,
+		},
+		{
+			ID: "auto-space", Group: locales.CommandPaletteGroupEdit(), Label: locales.TextAutoSpace(),
+			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "space pangu cjk latin format 自动 空格 排版",
+			Icon: "text-format", Disabled: a.busy || live || !hasActiveCues,
+			Run: a.autoSpaceSubtitles,
+		},
+		{
+			ID: "to-simplified", Group: locales.CommandPaletteGroupEdit(), Label: locales.ChineseToSimplified(),
+			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "chinese simplified convert 简繁 简体",
+			Icon: "languages", Disabled: a.busy || live || !hasActiveCues,
+			Run: func() { a.convertChinese("simplified") },
+		},
+		{
+			ID: "to-traditional", Group: locales.CommandPaletteGroupEdit(), Label: locales.ChineseToTraditional(),
+			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "chinese traditional convert 简繁 繁体",
+			Icon: "languages", Disabled: a.busy || live || !hasActiveCues,
+			Run: func() { a.convertChinese("traditional") },
+		},
+		{
+			ID: "strip-trailing", Group: locales.CommandPaletteGroupEdit(), Label: locales.TextStripTrailing(),
+			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "punctuation strip comma 标点 去除 句末",
+			Icon: "eraser", Disabled: a.busy || live || !hasActiveCues || a.subtitleSelectionMode(),
+			Run: func() { a.cleanListPunctuation(true) },
+		},
+		{
+			ID: "replace-periods", Group: locales.CommandPaletteGroupEdit(), Label: locales.TextReplacePeriods(),
+			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "punctuation period space 句号 空格",
+			Icon: "text-format", Disabled: a.busy || live || !hasActiveCues || a.subtitleSelectionMode(),
+			Run: func() { a.cleanListPunctuation(false) },
+		},
+		{
+			ID: "speakers", Group: locales.CommandPaletteGroupEdit(), Label: locales.SpeakerTitle(),
+			Detail: disabledReason(!hasSnapshot, locales.HintNeedsSubtitles()), Keywords: "speaker diarization name 说话人 标注",
+			Icon: "audio-lines", Disabled: a.busy || !hasSnapshot, Run: a.openSpeakers,
+		},
+		{
+			ID: "proofreading", Group: locales.CommandPaletteGroupEdit(), Label: locales.ProofreadingEnter(),
+			Detail: "", Keywords: "proofreading bilingual edit 校对 模式",
+			Icon: "scroll-text", Disabled: a.busy || a.translationLive != nil, Run: a.toggleProofreading,
+		},
+		{
+			ID: "problem-filter", Group: locales.CommandPaletteGroupEdit(), Label: locales.SubtitleIssuesToggle(),
+			Detail: "", Keywords: "problems errors warning issues 异常 问题 筛选",
+			Icon: "triangle-alert", Disabled: a.subtitleSelectionMode(),
+			Run: func() {
+				a.problems.filter = !a.problems.filter
+				a.query = ""
+				if a.problems.filter {
+					a.locateSubtitleProblem(1, true)
+				}
+			},
+		},
+		{
+			ID: "length-guide", Group: locales.CommandPaletteGroupEdit(), Label: locales.SubtitleLengthGuideToggle(),
+			Detail: "", Keywords: "ruler guide length wrap 标尺 长度",
+			Icon: "ruler", Disabled: !hasActiveCues,
+			Run: func() { a.subtitleGuide.visible = !a.subtitleGuide.visible },
+		},
+
+		// Playback & Navigation
+		{
+			ID: "play-pause", Group: locales.CommandPaletteGroupPlayback(), Label: locales.PlayerPlay(),
+			Detail: disabledReason(!a.playbackAvailable(), locales.HintNeedsMedia()), Keywords: "play pause toggle 播放 暂停",
+			Icon: "play", Hotkey: "space", Disabled: !a.playbackAvailable(), Run: a.togglePlayback,
+		},
+		{
+			ID: "locate-cue", Group: locales.CommandPaletteGroupPlayback(), Label: locales.ListLocate(),
+			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "locate follow playhead current 定位 当前 字幕",
+			Icon: "locate-fixed", Hotkey: "mod+l", Disabled: !hasActiveCues || a.subtitleSelectionMode(),
+			Run: a.locateCurrent,
+		},
+		{
+			ID: "prev-cue", Group: locales.CommandPaletteGroupPlayback(), Label: locales.PlayerPreviousCue(),
+			Detail: disabledReason(a.adjacentPlayerCue(-1) < 0, locales.HintNeedsSubtitles()), Keywords: "previous cue subtitle 上一条 字幕",
+			Icon: "chevron-left", Hotkey: "alt+up", Disabled: a.adjacentPlayerCue(-1) < 0,
+			Run: func() { a.stepPlayerCue(-1) },
+		},
+		{
+			ID: "next-cue", Group: locales.CommandPaletteGroupPlayback(), Label: locales.PlayerNextCue(),
+			Detail: disabledReason(a.adjacentPlayerCue(1) < 0, locales.HintNeedsSubtitles()), Keywords: "next cue subtitle 下一条 字幕",
+			Icon: "chevron-right", Hotkey: "alt+down", Disabled: a.adjacentPlayerCue(1) < 0,
+			Run: func() { a.stepPlayerCue(1) },
+		},
+		{
+			ID: "seek-back", Group: locales.CommandPaletteGroupPlayback(), Label: locales.PlayerBack(),
+			Detail: disabledReason(!a.playbackAvailable(), locales.HintNeedsMedia()), Keywords: "rewind back 15s 快退",
+			Icon: "rewind", Hotkey: "alt+left", Disabled: !a.playbackAvailable(), Run: func() { a.seekBy(-15) },
+		},
+		{
+			ID: "seek-forward", Group: locales.CommandPaletteGroupPlayback(), Label: locales.PlayerForward(),
+			Detail: disabledReason(!a.playbackAvailable(), locales.HintNeedsMedia()), Keywords: "forward 15s 快进",
+			Icon: "fast-forward", Hotkey: "alt+right", Disabled: !a.playbackAvailable(), Run: func() { a.seekBy(15) },
+		},
+		{
+			ID: "toggle-mute", Group: locales.CommandPaletteGroupPlayback(), Label: locales.PlayerMute(),
+			Detail: disabledReason(!hasMedia, locales.HintNeedsMedia()), Keywords: "mute unmute audio volume 静音 音量",
+			Icon: "volume-x", Hotkey: "alt+m", Disabled: !hasMedia, Run: func() { a.toggleMute(time.Now()) },
+		},
+		{
+			ID: "fullscreen", Group: locales.CommandPaletteGroupPlayback(), Label: locales.PlayerFullscreen(),
+			Detail: disabledReason(!a.playbackAvailable(), locales.HintNeedsMedia()), Keywords: "fullscreen player preview 全屏",
+			Icon: "maximize", Hotkey: "f11", Disabled: !a.playbackAvailable(), Run: func() { a.setPlayerFullscreen(true) },
+		},
+		{
+			ID: "tab-original", Group: locales.CommandPaletteGroupView(), Label: locales.TabOriginal(),
+			Detail: "", Keywords: "original track source 原文 轨道",
+			Icon: "scroll-text", Disabled: a.proofreading, Run: func() { a.changeSubtitleTab(0) }, Hotkey: "mod+1",
+		},
+		{
+			ID: "tab-translation", Group: locales.CommandPaletteGroupView(), Label: a.translationTrackLabel(),
+			Detail: "", Keywords: "translation rebuilt track 译文 轨道",
+			Icon: "languages", Disabled: a.proofreading, Run: func() { a.changeSubtitleTab(1) }, Hotkey: "mod+2",
+		},
+
+		// Settings & View
+		{
+			ID: "settings", Group: locales.CommandPaletteGroupSettings(), Label: locales.ActionSettings(),
+			Detail: "", Keywords: "settings preferences general 设置 偏好",
+			Icon: "settings", Hotkey: "mod+comma",
+			Run: func() { a.reloadTranslationProfiles(); a.settingsOpen = true },
+		},
+		{
+			ID: "settings-recognition", Group: locales.CommandPaletteGroupSettings(), Label: locales.SettingsRecognition(),
+			Detail: "CUDA / Cohere / Qwen", Keywords: "cuda cohere gpu vulkan asr recognition settings 识别 设置 显卡",
+			Icon: "audio-lines",
+			Run: func() { a.settingsOpen, a.settingsTab = true, 1 },
+		},
+		{
+			ID: "settings-routes", Group: locales.CommandPaletteGroupSettings(), Label: locales.SettingsLanguageRoutes(),
+			Detail: "", Keywords: "routing language models 语种 路由",
+			Icon: "route",
+			Run: func() { a.settingsOpen, a.settingsTab = true, 5 },
+		},
+		{
+			ID: "settings-translation", Group: locales.CommandPaletteGroupSettings(), Label: locales.SettingsTranslation(),
+			Detail: "", Keywords: "api openai deepseek provider service model 翻译 服务 模型",
+			Icon: "languages",
+			Run: func() { a.reloadTranslationProfiles(); a.settingsOpen, a.settingsTab = true, 2 },
+		},
+		{
+			ID: "settings-mcp", Group: locales.CommandPaletteGroupSettings(), Label: locales.SettingsMcp(),
+			Detail: "", Keywords: "mcp claude cursor server config 配置",
+			Icon: "server",
+			Run: func() { a.settingsOpen, a.settingsTab = true, 4 },
+		},
+		{
+			ID: "settings-storage", Group: locales.CommandPaletteGroupSettings(), Label: locales.SettingsStorage(),
+			Detail: "", Keywords: "storage disk cache cleanup models 存储 清理 空间",
+			Icon: "folder-open",
+			Run: func() { a.settingsOpen, a.settingsTab = true, 7; a.refreshStorage() },
+		},
+		{
+			ID: "toggle-style-panel", Group: locales.CommandPaletteGroupView(), Label: locales.StyleTitle(),
+			Detail: "", Keywords: "style panel collapse expand 样式 面板 折叠 展开",
+			Icon: "sliders-horizontal",
+			Run: func() { a.settings.StylePanelCollapsed = !a.settings.StylePanelCollapsed; a.saveSettings() },
+		},
+		{
+			ID: "toggle-editor-panel", Group: locales.CommandPaletteGroupView(), Label: locales.EditorTitle(),
+			Detail: "", Keywords: "editor panel collapse expand 编辑 面板 折叠 展开",
+			Icon: "scroll-text",
+			Run: func() { a.settings.EditorPanelCollapsed = !a.settings.EditorPanelCollapsed; a.saveSettings() },
+		},
+		{
+			ID: "cycle-appearance", Group: locales.CommandPaletteGroupView(), Label: locales.SettingsAppearance(),
+			Detail: nextAppearance, Keywords: "theme dark light system appearance 深色 浅色 外观 主题",
+			Icon: "eye",
+			Run: func() {
+				a.settings.Appearance = nextAppearance
+				mygo.Theme.SetSource(mygo.ThemeSource(nextAppearance))
+				a.saveSettings()
+			},
+		},
+	}
+}
+
+func filterPaletteCommands(commands []paletteCommand, query string) []paletteCommand {
+	tokens := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
+	var enabled, disabled []paletteCommand
+	for _, cmd := range commands {
+		if len(tokens) > 0 {
+			hay := strings.ToLower(cmd.Label + " " + cmd.Group + " " + cmd.Detail + " " + cmd.Keywords)
+			matched := true
+			for _, tok := range tokens {
+				if !strings.Contains(hay, tok) {
+					matched = false
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
+		if cmd.Disabled {
+			disabled = append(disabled, cmd)
+		} else {
+			enabled = append(enabled, cmd)
+		}
+	}
+	return append(enabled, disabled...)
+}
+
+func (a *NativeApp) runPaletteCommand(cmd paletteCommand) {
+	if cmd.Disabled || cmd.Run == nil {
+		return
+	}
+	a.palette.open = false
+	cmd.Run()
+}
+
+func (a *NativeApp) commandPaletteView(c *ui.Context) {
+	if !a.palette.open {
+		return
+	}
+	look := studioColors(c)
+	t := c.Theme()
+	filtered := filterPaletteCommands(a.paletteCommands(), a.palette.query)
+	if len(filtered) == 0 {
+		a.palette.selected = -1
+	} else {
+		if a.palette.selected < 0 {
+			a.palette.selected = 0
+		} else if a.palette.selected >= len(filtered) {
+			a.palette.selected = len(filtered) - 1
+		}
+	}
+	submitted := false
+	stepDelta := 0
+	runSelected := false
+	fixedDialog(c, &a.palette.open, locales.CommandPaletteTitle(), 580, 460, func() {
+		search := lobeSearchField(c, &a.palette.query, func() {
+			a.palette.selected = 0
+			a.palette.list.StopScroll()
+		}).AutoFocus().Placeholder(locales.CommandPalettePlaceholder()).Label(locales.CommandPalettePlaceholder())
+		submitted = search.Submitted()
+		if len(filtered) > 0 {
+			if c.Shortcut(0, ui.KeyDown) {
+				stepDelta = 1
+			} else if c.Shortcut(0, ui.KeyUp) {
+				stepDelta = -1
+			} else if c.Shortcut(0, ui.KeyEnter) {
+				runSelected = true
+			}
+		}
+
+		ui.Column(c).Grow(1).MinHeight(0).Background(look.chrome).Border(1, look.hairline).Radius(em(c, 12)).Clip().Children(func() {
+			if len(filtered) == 0 {
+				ui.Column(c).Fill().Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() {
+					ui.Icon(c, icons["text-search"]).Size(em(c, 28), em(c, 28)).TextColor(t.TextMuted)
+					muted(c, locales.CommandPaletteEmpty()).TextAlign(ui.Center)
+					lobeButton(c, locales.ActionClearSearch()).OnClick(func() {
+						a.palette.query = ""
+						a.palette.selected = 0
+					})
+				})
+				return
+			}
+			a.palette.list.Key = func(i int) any { return filtered[i].ID }
+			a.palette.list.Label = func(i int) string { return filtered[i].Label }
+			ui.List(c, &a.palette.list, len(filtered), func(i int) {
+				cmd := filtered[i]
+				selected := i == a.palette.selected
+				row := ui.ButtonBase(c.Key(cmd.ID)).Label(cmd.Label).Disabled(cmd.Disabled).
+					FillWidth().Padding(em(c, 8), em(c, 12)).Gap(em(c, 10)).AlignItems(ui.Center).
+					Cursor(ui.CursorPointer)
+				switch {
+				case selected:
+					row.Background(look.rowSelected)
+				case row.Hovered() && !cmd.Disabled:
+					row.Background(t.SurfaceHover)
+				default:
+					row.Background(ui.Transparent)
+				}
+				row.Children(func() {
+					glyph := cmd.Icon
+					if glyph == "" {
+						glyph = "sliders-horizontal"
+					}
+					ic := icon(c, glyph).Shrink(0)
+					if cmd.Disabled {
+						ic.TextColor(t.TextMuted)
+					} else if selected {
+						ic.TextColor(t.Accent)
+					} else {
+						ic.TextColor(t.TextMuted)
+					}
+					ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 2)).Children(func() {
+						title := ui.Text(c, cmd.Label).SingleLine().FontWeight(500)
+						if cmd.Disabled {
+							title.TextColor(t.TextMuted)
+						}
+						meta := cmd.Group
+						if cmd.Disabled && cmd.Detail != "" {
+							meta = cmd.Detail
+						} else if cmd.Detail != "" {
+							meta = cmd.Group + " · " + cmd.Detail
+						}
+						muted(c, meta).FontSize(em(c, captionSize)).SingleLine()
+					})
+					if cmd.Hotkey != "" {
+						lobeDisplay.Hotkey(c, cmd.Hotkey, lobeDisplay.HotkeyProps{
+							Variant: lobeDisplay.HotkeyOutlined,
+							Size:    lobeTheme.Small,
+						})
+					}
+				}).OnClick(func() { a.runPaletteCommand(cmd) })
+			}).Fill().Dividers(1, t.Border).Label(locales.CommandPaletteTitle())
+		})
+	}, func() {
+		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+			lobeDisplay.Hotkey(c, "up+down", lobeDisplay.HotkeyProps{Variant: lobeDisplay.HotkeyOutlined, Size: lobeTheme.Small})
+			muted(c, locales.CommandPaletteNavigateHint()).FontSize(em(c, captionSize))
+		})
+		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+			lobeDisplay.Hotkey(c, "enter", lobeDisplay.HotkeyProps{Variant: lobeDisplay.HotkeyOutlined, Size: lobeTheme.Small})
+			muted(c, locales.CommandPaletteRunHint()).FontSize(em(c, captionSize))
+		})
+		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+			lobeDisplay.Hotkey(c, "escape", lobeDisplay.HotkeyProps{Variant: lobeDisplay.HotkeyOutlined, Size: lobeTheme.Small})
+			muted(c, locales.CommandPaletteCloseHint()).FontSize(em(c, captionSize))
+		})
+		ui.Spacer(c)
+		lobeButton(c, locales.ActionClose()).OnClick(func() { a.palette.open = false })
+	})
+
+	if !a.palette.open || len(filtered) == 0 {
+		return
+	}
+	if stepDelta != 0 {
+		a.palette.selected = (a.palette.selected + stepDelta + len(filtered)) % len(filtered)
+		a.palette.list.ScrollTo(a.palette.selected, ui.Center)
+	} else if submitted || runSelected {
+		if a.palette.selected >= 0 && a.palette.selected < len(filtered) {
+			a.runPaletteCommand(filtered[a.palette.selected])
+		}
+	}
+}

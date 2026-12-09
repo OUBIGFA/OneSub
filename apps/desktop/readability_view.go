@@ -293,7 +293,9 @@ func (a *NativeApp) smartSplitWork(id string, force bool) func(context.Context) 
 			}
 			a.splitSkipped = report.Skipped
 			a.status = locales.ReadingResult(report.Changed, report.Added, report.Estimated, report.Remaining)
-			if report.Changed == 0 {
+			if report.Changed > 0 {
+				a.notifyProjectUndo(a.status)
+			} else {
 				a.status = locales.ReadingNoChanges(report.Remaining)
 				if id != "" {
 					a.status = readingReason(report.Skipped[id])

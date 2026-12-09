@@ -88,10 +88,17 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 					label = locales.ListTranslationEmpty()
 				}
 			}
-			empty := ui.Column(c).Grow(1).Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() {
+			empty := ui.Column(c).Grow(1).Center().Gap(em(c, 12)).Padding(em(c, 16))
+			if empty.FileDragOver() && !a.busy {
+				empty.Border(2, c.Theme().Accent).Background(c.Theme().SurfaceHover)
+			}
+			empty.Children(func() {
 				ui.Icon(c, icons["scroll-text"]).Size(em(c, 28), em(c, 28)).TextColor(c.Theme().TextMuted)
 				muted(c, label)
 				ui.Row(c).Gap(em(c, 8)).Wrap().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+					if a.subtitleTab == 1 && a.snapshot != nil && len(a.snapshot.SourceDocument.Cues) > 0 {
+						primaryIconButton(c, a.translationActionLabel(), "languages").Disabled(a.busy).OnClick(a.translate)
+					}
 					iconButton(c, locales.ListImport(), "folder-open").Disabled(a.busy).OnClick(a.pickSubtitle)
 					a.proofreadingButton(c, false, false)
 					if a.trackUnsaved(a.subtitleTab) || a.subtitleTab == 1 && a.trackUnsaved(2) {
@@ -100,6 +107,9 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				})
 			})
 			a.subtitleContextMenu(c, empty, -1, -1, nil)
+			if paths := empty.DroppedFiles(); len(paths) > 0 && !a.busy {
+				a.acceptFiles(paths)
+			}
 			return
 		}
 		a.subtitleToolbar(c, width, hasCues)
@@ -169,7 +179,26 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 		}
 		loads := a.readingLoads()
 		outerTheme := c.Theme()
-		table := subtitleTableWithGuide(c, &a.list, cols, len(rows), func(row, col int) {
+		var emptyState func(*ui.Context)
+		if len(rows) == 0 && len(cues) > 0 {
+			emptyState = func(c *ui.Context) {
+				glyph, message := "text-search", locales.ListNoMatches()
+				if a.query == "" && a.problems.filter {
+					glyph, message = "list-checks", locales.ListNoProblems()
+				}
+				ui.Icon(c, icons[glyph]).Size(em(c, 28), em(c, 28)).TextColor(c.Theme().TextMuted)
+				muted(c, message).TextAlign(ui.Center)
+				ui.Row(c).Gap(em(c, 8)).Wrap().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+					if a.query != "" {
+						lobeButton(c, locales.ActionClearSearch()).OnClick(func() { a.query = "" })
+					}
+					if a.problems.filter {
+						lobeButton(c, locales.ActionShowAllSubtitles()).OnClick(func() { a.problems.filter = false })
+					}
+				})
+			}
+		}
+		table := subtitleTableWithEmpty(c, &a.list, cols, len(rows), func(row, col int) {
 			chosen := row == selected
 			index := rows[row]
 			cue := cues[index]
@@ -240,7 +269,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 			a.locateCue = -1
 		}, func(c *ui.Context) {
 			a.subtitleLocateButton(c, hasCues)
-		}, a.subtitleActionsMenu, &a.subtitleGuide, width, func(row int, target ui.Element) {
+		}, a.subtitleActionsMenu, &a.subtitleGuide, width, emptyState, func(row int, target ui.Element) {
 			a.subtitleContextMenu(c, target, rows[row], row, &selected)
 		}).Label(locales.A11ySubtitleList())
 		// Blank space keeps the current selection; a cell prepares its own cue.
@@ -328,8 +357,10 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 }
 
 func (a *NativeApp) subtitleLocateButton(c *ui.Context, hasCues bool) {
+	disabled := !hasCues || a.subtitleSelectionMode()
 	toolIcon(c, locales.ListLocate(), "locate-fixed").Shrink(0).
-		Disabled(!hasCues || a.subtitleSelectionMode()).OnClick(a.locateCurrent)
+		Tooltip(actionTooltip(tooltipWithShortcut(locales.ListLocate(), "Ctrl+L"), locales.HintNeedsSubtitles(), !hasCues)).
+		Disabled(disabled).OnClick(a.locateCurrent)
 }
 
 // locateCurrent chooses the cue at the playhead, shows it in the middle of
@@ -387,9 +418,15 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 	ui.Column(c).Fill().Label(locales.A11yEditorPanel()).Children(func() {
 		panelHeader(c, nil, func() { panelTitle(c, locales.EditorTitle()) }, func() {
 			if !folded {
+				canUndo := !a.busy && a.snapshot != nil && (a.snapshot.CanUndo || a.editPending)
+				canRedo := !a.busy && a.snapshot != nil && a.snapshot.CanRedo
 				ui.Toolbar(c, func() {
-					toolIcon(c, locales.EditorUndo(), "undo-2").Disabled(a.busy || a.snapshot == nil || !(a.snapshot.CanUndo || a.editPending)).OnClick(func() { a.undo(false) })
-					toolIcon(c, locales.EditorRedo(), "redo-2").Disabled(a.busy || a.snapshot == nil || !a.snapshot.CanRedo).OnClick(func() { a.undo(true) })
+					toolIcon(c, locales.EditorUndo(), "undo-2").
+						Tooltip(actionTooltip(tooltipWithShortcut(locales.EditorUndo(), "Ctrl+Z"), locales.HintNothingToUndo(), !canUndo)).
+						Disabled(!canUndo).OnClick(func() { a.undo(false) })
+					toolIcon(c, locales.EditorRedo(), "redo-2").
+						Tooltip(actionTooltip(tooltipWithShortcut(locales.EditorRedo(), "Ctrl+Y"), locales.HintNothingToRedo(), !canRedo)).
+						Disabled(!canRedo).OnClick(func() { a.undo(true) })
 				}).Padding(0).Gap(em(c, 4))
 			}
 			a.panelDisclosure(c, &a.settings.EditorPanelCollapsed, height, locales.EditorCollapse(), locales.EditorExpand(), func() {
@@ -402,7 +439,10 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 			return
 		}
 		if !valid {
-			ui.Column(c).Grow(1).Center().Children(func() { muted(c, locales.EditorNone()) })
+			ui.Column(c).Grow(1).Center().Gap(em(c, 8)).Padding(em(c, 16)).Children(func() {
+				ui.Icon(c, icons["scroll-text"]).Size(em(c, 24), em(c, 24)).TextColor(c.Theme().TextMuted)
+				muted(c, locales.EditorNone()).TextAlign(ui.Center)
+			})
 			return
 		}
 		cue := cues[a.selected]

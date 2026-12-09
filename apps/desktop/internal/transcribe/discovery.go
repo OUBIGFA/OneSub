@@ -24,6 +24,35 @@ type CUDAFiles struct {
 
 func (f CUDAFiles) Paths() []string { return []string{f.Runtime, f.BLASLt, f.BLAS} }
 func (f CUDAFiles) Complete() bool  { return f.Runtime != "" && f.BLAS != "" && f.BLASLt != "" }
+func (f CUDAFiles) SingleSource() bool {
+	if !f.Complete() || strings.Contains(f.Source, " + ") {
+		return false
+	}
+	rtDir := filepath.Clean(filepath.Dir(f.Runtime))
+	blasDir := filepath.Clean(filepath.Dir(f.BLAS))
+	if strings.EqualFold(rtDir, blasDir) {
+		return true
+	}
+	// Sibling NVIDIA pip wheels split cuda_runtime and cublas under one nvidia package root.
+	rtPkg := filepath.Dir(rtDir)
+	blasPkg := filepath.Dir(blasDir)
+	return strings.EqualFold(filepath.Base(rtPkg), "cuda_runtime") &&
+		strings.EqualFold(filepath.Base(blasPkg), "cublas") &&
+		strings.EqualFold(filepath.Dir(rtPkg), filepath.Dir(blasPkg))
+}
+
+// Key identifies a complete CUDA 12 triplet canonically for persistent selection.
+func (f CUDAFiles) Key() string {
+	if !f.Complete() {
+		return ""
+	}
+	return strings.ToLower(filepath.Clean(f.Runtime)) + "|" + strings.ToLower(filepath.Clean(f.BLASLt)) + "|" + strings.ToLower(filepath.Clean(f.BLAS))
+}
+
+// Equal reports whether two CUDAFile sets refer to the same verified triplet.
+func (f CUDAFiles) Equal(other CUDAFiles) bool {
+	return f.Key() != "" && f.Key() == other.Key()
+}
 func cudaNames(major int) []string {
 	return []string{fmt.Sprintf("cudart64_%d.dll", major), fmt.Sprintf("cublasLt64_%d.dll", major), fmt.Sprintf("cublas64_%d.dll", major)}
 }
@@ -276,6 +305,91 @@ func CUDAChoices(locations []CUDAFiles, preferred string) []CUDAFiles {
 	}
 	addMixed(func(b, r CUDAFiles) bool { return true })
 	return choices
+}
+
+// CUDAChoicesPrioritized orders CUDAChoices with any saved candidate key first,
+// preserving all other complete CUDA 12 candidates for fallback or switching.
+func CUDAChoicesPrioritized(locations []CUDAFiles, preferred, selectedKey string) []CUDAFiles {
+	choices := CUDAChoices(locations, preferred)
+	if selectedKey == "" {
+		return choices
+	}
+	for i, choice := range choices {
+		if strings.EqualFold(choice.Key(), selectedKey) {
+			if i == 0 {
+				return choices
+			}
+			ordered := make([]CUDAFiles, 0, len(choices))
+			ordered = append(ordered, choice)
+			ordered = append(ordered, choices[:i]...)
+			ordered = append(ordered, choices[i+1:]...)
+			return ordered
+		}
+	}
+	return choices
+}
+
+var cudaGenericSegments = map[string]bool{
+	"": true, ".": true, "bin": true, "x64": true, "lib": true, "cuda": true,
+	"cublas": true, "cuda_runtime": true, "cu12": true, "cu13": true, "torch": true,
+	"site-packages": true, "library": true, "nvidia": true, "ollama": true,
+	"backends": true, "vendor": true, "resources": true, "app": true, ".webpack": true,
+	"runtimes": true, "extensions": true,
+}
+
+func cudaCandidateDetail(f CUDAFiles, twoSegments bool) string {
+	dirs := []string{filepath.Dir(f.Runtime)}
+	if blasDir := filepath.Dir(f.BLAS); !strings.EqualFold(filepath.Clean(blasDir), filepath.Clean(dirs[0])) {
+		dirs = append(dirs, blasDir)
+	}
+	for _, dir := range dirs {
+		cleaned := filepath.Clean(dir)
+		parts := strings.FieldsFunc(cleaned, func(r rune) bool { return r == '/' || r == '\\' })
+		if twoSegments && len(parts) >= 2 {
+			tail := parts[len(parts)-2:]
+			return filepath.Join(tail[0], tail[1])
+		}
+		for i := len(parts) - 1; i >= 0; i-- {
+			seg := parts[i]
+			if strings.HasSuffix(seg, ":") || cudaGenericSegments[strings.ToLower(seg)] {
+				continue
+			}
+			return seg
+		}
+		if len(parts) > 0 {
+			return parts[len(parts)-1]
+		}
+	}
+	return ""
+}
+
+// FormatCUDACandidateLabels builds distinct, human-readable labels for detected
+// CUDA candidates so multiple installs from the same product remain clear.
+func FormatCUDACandidateLabels(candidates []CUDAFiles) []string {
+	sourceCount := map[string]int{}
+	for _, c := range candidates {
+		sourceCount[c.Source]++
+	}
+	labels := make([]string, len(candidates))
+	labelCount := map[string]int{}
+	for i, c := range candidates {
+		label := c.Source
+		if sourceCount[c.Source] > 1 {
+			if detail := cudaCandidateDetail(c, false); detail != "" && !strings.EqualFold(detail, c.Source) {
+				label += " · " + detail
+			}
+		}
+		labels[i] = label
+		labelCount[label]++
+	}
+	for i, c := range candidates {
+		if labelCount[labels[i]] > 1 {
+			if detail := cudaCandidateDetail(c, true); detail != "" {
+				labels[i] = c.Source + " · " + detail
+			}
+		}
+	}
+	return labels
 }
 
 // Inspect the PE machine without executing any discovered file. The inference

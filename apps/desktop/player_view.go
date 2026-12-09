@@ -93,15 +93,15 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 		commands.Children(func() {
 			transport := ui.Toolbar(c, func() {
 				toolIcon(c, locales.PlayerStart(), "skip-back").Disabled(disabled).OnClick(a.seekStart)
-				toolIcon(c, locales.PlayerBack(), "rewind").Disabled(disabled).OnClick(func() { a.seekBy(-15) })
-				toolIcon(c, locales.PlayerPreviousCue(), "chevron-left").Disabled(a.adjacentPlayerCue(-1) < 0).OnClick(func() { a.stepPlayerCue(-1) })
+				toolIcon(c, locales.PlayerBack(), "rewind").Tooltip(tooltipWithShortcut(locales.PlayerBack(), "Alt+←")).Disabled(disabled).OnClick(func() { a.seekBy(-15) })
+				toolIcon(c, locales.PlayerPreviousCue(), "chevron-left").Tooltip(tooltipWithShortcut(locales.PlayerPreviousCue(), "Alt+↑")).Disabled(a.adjacentPlayerCue(-1) < 0).OnClick(func() { a.stepPlayerCue(-1) })
 				label, name := locales.PlayerPlay(), "play"
 				if !a.paused {
 					label, name = locales.PlayerPause(), "pause"
 				}
 				toolIcon(c, label, name).Size(em(c, 40), em(c, 40)).Radius(em(c, 20)).Tooltip(locales.PlayerSpaceShortcut()).Disabled(disabled).OnClick(a.togglePlayback)
-				toolIcon(c, locales.PlayerNextCue(), "chevron-right").Disabled(a.adjacentPlayerCue(1) < 0).OnClick(func() { a.stepPlayerCue(1) })
-				toolIcon(c, locales.PlayerForward(), "fast-forward").Disabled(disabled).OnClick(func() { a.seekBy(15) })
+				toolIcon(c, locales.PlayerNextCue(), "chevron-right").Tooltip(tooltipWithShortcut(locales.PlayerNextCue(), "Alt+↓")).Disabled(a.adjacentPlayerCue(1) < 0).OnClick(func() { a.stepPlayerCue(1) })
+				toolIcon(c, locales.PlayerForward(), "fast-forward").Tooltip(tooltipWithShortcut(locales.PlayerForward(), "Alt+→")).Disabled(disabled).OnClick(func() { a.seekBy(15) })
 				toolIcon(c, locales.PlayerEnd(), "skip-forward").Disabled(disabled || a.duration <= 0).OnClick(a.seekEnd)
 			}).Gap(0).Padding(0).AlignItems(ui.Center).JustifySelf(ui.Center).ColumnStart(2).RowStart(1)
 			sideRow, audioColumn := 1, 3
@@ -134,7 +134,7 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 					muteLabel, muteIcon = locales.PlayerUnmute(), "volume-x"
 				}
 				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
-					ui.Toolbar(c, func() { toolIcon(c, muteLabel, muteIcon).OnClick(func() { a.toggleMute(c.Now()) }) }).Padding(0)
+					ui.Toolbar(c, func() { toolIcon(c, muteLabel, muteIcon).Tooltip(tooltipWithShortcut(muteLabel, "Alt+M")).OnClick(func() { a.toggleMute(c.Now()) }) }).Padding(0)
 					volume := a.audibleVolume()
 					lobeSlider(c, &volume, 0, 100).Width(em(c, 88)).Label(locales.PlayerVolume()).Tooltip(locales.PlayerVolumeValue(int(math.Round(volume)))).OnChange(func() { a.setVolume(volume, false, c.Now()) })
 				})
@@ -152,8 +152,17 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 func (a *NativeApp) playerOverlay(c *ui.Context) {
 	// Empty and populated viewports share the same native import target.
 	layer := ui.Column(c).Fill().Center().OnClick(a.togglePlayback)
+	dragOver := layer.FileDragOver() && !a.busy
+	if dragOver {
+		layer.Border(2, c.Theme().Accent)
+	}
 	if a.mediaPath == "" {
-		layer.Children(func() {
+		layer.Gap(em(c, 10)).Padding(em(c, 12)).Children(func() {
+			monitorInk := ui.Hex("#B8BCC8")
+			if c.Preferences().HighContrast {
+				monitorInk = c.Theme().TextMuted
+			}
+			ui.Icon(c, icons["file-video"]).Size(em(c, 28), em(c, 28)).TextColor(monitorInk)
 			button := iconButton(c, locales.PlayerAddVideo(), "folder-open").MinHeight(em(c, 40)).Padding(em(c, 8), em(c, 20)).Radius(em(c, 8)).Disabled(a.busy).OnClick(a.pickFiles)
 			if !c.Preferences().HighContrast {
 				bg, border := ui.Hex("#1C1D22"), ui.Hex("#383A44")
@@ -162,8 +171,27 @@ func (a *NativeApp) playerOverlay(c *ui.Context) {
 				}
 				button.Background(bg).Border(1, border).TextColor(ui.Hex("#F2F2F2"))
 			}
+			hint := locales.PlayerDropHint()
+			if dragOver {
+				hint = locales.PlayerDropRelease()
+			}
+			ui.Text(c, hint).FontSize(em(c, captionSize)).TextColor(monitorInk).TextAlign(ui.Center)
 		})
+		if paths := layer.DroppedFiles(); len(paths) > 0 && !a.busy {
+			a.acceptFiles(paths)
+		}
 		return
+	}
+	if paths := layer.DroppedFiles(); len(paths) > 0 && !a.busy {
+		a.acceptFiles(paths)
+	}
+	if dragOver {
+		layer.Children(func() {
+			pill := ui.Row(c).Padding(em(c, 8), em(c, 16)).Radius(em(c, 8)).Background(c.Theme().Surface).Border(1, c.Theme().Accent).Children(func() {
+				ui.Text(c, locales.PlayerDropRelease()).FontWeight(500)
+			})
+			_ = pill
+		})
 	}
 	layer.Label(locales.A11yVideo())
 	if a.playerCodec != nil {

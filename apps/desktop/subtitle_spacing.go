@@ -64,6 +64,9 @@ func (a *NativeApp) subtitleSpacingWork() func(context.Context) (func(), error) 
 				apply()
 			}
 			a.status = locales.TextProcessResult(len(changed))
+			if len(changed) > 0 {
+				a.notifyProjectUndo(a.status)
+			}
 		}, nil
 	}
 }

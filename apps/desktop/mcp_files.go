@@ -46,6 +46,7 @@ type mcpModel struct {
 type capabilitiesOut struct {
 	CohereRuntime         bool       `json:"cohere_runtime"`
 	CohereCUDASource      string     `json:"cohere_cuda_source,omitempty"`
+	CohereCUDACandidates  []string   `json:"cohere_cuda_candidates,omitempty"`
 	CohereCUDA13Sources   []string   `json:"cohere_cuda_13_sources,omitempty"`
 	CohereCUDAReady       bool       `json:"cohere_cuda_ready"`
 	CohereMode            string     `json:"cohere_mode"`
@@ -72,12 +73,17 @@ func (s mcpServer) capabilities(ctx context.Context, req *mcp.CallToolRequest, _
 	}
 	available := func(path string) bool { info, err := os.Stat(path); return err == nil && info.Mode().IsRegular() }
 	out := capabilitiesOut{SubtitleWorker: available(s.tools.worker.Executable), StyleWorker: available(s.tools.styles.Executable), MediaTools: available(s.tools.ffmpeg) && available(s.probePath()), TranslationConfigured: prefs.ProviderURL != "" && prefs.ProviderModel != "", TranslationModel: prefs.ProviderModel, TargetLanguage: prefs.TargetLanguage, RecognitionMode: prefs.RecognitionMode, RecognitionModel: prefs.AsrModel, Models: []mcpModel{}, SubtitleFormats: []string{"srt", "vtt", "ass", "ssa"}, ComposeModes: []string{"soft", "hard"}}
-	cuda, err := s.tools.findCohereCUDA(ctx, prefs.CohereCUDAFolder)
+	cuda, err := s.tools.findCohereCUDA(ctx, prefs.CohereCUDAFolder, prefs.CohereCUDASelection, true)
 	if err != nil {
 		return nil, capabilitiesOut{}, err
 	}
 	out.CohereCUDAReady = cuda.Ready
-	out.CohereCUDASource = cuda.Files.Source
+	out.CohereCUDASource = cuda.activeLabel()
+	for _, cand := range cuda.Candidates {
+		if cand.Verified {
+			out.CohereCUDACandidates = append(out.CohereCUDACandidates, cand.Label)
+		}
+	}
 	out.CohereCUDA13Sources = cuda.Sources13
 	out.CohereRuntime = available(filepath.Join(s.tools.cohereCPU(), "transcribe.dll"))
 	if prefs.CohereBackend == "cuda" {

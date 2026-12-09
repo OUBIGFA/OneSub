@@ -59,9 +59,15 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 		}
 		switch {
 		case !hasCues:
-			ui.Column(c).Grow(1).Center().Children(func() { muted(c, locales.StyleNeedsSubtitles()) })
+			ui.Column(c).Grow(1).Center().Gap(em(c, 8)).Padding(em(c, 16)).Children(func() {
+				ui.Icon(c, icons["sliders-horizontal"]).Size(em(c, 24), em(c, 24)).TextColor(c.Theme().TextMuted)
+				muted(c, locales.StyleNeedsSubtitles()).TextAlign(ui.Center)
+			})
 		case !ready:
-			ui.Column(c).Grow(1).Center().Children(func() { muted(c, locales.StyleLoading()) })
+			ui.Column(c).Grow(1).Center().Gap(em(c, 8)).Padding(em(c, 16)).Children(func() {
+				ui.Icon(c, icons["sliders-horizontal"]).Size(em(c, 24), em(c, 24)).TextColor(c.Theme().TextMuted)
+				muted(c, locales.StyleLoading()).TextAlign(ui.Center)
+			})
 		default:
 			leftBg := studioColors(c).chrome
 			if c.Preferences().HighContrast {
@@ -139,7 +145,7 @@ func (a *NativeApp) presetControls(c *ui.Context, layer int) ui.Element {
 					a.presetDialog, a.presetDialogLayer = "rename", layer
 					a.presetName = a.settings.UserPresets[a.userPreset(*preset)].Name
 				}},
-				{Label: locales.PresetDelete(), Disabled: !own, Danger: true, Run: func() { a.presetDialog, a.presetDialogLayer = "delete", layer }},
+				{Label: locales.PresetDelete(), Disabled: !own, Danger: true, Run: func() { a.deleteUserPreset(layer) }},
 			}
 		})
 	}).Padding(0)
@@ -389,6 +395,34 @@ func (a *NativeApp) layoutSection(c *ui.Context, style *styles.Style) {
 	})
 }
 
+func (a *NativeApp) deleteUserPreset(layer int) {
+	style, preset := a.layerStyle(layer)
+	index := a.userPreset(*preset)
+	if index < 0 {
+		return
+	}
+	removed := a.settings.UserPresets[index]
+	oldPreset := *preset
+	// The current values stay; only the saved copy goes, with one-click Undo.
+	a.settings.UserPresets = append(a.settings.UserPresets[:index], a.settings.UserPresets[index+1:]...)
+	*preset = "custom"
+	a.saveSettings()
+	a.notifyUndo(locales.ToastPresetDeleted(removed.Name), func() {
+		if a.busy || a.userPreset(removed.ID) >= 0 {
+			return
+		}
+		at := min(index, len(a.settings.UserPresets))
+		restored := make([]settings.UserPreset, 0, len(a.settings.UserPresets)+1)
+		restored = append(restored, a.settings.UserPresets[:at]...)
+		restored = append(restored, removed)
+		restored = append(restored, a.settings.UserPresets[at:]...)
+		a.settings.UserPresets = restored
+		*preset = oldPreset
+		*style = removed.Style
+		a.saveSettings()
+	})
+}
+
 // presetDialogView names a new or renamed preset, or confirms a deletion
 // in an alert.
 func (a *NativeApp) presetDialogView(c *ui.Context) {
@@ -417,25 +451,34 @@ func (a *NativeApp) presetDialogView(c *ui.Context) {
 	if a.presetDialog == "rename" {
 		title, confirm = locales.PresetRename(), locales.PresetRenameConfirm()
 	}
+	savePreset := func(name string) {
+		if a.presetDialog == "rename" && index >= 0 {
+			a.settings.UserPresets[index].Name = name
+		} else {
+			id := "user-" + uuid.NewString()
+			a.settings.UserPresets = append(a.settings.UserPresets, settings.UserPreset{ID: id, Name: name, Style: *style})
+			*preset = id
+		}
+		a.presetDialog = ""
+		a.saveSettings()
+	}
+	submitted := false
 	fixedDialog(c, &open, title, 480, 0, func() {
 		designField(c, locales.PresetNameLabel(), func() ui.Element {
-			return lobeTextInput(c, &a.presetName).AutoFocus().Label(locales.PresetNameLabel()).Placeholder(locales.PresetNameLabel())
+			input := lobeTextInput(c, &a.presetName).AutoFocus().Label(locales.PresetNameLabel()).Placeholder(locales.PresetNameLabel())
+			submitted = input.Submitted()
+			return input
 		})
 	}, func() {
 		name := strings.TrimSpace(a.presetName)
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.presetDialog = "" })
-		lobePrimaryButton(c, confirm).Disabled(name == "").OnClick(func() {
-			if a.presetDialog == "rename" && index >= 0 {
-				a.settings.UserPresets[index].Name = name
-			} else {
-				id := "user-" + uuid.NewString()
-				a.settings.UserPresets = append(a.settings.UserPresets, settings.UserPreset{ID: id, Name: name, Style: *style})
-				*preset = id
-			}
-			a.presetDialog = ""
-			a.saveSettings()
-		})
+		lobePrimaryButton(c, confirm).Disabled(name == "").OnClick(func() { savePreset(name) })
 	})
+	if submitted && a.presetDialog != "" {
+		if name := strings.TrimSpace(a.presetName); name != "" {
+			savePreset(name)
+		}
+	}
 	if !open {
 		a.presetDialog = ""
 	}

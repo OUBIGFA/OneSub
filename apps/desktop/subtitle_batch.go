@@ -65,4 +65,5 @@ func (a *NativeApp) deleteCheckedSubtitles() {
 	}
 	a.refreshAfterStructure(at)
 	a.status = locales.SubtitleDeleted()
+	a.notifyProjectUndo(locales.ToastSubtitlesDeleted(len(ids)))
 }

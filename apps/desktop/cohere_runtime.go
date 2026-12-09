@@ -25,13 +25,33 @@ type cohereProbeRequest struct {
 	Files     transcribe.CUDAFiles `json:"files"`
 }
 
+type cohereCUDACandidate struct {
+	Key      string
+	Label    string
+	Files    transcribe.CUDAFiles
+	Verified bool
+	Problem  string
+}
+
 type cohereCUDAStatus struct {
-	Directory string
-	Files     transcribe.CUDAFiles
-	Sources13 []string
-	Ready     bool
-	Download  int64
-	Problem   string
+	Directory    string
+	Files        transcribe.CUDAFiles
+	SelectedKey  string
+	Candidates   []cohereCUDACandidate
+	BackendReady bool
+	Sources13    []string
+	Ready        bool
+	Download     int64
+	Problem      string
+}
+
+func (s cohereCUDAStatus) activeLabel() string {
+	for _, c := range s.Candidates {
+		if (s.SelectedKey != "" && strings.EqualFold(c.Key, s.SelectedKey)) || (s.Files.Complete() && strings.EqualFold(c.Key, s.Files.Key())) {
+			return c.Label
+		}
+	}
+	return s.Files.Source
 }
 
 func (s cohereCUDAStatus) needed() error {
@@ -43,13 +63,15 @@ func (s cohereCUDAStatus) needed() error {
 
 func (t toolset) cohereCPU() string { return filepath.Join(t.resources, "transcribe", "cpu-vulkan") }
 
+var cohereCUDAProber = probeCohereCUDA
+
 // Only prepare the versioned cache on CUDA use/selection. Capabilities queries
 // can still inspect the existing files without modifying application state.
-func (t toolset) prepareCohereCUDAStatus(ctx context.Context, folder string) (cohereCUDAStatus, error) {
+func (t toolset) prepareCohereCUDAStatus(ctx context.Context, folder, selectedKey string, discoverAll bool) (cohereCUDAStatus, error) {
 	if err := transcribe.ReusePreviousCUDA(ctx, t.dataRoot, t.cohereCPU()); err != nil {
 		return cohereCUDAStatus{}, err
 	}
-	return t.findCohereCUDA(ctx, folder)
+	return t.findCohereCUDA(ctx, folder, selectedKey, discoverAll)
 }
 
 func probeCohereCUDA(ctx context.Context, dir string, files transcribe.CUDAFiles) error {
@@ -68,9 +90,11 @@ func probeCohereCUDA(ctx context.Context, dir string, files transcribe.CUDAFiles
 	return jobs.Run(probe, cmd, nil)
 }
 
+const maxCohereCUDACandidates = 12
+
 // Desktop, batch and MCP resolve the same files. Rechecking before inference
 // and download picks up third-party installs, updates and removals immediately.
-func (t toolset) findCohereCUDA(ctx context.Context, folder string) (cohereCUDAStatus, error) {
+func (t toolset) findCohereCUDA(ctx context.Context, folder, selectedKey string, discoverAll bool) (cohereCUDAStatus, error) {
 	own := transcribe.CUDAPath(t.dataRoot)
 	legacy := filepath.Join(t.resources, "transcribe", "cuda")
 	status := cohereCUDAStatus{Directory: own}
@@ -82,6 +106,7 @@ func (t toolset) findCohereCUDA(ctx context.Context, folder string) (cohereCUDAS
 			break
 		}
 	}
+	status.BackendReady = backend != ""
 	locations, err := transcribe.DiscoverCUDA(ctx, folder, own, legacy)
 	if err != nil {
 		return status, err
@@ -91,23 +116,135 @@ func (t toolset) findCohereCUDA(ctx context.Context, folder string) (cohereCUDAS
 			status.Sources13 = append(status.Sources13, f.Source)
 		}
 	}
-	for _, files := range transcribe.CUDAChoices(locations, folder) {
-		err = probeCohereCUDA(ctx, backend, files)
-		if ctx.Err() != nil {
-			return status, ctx.Err()
+	choices := transcribe.CUDAChoicesPrioritized(locations, folder, selectedKey)
+	if !discoverAll {
+		for _, files := range choices {
+			err = cohereCUDAProber(ctx, backend, files)
+			if ctx.Err() != nil {
+				return status, ctx.Err()
+			}
+			key := files.Key()
+			isSelected := selectedKey != "" && strings.EqualFold(key, selectedKey)
+			if err == nil {
+				status.Files = files
+				status.SelectedKey = key
+				status.Ready = status.BackendReady
+				status.Problem = ""
+				if !status.Ready {
+					status.Download = transcribe.CUDAMissingDownload(ctx, own, files)
+				}
+				return status, ctx.Err()
+			}
+			if isSelected {
+				status.Files = files
+				status.SelectedKey = key
+				status.Ready = false
+				status.Problem = err.Error()
+				return status, ctx.Err()
+			}
+			if status.Problem == "" {
+				status.Problem = err.Error()
+			}
 		}
-		if err == nil {
-			status.Files = files
-			status.Ready = backend != ""
+	} else {
+		var primary, secondary []transcribe.CUDAFiles
+		for _, files := range choices {
+			isSelected := selectedKey != "" && strings.EqualFold(files.Key(), selectedKey)
+			if files.SingleSource() || isSelected {
+				if len(primary) < maxCohereCUDACandidates {
+					primary = append(primary, files)
+				}
+			} else {
+				secondary = append(secondary, files)
+			}
+		}
+		var verified []transcribe.CUDAFiles
+		var selectedFailed *transcribe.CUDAFiles
+		var selectedErr error
+		firstErr := ""
+		for _, files := range primary {
+			err = cohereCUDAProber(ctx, backend, files)
+			if ctx.Err() != nil {
+				return status, ctx.Err()
+			}
+			if err == nil {
+				verified = append(verified, files)
+			} else {
+				if selectedKey != "" && strings.EqualFold(files.Key(), selectedKey) {
+					f := files
+					selectedFailed = &f
+					selectedErr = err
+				}
+				if firstErr == "" {
+					firstErr = err.Error()
+				}
+			}
+		}
+		if len(verified) == 0 {
+			for _, files := range secondary {
+				err = cohereCUDAProber(ctx, backend, files)
+				if ctx.Err() != nil {
+					return status, ctx.Err()
+				}
+				if err == nil {
+					verified = append(verified, files)
+					break
+				}
+				if firstErr == "" {
+					firstErr = err.Error()
+				}
+			}
+		}
+		if len(verified) > 0 || selectedFailed != nil {
+			allFiles := make([]transcribe.CUDAFiles, 0, len(verified)+1)
+			var failedIdx = -1
+			if selectedFailed != nil {
+				failedIdx = 0
+				allFiles = append(allFiles, *selectedFailed)
+			}
+			allFiles = append(allFiles, verified...)
+			labels := transcribe.FormatCUDACandidateLabels(allFiles)
+			status.Candidates = make([]cohereCUDACandidate, len(allFiles))
+			for i, files := range allFiles {
+				isFailed := i == failedIdx
+				problem := ""
+				if isFailed && selectedErr != nil {
+					problem = selectedErr.Error()
+				}
+				status.Candidates[i] = cohereCUDACandidate{
+					Key:      files.Key(),
+					Label:    labels[i],
+					Files:    files,
+					Verified: !isFailed,
+					Problem:  problem,
+				}
+			}
+			if selectedFailed != nil {
+				status.Files = *selectedFailed
+				status.SelectedKey = selectedFailed.Key()
+				status.Ready = false
+				status.Problem = selectedErr.Error()
+				return status, ctx.Err()
+			}
+			chosen := verified[0]
+			if selectedKey != "" {
+				for _, f := range verified {
+					if strings.EqualFold(f.Key(), selectedKey) {
+						chosen = f
+						break
+					}
+				}
+			}
+			status.Files = chosen
+			status.SelectedKey = chosen.Key()
+			status.Ready = status.BackendReady
 			status.Problem = ""
 			if !status.Ready {
-				status.Download = transcribe.CUDAMissingDownload(ctx, own, files)
+				status.Download = transcribe.CUDAMissingDownload(ctx, own, chosen)
 			}
 			return status, ctx.Err()
 		}
-		if status.Problem == "" {
-			status.Problem = err.Error()
-		}
+		status.Problem = firstErr
 	}
 	// If just one component is installed, keep it and fetch only its missing
 	// counterpart. Never combine a pair already rejected by the worker.
@@ -153,20 +290,47 @@ func (a *NativeApp) refreshCohereCUDA() {
 	if a.cudaScan.pending || a.win == nil {
 		return
 	}
-	a.cudaScan = cohereCUDAScan{pending: true}
-	t, folder := a.toolset(), a.settings.CohereCUDAFolder
+	// Preserve existing detected options while rescanning so the UI updates
+	// optimistically without wiping previously visible state.
+	a.cudaScan.pending = true
+	t, folder, selected := a.toolset(), a.settings.CohereCUDAFolder, a.settings.CohereCUDASelection
 	go func() {
-		status, err := t.prepareCohereCUDAStatus(context.Background(), folder)
+		status, err := t.prepareCohereCUDAStatus(context.Background(), folder, selected, true)
 		if err != nil {
 			status.Problem = err.Error()
 		}
 		a.win.Update(func() {
 			a.cudaScan = cohereCUDAScan{status: &status}
-			if folder != a.settings.CohereCUDAFolder {
+			if folder != a.settings.CohereCUDAFolder || selected != a.settings.CohereCUDASelection {
 				a.refreshCohereCUDA()
 			}
 		})
 	}()
+}
+
+func (a *NativeApp) selectCohereCUDA(key string) {
+	a.settings.CohereCUDASelection = key
+	a.saveSettings()
+	if s := a.cudaScan.status; s != nil {
+		for _, cand := range s.Candidates {
+			if strings.EqualFold(cand.Key, key) {
+				s.SelectedKey = cand.Key
+				s.Files = cand.Files
+				s.Problem = cand.Problem
+				s.Ready = cand.Verified && s.BackendReady
+				if s.Ready {
+					s.Download = 0
+				} else if cand.Verified {
+					s.Download = transcribe.CUDAMissingDownload(context.Background(), transcribe.CUDAPath(a.dataRoot), cand.Files)
+				}
+				if !cand.Verified {
+					a.refreshCohereCUDA()
+				}
+				return
+			}
+		}
+	}
+	a.refreshCohereCUDA()
 }
 
 func (a *NativeApp) cohereCUDAView(c *ui.Context) {
@@ -176,12 +340,31 @@ func (a *NativeApp) cohereCUDAView(c *ui.Context) {
 		muted(c, locales.CohereCudaScanning()).FontSize(em(c, captionSize))
 		return
 	}
-	if s.Files.Source != "" {
-		label := locales.CohereCudaFound(s.Files.Source)
+	if len(s.Candidates) > 1 {
+		options := make([]option, len(s.Candidates))
+		for i, cand := range s.Candidates {
+			options[i] = option{ID: cand.Key, Label: cand.Label}
+		}
+		chosen := s.SelectedKey
+		if chosen == "" && s.Files.Complete() {
+			chosen = s.Files.Key()
+		}
+		designField(c, locales.CohereCudaLibrary(), func() ui.Element {
+			return idSelect(c, &chosen, options).Label(locales.CohereCudaLibrary()).
+				Tooltip(strings.TrimSpace(strings.Join(s.Files.Paths(), "\n"))).
+				Disabled(a.busy || a.cudaScan.pending).
+				OnChange(func() { a.selectCohereCUDA(chosen) })
+		})
+	}
+	if active := s.activeLabel(); active != "" {
+		label := locales.CohereCudaFound(active)
 		if s.Ready {
-			label = locales.CohereCudaReuse(s.Files.Source)
+			label = locales.CohereCudaReuse(active)
 		}
 		muted(c, label).Tooltip(strings.TrimSpace(strings.Join(s.Files.Paths(), "\n"))).FontSize(em(c, captionSize))
+	}
+	if a.cudaScan.pending {
+		muted(c, locales.CohereCudaScanning()).FontSize(em(c, captionSize))
 	}
 	if len(s.Sources13) > 0 {
 		muted(c, locales.CohereCudaOtherMajor(strings.Join(s.Sources13, ", "))).FontSize(em(c, captionSize))
@@ -203,10 +386,10 @@ func (a *NativeApp) cohereCUDAView(c *ui.Context) {
 			if s.Download == 0 {
 				label = locales.CohereCudaRepair()
 			}
-			lobeButton(c, label).Disabled(a.busy).OnClick(a.prepareCohereCUDA)
+			lobeButton(c, label).Disabled(a.busy || a.cudaScan.pending).OnClick(a.prepareCohereCUDA)
 		}
-		lobeButton(c, locales.CohereCudaRescan()).Disabled(a.busy).OnClick(a.refreshCohereCUDA)
-		lobeButton(c, locales.CohereCudaFolder()).Disabled(a.busy).OnClick(a.pickCohereCUDAFolder)
+		lobeButton(c, locales.CohereCudaRescan()).Disabled(a.busy || a.cudaScan.pending).OnClick(a.refreshCohereCUDA)
+		lobeButton(c, locales.CohereCudaFolder()).Disabled(a.busy || a.cudaScan.pending).OnClick(a.pickCohereCUDAFolder)
 	})
 }
 
@@ -217,17 +400,22 @@ func (a *NativeApp) pickCohereCUDAFolder() {
 		if err != nil || len(paths) == 0 {
 			return nil, err
 		}
-		return func() { a.settings.CohereCUDAFolder = paths[0]; a.saveSettings(); a.refreshCohereCUDA() }, nil
+		return func() {
+			a.settings.CohereCUDAFolder = paths[0]
+			a.settings.CohereCUDASelection = ""
+			a.saveSettings()
+			a.refreshCohereCUDA()
+		}, nil
 	})
 }
 func (a *NativeApp) prepareCohereCUDA() {
-	t, folder := a.toolset(), a.settings.CohereCUDAFolder
+	t, folder, selected := a.toolset(), a.settings.CohereCUDAFolder, a.settings.CohereCUDASelection
 	shown := a.cudaScan.status
 	if shown == nil {
 		return
 	}
 	a.run(locales.CohereCudaDownload(), func(ctx context.Context) (func(), error) {
-		status, err := t.prepareCohereCUDAStatus(ctx, folder)
+		status, err := t.prepareCohereCUDAStatus(ctx, folder, selected, false)
 		// If an external install disappeared, show the new size before downloading.
 		if err == nil && !status.Ready && status.Download <= shown.Download && (status.Download > 0 || status.Problem == "") {
 			err = transcribe.InstallCUDA(ctx, &http.Client{Timeout: 2 * time.Hour}, transcribe.CUDAPath(t.dataRoot), t.cohereCPU(), func(p models.Progress) {
@@ -238,10 +426,14 @@ func (a *NativeApp) prepareCohereCUDA() {
 				}
 			}, status.Files)
 			if err == nil {
-				status, err = t.findCohereCUDA(ctx, folder)
+				status, err = t.findCohereCUDA(ctx, folder, selected, true)
 				if err == nil && !status.Ready {
 					err = status.needed()
 				}
+			}
+		} else if err == nil {
+			if full, scanErr := t.findCohereCUDA(ctx, folder, selected, true); scanErr == nil {
+				status = full
 			}
 		}
 		return func() { delete(a.modelStates, cudaStateKey); a.cudaScan = cohereCUDAScan{status: &status} }, err

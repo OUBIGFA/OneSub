@@ -72,6 +72,9 @@ func (a *NativeApp) chineseConversionWork(direction string) func(context.Context
 				apply()
 			}
 			a.status = locales.TextProcessResult(len(changed))
+			if len(changed) > 0 {
+				a.notifyProjectUndo(a.status)
+			}
 		}, nil
 	}
 }

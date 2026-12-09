@@ -145,6 +145,12 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 		}
 		stableVariants(c, variant, func() { muted(c, locales.SpeakerSelection()).FontSize(em(c, captionSize)) }, func() { muted(c, locales.SpeakerPreview()).FontSize(em(c, captionSize)) })
 		ui.Column(c).Border(1, look.hairline).Radius(em(c, 8)).Clip().Children(func() {
+			if len(f.preview) == 0 {
+				ui.Column(c).Height(em(c, 110)).MinHeight(em(c, 110)).Center().Gap(em(c, 6)).Padding(em(c, 12)).Children(func() {
+					muted(c, locales.SpeakerPreviewEmpty()).FontSize(em(c, captionSize)).TextAlign(ui.Center)
+				})
+				return
+			}
 			ui.List(c, &f.previewList, len(f.preview), func(index int) {
 				cue := f.preview[index]
 				ui.Row(c).Gap(em(c, 8)).Padding(em(c, 4), em(c, 8)).Children(func() {

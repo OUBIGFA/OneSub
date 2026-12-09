@@ -105,6 +105,20 @@ func toolIcon(c *ui.Context, label, name string) ui.Element {
 	return lobeAction.ActionIcon(c, icons[name], lobeAction.ActionIconProps{Size: lobeTheme.Middle, IconLabel: locales.A11yIconOf(label)}).Label(label).Tooltip(label).Size(em(c, 32), em(c, 32))
 }
 
+func tooltipWithShortcut(label, shortcut string) string {
+	if shortcut == "" {
+		return label
+	}
+	return label + " · " + shortcut
+}
+
+func actionTooltip(normal, disabledReason string, disabled bool) string {
+	if disabled && disabledReason != "" {
+		return disabledReason
+	}
+	return normal
+}
+
 // The wrappers keep the existing view code's event chains while replacing each
 // primitive with its Lobe MyGo counterpart. This is one migration seam, so
 // later upstream kit updates do not require editing every view.

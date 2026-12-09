@@ -101,6 +101,8 @@ func (a *NativeApp) view(c *ui.Context) {
 	a.insertSubtitleView(c)
 	a.findReplaceView(c)
 	a.speakersView(c)
+	a.commandPaletteView(c)
+	a.toastHostView(c)
 	a.observeStyle(c.Now())
 	// The panes keep the sizes the user drags them to, saved once the drag
 	// stops, as the other preferences.
@@ -139,11 +141,66 @@ func (a *NativeApp) view(c *ui.Context) {
 	} else if a.playerFullscreen && c.Shortcut(0, ui.KeyEscape) {
 		a.setPlayerFullscreen(false)
 	}
-	if !a.playerFullscreen && c.Shortcut(ui.Cmd, ui.KeyH) && !a.busy {
-		a.openFindReplace()
-	}
-	if c.Shortcut(ui.Cmd, ui.KeyS) && !a.busy {
-		a.saveTrack(a.subtitleTab, false)
+	if !a.playerFullscreen && !a.anyModalOpen() {
+		if c.Shortcut(ui.Cmd, ui.KeyK) || c.Shortcut(ui.Cmd|ui.Shift, ui.KeyP) {
+			a.openCommandPalette()
+		}
+		if c.Shortcut(ui.Cmd, ui.KeyO) && !a.busy {
+			a.pickFiles()
+		}
+		if c.Shortcut(ui.Cmd, ui.KeyComma) {
+			a.reloadTranslationProfiles()
+			a.settingsOpen = true
+		}
+		if c.Shortcut(ui.Cmd, ui.KeyH) && !a.busy {
+			a.openFindReplace()
+		}
+		if c.Shortcut(ui.Cmd, ui.KeyF) && len(a.activeDocument().Cues) > 0 && !a.showsTranslationProgress() {
+			a.focusSearch = true
+		}
+		if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyS) && !a.busy && !a.showsTranslationProgress() && len(a.activeDocument().Cues) > 0 && (a.trackHasContent(a.subtitleTab) || a.proofreading && a.trackHasContent(2)) {
+			a.saveTrack(a.subtitleTab, true)
+		} else if c.Shortcut(ui.Cmd, ui.KeyS) && !a.busy {
+			a.saveTrack(a.subtitleTab, false)
+		}
+		if c.Shortcut(ui.Cmd, ui.KeyE) && !a.busy && a.snapshot != nil && len(a.snapshot.Document.Cues) > 0 {
+			a.requestExport()
+		}
+		if c.Shortcut(ui.Cmd, ui.KeyL) && len(a.activeDocument().Cues) > 0 && !a.subtitleSelectionMode() {
+			a.locateCurrent()
+		}
+		if !c.FocusTakesText() && !a.busy && a.snapshot != nil {
+			if c.Shortcut(ui.Cmd, ui.KeyZ) && (a.snapshot.CanUndo || a.editPending) {
+				a.undo(false)
+			} else if (c.Shortcut(ui.Cmd, ui.KeyY) || c.Shortcut(ui.Cmd|ui.Shift, ui.KeyZ)) && a.snapshot.CanRedo {
+				a.undo(true)
+			}
+		}
+		if c.Shortcut(ui.Cmd, ui.Key1) && !a.proofreading {
+			a.changeSubtitleTab(0)
+		} else if c.Shortcut(ui.Cmd, ui.Key2) && !a.proofreading {
+			a.changeSubtitleTab(1)
+		}
+		if c.Shortcut(ui.Alt, ui.KeyUp) {
+			a.stepPlayerCue(-1)
+		} else if c.Shortcut(ui.Alt, ui.KeyDown) {
+			a.stepPlayerCue(1)
+		}
+		if c.Shortcut(ui.Alt, ui.KeyLeft) && a.playbackAvailable() {
+			a.seekBy(-15)
+		} else if c.Shortcut(ui.Alt, ui.KeyRight) && a.playbackAvailable() {
+			a.seekBy(15)
+		}
+		if c.Shortcut(ui.Alt, ui.KeyM) && a.snapshot != nil && a.snapshot.Manifest.MediaPath != "" {
+			a.toggleMute(c.Now())
+		}
+		if c.Shortcut(0, ui.KeyEscape) {
+			if a.subtitleSelectionMode() {
+				a.subtitleChecked[a.subtitleTab] = nil
+			} else if a.query != "" {
+				a.query = ""
+			}
+		}
 	}
 	if a.playbackShortcut(c) {
 		a.togglePlayback()
@@ -230,9 +287,16 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 	hasMedia := a.snapshot != nil && a.snapshot.Manifest.MediaPath != ""
 	hasCues := a.snapshot != nil && len(a.snapshot.Document.Cues) > 0
 	ui.Row(c).Height(em(c, toolbarSize)).Shrink(0).AlignItems(ui.Center).Gap(em(c, 12)).Padding(0, em(c, 20)).Background(look.panel).Label(locales.A11yToolbar()).Children(func() {
+		busyHint := locales.HintBusy()
+		clearReason := locales.HintNoWorkbench()
+		if a.busy {
+			clearReason = busyHint
+		}
 		ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
-			iconButton(c, locales.ActionAddFiles(), "folder-open").MinHeight(em(c, 36)).Disabled(a.busy).OnClick(a.pickFiles)
-			toolIcon(c, locales.ActionClearWorkbench(), "eraser").Size(em(c, 36), em(c, 36)).Disabled(a.busy || a.snapshot == nil).OnClick(a.requestClear)
+			iconButton(c, locales.ActionAddFiles(), "folder-open").MinHeight(em(c, 36)).Disabled(a.busy).
+				Tooltip(actionTooltip(tooltipWithShortcut(locales.ActionAddFiles(), "Ctrl+O"), busyHint, a.busy)).OnClick(a.pickFiles)
+			toolIcon(c, locales.ActionClearWorkbench(), "eraser").Size(em(c, 36), em(c, 36)).Disabled(a.busy || a.snapshot == nil).
+				Tooltip(actionTooltip(locales.ActionClearWorkbench(), clearReason, a.busy || a.snapshot == nil)).OnClick(a.requestClear)
 		})
 		path, docIcon := "", "scroll-text"
 		if a.snapshot != nil {
@@ -253,10 +317,21 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			}
 		})
 		ui.Row(c).AlignItems(ui.Center).Gap(em(c, 4)).Shrink(0).Children(func() {
-			toolIcon(c, locales.ActionSettings(), "settings").Size(em(c, 36), em(c, 36)).OnClick(func() { a.reloadTranslationProfiles(); a.settingsOpen = true })
-			command(locales.MenuExportSubtitles(), "file-down").Disabled(a.busy || !hasCues).OnClick(a.requestExport)
-			command(locales.ActionCompress(), "file-video").Disabled(a.busy || !hasMedia).OnClick(func() { a.compressOpen = true })
-			command(locales.SizeExportTitle(), "file-down").Disabled(a.busy || !hasMedia).OnClick(func() { a.sizeExportOpen = true })
+			exportReason := locales.HintNeedsSubtitles()
+			mediaReason := locales.HintNeedsMedia()
+			if a.busy {
+				exportReason, mediaReason = locales.HintBusy(), locales.HintBusy()
+			}
+			toolIcon(c, locales.CommandPaletteTitle(), "text-search").Size(em(c, 36), em(c, 36)).
+				Tooltip(tooltipWithShortcut(locales.CommandPaletteTitle(), "Ctrl+K")).OnClick(a.openCommandPalette)
+			toolIcon(c, locales.ActionSettings(), "settings").Size(em(c, 36), em(c, 36)).
+				Tooltip(tooltipWithShortcut(locales.ActionSettings(), "Ctrl+,")).OnClick(func() { a.reloadTranslationProfiles(); a.settingsOpen = true })
+			command(locales.MenuExportSubtitles(), "file-down").Disabled(a.busy || !hasCues).
+				Tooltip(actionTooltip(tooltipWithShortcut(locales.MenuExportSubtitles(), "Ctrl+E"), exportReason, a.busy || !hasCues)).OnClick(a.requestExport)
+			command(locales.ActionCompress(), "file-video").Disabled(a.busy || !hasMedia).
+				Tooltip(actionTooltip(locales.ActionCompress(), mediaReason, a.busy || !hasMedia)).OnClick(func() { a.compressOpen = true })
+			command(locales.SizeExportTitle(), "file-down").Disabled(a.busy || !hasMedia).
+				Tooltip(actionTooltip(locales.SizeExportTitle(), mediaReason, a.busy || !hasMedia)).OnClick(func() { a.sizeExportOpen = true })
 		})
 		separator(c).Height(em(c, 20)).AlignSelf(ui.Center).Shrink(0)
 		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
@@ -265,7 +340,12 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			if a.composeRunning && a.composeInBackground && !a.compressRunning && !a.audioExtractRunning {
 				label, disabled, run = locales.ComposeShowProgress(), false, a.showComposeProgress
 			}
-			primaryIconButton(c, label, "clapperboard").MinHeight(em(c, 36)).Disabled(disabled).OnClick(run)
+			composeReason := locales.HintNeedsMediaAndSubtitles()
+			if a.busy {
+				composeReason = locales.HintBusy()
+			}
+			primaryIconButton(c, label, "clapperboard").MinHeight(em(c, 36)).Disabled(disabled).
+				Tooltip(actionTooltip(label, composeReason, disabled)).OnClick(run)
 		})
 	})
 }

@@ -181,4 +181,8 @@ type NativeApp struct {
 	translationIssueList                 ui.ListState
 	translationIssueSelected             int
 	translationIssueQuery                string
+	palette                              commandPaletteState
+	focusSearch                          bool
+	pendingToasts                        []pendingToast
+	toastSeq                             uint64
 }

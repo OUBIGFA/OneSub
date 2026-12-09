@@ -1,6 +1,8 @@
 package main
 
 import (
+	"strings"
+
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -12,8 +14,14 @@ func (a *NativeApp) workflowColumn(c *ui.Context) {
 	ui.Column(c).Fill().Label(locales.A11yWorkflowColumn()).Children(func() {
 		ui.Column(c).Shrink(0).Padding(em(c, 16), em(c, panelPad), em(c, 8), em(c, panelPad)).Background(studioColors(c).panel).Children(func() {
 			label := a.processingLabel()
+			disabled := a.busy || a.snapshot == nil || a.snapshot.Manifest.MediaPath == ""
+			reason := locales.HintNeedsMedia()
+			if a.busy {
+				reason = locales.HintBusy()
+			}
 			lobePrimaryButton(c, "").Label(label).MinHeight(em(c, 44)).Padding(em(c, 12), em(c, 16)).Justify(ui.Center).
-				Disabled(a.busy || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "").OnClick(a.processMedia).Children(func() {
+				Tooltip(actionTooltip(label, reason, disabled)).
+				Disabled(disabled).OnClick(a.processMedia).Children(func() {
 				icon(c, "languages").Shrink(0)
 				ui.Text(c, label).MinWidth(0).TextAlign(ui.Center)
 			})
@@ -36,13 +44,36 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 				hasMedia := a.snapshot != nil && a.snapshot.Manifest.MediaPath != ""
 				manualUnavailable := a.settings.RecognitionMode == recognitionManual && !a.selectedAsrDownloaded()
 				if a.recognitionMode == 1 {
-					startButton(c, locales.BatchStart(), "audio-lines", a.busy || a.pendingBatchCount() == 0 || manualUnavailable, a.startBatchRecognition)
+					disabled := a.busy || a.pendingBatchCount() == 0 || manualUnavailable
+					reason := locales.HintNeedsQueue()
+					if a.busy {
+						reason = locales.HintBusy()
+					} else if manualUnavailable {
+						reason = locales.HintNeedsModel()
+					}
+					startButton(c, locales.BatchStart(), "audio-lines", disabled, a.startBatchRecognition).
+						Tooltip(actionTooltip(locales.BatchStart(), reason, disabled))
 				} else {
-					startButton(c, locales.WorkflowStartRecognize(), "audio-lines", a.busy || !hasMedia || manualUnavailable, a.recognize)
+					disabled := a.busy || !hasMedia || manualUnavailable
+					reason := locales.HintNeedsMedia()
+					if a.busy {
+						reason = locales.HintBusy()
+					} else if manualUnavailable {
+						reason = locales.HintNeedsModel()
+					}
+					startButton(c, locales.WorkflowStartRecognize(), "audio-lines", disabled, a.recognize).
+						Tooltip(actionTooltip(locales.WorkflowStartRecognize(), reason, disabled))
 				}
 			} else {
 				hasCues := a.snapshot != nil && len(a.snapshot.Document.Cues) > 0
-				startButton(c, a.translationActionLabel(), "languages", a.busy || !hasCues, a.translate)
+				label := a.translationActionLabel()
+				disabled := a.busy || !hasCues
+				reason := locales.HintNeedsSubtitles()
+				if a.busy {
+					reason = locales.HintBusy()
+				}
+				startButton(c, label, "languages", disabled, a.translate).
+					Tooltip(actionTooltip(label, reason, disabled))
 			}
 		})
 		separator(c)
@@ -135,6 +166,9 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 				return languageSelect(c, &a.settings.Language, modelLanguages(a.settings.AsrModel), a.busy || !a.selectedAsrDownloaded()).Label(locales.SettingsSourceLanguage()).OnChange(a.sourceLanguageChanged)
 			})
 		})
+		if len(a.downloadedAsrModels()) == 0 {
+			lobeButton(c, locales.WorkflowOpenModels()).Disabled(a.busy).OnClick(func() { a.settingsOpen, a.settingsTab = true, 1 })
+		}
 	})
 	if routed || cohereSelected(a.settings.AsrModel) {
 		separator(c)
@@ -181,27 +215,29 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 	if model, err := models.ByID(a.settings.AsrModel); err == nil && !routed {
 		oneAsr = model.OneAsr()
 	}
-	separator(c)
-	parameterGroup(c, locales.WorkflowRecognitionAdvanced(), nil, func() {
-		parameterGrid(c, 170, 3, func() {
-			designField(c, locales.SettingsBackend(), func() ui.Element {
-				return idSelect(c, &a.settings.Backend, []option{{"auto", locales.BackendAuto()}, {"gpu", "GPU"}, {"cpu", "CPU"}}).Label(locales.SettingsBackend()).Disabled(!oneAsr).OnChange(a.saveSettings)
-			})
-		}, func() {
-			designField(c, locales.SettingsChunk(), func() ui.Element {
-				var input ui.Element
-				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-					input = lobeNumberInput(c, &a.settings.ChunkSeconds, 30, 180, 1, !oneAsr, a.saveSettings).Label(locales.SettingsChunk())
-					muted(c, locales.UnitSeconds())
+	if oneAsr {
+		separator(c)
+		parameterGroup(c, locales.WorkflowRecognitionAdvanced(), nil, func() {
+			parameterGrid(c, 170, 3, func() {
+				designField(c, locales.SettingsBackend(), func() ui.Element {
+					return idSelect(c, &a.settings.Backend, []option{{"auto", locales.BackendAuto()}, {"gpu", "GPU"}, {"cpu", "CPU"}}).Label(locales.SettingsBackend()).OnChange(a.saveSettings)
 				})
-				return input
-			})
-		}, func() {
-			designField(c, locales.SettingsMaxTokens(), func() ui.Element {
-				return lobeNumberInput(c, &a.settings.MaxTokens, 1, 32768, 1, !oneAsr, a.saveSettings).Label(locales.SettingsMaxTokens())
+			}, func() {
+				designField(c, locales.SettingsChunk(), func() ui.Element {
+					var input ui.Element
+					ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+						input = lobeNumberInput(c, &a.settings.ChunkSeconds, 30, 180, 1, false, a.saveSettings).Label(locales.SettingsChunk())
+						muted(c, locales.UnitSeconds())
+					})
+					return input
+				})
+			}, func() {
+				designField(c, locales.SettingsMaxTokens(), func() ui.Element {
+					return lobeNumberInput(c, &a.settings.MaxTokens, 1, 32768, 1, false, a.saveSettings).Label(locales.SettingsMaxTokens())
+				})
 			})
 		})
-	})
+	}
 }
 
 func folderField(c *ui.Context, dir, fallback string, busy bool, choose, reset func()) {
@@ -241,6 +277,16 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 		}, func() {
 			designField(c, locales.TranslationModel(), func() ui.Element { return a.providerModelSelect(c) })
 		})
+		if strings.TrimSpace(a.settings.ProviderURL) == "" || strings.TrimSpace(a.settings.ProviderModel) == "" {
+			ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
+				icon(c, "info").TextColor(c.Theme().TextMuted).Shrink(0)
+				muted(c, locales.TranslationServiceUnconfigured()).FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
+				lobeButton(c, locales.TranslationConfigureService()).Disabled(a.busy).Shrink(0).OnClick(func() {
+					a.reloadTranslationProfiles()
+					a.settingsOpen, a.settingsTab = true, 2
+				})
+			})
+		}
 	})
 	separator(c)
 	parameterGroup(c, locales.WorkflowTranslationSettings(), nil, func() {
@@ -330,10 +376,10 @@ func (a *NativeApp) timelineRebuildChoice(c *ui.Context) {
 	})
 }
 
-func startButton(c *ui.Context, label, name string, disabled bool, run func()) {
+func startButton(c *ui.Context, label, name string, disabled bool, run func()) ui.Element {
 	// The blue command runs both stages. A single-stage command stays visible
 	// below its tab with a neutral outline and its full action name.
-	lobeButton(c, "").Label(label).MinHeight(em(c, 40)).Justify(ui.Center).Padding(em(c, 8), em(c, 16)).Disabled(disabled).OnClick(run).Children(func() {
+	return lobeButton(c, "").Label(label).MinHeight(em(c, 40)).Justify(ui.Center).Padding(em(c, 8), em(c, 16)).Disabled(disabled).OnClick(run).Children(func() {
 		icon(c, name)
 		ui.Text(c, label).SingleLine()
 	})

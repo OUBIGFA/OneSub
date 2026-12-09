@@ -42,7 +42,7 @@ func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) 
 			selectionMode := a.subtitleSelectionMode()
 			// Group 1: Text search and formatting tools.
 			ui.Toolbar(c, func() {
-				subtitleTool(c, locales.FindReplace(), "text-search", layout).Disabled(!hasCues || a.busy || a.showsTranslationProgress() || selectionMode).OnClick(a.openFindReplace)
+				subtitleTool(c, locales.FindReplace(), "text-search", layout).Disabled(!hasCues || a.busy || a.showsTranslationProgress() || selectionMode).Tooltip(tooltipWithShortcut(locales.FindReplace(), "Ctrl+H")).OnClick(a.openFindReplace)
 				if !compact {
 					a.listPunctuationTools(c, layout)
 				}
@@ -224,7 +224,7 @@ func (a *NativeApp) subtitleSearch(c *ui.Context, compact bool) {
 	if compact {
 		minimum = max(em(c, 84), width+em(c, 48))
 	}
-	lobeSearchField(c, &a.query, func() {
+	search := lobeSearchField(c, &a.query, func() {
 		a.pendingClick = nil
 		a.list.StopScroll()
 		a.activeCue = -1
@@ -233,7 +233,11 @@ func (a *NativeApp) subtitleSearch(c *ui.Context, compact bool) {
 			a.translationLive.list.StopScroll()
 			a.translationLive.shown = -1
 		}
-	}, func(frame ui.Element) { frame.MinWidth(minimum).Grow(1).Disabled(len(cues) == 0) }).Placeholder(label).Label(locales.ListSearch()).Tooltip(hint)
+	}, func(frame ui.Element) { frame.MinWidth(minimum).Grow(1).Disabled(len(cues) == 0) }).Placeholder(label).Label(locales.ListSearch()).Tooltip(tooltipWithShortcut(hint, "Ctrl+F"))
+	if a.focusSearch && len(cues) > 0 {
+		search.Focus()
+		a.focusSearch = false
+	}
 }
 
 func (a *NativeApp) subtitleSaveActions(c *ui.Context, compact, hasCues bool) {
@@ -257,6 +261,6 @@ func (a *NativeApp) subtitleSaveActions(c *ui.Context, compact, hasCues bool) {
 		} else {
 			saveAs = iconButton(c, locales.ListSaveAs(), "file-down")
 		}
-		saveAs.Disabled(a.busy || a.showsTranslationProgress() || !hasCues || !(a.trackHasContent(a.subtitleTab) || a.proofreading && a.trackHasContent(2))).OnClick(func() { a.saveTrack(a.subtitleTab, true) })
+		saveAs.Tooltip(tooltipWithShortcut(locales.ListSaveAs(), "Ctrl+Shift+S")).Disabled(a.busy || a.showsTranslationProgress() || !hasCues || !(a.trackHasContent(a.subtitleTab) || a.proofreading && a.trackHasContent(2))).OnClick(func() { a.saveTrack(a.subtitleTab, true) })
 	})
 }

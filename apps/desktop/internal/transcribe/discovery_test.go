@@ -148,3 +148,51 @@ func TestCUDADiscoveryRequiresPublishedSplitBLASPair(t *testing.T) {
 		t.Fatal("accepted a different BLAS Lt build", got)
 	}
 }
+
+func TestCUDACandidateKeysLabelsAndPrioritization(t *testing.T) {
+	root := t.TempDir()
+	lm := filepath.Join(root, "LM Studio/backends/cuda-v1")
+	v124 := filepath.Join(root, "CUDA/v12.4/bin")
+	v128 := filepath.Join(root, "CUDA/v12.8/bin")
+	for _, dir := range []string{lm, v124, v128} {
+		for _, name := range cudaNames(12) {
+			discoveryDLL(t, dir, name, 0x8664)
+		}
+	}
+	pipRoot := filepath.Join(root, "Python/Lib/site-packages/nvidia")
+	discoveryDLL(t, filepath.Join(pipRoot, "cuda_runtime/bin"), "cudart64_12.dll", 0x8664)
+	discoveryDLL(t, filepath.Join(pipRoot, "cublas/bin"), "cublas64_12.dll", 0x8664)
+	discoveryDLL(t, filepath.Join(pipRoot, "cublas/bin"), "cublasLt64_12.dll", 0x8664)
+	sets, err := discoverCUDA(context.Background(), []SearchRoot{
+		{Path: lm, Source: "LM Studio"},
+		{Path: v124, Source: "CUDA Toolkit"},
+		{Path: v128, Source: "CUDA Toolkit"},
+		{Path: filepath.Join(pipRoot, "cuda_runtime/bin"), Source: "Python"},
+		{Path: filepath.Join(pipRoot, "cublas/bin"), Source: "Python"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	choices := CUDAChoices(sets, "")
+	var primary []CUDAFiles
+	for _, c := range choices {
+		if c.SingleSource() {
+			primary = append(primary, c)
+		}
+	}
+	if len(primary) != 4 {
+		t.Fatalf("expected 4 primary sets, got %d: %+v", len(primary), primary)
+	}
+	labels := FormatCUDACandidateLabels(primary)
+	if labels[0] != "LM Studio" || labels[1] != "CUDA Toolkit · v12.4" || labels[2] != "CUDA Toolkit · v12.8" || labels[3] != "Python" {
+		t.Fatalf("unexpected candidate labels: %v", labels)
+	}
+	targetKey := primary[2].Key()
+	if targetKey == "" || !primary[2].Equal(primary[2]) || primary[0].Equal(primary[2]) {
+		t.Fatal("key/equality check failed", targetKey)
+	}
+	prioritized := CUDAChoicesPrioritized(sets, "", targetKey)
+	if !prioritized[0].Equal(primary[2]) || len(prioritized) != len(choices) {
+		t.Fatalf("selected key not prioritized: got %+v, want %+v", prioritized[0], primary[2])
+	}
+}

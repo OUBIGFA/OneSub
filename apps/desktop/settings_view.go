@@ -224,6 +224,7 @@ func (a *NativeApp) mcpSettingsView(c *ui.Context) {
 				lobeButton(c, locales.SettingsMcpCopy()).Shrink(0).OnClick(func() {
 					mygo.Clipboard.WriteText(config)
 					a.status = locales.SettingsMcpCopied()
+					a.notifyInfo(locales.ToastCopied())
 				})
 			})
 			ui.Column(c).Padding(em(c, 16), em(c, 20)).Background(studioColors(c).chrome).Border(1, studioColors(c).hairline).Radius(em(c, 12)).Children(func() {

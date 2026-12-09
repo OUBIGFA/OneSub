@@ -140,9 +140,12 @@ func currentMatchNumber(matches []listTextMatch, current listTextMatch) int {
 
 func (a *NativeApp) findReplaceView(c *ui.Context) {
 	f := &a.findReplace
+	submitted := false
 	fixedDialog(c, &f.open, locales.FindReplace(), 640, 0, func() {
 		designField(c, locales.FindText(), func() ui.Element {
-			return lobeTextInput(c, &f.find).Label(locales.FindText()).AutoFocus().Disabled(a.busy).OnChange(func() { f.current = nil })
+			input := lobeTextInput(c, &f.find).Label(locales.FindText()).AutoFocus().Disabled(a.busy).OnChange(func() { f.current = nil })
+			submitted = input.Submitted()
+			return input
 		})
 		designField(c, locales.ReplaceWith(), func() ui.Element {
 			return lobeTextInput(c, &f.replacement).Label(locales.ReplaceWith()).Disabled(a.busy)
@@ -176,6 +179,9 @@ func (a *NativeApp) findReplaceView(c *ui.Context) {
 		lobeButton(c, locales.ReplaceOne()).Disabled(disabled).OnClick(func() { a.replaceListText(false) })
 		lobePrimaryButton(c, locales.ReplaceAll()).Disabled(disabled).OnClick(func() { a.replaceListText(true) })
 	})
+	if submitted && f.open && !a.busy && len(a.findMatches()) > 0 {
+		a.findNextText()
+	}
 }
 
 // The two manual text operations share the same validation/transaction path.
@@ -295,6 +301,9 @@ func (a *NativeApp) replaceListText(all bool) {
 			}
 			f.current = next
 			a.status = locales.ReplaceResult(count, len(edits))
+			if len(edits) > 0 {
+				a.notifyProjectUndo(a.status)
+			}
 			if !all {
 				a.findNextText()
 			}
@@ -342,6 +351,9 @@ func (a *NativeApp) cleanListPunctuation(strip bool) {
 				apply()
 			}
 			a.status = locales.TextProcessResult(len(edits))
+			if len(edits) > 0 {
+				a.notifyProjectUndo(a.status)
+			}
 		}, nil
 	})
 }

@@ -170,6 +170,7 @@ func (a *NativeApp) mergeSubtitle(id string, previous bool) {
 	// that result selected until an explicit locate/seek releases the hold.
 	a.followHeld = true
 	a.status = locales.SubtitleMerged()
+	a.notifyProjectUndo(locales.SubtitleMerged())
 }
 
 func (a *NativeApp) deleteSubtitle(id string) {
@@ -183,6 +184,7 @@ func (a *NativeApp) deleteSubtitle(id string) {
 	}
 	a.refreshAfterStructure(at)
 	a.status = locales.SubtitleDeleted()
+	a.notifyProjectUndo(locales.SubtitleDeleted())
 }
 
 func (a *NativeApp) refreshAfterStructure(index int) {

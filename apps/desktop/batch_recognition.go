@@ -219,19 +219,44 @@ func (a *NativeApp) restoreBatchSources() {
 }
 
 func (a *NativeApp) clearBatchFiles() {
-	if a.busy {
+	if a.busy || len(a.batchItems) == 0 {
 		return
 	}
+	previous := append([]batchItem(nil), a.batchItems...)
 	a.batchItems = nil
 	a.saveBatchSources()
+	a.notifyUndo(locales.ToastBatchCleared(len(previous)), func() {
+		if a.busy {
+			return
+		}
+		a.batchItems = previous
+		a.saveBatchSources()
+	})
 }
 
 func (a *NativeApp) removeBatchFile(source string) {
 	if a.busy {
 		return
 	}
-	a.batchItems = slices.DeleteFunc(a.batchItems, func(item batchItem) bool { return item.Source == source })
+	index := slices.IndexFunc(a.batchItems, func(item batchItem) bool { return item.Source == source })
+	if index < 0 {
+		return
+	}
+	removed := a.batchItems[index]
+	a.batchItems = append(a.batchItems[:index], a.batchItems[index+1:]...)
 	a.saveBatchSources()
+	a.notifyUndo(locales.ToastBatchItemRemoved(filepath.Base(removed.Source)), func() {
+		if a.busy || slices.ContainsFunc(a.batchItems, func(item batchItem) bool { return strings.EqualFold(item.Source, removed.Source) }) {
+			return
+		}
+		at := min(index, len(a.batchItems))
+		restored := make([]batchItem, 0, len(a.batchItems)+1)
+		restored = append(restored, a.batchItems[:at]...)
+		restored = append(restored, removed)
+		restored = append(restored, a.batchItems[at:]...)
+		a.batchItems = restored
+		a.saveBatchSources()
+	})
 }
 
 func (a *NativeApp) pendingBatchCount() int {

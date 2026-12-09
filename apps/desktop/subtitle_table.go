@@ -33,6 +33,10 @@ func subtitleTable(c *ui.Context, state *ui.ListState, columns []ui.TableColumn,
 }
 
 func subtitleTableWithGuide(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count int, cell func(int, int), onNavigate func(toEnd bool), locate, actions func(*ui.Context), guide *subtitleLengthGuide, width float32, cellMenu ...func(row int, target ui.Element)) ui.Element {
+	return subtitleTableWithEmpty(c, state, columns, count, cell, onNavigate, locate, actions, guide, width, nil, cellMenu...)
+}
+
+func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count int, cell func(int, int), onNavigate func(toEnd bool), locate, actions func(*ui.Context), guide *subtitleLengthGuide, width float32, emptyState func(*ui.Context), cellMenu ...func(row int, target ui.Element)) ui.Element {
 	// Keep every header whole even when that leaves little room for text:
 	// MyGo scrolls the table horizontally instead of ellipsizing labels.
 	for i := range columns {
@@ -69,6 +73,10 @@ func subtitleTableWithGuide(c *ui.Context, state *ui.ListState, columns []ui.Tab
 			guide.view(c, width)
 		}
 		const buttonSize, edgeGap, bottomInset = 32, 8, 8
+		if count == 0 && emptyState != nil {
+			ui.Column(c).Absolute().Top(em(c, 36)).Bottom(0).Left(0).Right(railWidth).
+				Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() { emptyState(c) })
+		}
 		actionsHeight := float32(0)
 		if actions != nil {
 			actionsHeight = 2 * buttonSize // The menu and one button-height of separation.

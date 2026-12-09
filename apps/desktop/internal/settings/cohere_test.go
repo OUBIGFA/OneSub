@@ -13,15 +13,17 @@ func TestCoherePreferencesDefaultAndPersistence(t *testing.T) {
 			t.Fatal(err)
 		}
 		s, err := Load(path)
-		if err != nil || s.CohereRealign || s.CohereMode != "verbatim" || s.CohereBackend != "auto" {
+		if err != nil || s.CohereRealign || s.CohereMode != "verbatim" || s.CohereBackend != "auto" || s.CohereCUDASelection != "" {
 			t.Fatal(s, err)
 		}
-		s.CohereMode, s.CohereBackend, s.CohereRealign = "clean", "vulkan", true
+		cudaDir := filepath.Join(t.TempDir(), "cuda", "v12.8", "bin")
+		cudaKey := filepath.Join(cudaDir, "cudart64_12.dll") + "|" + filepath.Join(cudaDir, "cublaslt64_12.dll") + "|" + filepath.Join(cudaDir, "cublas64_12.dll")
+		s.CohereMode, s.CohereBackend, s.CohereRealign, s.CohereCUDASelection = "clean", "cuda", true, cudaKey
 		if err := Save(path, s); err != nil {
 			t.Fatal(err)
 		}
 		got, err := Load(path)
-		if err != nil || !got.CohereRealign || got.CohereMode != "clean" || got.CohereBackend != "vulkan" {
+		if err != nil || !got.CohereRealign || got.CohereMode != "clean" || got.CohereBackend != "cuda" || got.CohereCUDASelection != cudaKey {
 			t.Fatal(got, err)
 		}
 	}

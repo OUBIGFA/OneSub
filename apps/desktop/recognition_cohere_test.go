@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -184,7 +185,7 @@ func TestCohereRealModel(t *testing.T) {
 	pcm.Close()
 	tools := toolset{resources: os.Getenv("ONESUB_COHERE_TEST_RESOURCES"), dataRoot: os.Getenv("ONESUB_COHERE_TEST_DATA")}
 	if wanted := os.Getenv("ONESUB_COHERE_TEST_CUDA_RUNTIME"); wanted != "" {
-		state, err := tools.findCohereCUDA(context.Background(), prefs.CohereCUDAFolder)
+		state, err := tools.findCohereCUDA(context.Background(), prefs.CohereCUDAFolder, prefs.CohereCUDASelection, false)
 		if err != nil || !state.Ready || !strings.EqualFold(state.Files.Runtime, wanted) {
 			t.Fatal("selected CUDA runtime", state, err)
 		}
@@ -323,5 +324,118 @@ func TestCohereRealModel(t *testing.T) {
 	var published subtitleOut
 	if err = json.Unmarshal(raw, &published); err != nil || published.Cues == 0 {
 		t.Fatal(string(raw), err)
+	}
+}
+
+func testCUDAStubDLL(t *testing.T, dir, name string) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	data := make([]byte, 88)
+	copy(data, "MZ")
+	binary.LittleEndian.PutUint32(data[60:], 64)
+	copy(data[64:], "PE\x00\x00")
+	binary.LittleEndian.PutUint16(data[68:], 0x8664)
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestCohereCUDAMultiLibrarySelection(t *testing.T) {
+	originalProber := cohereCUDAProber
+	t.Cleanup(func() { cohereCUDAProber = originalProber })
+
+	root := t.TempDir()
+	dirA := filepath.Join(root, "CUDA", "v12.6", "bin")
+	dirB := filepath.Join(root, "CUDA", "v12.8", "bin")
+	for _, dir := range []string{dirA, dirB} {
+		for _, name := range []string{"cudart64_12.dll", "cublasLt64_12.dll", "cublas64_12.dll"} {
+			testCUDAStubDLL(t, dir, name)
+		}
+	}
+	failDir := ""
+	cohereCUDAProber = func(_ context.Context, _ string, files transcribe.CUDAFiles) error {
+		if failDir != "" && strings.Contains(files.Runtime, failDir) {
+			return errors.New("stub driver mismatch")
+		}
+		return nil
+	}
+
+	tools := toolset{dataRoot: t.TempDir(), resources: t.TempDir()}
+	status, err := tools.findCohereCUDA(context.Background(), root, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Restrict to the two test-root candidates in case the host also has CUDA installs.
+	var localCands []cohereCUDACandidate
+	for _, c := range status.Candidates {
+		if strings.HasPrefix(strings.ToLower(c.Files.Runtime), strings.ToLower(root)) {
+			localCands = append(localCands, c)
+		}
+	}
+	if len(localCands) != 2 || localCands[0].Label == localCands[1].Label {
+		t.Fatalf("expected 2 distinct local CUDA candidates, got %+v (all %+v)", localCands, status.Candidates)
+	}
+
+	// Selecting the second library prioritizes it in both fast inference lookup and UI.
+	chosen := localCands[1]
+	pinned, err := tools.findCohereCUDA(context.Background(), root, chosen.Key, false)
+	if err != nil || !strings.EqualFold(pinned.Files.Key(), chosen.Key) {
+		t.Fatalf("fast lookup did not honor saved selection: got %+v, want %+v (err=%v)", pinned.Files, chosen.Files, err)
+	}
+
+	// Failure on the pinned library is reported clearly while verified alternatives stay listed.
+	failDir = filepath.Join("v12.8", "bin")
+	failed, err := tools.findCohereCUDA(context.Background(), root, chosen.Key, true)
+	if err != nil || failed.Ready || failed.Problem == "" || len(failed.Candidates) < 2 {
+		t.Fatalf("failed pinned selection did not preserve alternatives cleanly: %+v err=%v", failed, err)
+	}
+	failDir = ""
+
+	// Verify UI selector allows direct switching without folder picker and saves selection optimistically.
+	for _, language := range []string{"zh-Hans", "en"} {
+		inLocale(t, language, func() {
+			a := nativeForTest(t)
+			a.settings.RecognitionMode = recognitionManual
+			a.settings.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
+			a.settings.CohereBackend = "cuda"
+			a.cudaScan = cohereCUDAScan{
+				pending: true,
+				status: &cohereCUDAStatus{
+					BackendReady: true,
+					Ready:        true,
+					SelectedKey:  localCands[0].Key,
+					Files:        localCands[0].Files,
+					Candidates: []cohereCUDACandidate{
+						{Key: localCands[0].Key, Label: "LM Studio", Files: localCands[0].Files, Verified: true},
+						{Key: localCands[1].Key, Label: "CUDA Toolkit · v12.8", Files: localCands[1].Files, Verified: true},
+					},
+				},
+			}
+			view := settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 420, 1800)
+			// Optimistic rescan: previous selector and status stay mounted while pending.
+			if !view.HasText(locales.CohereCudaLibrary()) || !view.HasText(locales.CohereCudaReuse("LM Studio")) || !view.HasText(locales.CohereCudaScanning()) {
+				t.Fatal("pending rescan hid existing CUDA status/selector", view.Texts())
+			}
+			a.cudaScan.pending = false
+			view.Frame()
+			if err := view.Click(locales.CohereCudaLibrary()); err != nil {
+				t.Fatal(err)
+			}
+			if err := view.Click("CUDA Toolkit · v12.8"); err != nil {
+				t.Fatal(err)
+			}
+			if a.settings.CohereCUDASelection != localCands[1].Key || !strings.EqualFold(a.cudaScan.status.Files.Key(), localCands[1].Key) {
+				t.Fatalf("direct CUDA selection did not update settings & status: sel=%q files=%+v", a.settings.CohereCUDASelection, a.cudaScan.status.Files)
+			}
+			prefs, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
+			if err != nil || prefs.CohereCUDASelection != localCands[1].Key {
+				t.Fatalf("CUDA selection not saved: %+v err=%v", prefs.CohereCUDASelection, err)
+			}
+			captureRedesign(t, view, "cohere-cuda-multi-"+language)
+		})
 	}
 }
