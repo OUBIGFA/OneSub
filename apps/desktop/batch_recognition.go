@@ -48,7 +48,7 @@ func (a *NativeApp) batchRecognitionView(c *ui.Context) {
 			lobeButton(c, locales.BatchRemove()).Disabled(a.busy || len(a.batchItems) == 0).OnClick(a.clearBatchFiles)
 			ui.Spacer(c)
 			done, failed := a.batchCounts()
-			muted(c, locales.BatchProgress(strconv.Itoa(done+failed), strconv.Itoa(len(a.batchItems)))).FontFeatures("tnum").SingleLine()
+			metaPill(c, locales.BatchProgress(strconv.Itoa(done+failed), strconv.Itoa(len(a.batchItems))), pillNeutral)
 		})
 		area := ui.Column(c).Grow(1).MinHeight(0).Background(studioColors(c).chrome).Border(1, studioColors(c).hairline).Radius(em(c, 12)).Clip().Label(locales.BatchDropArea())
 		if area.FileDragOver() && !a.busy {
@@ -74,15 +74,20 @@ func (a *NativeApp) batchRecognitionView(c *ui.Context) {
 						toolIcon(c, locales.BatchRemoveFile(filepath.Base(item.Source)), "eraser").Disabled(a.busy).OnClick(func() { a.removeBatchFile(item.Source) })
 					})
 					ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
-						state := muted(c, batchStateLabel(item)).SingleLine().Tooltip(item.Error)
+						tone := pillNeutral
+						tip := item.Error
 						switch item.Status {
 						case batchFailed:
-							state.TextColor(c.Theme().Danger)
+							tone = pillDanger
 						case batchDone:
-							state.TextColor(c.Theme().Success).Tooltip(item.Output)
+							tone = pillAccent
+							tip = item.Output
 						case batchRunning:
-							state.TextColor(c.Theme().Accent)
+							tone = pillAccent
+						case batchCancelled:
+							tone = pillWarning
 						}
+						metaPill(c, batchStateLabel(item), tone).Tooltip(tip)
 						if item.Stage != "" {
 							muted(c, item.Stage).FontSize(em(c, captionSize))
 						}

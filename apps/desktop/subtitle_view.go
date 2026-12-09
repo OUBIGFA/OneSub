@@ -451,17 +451,20 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 		// Allocate the remaining space in this frame, as the recognition
 		// queue does. TextArea owns scrolling; no Bounds feedback resizes it.
 		ui.Column(c).Grow(1).MinHeight(0).Padding(em(c, 8), em(c, 16), em(c, 12), em(c, 16)).Gap(em(c, 8)).Children(func() {
-			// Cue number and duration sit at opposite edges on line 1 with quiet
-			// typography; speaker sits centered between them above timing.
+			// Cue number and duration sit at opposite corners as compact
+			// capsules; speaker sits centered between them above timing.
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Justify(ui.SpaceBetween).Shrink(0).Children(func() {
-				muted(c, locales.EditorCueNumber(cue.Position+1)).FontSize(em(c, captionSize)).FontWeight(600).FontFeatures("tnum").SingleLine().Shrink(0)
+				metaPill(c, locales.EditorCueNumber(cue.Position+1), pillNeutral)
 				if !cue.ReadOnly {
-					speaker := lobeQuietButton(c, locales.SpeakerTitle()).MinHeight(em(c, 24)).Padding(em(c, 4), em(c, 8)).FontSize(em(c, captionSize)).Disabled(a.busy).OnClick(a.openSpeakers).Tooltip(speakerText(cue, a.activeDocument().Speakers))
-					if !speaker.Hovered() {
+					assigned := speakerText(cue, a.activeDocument().Speakers)
+					speaker := lobeQuietButton(c, locales.SpeakerTitle()).Height(em(c, 24)).Padding(0, em(c, 10)).Radius(em(c, 12)).FontSize(em(c, captionSize)).Disabled(a.busy).OnClick(a.openSpeakers).Tooltip(assigned)
+					if assigned != "" {
+						speaker.Background(studioColors(c).selected).TextColor(downloadedInk(c.Theme()))
+					} else if !speaker.Hovered() {
 						speaker.TextColor(c.Theme().TextMuted)
 					}
 				}
-				muted(c, locales.EditorSeconds(math.Max(0, a.end-a.start))).Label(locales.EditorDuration()).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+				metaPill(c, locales.EditorSeconds(math.Max(0, a.end-a.start)), pillNeutral).Label(locales.EditorDuration())
 			})
 			timeFocused, timeComposing := false, false
 			// Start and end are peer fields. No connector sits between them: it

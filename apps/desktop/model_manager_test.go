@@ -106,7 +106,7 @@ func TestModelManagerShowsStructuredDetailsAndInlineFolder(t *testing.T) {
 						}, size[0], size[1])
 						tt.SetDark(dark)
 						tt.Frame()
-						insideRedesign(t, tt, locales.ModelManageTitle(), locales.ModelCatalog(), locales.ModelFiles(), locales.ModelDetailSize(), locales.ModelDetailFiles(), locales.A11yModelFolder(), locales.A11yModelChooseFolder(), locales.ModelDownload(), locales.ActionClose())
+						insideRedesign(t, tt, locales.ModelManageTitle(), locales.ModelCatalog(), locales.ModelFiles(), "1.58 GB", locales.ModelLangShortQwen(), locales.A11yModelFolder(), locales.A11yModelChooseFolder(), locales.ModelDownload(), locales.ActionClose())
 						var folder ui.Rect
 						var okFolder bool
 						for _, node := range tt.AccessAll() {
@@ -119,7 +119,7 @@ func TestModelManagerShowsStructuredDetailsAndInlineFolder(t *testing.T) {
 						if !okFolder || !okChoose || choose.X < folder.X+folder.W || choose.Y+choose.H < folder.Y || folder.Y+folder.H < choose.Y {
 							t.Fatalf("choose folder is not inline beside path: folder=%v choose=%v", folder, choose)
 						}
-						if !tt.HasText("model.safetensors") || !tt.HasText(locales.ModelLangQwen()) {
+						if !tt.HasText("model.safetensors") || !tt.HasText(locales.ModelLangShortQwen()) {
 							t.Fatalf("model details missing file readiness or languages: %v", tt.Texts())
 						}
 						if err := tt.Click("Qwen3-ASR 1.7B"); err != nil {
@@ -130,7 +130,7 @@ func TestModelManagerShowsStructuredDetailsAndInlineFolder(t *testing.T) {
 						}
 						a.modelSelection = "htdemucs_ft"
 						tt.Frame()
-						if tt.HasText(locales.ModelDetailLanguages()) || !tt.HasText("htdemucs_ft_vocals.safetensors") {
+						if tt.HasText(locales.ModelLangShortQwen()) || !tt.HasText("htdemucs_ft_vocals.safetensors") {
 							t.Fatalf("aux model switch did not update details cleanly: sel=%q texts=%v", a.modelSelection, tt.Texts())
 						}
 					})

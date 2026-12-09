@@ -37,7 +37,7 @@ const (
 
 // studio holds the colors the theme has no field for.
 type studio struct {
-	chrome, panel, hairline, selected, rowSelected, warningSoft ui.Color
+	chrome, panel, hairline, selected, rowSelected, warningSoft, dangerSoft ui.Color
 }
 
 // Switch foregrounds and surfaces atomically. Lobe's color transitions would
@@ -253,6 +253,94 @@ func lobeProgress(c *ui.Context, fraction float64) ui.Element {
 
 func lobeBadge(c *ui.Context, text string) ui.Element {
 	return lobeDisplay.Tag(c, text, lobeDisplay.TagProps{}).Height(em(c, 24)).Padding(em(c, 4), em(c, 8)).FontSize(em(c, captionSize)).AlignItems(ui.Center)
+}
+
+type pillTone int
+
+const (
+	pillNeutral pillTone = iota
+	pillAccent
+	pillWarning
+	pillDanger
+)
+
+type specPill struct {
+	Text    string
+	Tooltip string
+	Tone    pillTone
+}
+
+// metaPill renders a compact corner/metadata capsule that visually separates
+// secondary attributes and states from primary headings and content.
+func metaPill(c *ui.Context, text string, tone pillTone) ui.Element {
+	look := studioColors(c)
+	t := c.Theme()
+	highContrast := c.Preferences().HighContrast
+	pill := ui.Box(c).Height(em(c, 24)).Padding(0, em(c, 10)).Radius(em(c, 12)).Center().Shrink(0)
+	var bg, fg, border ui.Color
+	weight := 400
+	switch tone {
+	case pillAccent:
+		bg, fg, weight = look.selected, downloadedInk(t), 500
+		if highContrast {
+			bg, fg, border = t.Background, t.Accent, t.Accent
+		}
+	case pillWarning:
+		bg, fg, weight = look.warningSoft, t.Warning, 500
+		if highContrast {
+			bg, fg, border = t.Background, t.Warning, t.Warning
+		}
+	case pillDanger:
+		bg, fg, weight = look.dangerSoft, t.Danger, 500
+		if highContrast {
+			bg, fg, border = t.Background, t.Danger, t.Danger
+		}
+	default:
+		bg, fg, border = t.Surface, t.TextMuted, look.hairline
+		if highContrast {
+			bg, fg, border = t.Background, t.Text, t.Border
+		}
+	}
+	pill.Background(bg)
+	if border != (ui.Color{}) {
+		pill.Border(1, border)
+	}
+	pill.Children(func() {
+		ui.Text(c, text).FontSize(em(c, captionSize)).FontWeight(weight).FontFeatures("tnum").TextColor(fg).NoWrap()
+	})
+	return pill
+}
+
+// infoHint renders a compact hover-tooltip info icon so optional explanations
+// stay out of the primary reading path while remaining one hover away.
+func infoHint(c *ui.Context, tip string) ui.Element {
+	t := c.Theme()
+	box := ui.Box(c).Size(em(c, 24), em(c, 24)).Radius(em(c, 12)).Center().Shrink(0).
+		Tooltip(tip).Label(tip).Cursor(ui.CursorPointer)
+	ink := t.TextMuted
+	if box.Hovered() {
+		box.Background(t.SurfaceHover)
+		ink = t.Text
+	}
+	box.Children(func() {
+		icon(c, "info").TextColor(ink)
+	})
+	return box
+}
+
+// metaPillStrip lays out secondary metadata capsules in a calm wrapping row.
+func metaPillStrip(c *ui.Context, pills ...specPill) ui.Element {
+	return ui.Row(c).Wrap().GapX(em(c, 8)).GapY(em(c, 4)).AlignItems(ui.Center).Children(func() {
+		for _, item := range pills {
+			if item.Text == "" {
+				continue
+			}
+			pill := metaPill(c, item.Text, item.Tone)
+			if item.Tooltip != "" {
+				pill.Tooltip(item.Tooltip)
+			}
+		}
+	})
 }
 
 func lobeColorPicker(c *ui.Context, color *ui.Color) ui.Element {
@@ -500,7 +588,9 @@ func formSection(c *ui.Context, title string, level int, action, fields func()) 
 // clean spacing without nested card boxes.
 func dialogSection(c *ui.Context, title string, action, fields func()) ui.Element {
 	return ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, 8)).Children(func() {
-		ui.Row(c).MinWidth(0).Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
+		// Reserve one capsule/infoHint height so toggling an optional section
+		// hint never shifts dialog geometry.
+		ui.Row(c).MinWidth(0).MinHeight(em(c, 24)).Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
 			designHeading(c, title, groupHeadingSize, 2).Grow(1).MinWidth(0)
 			if action != nil {
 				action()

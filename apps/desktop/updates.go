@@ -280,10 +280,10 @@ func (a *NativeApp) aboutSettingsView(c *ui.Context) {
 		settingsSurface(c, func() {
 			ui.Row(c).Gap(em(c, 16)).Wrap().AlignItems(ui.Center).Children(func() {
 				lobeDisplay.Image(c, aboutLogo(), lobeDisplay.ImageProps{Size: em(c, 48), Contain: true, Variant: lobeDisplay.ImageBorderless, NoPreview: true, Alt: "OneSub"})
-				ui.Column(c).Gap(em(c, 4)).Grow(1).MinWidth(0).Children(func() {
+				ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
 					designHeading(c, "OneSub", titleSize, 2)
 					if version := a.updates.productVersion; version != "" {
-						muted(c, locales.AboutVersion(version)).FontSize(em(c, captionSize))
+						metaPill(c, version, pillNeutral).Tooltip(locales.AboutVersion(version))
 					}
 				})
 				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {

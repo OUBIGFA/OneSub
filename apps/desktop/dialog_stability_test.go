@@ -80,7 +80,7 @@ func TestMediaToolsKeepGeometryAcrossModes(t *testing.T) {
 						for _, enc := range []struct {
 							label string
 							id    string
-							note  string
+							tip   string
 						}{
 							{locales.ComposeEncoderGpu(), "gpu", locales.CompressGpuNote()},
 							{locales.ComposeEncoderH264(), "cpu-h264", locales.CompressH264Note()},
@@ -101,11 +101,8 @@ func TestMediaToolsKeepGeometryAcrossModes(t *testing.T) {
 							if after, _ := tt.Find(locales.CompressStart()); after != action {
 								t.Errorf("compress action moved after encoder %s: %v -> %v", enc.id, action, after)
 							}
-							// stableDialogNote renders each line as a separate element.
-							for _, line := range strings.Split(enc.note, "\n") {
-								if !tt.HasText(line) {
-									t.Errorf("missing encoder note after choosing %s: %s", enc.id, line)
-								}
+							if !tt.HasText(enc.tip) {
+								t.Errorf("missing encoder info hint after choosing %s: %s", enc.id, enc.tip)
 							}
 							prefs, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
 							if err != nil || prefs.CompressionEncoder != enc.id {

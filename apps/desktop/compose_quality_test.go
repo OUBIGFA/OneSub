@@ -43,12 +43,7 @@ func TestComposeOffersEncoderQualitiesAndDailyRecommendation(t *testing.T) {
 			if a.settings.ComposeQuality != "near-lossless" || !tt.HasText(locales.CompressQualityNearLossless()) {
 				t.Fatal("incorrect install default")
 			}
-			note, ok := tt.Find(locales.ComposeCrfNote())
-			recommendation, found := tt.Find(locales.ComposeCrfRecommendation())
-			if !ok || !found || recommendation.Y <= note.Y {
-				t.Fatal("recommendation is not below the AV1 explanation", note, recommendation)
-			}
-			insideRedesign(t, tt, locales.ActionCompose(), locales.ComposeCrfNote(), locales.ComposeCrfRecommendation(), locales.ComposeStart())
+			insideRedesign(t, tt, locales.ActionCompose(), locales.ComposeCrfNote()+"\n"+locales.ComposeCrfRecommendation(), locales.ComposeStart())
 			button, _ := tt.Find(locales.ComposeStart())
 			if err := tt.Click(locales.CompressQualityNearLossless()); err != nil {
 				t.Fatal(err)
@@ -89,7 +84,7 @@ func TestComposeOffersEncoderQualitiesAndDailyRecommendation(t *testing.T) {
 			if err != nil || prefs.ComposeEncoder != "gpu" {
 				t.Fatal("encoder choice not saved", err, prefs.ComposeEncoder)
 			}
-			insideRedesign(t, tt, locales.ActionCompose(), locales.ComposeGpuNote(), locales.ComposeCrfRecommendation(), locales.ComposeStart())
+			insideRedesign(t, tt, locales.ActionCompose(), locales.ComposeGpuNote()+"\n"+locales.ComposeCrfRecommendation(), locales.ComposeStart())
 			if after, _ := tt.Find(locales.ComposeStart()); after != button {
 				t.Fatal("GPU encoder choice resized the dialog", button, after)
 			}
@@ -108,8 +103,8 @@ func TestComposeOffersEncoderQualitiesAndDailyRecommendation(t *testing.T) {
 			if err := tt.Click(locales.ComposeEncoderH264()); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.HasText("CRF 20") || !tt.HasText(locales.ComposeH264Note()) || !tt.HasText(locales.ComposeH264Recommendation()) {
-				t.Fatal("H.264 choices or explanation missing")
+			if !tt.HasText("CRF 20") || !tt.HasText(locales.ComposeH264Note()+"\n"+locales.ComposeH264Recommendation()) {
+				t.Fatal("H.264 choices or info hint tooltip missing")
 			}
 			if err := tt.Click(locales.ComposeQuality()); err != nil {
 				t.Fatal(err)

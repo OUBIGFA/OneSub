@@ -69,25 +69,25 @@ func studioColors(c *ui.Context) studio {
 }
 
 func surfaceColors(t *ui.Theme, highContrast bool) studio {
-	tokens := lobeTheme.Light()
-	if t.Dark {
-		tokens = lobeTheme.Dark()
-	}
 	look := studio{
 		chrome: ui.Hex("#F5F5F7"), panel: ui.Hex("#FFFFFF"),
 		hairline: ui.Hex("#E5E5EA"),
 		selected: t.Accent.Alpha(0.10), rowSelected: ui.Hex("#EDF4FF"),
-		warningSoft: tokens.WarningBg,
+		warningSoft: t.Warning.Alpha(0.12),
+		dangerSoft:  t.Danger.Alpha(0.10),
 	}
 	if t.Dark {
 		look.chrome, look.panel = ui.Hex("#111215"), ui.Hex("#1C1D22")
 		look.hairline = ui.Hex("#2C2E36")
 		look.selected = t.Accent.Alpha(0.18)
 		look.rowSelected = ui.Hex("#1F2D47")
+		look.warningSoft = t.Warning.Alpha(0.16)
+		look.dangerSoft = t.Danger.Alpha(0.16)
 	}
 	if highContrast {
 		look.chrome, look.panel, look.hairline = t.Background, t.Background, t.Border
 		look.rowSelected = t.Accent
+		look.warningSoft, look.dangerSoft = t.Background, t.Background
 	}
 	return look
 }

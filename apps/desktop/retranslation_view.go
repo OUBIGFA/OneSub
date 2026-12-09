@@ -456,20 +456,27 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 	// the source, candidate and old translation together beside its actions.
 	fixedDialog(c, &r.open, locales.RetranslateTitle(), 1600, 1000, func() {
 		ui.Column(c).Fill().MinHeight(0).Gap(em(c, 16)).Children(func() {
-			service := r.provider + " · " + r.config.Model + " · " + r.config.TargetLanguage
-			if r.config.Model == "" || r.config.Endpoint == "" {
-				service = locales.WorkflowNoService()
-			}
-			ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Shrink(0).Children(func() {
-				muted(c, service).SingleLine().Grow(1).MinWidth(0).Tooltip(service + "\n" + r.config.Endpoint + "\n" + locales.RetranslateScope())
-				progress := r.progress
-				muted(c, progress).FontSize(em(c, captionSize)).Shrink(0)
+			ui.Row(c).Gap(em(c, 12)).Wrap().AlignItems(ui.Center).Shrink(0).Children(func() {
+				if r.config.Model == "" || r.config.Endpoint == "" {
+					metaPill(c, locales.WorkflowNoService(), pillWarning).Tooltip(locales.RetranslateScope())
+				} else {
+					serviceTip := r.provider + " · " + r.config.Model + " · " + r.config.TargetLanguage + "\n" + r.config.Endpoint + "\n" + locales.RetranslateScope()
+					metaPillStrip(c,
+						specPill{Text: r.provider, Tooltip: serviceTip, Tone: pillNeutral},
+						specPill{Text: r.config.Model, Tooltip: serviceTip, Tone: pillNeutral},
+						specPill{Text: r.config.TargetLanguage, Tooltip: serviceTip, Tone: pillNeutral},
+					)
+				}
+				ui.Spacer(c)
+				if r.progress != "" {
+					metaPill(c, r.progress, pillAccent)
+				}
 			})
 			var rows []int
 			ui.Row(c).Wrap().Gap(em(c, fieldGap)).AlignItems(ui.Center).Children(func() {
 				lobeSearchField(c, &r.query, func() { r.list.ScrollTo(0, ui.Start) }, func(frame ui.Element) { frame.Grow(1).Basis(em(c, 240)).MinWidth(0) }).Label(locales.RetranslateSearch()).Placeholder(locales.RetranslateSearch())
 				rows = r.filteredRows()
-				muted(c, locales.RetranslateVisible(len(rows), len(r.rows))).FontSize(em(c, captionSize)).Tooltip(locales.RetranslateFilterScope())
+				metaPill(c, locales.RetranslateVisible(len(rows), len(r.rows)), pillNeutral).Tooltip(locales.RetranslateFilterScope())
 				ui.Toolbar(c, func() {
 					toolIcon(c, locales.ListTop(), "arrow-up-to-line").Disabled(len(rows) == 0).OnClick(func() { r.list.ScrollTo(0, ui.Start) })
 					toolIcon(c, locales.ListBottom(), "arrow-down-to-line").Disabled(len(rows) == 0).OnClick(r.list.ScrollToEnd)
@@ -509,27 +516,47 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 								ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Start).Children(func() {
 									ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, controlGap)).Children(func() {
 										ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
-											ui.Text(c, fmt.Sprintf("# %d", row.cue.Position+1)).FontSize(em(c, captionSize)).FontFeatures("tnum").Grow(1)
+											ui.Themed(c, normal).Background(ui.Transparent).Children(func() {
+												metaPill(c, fmt.Sprintf("# %d", row.cue.Position+1), pillNeutral)
+											})
 											secondary(stamp(float64(row.cue.StartMs)/1000)+" – "+stamp(float64(row.cue.EndMs)/1000), chosen).FontFeatures("tnum").FontSize(em(c, captionSize)).NoWrap().Shrink(0)
-											secondary(row.status(), chosen).FontSize(em(c, captionSize)).SingleLine().Shrink(0)
-										})
-										ui.Column(c).Gap(em(c, 4)).Children(func() {
-											secondary(locales.TabSource(), chosen).FontSize(em(c, captionSize)).Shrink(0)
-											ui.Text(c, subtitle.SourceText(row.cue)).FontSize(em(c, bodySize)).LineHeight(1.5)
-										})
-										ui.Column(c).Gap(em(c, 4)).Children(func() {
-											secondary(locales.RetranslateCandidate(), chosen).FontSize(em(c, captionSize)).Shrink(0)
-											if row.result != nil && row.result.text != "" {
-												ui.Text(c, row.result.text).Selectable().FontSize(em(c, subtitleSize)).LineHeight(1.5)
+											ui.Spacer(c)
+											if st := row.status(); st != "" {
+												stTone := pillNeutral
+												switch {
+												case row.applied || (row.result != nil && row.result.valid && !row.ignored && (!row.cue.Translated || row.result.text != row.cue.Text)):
+													stTone = pillAccent
+												case row.result != nil && !row.result.valid:
+													stTone = pillDanger
+												}
+												ui.Themed(c, normal).Background(ui.Transparent).Children(func() {
+													metaPill(c, st, stTone)
+												})
 											}
 										})
-										ui.Column(c).Gap(em(c, 4)).Children(func() {
-											secondary(locales.RetranslateExisting(), chosen).FontSize(em(c, captionSize)).Shrink(0)
+										ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Start).Children(func() {
+											ui.Themed(c, normal).Background(ui.Transparent).Shrink(0).Children(func() {
+												metaPill(c, locales.TabSource(), pillNeutral)
+											})
+											ui.Text(c, subtitle.SourceText(row.cue)).FontSize(em(c, bodySize)).LineHeight(1.5).Grow(1).MinWidth(0)
+										})
+										if row.result != nil && row.result.text != "" {
+											ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Start).Children(func() {
+												ui.Themed(c, normal).Background(ui.Transparent).Shrink(0).Children(func() {
+													metaPill(c, locales.RetranslateCandidate(), pillAccent)
+												})
+												ui.Text(c, row.result.text).Selectable().FontSize(em(c, subtitleSize)).LineHeight(1.5).Grow(1).MinWidth(0)
+											})
+										}
+										ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Start).Children(func() {
+											ui.Themed(c, normal).Background(ui.Transparent).Shrink(0).Children(func() {
+												metaPill(c, locales.RetranslateExisting(), pillNeutral)
+											})
 											existing := cueDisplayText(row.cue, 1)
 											if existing != "" {
-												secondary(existing, chosen).Selectable().FontSize(em(c, bodySize)).LineHeight(1.45)
+												secondary(existing, chosen).Selectable().FontSize(em(c, bodySize)).LineHeight(1.45).Grow(1).MinWidth(0)
 											} else {
-												secondary(locales.RetranslateNoExisting(), chosen)
+												secondary(locales.RetranslateNoExisting(), chosen).FontSize(em(c, captionSize))
 											}
 										})
 									})

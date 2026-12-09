@@ -109,7 +109,8 @@ func TestModelSummariesFitFixedSettings(t *testing.T) {
 								}
 								tt.Frame()
 								hint := modelSummary(model.ID)
-								insideRedesign(t, tt, locales.A11ySettingsContent(), hint, locales.A11yModelOf(title))
+								tip := hint + "\n" + a.modelPath(model.ID)
+								insideRedesign(t, tt, locales.A11ySettingsContent(), tip, locales.A11yModelOf(title))
 								if a.settingsTab == 1 {
 									insideRedesign(t, tt, locales.A11ySettingsContent(), locales.SettingsHotwords(), locales.SettingsVocalSeparation(), locales.A11yModelOf(locales.ModelKindAligner()))
 									last, _ := tt.Find(locales.SettingsHotwords())
@@ -117,10 +118,10 @@ func TestModelSummariesFitFixedSettings(t *testing.T) {
 										t.Fatal("auxiliary model panel crosses the settings footer", last, area)
 									}
 								}
-								text, _ := tt.Find(hint)
+								hintBox, _ := tt.Find(tip)
 								selectBox, _ := tt.Find(locales.A11yModelOf(title))
-								if text.Y < selectBox.Y+selectBox.H-1 {
-									t.Fatal("model explanation is not below its selector", model.ID, text, selectBox)
+								if hintBox.Y >= selectBox.Y+selectBox.H {
+									t.Fatal("model info icon is not beside its section title", model.ID, hintBox, selectBox)
 								}
 								if after, _ := tt.Find(locales.A11ySettingsContent()); after != area {
 									t.Fatal("model description resized the settings content", model.ID, area, after)

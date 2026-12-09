@@ -36,7 +36,7 @@ func (a *NativeApp) compressView(c *ui.Context) {
 		if a.settings.MediaProcessMode == "audio" {
 			note = locales.AudioExtractNote()
 		}
-		dialogSection(c, locales.MediaOutputGroup(), nil, func() {
+		dialogSection(c, locales.MediaOutputGroup(), func() { infoHint(c, note) }, func() {
 			ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, 12)).Children(func() {
 				designField(c, locales.MediaProcessMode(), func() ui.Element {
 					return idSelect(c, &a.settings.MediaProcessMode, []option{{"compress", locales.MediaCompressVideo()}, {"audio", locales.MediaExtractAudio()}}).Label(locales.MediaProcessMode()).OnChange(a.saveSettings)
@@ -61,7 +61,6 @@ func (a *NativeApp) compressView(c *ui.Context) {
 				encoding.Invisible()
 			}
 		})
-		stableDialogNote(c, note, false, locales.CompressAv1Note(), locales.CompressGpuNote(), locales.CompressH264Note(), locales.AudioExtractNote())
 		separator(c)
 		a.outputDestination(c)
 	}, func() {

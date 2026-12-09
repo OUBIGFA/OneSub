@@ -55,7 +55,7 @@ func (a *NativeApp) translationView(c *ui.Context) {
 	}, func() {
 		ui.Spacer(c)
 		if candidate := a.translationCandidate; candidate != nil {
-			muted(c, locales.ReviewSummary(candidate.Result.Report.Translated, candidate.Result.Report.TimelineChanges))
+			metaPill(c, locales.ReviewSummary(candidate.Result.Report.Translated, candidate.Result.Report.TimelineChanges), pillNeutral)
 		}
 		lobeButton(c, locales.ActionClose()).OnClick(func() { a.translationReview = false })
 	})
@@ -89,7 +89,9 @@ func (a *NativeApp) translationFindingsView(c *ui.Context, candidate *translatio
 	}
 	ui.Grid(c).ColumnTracks(ui.Fr(1), ui.Fr(1.2)).RowTracks(ui.Fr(1)).Gap(em(c, 24)).Grow(1).Basis(0).MinHeight(0).Children(func() {
 		ui.Column(c).Fill().MinWidth(0).MinHeight(0).Gap(em(c, 12)).Children(func() {
-			muted(c, locales.ReviewFindingsVisible(len(findings), errors+warnings)).Shrink(0)
+			ui.Row(c).AlignItems(ui.Center).Justify(ui.End).Shrink(0).Children(func() {
+				metaPill(c, locales.ReviewFindingsVisible(len(findings), errors+warnings), pillNeutral)
+			})
 			a.translationIssueList.Selected = &selected
 			a.translationIssueList.Key = func(i int) any { return findings[i].index }
 			ui.Column(c).Grow(1).MinHeight(0).Background(modalInsetSurface(c)).Border(1, studioColors(c).hairline).Radius(em(c, 12)).Clip().Children(func() {
@@ -99,13 +101,14 @@ func (a *NativeApp) translationFindingsView(c *ui.Context, candidate *translatio
 				}, len(findings), func(row, col int) {
 					finding := findings[row]
 					if col == 0 {
-						text, color := locales.ReviewError(), c.Theme().Danger
+						text, tone := locales.ReviewError(), pillDanger
 						if finding.warning {
-							text, color = locales.ReviewWarning(), c.Theme().Warning
+							text, tone = locales.ReviewWarning(), pillWarning
 						}
-						label := ui.Text(c, text).SingleLine().AlignSelf(ui.Start)
-						if row != selected {
-							label.TextColor(color)
+						if row == selected {
+							ui.Text(c, text).SingleLine().FontWeight(500).AlignSelf(ui.Start)
+						} else {
+							metaPill(c, text, tone).AlignSelf(ui.Start)
 						}
 						return
 					}
@@ -121,19 +124,18 @@ func (a *NativeApp) translationFindingsView(c *ui.Context, candidate *translatio
 		ui.Column(c).Fill().MinWidth(0).MinHeight(0).Gap(em(c, fieldGap)).Label(locales.ReviewFindingDetail()).Children(func() {
 			text := empty
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
+				designHeading(c, locales.ReviewFindingDetail(), headingSize, 2).Grow(1).MinWidth(0)
 				if selected >= 0 && selected < len(findings) {
 					finding := findings[selected]
 					text = finding.message
-					label, color := locales.ReviewError(), c.Theme().Danger
+					label, tone := locales.ReviewError(), pillDanger
 					if finding.warning {
-						label, color = locales.ReviewWarning(), c.Theme().Warning
+						label, tone = locales.ReviewWarning(), pillWarning
 					}
-					icon(c, "triangle-alert").TextColor(color)
-					ui.Text(c, label).TextColor(color).FontWeight(500)
+					metaPill(c, label, tone)
 				}
-				designHeading(c, locales.ReviewFindingDetail(), headingSize, 2)
+				metaPill(c, locales.ReviewScopeBatchTag(), pillNeutral).Tooltip(locales.ReviewBatchScope() + "\n" + locales.ReviewChecksScope())
 			})
-			muted(c, locales.ReviewBatchScope()).Shrink(0).Tooltip(locales.ReviewChecksScope())
 			separator(c)
 			// A real read-only input preserves the entire message and native
 			// selection/copy shortcuts, even for long multiline diagnostics.

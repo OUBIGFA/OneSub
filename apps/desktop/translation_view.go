@@ -47,16 +47,15 @@ func (a *NativeApp) translationSettingsView(c *ui.Context) {
 				kept = len(p.Models)
 			}
 			notice := locales.TranslationModelsKept(kept, len(a.providerModelCatalog()))
+			tone := pillNeutral
 			if a.modelsLoading {
 				notice = locales.TranslationModelsLoading()
 			}
 			if a.modelsError != "" {
 				notice = locales.TranslationModelsFailed()
+				tone = pillDanger
 			}
-			status := muted(c, notice).FontSize(em(c, captionSize)).Tooltip(a.modelsError)
-			if a.modelsError != "" {
-				status.TextColor(c.Theme().Danger)
-			}
+			metaPill(c, notice, tone).Tooltip(a.modelsError)
 		})
 		// Both subpages determine the shared settings size before painting.
 		ui.Grid(c).Columns(1).Grow(1).Background(look.panel).Border(1, look.hairline).
@@ -88,7 +87,7 @@ func (a *NativeApp) providerModelFields(c *ui.Context) {
 		a.providerModelsView(c)
 		ui.Grid(c).Columns(3).Gap(em(c, 20)).Children(func() {
 			info := a.settings.ModelInfo()
-			for _, field := range []struct {
+			for idx, field := range []struct {
 				label string
 				get   func(*translator.ModelInfo) *int
 			}{
@@ -96,16 +95,21 @@ func (a *NativeApp) providerModelFields(c *ui.Context) {
 				{locales.TranslationMaxOutput(), func(m *translator.ModelInfo) *int { return &m.MaxOutputTokens }},
 				{locales.TranslationContextWindow(), func(m *translator.ModelInfo) *int { return &m.ContextWindow }},
 			} {
-				designField(c, field.label, func() ui.Element {
+				ui.Column(c).MinWidth(0).Gap(em(c, 4)).Children(func() {
+					ui.Row(c).MinHeight(em(c, 24)).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, field.label).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted).IgnoreInput(true).Grow(1).MinWidth(0)
+						if idx == 2 {
+							infoHint(c, locales.TranslationLimitsNote())
+						}
+					})
 					value := float64(0)
 					if info != nil {
 						value = float64(*field.get(info))
 					}
-					return lobeNumberInput(c, &value, 0, 2147483647, 1, info == nil, func() { *field.get(info) = int(value); info.LimitsSource = "manual"; a.saveSettings() }).Label(field.label)
+					lobeNumberInput(c, &value, 0, 2147483647, 1, info == nil, func() { *field.get(info) = int(value); info.LimitsSource = "manual"; a.saveSettings() }).Label(field.label)
 				})
 			}
 		})
-		muted(c, locales.TranslationLimitsNote()).FontSize(em(c, captionSize))
 	})
 }
 

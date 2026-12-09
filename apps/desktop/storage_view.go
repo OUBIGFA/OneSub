@@ -71,8 +71,11 @@ func (a *NativeApp) storageUnavailable() bool {
 // to layout; loading and completed scans therefore use the same native rows.
 func (a *NativeApp) storageSettingsView(c *ui.Context) {
 	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(locales.SettingsStorage()).Gap(em(c, 12)).Children(func() {
-		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Children(func() {
-			designHeading(c, locales.SettingsStorage(), headingSize, 2).Grow(1).MinWidth(0)
+		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
+				designHeading(c, locales.SettingsStorage(), headingSize, 2)
+				infoHint(c, locales.StoragePreserved()+"\n"+locales.StorageProjectProtection()+"\n"+locales.StorageRecycleNote())
+			})
 			lobeButton(c, locales.StorageRefresh()).Disabled(a.storageUnavailable()).OnClick(a.refreshStorage)
 		})
 		settingsListSurface(c, func() {
@@ -98,16 +101,11 @@ func (a *NativeApp) storageSettingsView(c *ui.Context) {
 			}
 			ui.Row(c).Gap(em(c, 16)).Padding(em(c, 8), 0).MinHeight(em(c, 48)).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, locales.StoragePlayer()).FontWeight(500).Grow(1).MinWidth(0)
-				muted(c, locales.StorageManaged()).NoWrap().Shrink(0)
+				metaPill(c, locales.StorageManaged(), pillNeutral)
 				lobeButton(c, locales.StorageClean()).Label(locales.StoragePlayer() + " / " + locales.StorageClean()).Shrink(0).Disabled(a.storageUnavailable()).OnClick(func() { a.storage.confirm = "player"; a.storage.items = nil })
 			})
 		})
-		ui.Column(c).Gap(em(c, 4)).Padding(em(c, 4), 0).Children(func() {
-			muted(c, locales.StoragePreserved()).FontSize(em(c, captionSize))
-			muted(c, locales.StorageProjectProtection()).FontSize(em(c, captionSize))
-			muted(c, locales.StorageRecycleNote()).FontSize(em(c, captionSize))
-			stableDialogNote(c, a.storage.message, false, locales.StorageMoved("999", "999.9 GiB"), locales.StoragePlayerCleaned())
-		})
+		stableDialogNote(c, a.storage.message, false, locales.StorageMoved("999", "999.9 GiB"), locales.StoragePlayerCleaned())
 	})
 }
 

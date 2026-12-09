@@ -143,7 +143,14 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 		if f.candidate != nil {
 			variant = 1
 		}
-		stableVariants(c, variant, func() { muted(c, locales.SpeakerSelection()).FontSize(em(c, captionSize)) }, func() { muted(c, locales.SpeakerPreview()).FontSize(em(c, captionSize)) })
+		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.SpeakerPreviewLabel()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted).IgnoreInput(true).Grow(1).MinWidth(0)
+			stableVariants(c, variant, func() {
+				metaPill(c, locales.SpeakerSelection(), pillNeutral)
+			}, func() {
+				metaPill(c, locales.SpeakerPreview(), pillAccent)
+			})
+		})
 		ui.Column(c).Border(1, look.hairline).Radius(em(c, 8)).Clip().Children(func() {
 			if len(f.preview) == 0 {
 				ui.Column(c).Height(em(c, 110)).MinHeight(em(c, 110)).Center().Gap(em(c, 6)).Padding(em(c, 12)).Children(func() {
@@ -155,7 +162,9 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 				cue := f.preview[index]
 				ui.Row(c).Gap(em(c, 8)).Padding(em(c, 4), em(c, 8)).Children(func() {
 					ui.Text(c, stamp(float64(cue.StartMs)/1000)).FontFeatures("tnum").FontSize(em(c, captionSize)).Shrink(0)
-					ui.Text(c, speakerText(cue, f.candidate)).MinWidth(em(c, 90))
+					if sp := speakerText(cue, f.candidate); sp != "" {
+						metaPill(c, sp, pillNeutral)
+					}
 					ui.Text(c, subtitle.SourceText(cue)).SingleLine().MinWidth(0).Grow(1).Tooltip(subtitle.SourceText(cue))
 				})
 			}).Height(em(c, 110)).MinHeight(em(c, 110)).Label(locales.SpeakerTitle())
@@ -227,7 +236,11 @@ func (a *NativeApp) speakerSettings(c *ui.Context, manualAnalysis bool) {
 	if !manualAnalysis && !a.settings.Diarize {
 		return
 	}
-	designField(c, locales.SpeakerCount(), func() ui.Element {
-		return lobeNumberInput(c, &a.settings.SpeakerCount, 0, 100, 1, a.busy, a.saveSettings).Label(locales.SpeakerCount())
+	ui.Column(c).MinWidth(0).Gap(em(c, 4)).Children(func() {
+		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.SpeakerCountLabel()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted).IgnoreInput(true).Grow(1).MinWidth(0)
+			metaPill(c, locales.SpeakerAutoZeroTag(), pillNeutral).Tooltip(locales.SpeakerCount())
+		})
+		lobeNumberInput(c, &a.settings.SpeakerCount, 0, 100, 1, a.busy, a.saveSettings).Label(locales.SpeakerCount())
 	})
 }

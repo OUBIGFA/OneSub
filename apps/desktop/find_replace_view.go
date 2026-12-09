@@ -154,7 +154,9 @@ func (a *NativeApp) findReplaceView(c *ui.Context) {
 			lobeCheckbox(c, &f.matchCase, locales.FindMatchCase()).Disabled(a.busy).OnChange(func() { f.current = nil })
 			ui.Spacer(c)
 			stableVariants(c, a.subtitleTab, func() {
-				muted(c, locales.TabOriginal()).FontSize(em(c, captionSize))
+				ui.Row(c).Justify(ui.End).Children(func() {
+					metaPill(c, locales.TabOriginal(), pillNeutral)
+				})
 			}, func() {
 				track := locales.TabTranslation()
 				if f.source {
@@ -169,8 +171,10 @@ func (a *NativeApp) findReplaceView(c *ui.Context) {
 		if f.current != nil {
 			text = locales.FindCurrent(f.current.Cue+1, currentMatchNumber(matches, *f.current), len(matches))
 		}
-		ui.Text(c, text).FontWeight(600).FontFeatures("tnum")
-		muted(c, locales.FindLiteralHint()).FontSize(em(c, captionSize))
+		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, text).FontWeight(600).FontFeatures("tnum").Grow(1).MinWidth(0)
+			infoHint(c, locales.FindLiteralHint())
+		})
 	}, func() {
 		lobeButton(c, locales.ActionClose()).OnClick(func() { f.open = false })
 		ui.Spacer(c)

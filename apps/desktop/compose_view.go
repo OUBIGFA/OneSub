@@ -105,22 +105,24 @@ func (a *NativeApp) composeView(c *ui.Context) {
 		cpuNote := locales.ComposeCrfNote() + "\n" + locales.ComposeCrfRecommendation()
 		gpuNote := locales.ComposeGpuNote() + "\n" + locales.ComposeCrfRecommendation()
 		h264Note := locales.ComposeH264Note() + "\n" + locales.ComposeH264Recommendation()
-		note, warning := cpuNote, false
+		encodingTip := cpuNote
 		if a.settings.ComposeEncoder == videoencoding.EncoderGPU {
-			note = gpuNote
+			encodingTip = gpuNote
 		} else if a.settings.ComposeEncoder == videoencoding.EncoderCPUH264 {
-			note = h264Note
+			encodingTip = h264Note
 		}
+		if !hard {
+			encodingTip = locales.ComposeSoftNote()
+		}
+		note, warning := "", false
 		switch {
 		case outputErr != nil && len(issues) == 0:
 			note, warning = outputErr.Error(), true
 		case a.settings.ComposeMode == "soft-mp4":
 			note, warning = locales.ComposeMovTextNote(), true
-		case !hard:
-			note = locales.ComposeSoftNote()
 		}
 		normalNote := func() {
-			stableDialogNote(c, note, warning, a.outputNoteVariants(cpuNote, gpuNote, h264Note, locales.ComposeMovTextNote(), locales.ComposeSoftNote())...)
+			stableDialogNote(c, note, warning, a.outputNoteVariants("", locales.ComposeMovTextNote())...)
 		}
 		dialogSection(c, locales.OutputTrackGroup(), nil, func() {
 			fields := a.outputFields(c, true)
@@ -131,7 +133,7 @@ func (a *NativeApp) composeView(c *ui.Context) {
 			})
 		})
 		separator(c)
-		dialogSection(c, locales.ComposeEncodingGroup(), nil, func() {
+		dialogSection(c, locales.ComposeEncodingGroup(), func() { infoHint(c, encodingTip) }, func() {
 			designField(c, locales.ComposeMode(), func() ui.Element {
 				// Reserve every mode's label in this frame, plus the normal
 				// Lobe Select insets and arrow. A shorter selected label must

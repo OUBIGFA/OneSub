@@ -245,7 +245,7 @@ func TestRetranslationDialogLayoutAndReopen(t *testing.T) {
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						tt.SetDark(dark)
 						firstFrameSettled(t, tt, "retranslation", func() { r.open = true })
-						insideRedesign(t, tt, locales.RetranslateTitle(), locales.RetranslateList(), locales.RetranslateExisting(), locales.RetranslateCandidate(), locales.RetranslateAgain(), locales.RetranslateApply())
+						insideRedesign(t, tt, locales.RetranslateTitle(), locales.RetranslateList(), locales.RetranslateExisting(), locales.RetranslateAgain(), locales.RetranslateApply())
 						before, _ := tt.Find(locales.RetranslateTitle())
 						firstFrameSettled(t, tt, "result", func() {
 							r.rows[0].result = &retranslationResult{text: strings.Repeat("新译文包含完整的长译文。", 80), valid: true}

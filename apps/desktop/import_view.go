@@ -210,7 +210,7 @@ func (a *NativeApp) candidatesView(c *ui.Context) {
 		ui.Scroll(c).MaxHeight(height * .55).Children(func() {
 			ui.Column(c).Gap(em(c, 8)).Children(func() {
 				if a.pending != nil {
-					for _, candidate := range a.pending.Selection.Candidates {
+					for idx, candidate := range a.pending.Selection.Candidates {
 						path := candidate.Path
 						rule := locales.CandidatesSimilar()
 						switch candidate.Reason {
@@ -222,15 +222,17 @@ func (a *NativeApp) candidatesView(c *ui.Context) {
 							rule = locales.CandidatesLanguage()
 						}
 						score := locales.CandidatesScore(candidate.Score)
+						scoreTone := pillNeutral
+						if idx == 0 {
+							scoreTone = pillAccent
+						}
 						lobeLayout.Block(c.Key(path), lobeLayout.BlockProps{Variant: lobeLayout.BlockOutlined, Clickable: true}).
-							Row().Gap(em(c, 16)).Padding(em(c, 12), em(c, 16)).AlignItems(ui.Center).
+							Row().Gap(em(c, 12)).Padding(em(c, 12), em(c, 16)).AlignItems(ui.Center).
 							Label(filepath.Base(path)).Tooltip(path + "\n" + score + " · " + rule).Disabled(a.busy).
 							Children(func() {
-								ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).Children(func() {
-									ui.Text(c, filepath.Base(path)).SingleLine()
-									muted(c, rule).FontSize(em(c, captionSize))
-								})
-								muted(c, score).SingleLine().FontFeatures("tnum").Shrink(0)
+								ui.Text(c, filepath.Base(path)).FontWeight(500).SingleLine().Grow(1).MinWidth(0)
+								metaPill(c, rule, pillNeutral)
+								metaPill(c, score, scoreTone)
 							}).OnClick(func() {
 							a.candidatesOpen = false
 							paths := []string{path}

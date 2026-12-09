@@ -219,8 +219,11 @@ func (a *NativeApp) mcpSettingsView(c *ui.Context) {
 	settingsGroup(c, locales.SettingsMcp(), func() {
 		config := mcpConfig()
 		settingsSurface(c, func() {
-			ui.Row(c).Gap(em(c, 16)).Wrap().AlignItems(ui.Center).Children(func() {
-				muted(c, locales.SettingsMcpNote()).Grow(1).MinWidth(0)
+			ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locales.SettingsMcpClientConfig()).FontWeight(500)
+				metaPill(c, "stdio · JSON", pillNeutral)
+				infoHint(c, locales.SettingsMcpNote())
+				ui.Spacer(c)
 				lobeButton(c, locales.SettingsMcpCopy()).Shrink(0).OnClick(func() {
 					mygo.Clipboard.WriteText(config)
 					a.status = locales.SettingsMcpCopied()
@@ -322,9 +325,26 @@ func modelSummary(id string) string {
 // Kind and IDs are consumed from OneAsr's catalog; auxiliary models cannot be
 // selected as the ASR engine or forced aligner. Management stays beside the use.
 func (a *NativeApp) recognitionModelField(c *ui.Context, title, kind string, id *string) {
+	path := a.modelPath(*id)
+	ready := false
+	if m, err := models.ByID(*id); err == nil {
+		ready = m.FilesPresent(path)
+	}
+	summary := modelSummary(*id)
+	tip := summary
+	if tip != "" {
+		tip += "\n" + path
+	} else {
+		tip = path
+	}
 	ui.Column(c).MinWidth(0).Gap(em(c, 8)).Children(func() {
-		ui.Row(c).MinWidth(0).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, title).FontSize(em(c, bodySize)).FontWeight(600).Grow(1).MinWidth(0)
+		ui.Row(c).MinWidth(0).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
+				ui.Text(c, title).FontSize(em(c, bodySize)).FontWeight(600).SingleLine().MinWidth(0)
+				if summary != "" {
+					infoHint(c, tip)
+				}
+			})
 			lobeButton(c, locales.ModelManage()).Label(locales.A11yManageModel(title)).Shrink(0).OnClick(func() { a.modelSelection = *id; a.modelOpen = true })
 		})
 		options := []option{}
@@ -344,15 +364,14 @@ func (a *NativeApp) recognitionModelField(c *ui.Context, title, kind string, id 
 			// management action still opens the complete download catalog.
 			idSelect(c, id, options, locales.ModelNotDownloaded()).Label(locales.A11yModelOf(title)).Disabled(a.busy || len(options) == 0).OnChange(changed)
 		}
-		// The explanation is immediately below the selected model, before
-		// its folder. Native text wraps instead of hiding the useful hint.
-		ui.Column(c).Gap(em(c, 4)).Children(func() {
-			muted(c, modelSummary(*id)).FontSize(em(c, captionSize)).LineHeight(1.4).MinWidth(0)
-			path := a.modelPath(*id)
-			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).MinWidth(0).Children(func() {
-				icon(c, "folder-open").TextColor(c.Theme().TextMuted).Shrink(0)
-				elidedText(c, path).Font("monospace").TextColor(c.Theme().TextMuted).FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
-			})
+		// Keep only the scannable readiness capsule on the settings card;
+		// optional model descriptions and paths live behind the info icon.
+		stateText, tone := locales.ModelNotDownloaded(), pillNeutral
+		if ready {
+			stateText, tone = locales.ModelDownloaded(), pillAccent
+		}
+		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+			metaPill(c, stateText, tone).Tooltip(path)
 		})
 	})
 }
@@ -480,6 +499,28 @@ func modelLanguageSummary(m models.Model) string {
 	}
 }
 
+func modelLanguageShort(m models.Model) string {
+	if m.Cohere() {
+		return locales.ModelLangShortCohere()
+	}
+	switch {
+	case strings.HasPrefix(m.ID, "Qwen3-ASR-"):
+		return locales.ModelLangShortQwen()
+	case strings.HasPrefix(m.ID, "sherpa-parakeet-"):
+		return locales.ModelLangShortParakeet()
+	case m.ID == "sherpa-sense-voice-small-int8":
+		return locales.ModelLangShortSenseVoice()
+	case m.ID == "sherpa-paraformer-zh-int8":
+		return locales.ModelLangShortParaformer()
+	case m.ID == "Qwen3-ForcedAligner-Ultra":
+		return locales.ModelLangShortQwenAligner()
+	case m.ID == "omniASR-CTC-300M-v2-hf":
+		return locales.ModelLangShortCtcAligner()
+	default:
+		return ""
+	}
+}
+
 func modelFileState(dir string, file models.File) string {
 	if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(file.Name))); err == nil && info.Mode().IsRegular() && info.Size() == file.Size {
 		return "ready"
@@ -494,22 +535,6 @@ func modelFileState(dir string, file models.File) string {
 		}
 	}
 	return "missing"
-}
-
-func modelStatusPill(c *ui.Context, text string, active bool) ui.Element {
-	look := studioColors(c)
-	t := c.Theme()
-	pill := ui.Box(c).Height(em(c, 24)).Padding(em(c, 4), em(c, 8)).Radius(em(c, 8)).AlignItems(ui.Center).Shrink(0)
-	if active {
-		pill.Background(look.selected).Children(func() {
-			ui.Text(c, text).FontSize(em(c, captionSize)).FontWeight(500).TextColor(downloadedInk(t)).NoWrap()
-		})
-	} else {
-		pill.Background(t.Surface).Border(1, look.hairline).Children(func() {
-			ui.Text(c, text).FontSize(em(c, captionSize)).TextColor(t.TextMuted).NoWrap()
-		})
-	}
-	return pill
 }
 
 func (a *NativeApp) modelManagerView(c *ui.Context) {
@@ -552,7 +577,11 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 			ui.Column(c).Grow(43).Basis(0).MinWidth(0).MinHeight(0).Background(look.chrome).Border(1, look.hairline).Radius(em(c, 12)).Clip().Role(ui.RoleGroup).Label(locales.ModelCatalog()).Children(func() {
 				ui.Row(c).Padding(em(c, 12), em(c, 16)).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
 					ui.Text(c, locales.ModelCatalog()).FontSize(em(c, bodySize)).FontWeight(600).Grow(1).MinWidth(0)
-					muted(c, locales.ModelDownloadedCount(downloadedTotal, totalCount)).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+					headerTone := pillNeutral
+					if downloadedTotal > 0 {
+						headerTone = pillAccent
+					}
+					metaPill(c, locales.ModelDownloadedCount(downloadedTotal, totalCount), headerTone)
 				})
 				separator(c)
 				ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
@@ -591,27 +620,27 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 									}
 									row.Border(1, borderColor)
 									row.Children(func() {
+										// Keep a clear left-edge indicator plus foreground contrast so
+										// users immediately distinguish downloaded vs missing models.
 										dot := ui.Box(c).Size(em(c, 8), em(c, 8)).Radius(em(c, 4)).Shrink(0)
 										if hasFiles {
 											dot.Background(t.Accent)
 										} else {
-											dot.Border(1, t.Border)
+											dot.Border(1.5, t.Border)
 										}
-										ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).Children(func() {
+										ui.Column(c).Grow(1).MinWidth(0).Gap(0).Children(func() {
 											name := elidedText(c, candidate.Label).FontSize(em(c, bodySize))
-											if selected {
+											if hasFiles || selected {
 												name.FontWeight(600)
-											} else if hasFiles {
-												name.FontWeight(500)
+											} else {
+												name.TextColor(t.TextMuted)
 											}
 											if role := modelRoleTag(candidate); role != "" {
 												muted(c, role).FontSize(em(c, captionSize)).SingleLine()
 											}
 										})
 										if hasFiles {
-											ui.Box(c).Padding(em(c, 4), em(c, 8)).Radius(em(c, 8)).Background(look.selected).Shrink(0).Children(func() {
-												ui.Text(c, locales.ModelDownloaded()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(downloadedInk(t)).NoWrap()
-											})
+											metaPill(c, locales.ModelDownloaded(), pillAccent)
 										} else {
 											muted(c, formatModelSize(candidate.Size())).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
 										}
@@ -625,7 +654,8 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 					})
 				})
 			})
-			// Right pane: structured model details, inline storage path, and file readiness list.
+			// Right pane: bold primary identity, compact metadata capsules,
+			// concise summary, storage folder and clean file readiness list.
 			ui.Column(c).Grow(57).Basis(0).MinWidth(0).MinHeight(0).Gap(em(c, 12)).Padding(em(c, 4), 0).Children(func() {
 				state := a.modelStates[model.ID]
 				if !downloaded && (state == "" || state == locales.ModelStateVerified()) {
@@ -633,32 +663,27 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 				} else if downloaded && state == "" {
 					state = locales.ModelDownloaded()
 				}
-				ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Start).Shrink(0).Children(func() {
-					ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).Children(func() {
-						designHeading(c, model.Label, headingSize, 2)
-						muted(c, modelSeriesAndRole(model)).FontSize(em(c, captionSize))
-					})
-					modelStatusPill(c, state, downloaded || state == locales.ModelStateVerified()).Label(locales.A11yModelState())
-				})
-				if summary := modelSummary(model.ID); summary != "" {
-					ui.Text(c, summary).FontSize(em(c, bodySize)).LineHeight(1.45)
+				stateTone := pillNeutral
+				if downloaded || state == locales.ModelStateVerified() {
+					stateTone = pillAccent
 				}
-				ui.Grid(c).Columns(3).Gap(em(c, 16)).Shrink(0).Children(func() {
-					designField(c, locales.ModelDetailKind(), func() ui.Element {
-						return ui.Text(c, modelKindLabel(model)).FontWeight(500).SingleLine()
+				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
+					ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
+						designHeading(c, model.Label, headingSize, 2).SingleLine().MinWidth(0)
+						if summary := modelSummary(model.ID); summary != "" {
+							infoHint(c, summary)
+						}
 					})
-					designField(c, locales.ModelDetailSize(), func() ui.Element {
-						return ui.Text(c, formatModelSize(model.Size())).FontWeight(500).FontFeatures("tnum").SingleLine()
-					})
-					designField(c, locales.ModelDetailFiles(), func() ui.Element {
-						return ui.Text(c, locales.ModelFilesReady(readyFiles, len(model.Files))).FontWeight(500).FontFeatures("tnum").SingleLine()
-					})
+					metaPill(c, state, stateTone).Label(locales.A11yModelState())
 				})
+				pills := []specPill{
+					{Text: modelKindLabel(model), Tooltip: locales.ModelDetailKind() + " · " + modelSeriesAndRole(model), Tone: pillNeutral},
+					{Text: formatModelSize(model.Size()), Tooltip: locales.ModelDetailSize(), Tone: pillNeutral},
+				}
 				if lang := modelLanguageSummary(model); lang != "" {
-					designField(c, locales.ModelDetailLanguages(), func() ui.Element {
-						return ui.Text(c, lang).FontSize(em(c, bodySize)).LineHeight(1.4)
-					})
+					pills = append(pills, specPill{Text: modelLanguageShort(model), Tooltip: locales.ModelDetailLanguages() + " · " + lang, Tone: pillNeutral})
 				}
+				metaPillStrip(c, pills...).Shrink(0)
 				separator(c)
 				designField(c, locales.A11yModelFolder(), func() ui.Element {
 					return ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
@@ -667,30 +692,32 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 					})
 				})
 				ui.Column(c).Grow(1).MinHeight(em(c, 84)).Gap(em(c, 4)).Children(func() {
-					ui.Text(c, locales.ModelFiles()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(t.TextMuted).IgnoreInput(true)
+					ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
+						ui.Text(c, locales.ModelFiles()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(t.TextMuted).IgnoreInput(true).Grow(1)
+						countTone := pillNeutral
+						if readyFiles == len(model.Files) && len(model.Files) > 0 {
+							countTone = pillAccent
+						}
+						metaPill(c, fmt.Sprintf("%d / %d", readyFiles, len(model.Files)), countTone)
+					})
 					ui.Column(c).Grow(1).MinHeight(0).Background(look.chrome).Border(1, look.hairline).Radius(em(c, 12)).Clip().Children(func() {
 						ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
 							ui.Column(c).Padding(em(c, 8), em(c, 12)).Gap(em(c, 4)).Children(func() {
 								for i, file := range model.Files {
 									ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Padding(em(c, 4), 0).Children(func() {
-										dot := ui.Box(c).Size(em(c, 6), em(c, 6)).Radius(em(c, 3)).Shrink(0)
 										statusText := locales.ModelFileMissing()
-										statusColor := t.TextMuted
+										statusTone := pillNeutral
 										switch fileStates[i] {
 										case "ready":
-											dot.Background(t.Accent)
 											statusText = locales.ModelFilePresent()
-											statusColor = downloadedInk(t)
+											statusTone = pillAccent
 										case "partial":
-											dot.Background(t.Warning)
 											statusText = locales.ModelFilePartial()
-											statusColor = t.Warning
-										default:
-											dot.Border(1, t.Border)
+											statusTone = pillWarning
 										}
 										elidedText(c, file.Name).Font("monospace").FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
 										muted(c, formatModelSize(file.Size)).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
-										ui.Text(c, statusText).FontSize(em(c, captionSize)).TextColor(statusColor).NoWrap().Shrink(0)
+										metaPill(c, statusText, statusTone)
 									})
 								}
 							})

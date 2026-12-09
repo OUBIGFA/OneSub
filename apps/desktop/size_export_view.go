@@ -34,21 +34,31 @@ func (a *NativeApp) sizeExportView(c *ui.Context) {
 		})
 		separator(c)
 		ui.Grid(c).Columns(3).GapX(em(c, 16)).Children(func() {
-			designField(c, locales.SizeExportResolution(), func() ui.Element {
-				return idSelect(c, &s.Resolution, []option{{"original", locales.SizeExportOriginal()}, {"1080", "1080p"}, {"720", "720p"}, {"480", "480p"}}).Label(locales.SizeExportResolution()).OnChange(a.saveSettings)
+			ui.Column(c).MinWidth(0).Gap(em(c, 4)).Children(func() {
+				ui.Row(c).MinHeight(em(c, 24)).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, locales.SizeExportResolution()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted).IgnoreInput(true)
+				})
+				idSelect(c, &s.Resolution, []option{{"original", locales.SizeExportOriginal()}, {"1080", "1080p"}, {"720", "720p"}, {"480", "480p"}}).Label(locales.SizeExportResolution()).OnChange(a.saveSettings)
 			})
-			designField(c, locales.SizeExportAudio(), func() ui.Element {
-				return idSelect(c, &s.Audio, []option{{"copy", locales.SizeExportAudioCopy()}, {"aac", locales.SizeExportAudioAAC()}, {"none", locales.SizeExportAudioNone()}}).Label(locales.SizeExportAudio()).OnChange(a.saveSettings)
+			ui.Column(c).MinWidth(0).Gap(em(c, 4)).Children(func() {
+				ui.Row(c).MinHeight(em(c, 24)).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, locales.SizeExportAudio()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted).IgnoreInput(true)
+				})
+				idSelect(c, &s.Audio, []option{{"copy", locales.SizeExportAudioCopy()}, {"aac", locales.SizeExportAudioAAC()}, {"none", locales.SizeExportAudioNone()}}).Label(locales.SizeExportAudio()).OnChange(a.saveSettings)
 			})
-			designField(c, locales.SizeExportSubtitles(), func() ui.Element {
-				return idSelect(c, &s.Subtitles, []option{{"copy", locales.SizeExportSubtitlesCopy()}, {"none", locales.SizeExportSubtitlesNone()}}).Label(locales.SizeExportSubtitles()).OnChange(a.saveSettings)
+			ui.Column(c).MinWidth(0).Gap(em(c, 4)).Children(func() {
+				ui.Row(c).MinHeight(em(c, 24)).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, locales.SizeExportSubtitles()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted).IgnoreInput(true).Grow(1).MinWidth(0)
+					infoHint(c, locales.SizeExportNote())
+				})
+				idSelect(c, &s.Subtitles, []option{{"copy", locales.SizeExportSubtitlesCopy()}, {"none", locales.SizeExportSubtitlesNone()}}).Label(locales.SizeExportSubtitles()).OnChange(a.saveSettings)
 			})
 		})
-		note, warning := locales.SizeExportNote(), false
+		note, warning := "", false
 		if _, err := media.ParseSizeLimit(s.Value, s.Unit); err != nil {
 			note, warning = err.Error(), true
 		}
-		stableDialogNote(c, note, warning, locales.SizeExportNote(), locales.ErrSizeValue())
+		stableDialogNote(c, note, warning, "", locales.ErrSizeValue())
 		separator(c)
 		a.outputDestination(c)
 	}, func() {

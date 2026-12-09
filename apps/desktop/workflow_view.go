@@ -187,10 +187,10 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 			if a.settings.CohereBackend == "cuda" {
 				a.cohereCUDAView(c)
 			}
-			preferenceSwitch(c, &a.settings.CohereRealign, locales.CohereRealign()).Tooltip(locales.CohereRealignHint()).Disabled(a.busy).OnChange(a.saveSettings)
-			if a.settings.CohereRealign {
-				muted(c, locales.CohereRealignHint()).FontSize(em(c, captionSize))
-			}
+			ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
+				preferenceSwitch(c, &a.settings.CohereRealign, locales.CohereRealign()).Tooltip(locales.CohereRealignHint()).Disabled(a.busy).OnChange(a.saveSettings).Grow(1).MinWidth(0)
+				infoHint(c, locales.CohereRealignHint())
+			})
 		})
 	}
 	separator(c)
@@ -278,10 +278,9 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 			designField(c, locales.TranslationModel(), func() ui.Element { return a.providerModelSelect(c) })
 		})
 		if strings.TrimSpace(a.settings.ProviderURL) == "" || strings.TrimSpace(a.settings.ProviderModel) == "" {
-			ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
-				icon(c, "info").TextColor(c.Theme().TextMuted).Shrink(0)
-				muted(c, locales.TranslationServiceUnconfigured()).FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
-				lobeButton(c, locales.TranslationConfigureService()).Disabled(a.busy).Shrink(0).OnClick(func() {
+			ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+				metaPill(c, locales.TranslationUnconfiguredShort(), pillWarning).Tooltip(locales.TranslationServiceUnconfigured())
+				lobeButton(c, locales.TranslationConfigureShort()).Label(locales.TranslationConfigureService()).Tooltip(locales.TranslationConfigureService()).Disabled(a.busy).Shrink(0).OnClick(func() {
 					a.reloadTranslationProfiles()
 					a.settingsOpen, a.settingsTab = true, 2
 				})
@@ -342,7 +341,7 @@ func (a *NativeApp) timelineRebuildChoice(c *ui.Context) {
 	look := studioColors(c)
 	hint := locales.TranslationOptimizeTimelineHint(locales.TabRebuilt())
 	choice := lobeToggle(c, &a.settings.OptimizeTimeline, "").Label(locales.TranslationOptimizeTimeline()).Description(hint).
-		MinHeight(em(c, 88)).Padding(em(c, 16), em(c, 12)).Gap(em(c, 8)).Radius(em(c, 12)).
+		MinHeight(em(c, 76)).Padding(em(c, 12), em(c, 12)).Gap(em(c, 8)).Radius(em(c, 12)).
 		Justify(ui.Start).AlignItems(ui.Center).Disabled(a.busy).OnChange(a.saveSettings)
 	choice.TextColor(t.Text)
 	dotColor, iconColor, badgeBg := t.Border, t.TextMuted, t.SurfaceHover
@@ -365,12 +364,11 @@ func (a *NativeApp) timelineRebuildChoice(c *ui.Context) {
 		ui.Box(c).Size(em(c, 28), em(c, 28)).Radius(em(c, 8)).Background(badgeBg).Center().Shrink(0).Children(func() {
 			icon(c, "scissors").TextColor(iconColor)
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.TranslationOptimizeTimeline()).FontSize(em(c, bodySize)).FontWeight(600).TextAlign(ui.Center)
-			muted(c, hint).FontSize(em(c, captionSize)).LineHeight(1.4).TextAlign(ui.Center)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).AlignItems(ui.Start).Children(func() {
+			ui.Text(c, locales.TranslationOptimizeTimeline()).FontSize(em(c, bodySize)).FontWeight(600)
+			muted(c, hint).FontSize(em(c, captionSize)).LineHeight(1.35)
 		})
-		// Equal side slots mirror the status dot and scissors around the title.
-		ui.Box(c).Size(em(c, 28), em(c, 28)).Center().Shrink(0).IgnoreInput(true).Children(func() {
+		ui.Box(c).Size(em(c, 12), em(c, 28)).Center().Shrink(0).IgnoreInput(true).Children(func() {
 			ui.Box(c).Size(em(c, 8), em(c, 8)).Radius(em(c, 4)).Background(dotColor)
 		})
 	})

@@ -85,10 +85,11 @@ func TestRetranslationSelectionKeepsSecondaryTextReadable(t *testing.T) {
 			a := checkedReviewApp(t)
 			r := a.retranslation
 			r.rows[0].result = &retranslationResult{text: "A translated candidate", valid: true}
-			var foreground ui.Color
+			var mutedInk, accentInk ui.Color
 			tt := settled(func(c *ui.Context) {
 				applyStudioTheme(c)
-				foreground = c.Theme().TextMuted
+				mutedInk = c.Theme().TextMuted
+				accentInk = downloadedInk(c.Theme())
 				a.retranslationView(c)
 			}, 1600, 1000)
 			tt.SetDark(dark)
@@ -96,9 +97,21 @@ func TestRetranslationSelectionKeepsSecondaryTextReadable(t *testing.T) {
 				t.Fatal(err)
 			}
 			// This comparison list uses a soft tint with muted secondary text,
-			// unlike the workbench's blue/white rows. Check actual glyph ink;
-			// counting white pixels incorrectly counted the light background.
-			for _, label := range []string{"00:00:00.000 – 00:00:04.000", r.rows[0].status(), locales.TabSource(), locales.RetranslateCandidate(), locales.RetranslateExisting(), "原有人工译文"} {
+			// neutral capsules and accent candidate capsules. Check actual glyph
+			// ink against each element's expected high-contrast foreground.
+			checks := []struct {
+				label string
+				color ui.Color
+			}{
+				{"00:00:00.000 – 00:00:04.000", mutedInk},
+				{r.rows[0].status(), accentInk},
+				{locales.TabSource(), mutedInk},
+				{locales.RetranslateCandidate(), accentInk},
+				{locales.RetranslateExisting(), mutedInk},
+				{"原有人工译文", mutedInk},
+			}
+			for _, check := range checks {
+				label, foreground := check.label, check.color
 				box, ok := tt.Find(label)
 				if !ok {
 					t.Fatal("secondary text is missing", label)

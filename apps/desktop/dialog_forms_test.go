@@ -32,7 +32,7 @@ func TestAllFormDialogsExposeCompleteContents(t *testing.T) {
 								case "compose":
 									a.composeOpen = true
 									view, title, action = a.composeView, locales.ActionCompose(), locales.ComposeStart()
-									fields = []string{locales.OutputContent(), locales.OutputOrder(), locales.OutputPrimary(), locales.ComposeMode(), locales.ComposeEncoder(), locales.ComposeQuality(), locales.ComposeCrfRecommendation(), locales.ComposeAskPath()}
+									fields = []string{locales.OutputContent(), locales.OutputOrder(), locales.OutputPrimary(), locales.ComposeMode(), locales.ComposeEncoder(), locales.ComposeQuality(), locales.ComposeCrfNote() + "\n" + locales.ComposeCrfRecommendation(), locales.ComposeAskPath()}
 								case "compress", "audio":
 									a.compressOpen = true
 									view, title, action = a.compressView, locales.ActionCompress(), locales.CompressStart()

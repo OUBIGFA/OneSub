@@ -128,23 +128,29 @@ func (a *NativeApp) exportView(c *ui.Context) {
 		_, outputErr = subtitle.SelectOutput(document, options)
 	}
 	fixedDialog(c, &a.exportOpen, locales.MenuExportSubtitles(), 620, 0, func() {
+		formatTip := ""
+		if a.exportFormat == "txt" {
+			formatTip = locales.ExportTextNote()
+		} else if a.exportFormat == "srt" || a.exportFormat == "vtt" {
+			formatTip = locales.ExportPlainNote()
+		}
 		note, warning := "", false
 		switch {
 		case outputErr != nil:
 			note, warning = outputErr.Error(), true
 		case a.exportSkipMissing && a.snapshot != nil && a.settings.SubtitleOutput.Normalized().Mode != "source":
 			note, warning = locales.TranslationSkipped(subtitle.MissingTranslations(a.snapshot.Document))+"\n"+locales.TranslationSkipNote(), true
-		case a.exportFormat == "txt":
-			note = locales.ExportTextNote()
-		case a.exportFormat == "srt" || a.exportFormat == "vtt":
-			note = locales.ExportPlainNote()
 		}
 		dialogSection(c, locales.OutputTrackGroup(), nil, func() {
 			a.outputTrackFields(c)
 			lobeCheckbox(c, &a.settings.SubtitleOutput.ShowSpeakers, locales.SpeakerShow()).OnChange(func() { a.saveSettings(); a.previewPending = true })
 		})
 		separator(c)
-		dialogSection(c, locales.ExportFileOptions(), nil, func() {
+		var formatAction func()
+		if formatTip != "" {
+			formatAction = func() { infoHint(c, formatTip) }
+		}
+		dialogSection(c, locales.ExportFileOptions(), formatAction, func() {
 			ui.Grid(c).ColumnTracks(ui.Fr(3), ui.Fr(2)).GapX(em(c, 20)).Children(func() {
 				designField(c, locales.ExportFormat(), func() ui.Element {
 					formats := []string{"srt", "vtt", "ass"}
@@ -170,7 +176,7 @@ func (a *NativeApp) exportView(c *ui.Context) {
 				})
 			})
 		})
-		stableDialogNote(c, note, warning, a.outputNoteVariants(locales.ExportTextNote(), locales.ExportPlainNote())...)
+		stableDialogNote(c, note, warning, a.outputNoteVariants("")...)
 		a.outputMissingActions(c, &a.exportSkipMissing, func() { a.exportOpen = false })
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.exportOpen = false })
