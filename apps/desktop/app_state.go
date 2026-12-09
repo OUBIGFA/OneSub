@@ -109,7 +109,9 @@ type NativeApp struct {
 	pendingClick                         *subtitleClick
 	frameAspect                          float64 // the video's display width / height
 	modelStates                          map[string]string
-	downloadedAsr                        []option // complete local ASR files; nil refreshes once
+	modelDownloads                       map[string]*modelDownloadState
+	uiDispatch                           func(func()) // optional test hook when win == nil
+	downloadedAsr                        []option     // complete local ASR files; nil refreshes once
 	modelSelection                       string
 	modelOpen                            bool
 	modelRecycle                         string                  // model ID awaiting a native recycle confirmation

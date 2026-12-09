@@ -3,9 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"net/http"
 	"slices"
-	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
@@ -112,20 +110,17 @@ func (a *NativeApp) analyzeCurrentSpeakers() {
 }
 
 func (a *NativeApp) downloadSpeakerModels() {
-	prefs := a.recognitionPreferences()
-	t := a.toolset()
-	a.run(locales.SpeakerDownload(), func(ctx context.Context) (func(), error) {
-		for _, id := range []string{"speaker-segmentation", "speaker-embedding"} {
-			model, err := models.ByID(id)
-			if err != nil {
-				return nil, err
-			}
-			if err = models.Download(ctx, &http.Client{Timeout: 30 * time.Minute}, model, t.modelPath(prefs, id), func(models.Progress) {}); err != nil {
-				return nil, err
-			}
+	for _, id := range []string{"speaker-segmentation", "speaker-embedding"} {
+		model, err := models.ByID(id)
+		if err != nil {
+			a.showError("model-download:"+id, err.Error())
+			continue
 		}
-		return func() { a.refreshDownloadedAsrModels() }, nil
-	})
+		if model.FilesPresent(a.modelPath(id)) {
+			continue
+		}
+		a.downloadModel(model)
+	}
 }
 
 func (a *NativeApp) speakersView(c *ui.Context) {
@@ -134,8 +129,9 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 		look := studioColors(c)
 		a.speakerSettings(c, true)
 		ui.Row(c).Gap(em(c, 12)).Wrap().Children(func() {
-			lobeButton(c, locales.SpeakerDownload()).Disabled(a.busy).OnClick(a.downloadSpeakerModels)
-			lobeButton(c, locales.SpeakerAnnotate()).Disabled(a.busy || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "").OnClick(a.analyzeCurrentSpeakers)
+			speakerDownloading := a.modelDownloadActive("speaker-segmentation") || a.modelDownloadActive("speaker-embedding")
+			lobeButton(c, locales.SpeakerDownload()).Disabled(speakerDownloading).OnClick(a.downloadSpeakerModels)
+			lobeButton(c, locales.SpeakerAnnotate()).Disabled(a.busy || speakerDownloading || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "").OnClick(a.analyzeCurrentSpeakers)
 		})
 		separator(c)
 		// Both states participate in layout so completion does not move controls.

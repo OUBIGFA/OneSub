@@ -64,7 +64,7 @@ func storageBytes(value int64) string {
 }
 
 func (a *NativeApp) storageUnavailable() bool {
-	return a.busy || a.storage.reading || a.storage.cleaning || a.previewRunning || a.fontCatalogLoading || a.updates.phase == updateInstalling
+	return a.busy || a.hasActiveModelDownloads() || a.storage.reading || a.storage.cleaning || a.previewRunning || a.fontCatalogLoading || a.updates.phase == updateInstalling
 }
 
 // Keep the controls in the existing settings grid. Sizes are data, never input

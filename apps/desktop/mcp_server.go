@@ -327,6 +327,10 @@ func (s mcpServer) translate(ctx context.Context, req *mcp.CallToolRequest, in t
 	if err != nil {
 		return nil, subtitleOut{}, err
 	}
+	client, err := prefs.NetworkProxy.HTTPClient(0)
+	if err != nil {
+		return nil, subtitleOut{}, err
+	}
 	doc, err := s.tools.worker.Read(ctx, in.SubtitlePath)
 	if err != nil {
 		return nil, subtitleOut{}, err
@@ -336,7 +340,7 @@ func (s mcpServer) translate(ctx context.Context, req *mcp.CallToolRequest, in t
 	if err != nil {
 		return nil, subtitleOut{}, err
 	}
-	config := translator.Config{Endpoint: prefs.ProviderURL, API: prefs.ProviderAPI, Model: prefs.ProviderModel, Key: key, TargetLanguage: prefs.TargetLanguage, SkillRoot: root, Glossary: prefs.Glossary, Domain3D: prefs.Domain3D, ProfileID: prefs.TranslationProfile, ProfilesDir: filepath.Join(s.tools.dataRoot, "translation-styles"), OptimizeTimeline: prefs.OptimizeTimeline, MaxRequests: int(prefs.MaxRequests), CacheDir: filepath.Join(s.tools.dataRoot, "cache", "translation")}
+	config := translator.Config{Endpoint: prefs.ProviderURL, API: prefs.ProviderAPI, Model: prefs.ProviderModel, Key: key, Client: client, TargetLanguage: prefs.TargetLanguage, SkillRoot: root, Glossary: prefs.Glossary, Domain3D: prefs.Domain3D, ProfileID: prefs.TranslationProfile, ProfilesDir: filepath.Join(s.tools.dataRoot, "translation-styles"), OptimizeTimeline: prefs.OptimizeTimeline, MaxRequests: int(prefs.MaxRequests), CacheDir: filepath.Join(s.tools.dataRoot, "cache", "translation")}
 	config.Concurrency, config.BatchSize = prefs.TranslationConcurrency, prefs.TranslationBatchSize
 	config.Punctuation = prefs.TranslationPunctuation()
 	config.AutoSpacing = prefs.AutoSpacing

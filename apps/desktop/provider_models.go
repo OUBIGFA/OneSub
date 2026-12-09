@@ -48,10 +48,15 @@ func (a *NativeApp) fetchProviderModels() {
 		a.modelsError = err.Error()
 		return
 	}
+	client, err := a.settings.NetworkProxy.HTTPClient(0)
+	if err != nil {
+		a.modelsError = err.Error()
+		return
+	}
 	a.modelsLoading = true
 	a.modelsError = ""
 	go func() {
-		items, err := translator.ModelCatalog(context.Background(), endpoint, key, nil)
+		items, err := translator.ModelCatalog(context.Background(), endpoint, key, client)
 		a.win.Update(func() {
 			if a.settings.ProviderURL != endpoint || a.settings.ActiveProvider != providerID || a.modelsGeneration != generation {
 				return
@@ -91,9 +96,14 @@ func (a *NativeApp) testProviderModel(id string) {
 		check.running, check.err = false, err.Error()
 		return
 	}
+	client, err := a.settings.NetworkProxy.HTTPClient(0)
+	if err != nil {
+		check.running, check.err = false, err.Error()
+		return
+	}
 	win := a.win
 	go func() {
-		elapsed, err := translator.CheckModel(context.Background(), endpoint, api, id, key, nil)
+		elapsed, err := translator.CheckModel(context.Background(), endpoint, api, id, key, client)
 		win.Update(func() {
 			if a.settings.ActiveProvider != providerID || a.settings.ProviderURL != endpoint || a.settings.ProviderAPI != api || a.modelsGeneration != generation || a.modelChecks[id] != check {
 				return

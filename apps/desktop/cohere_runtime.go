@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -397,6 +396,7 @@ func (a *NativeApp) pickCohereCUDAFolder() {
 }
 func (a *NativeApp) prepareCohereCUDA() {
 	t, folder, selected := a.toolset(), a.settings.CohereCUDAFolder, a.settings.CohereCUDASelection
+	client, clientErr := a.settings.NetworkProxy.HTTPClient(2 * time.Hour)
 	shown := a.cudaScan.status
 	if shown == nil {
 		return
@@ -405,13 +405,17 @@ func (a *NativeApp) prepareCohereCUDA() {
 		status, err := t.prepareCohereCUDAStatus(ctx, folder, selected, false)
 		// If an external install disappeared, show the new size before downloading.
 		if err == nil && !status.Ready && status.Download <= shown.Download && (status.Download > 0 || status.Problem == "") {
-			err = transcribe.InstallCUDA(ctx, &http.Client{Timeout: 2 * time.Hour}, transcribe.CUDAPath(t.dataRoot), t.cohereCPU(), func(p models.Progress) {
-				if p.Total > 0 {
-					a.win.Update(func() {
-						a.modelStates[cudaStateKey] = locales.ModelProgress(modelStageLabel(p.Stage), float64(p.Done)*100/float64(p.Total))
-					})
-				}
-			}, status.Files)
+			if clientErr != nil {
+				err = clientErr
+			} else {
+				err = transcribe.InstallCUDA(ctx, client, transcribe.CUDAPath(t.dataRoot), t.cohereCPU(), func(p models.Progress) {
+					if p.Total > 0 {
+						a.win.Update(func() {
+							a.modelStates[cudaStateKey] = locales.ModelProgress(modelStageLabel(p.Stage), float64(p.Done)*100/float64(p.Total))
+						})
+					}
+				}, status.Files)
+			}
 			if err == nil {
 				status, err = t.findCohereCUDA(ctx, folder, selected, true)
 				if err == nil && !status.Ready {

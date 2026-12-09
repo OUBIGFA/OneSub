@@ -42,8 +42,9 @@ type Settings struct {
 	CloseToTray  bool    `json:"closeToTray"`
 	// AutoUpdate defaults on for new and older settings. An explicit false
 	// survives loading; updates never replace the user's data directory.
-	AutoUpdate bool              `json:"autoUpdate"`
-	ModelPaths map[string]string `json:"modelPaths"`
+	AutoUpdate   bool              `json:"autoUpdate"`
+	NetworkProxy ProxySettings     `json:"networkProxy"`
+	ModelPaths   map[string]string `json:"modelPaths"`
 	AsrModel   string            `json:"asrModel"`
 	Aligner    string            `json:"aligner"`
 	Backend    string            `json:"backend"`
@@ -161,6 +162,7 @@ func Default() Settings {
 		Version:                version,
 		CloseToTray:            true,
 		AutoUpdate:             true,
+		NetworkProxy:           ProxySettings{Mode: ProxyModeSystem},
 		Appearance:             "dark",
 		ModelPaths:             map[string]string{},
 		AsrModel:               "Qwen3-ASR-0.6B-hf",
@@ -229,6 +231,10 @@ func Load(path string) (Settings, error) {
 	if s.CohereMode != "verbatim" && s.CohereMode != "clean" {
 		return Default(), errors.New("invalid Cohere transcript mode")
 	}
+	if !s.NetworkProxy.ValidMode() {
+		return Default(), errors.New(locales.ErrProxyMode())
+	}
+	s.NetworkProxy.Mode = s.NetworkProxy.NormalizedMode()
 	switch s.CohereBackend {
 	case "auto", "cpu", "vulkan", "cuda":
 	default:
@@ -351,6 +357,10 @@ func Save(path string, s Settings) error {
 	if s.CohereMode != "verbatim" && s.CohereMode != "clean" {
 		return errors.New("invalid Cohere transcript mode")
 	}
+	if !s.NetworkProxy.ValidMode() {
+		return errors.New(locales.ErrProxyMode())
+	}
+	s.NetworkProxy.Mode = s.NetworkProxy.NormalizedMode()
 	switch s.CohereBackend {
 	case "auto", "cpu", "vulkan", "cuda":
 	default:

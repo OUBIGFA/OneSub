@@ -19,7 +19,10 @@ func downloadArchiveMember(ctx context.Context, client *http.Client, spec File, 
 	if input.Size <= 0 || input.SHA256 == "" {
 		return errors.New("missing model archive digest")
 	}
-	if err := Download(ctx, client, Model{Files: []File{input}}, dir, func(p Progress) { progress(Progress{p.Done * spec.Size / input.Size, spec.Size, p.Stage}) }); err != nil {
+	if err := Download(ctx, client, Model{Files: []File{input}}, dir, func(p Progress) {
+		scaled := p.Done * spec.Size / input.Size
+		progress(Progress{Done: scaled, Total: spec.Size, Stage: p.Stage, File: spec.Name, FileDone: scaled, FileTotal: spec.Size})
+	}); err != nil {
 		return err
 	}
 	path := filepath.Join(dir, archive)

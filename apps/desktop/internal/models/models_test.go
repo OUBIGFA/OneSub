@@ -226,3 +226,60 @@ func TestDownloadCanRetryCorruptPartial(t *testing.T) {
 		})
 	}
 }
+
+func TestDownloadReportsFileProgressStagesAndResumedOffset(t *testing.T) {
+	first := []byte("first-part-bytes")
+	second := []byte("second-part")
+	h1 := sha256.Sum256(first)
+	h2 := sha256.Sum256(second)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/a":
+			http.ServeContent(w, r, "a.bin", time.Time{}, strings.NewReader(string(first)))
+		case "/b":
+			http.ServeContent(w, r, "b.bin", time.Time{}, strings.NewReader(string(second)))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	m := Model{
+		ID: "progress-test",
+		Files: []File{
+			{Name: "a.bin", Size: int64(len(first)), SHA256: hex.EncodeToString(h1[:]), URL: server.URL + "/a"},
+			{Name: "b.bin", Size: int64(len(second)), SHA256: hex.EncodeToString(h2[:]), URL: server.URL + "/b"},
+		},
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.bin.partial"), first[:5], 0600); err != nil {
+		t.Fatal(err)
+	}
+	var events []Progress
+	if err := Download(context.Background(), server.Client(), m, dir, func(p Progress) {
+		events = append(events, p)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) < 4 {
+		t.Fatalf("expected detailed progress events, got %d: %+v", len(events), events)
+	}
+	if events[0].Stage != StageDownload || events[0].File != "a.bin" || events[0].FileDone != 5 || events[0].FileTotal != int64(len(first)) || events[0].Done != 5 || events[0].Total != m.Size() {
+		t.Fatalf("unexpected initial resumed progress: %+v", events[0])
+	}
+	var sawVerifyA, sawDownloadB, sawDone bool
+	for _, ev := range events {
+		if ev.Stage == StageVerify && ev.File == "a.bin" && ev.FileDone == int64(len(first)) {
+			sawVerifyA = true
+		}
+		if ev.Stage == StageDownload && ev.File == "b.bin" && ev.FileTotal == int64(len(second)) {
+			sawDownloadB = true
+		}
+		if ev.Stage == StageDone && ev.Done == m.Size() && ev.Total == m.Size() {
+			sawDone = true
+		}
+	}
+	if !sawVerifyA || !sawDownloadB || !sawDone {
+		t.Fatalf("missing expected progress stages: verifyA=%t downloadB=%t done=%t events=%+v", sawVerifyA, sawDownloadB, sawDone, events)
+	}
+}

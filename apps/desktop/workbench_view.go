@@ -407,11 +407,45 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 		}
 		a.moduleTimesView(c)
 
+		activeDownloads := a.activeModelDownloads()
+		hasDownloads := len(activeDownloads) > 0
 		backgroundCompose := a.busy && a.composeRunning && a.composeInBackground && !a.compressRunning && !a.audioExtractRunning
 		canCancel := a.busy && a.cancel != nil && !a.choosingFile && (!a.composeRunning || a.composeInBackground) && !a.recognitionRunning && !a.translationRunning && !backgroundCompose
 		canOpenOutput := a.lastOutput != "" && !a.busy
-		if (readingHint || hasStatus) && (backgroundCompose || canCancel || canOpenOutput || len(counts) > 0) {
+		if (readingHint || hasStatus) && (hasDownloads || backgroundCompose || canCancel || canOpenOutput || len(counts) > 0) {
 			separator(c).Height(em(c, 16)).AlignSelf(ui.Center)
+		}
+		if hasDownloads {
+			var sumDone, sumTotal int64
+			for _, dl := range activeDownloads {
+				sumDone += dl.done
+				sumTotal += dl.total
+			}
+			fraction := float64(-1)
+			if sumTotal > 0 {
+				fraction = max(0, min(1, float64(sumDone)/float64(sumTotal)))
+			}
+			label := locales.StatusModelDownloads(len(activeDownloads))
+			if len(activeDownloads) == 1 {
+				label = locales.StatusModelDownloadSingle(activeDownloads[0].label)
+			}
+			dlBtn := ui.ButtonBase(c).MinHeight(em(c, 24)).Height(em(c, 24)).Padding(0, em(c, 8)).Radius(em(c, 8)).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Background(look.panel).Border(1, look.hairline).Cursor(ui.CursorPointer).Label(label).Tooltip(label).OnClick(a.openActiveModelDownload)
+			if dlBtn.Hovered() {
+				dlBtn.Background(c.Theme().SurfaceHover)
+			}
+			dlBtn.Children(func() {
+				icon(c, "download").TextColor(c.Theme().Accent).Shrink(0)
+				if !compact {
+					elidedText(c, label).FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted).MaxWidth(em(c, 160)).Shrink(0)
+				}
+				lobeProgress(c, fraction).Width(em(c, 72)).Shrink(0).Label(locales.StatusOwnerTask() + locales.A11yModelDownloadProgress())
+				if fraction >= 0 {
+					muted(c, locales.Percent(100*fraction)).SingleLine().FontFeatures("tnum").Shrink(0)
+				}
+			})
+			if backgroundCompose || canCancel || len(counts) > 0 || canOpenOutput {
+				separator(c).Height(em(c, 16)).AlignSelf(ui.Center)
+			}
 		}
 		if backgroundCompose {
 			// The same worker fraction drives both progress surfaces. Negative

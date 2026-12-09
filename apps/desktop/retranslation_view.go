@@ -281,8 +281,13 @@ func (a *NativeApp) startRetranslation(current bool) {
 		r.errorText = err.Error()
 		return
 	}
+	client, err := a.settings.NetworkProxy.HTTPClient(0)
+	if err != nil {
+		r.errorText = err.Error()
+		return
+	}
 	config := r.config
-	config.Key = key
+	config.Key, config.Client = key, client
 	config.Observe = func(ev translator.Event) {
 		a.win.Update(func() {
 			r.progress = locales.RetranslateProgress(ev.Done, ev.Total)

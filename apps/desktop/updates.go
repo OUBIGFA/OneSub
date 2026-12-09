@@ -4,15 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/netproxy"
 	"github.com/egoist/mygo/ui"
 	lobeChoice "github.com/lobehub/lobe-mygo/pkg/choice"
 	lobeDisplay "github.com/lobehub/lobe-mygo/pkg/display"
@@ -63,7 +62,16 @@ func orderedUpdateVersion(product, build string) string {
 	return product
 }
 
+func (a *NativeApp) applyNetworkProxy() {
+	client, err := a.settings.NetworkProxy.HTTPClient(0)
+	if err != nil {
+		client = settings.ErrorClient(err)
+	}
+	mygo.Updater.SetHTTPClient(client)
+}
+
 func (a *NativeApp) startUpdates() {
+	a.applyNetworkProxy()
 	a.updates.productVersion = mygo.App.Version()
 	mygo.App.SetVersion(orderedUpdateVersion(a.updates.productVersion, BuildNumber))
 	a.updates.enabled = mygo.Updater.Enabled()
@@ -111,6 +119,7 @@ func (a *NativeApp) checkUpdates() {
 	a.updates.release = nil
 	a.updates.installer = nil
 	product := a.updates.productVersion
+	proxySettings := a.settings.NetworkProxy
 	ctx, cancel := context.WithTimeout(a.updates.ctx, 45*time.Second)
 	go func() {
 		defer cancel()
@@ -118,7 +127,11 @@ func (a *NativeApp) checkUpdates() {
 		// Public releases currently contain only the installer. A missing
 		// signed feed must not hide a newer, manually installable version.
 		if missingUpdateFeed(err) {
-			client := &http.Client{Transport: netproxy.Transport(), Timeout: 30 * time.Second}
+			client, clientErr := proxySettings.HTTPClient(30 * time.Second)
+			if clientErr != nil {
+				a.win.Update(func() { a.completeInstallerCheck(nil, clientErr) })
+				return
+			}
 			installer, checkErr := checkInstallerRelease(ctx, client, product)
 			a.win.Update(func() { a.completeInstallerCheck(installer, checkErr) })
 			return
@@ -163,7 +176,7 @@ func (a *NativeApp) completeUpdateCheck(release *mygo.Update, err error) {
 
 func (a *NativeApp) automaticUpdateReady() bool {
 	return a.updates.enabled && a.updates.phase == updateAvailable && a.updates.release != nil &&
-		a.settings.AutoUpdate && !a.settingsError && !a.busy && !a.quitAfterTask
+		a.settings.AutoUpdate && !a.settingsError && !a.busy && !a.quitAfterTask && !a.hasActiveModelDownloads()
 }
 
 func (a *NativeApp) installAutomaticUpdate() {

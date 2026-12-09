@@ -89,9 +89,11 @@ func (a *NativeApp) finishTask(label string, apply func(), err error) {
 		a.status = locales.StatusFailed()
 	}
 	if a.quitAfterTask {
-		a.quitAfterTask = false
-		a.requestExit()
-	} else {
+		if !a.hasActiveModelDownloads() {
+			a.quitAfterTask = false
+			a.requestExit()
+		}
+	} else if !a.hasActiveModelDownloads() {
 		a.installAutomaticUpdate()
 	}
 }

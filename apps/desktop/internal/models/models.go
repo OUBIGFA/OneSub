@@ -285,13 +285,18 @@ const (
 )
 
 type Progress struct {
-	Done, Total int64
-	Stage       string
+	Done, Total         int64
+	Stage               string
+	File                string
+	FileDone, FileTotal int64
 }
 
 // Download resumes only the requested model's partials. A file becomes visible
 // under its final name only after exact length and SHA-256 validation.
 func Download(ctx context.Context, client *http.Client, m Model, dir string, progress func(Progress)) error {
+	if progress == nil {
+		progress = func(Progress) {}
+	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
@@ -303,11 +308,13 @@ func Download(ctx context.Context, client *http.Client, m Model, dir string, pro
 		final := filepath.Join(dir, filepath.FromSlash(spec.Name))
 		if err := verifyFile(ctx, final, spec); err == nil {
 			completed += spec.Size
-			progress(Progress{completed, m.Size(), StageDone})
+			progress(Progress{Done: completed, Total: m.Size(), Stage: StageDone, File: spec.Name, FileDone: spec.Size, FileTotal: spec.Size})
 			continue
 		}
 		if spec.ArchiveMember != "" {
-			if err := downloadArchiveMember(ctx, client, spec, dir, func(p Progress) { progress(Progress{completed + p.Done, m.Size(), p.Stage}) }); err != nil {
+			if err := downloadArchiveMember(ctx, client, spec, dir, func(p Progress) {
+				progress(Progress{Done: completed + p.Done, Total: m.Size(), Stage: p.Stage, File: spec.Name, FileDone: p.FileDone, FileTotal: spec.Size})
+			}); err != nil {
 				return err
 			}
 			completed += spec.Size
@@ -325,6 +332,7 @@ func Download(ctx context.Context, client *http.Client, m Model, dir string, pro
 		if offset > spec.Size {
 			return errors.Join(errors.New(locales.ErrModelPartial(spec.Name)), os.Truncate(partial, 0))
 		}
+		progress(Progress{Done: completed + offset, Total: m.Size(), Stage: StageDownload, File: spec.Name, FileDone: offset, FileTotal: spec.Size})
 		if offset < spec.Size {
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, spec.URL, nil)
 			if err != nil {
@@ -375,10 +383,11 @@ func Download(ctx context.Context, client *http.Client, m Model, dir string, pro
 					}
 				}
 				if time.Since(last) > 200*time.Millisecond {
-					progress(Progress{completed + offset, m.Size(), StageDownload})
+					progress(Progress{Done: completed + offset, Total: m.Size(), Stage: StageDownload, File: spec.Name, FileDone: offset, FileTotal: spec.Size})
 					last = time.Now()
 				}
 				if readErr == io.EOF {
+					progress(Progress{Done: completed + offset, Total: m.Size(), Stage: StageDownload, File: spec.Name, FileDone: offset, FileTotal: spec.Size})
 					break
 				}
 				if readErr != nil {
@@ -398,7 +407,7 @@ func Download(ctx context.Context, client *http.Client, m Model, dir string, pro
 				return err
 			}
 		}
-		progress(Progress{completed + offset, m.Size(), StageVerify})
+		progress(Progress{Done: completed + offset, Total: m.Size(), Stage: StageVerify, File: spec.Name, FileDone: offset, FileTotal: spec.Size})
 		if err := verifyFile(ctx, partial, spec); err != nil {
 			// A complete but corrupt cache cannot be resumed. Report the failed
 			// verification and reset only this model's partial for the next retry;
@@ -413,6 +422,6 @@ func Download(ctx context.Context, client *http.Client, m Model, dir string, pro
 		}
 		completed += spec.Size
 	}
-	progress(Progress{m.Size(), m.Size(), StageDone})
+	progress(Progress{Done: m.Size(), Total: m.Size(), Stage: StageDone})
 	return nil
 }

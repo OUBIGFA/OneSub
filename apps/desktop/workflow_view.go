@@ -205,7 +205,8 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 	parameterGroup(c, locales.SpeakerTitle(), nil, func() {
 		a.speakerSettings(c, false)
 		if a.settings.Diarize {
-			lobeButton(c, locales.SpeakerDownload()).Disabled(a.busy).OnClick(a.downloadSpeakerModels)
+			speakerDownloading := a.modelDownloadActive("speaker-segmentation") || a.modelDownloadActive("speaker-embedding")
+			lobeButton(c, locales.SpeakerDownload()).Disabled(speakerDownloading).OnClick(a.downloadSpeakerModels)
 		}
 	})
 	// Backend, chunks and tokens are OneAsr's options; a sherpa-onnx model

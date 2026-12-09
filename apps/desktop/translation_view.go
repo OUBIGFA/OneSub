@@ -355,9 +355,14 @@ func (a *NativeApp) executeTranslationTask(task *translationTask, live *translat
 		a.showError(locales.ActionTranslate(), err.Error())
 		return
 	}
+	client, err := a.settings.NetworkProxy.HTTPClient(0)
+	if err != nil {
+		a.showError(locales.ActionTranslate(), err.Error())
+		return
+	}
 	root, executable := a.skillTools()
 	config := task.Config
-	config.Key, config.Resume = key, live.resume
+	config.Key, config.Resume, config.Client = key, live.resume, client
 	if err = a.rememberTranslationTask(task, live); err != nil {
 		a.showError(locales.ActionTranslate(), err.Error())
 		return
