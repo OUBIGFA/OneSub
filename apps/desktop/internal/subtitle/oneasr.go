@@ -83,6 +83,11 @@ func AttachOneAsrWords(doc Document, data []byte) (Document, []string, error) {
 			if word.StartMs < cue.StartMs || word.EndMs > cue.EndMs {
 				continue
 			}
+			// Native ASR can attach inter-word padding to a token. Splitting or
+			// serializing a cue trims that padding at its edges. Match lexical
+			// text exactly, then take spacing from the current cue below; clocks,
+			// punctuation and whitespace inside a token must still match.
+			word.Text = strings.TrimSpace(word.Text)
 			at := strings.Index(text[offset:], word.Text)
 			if word.Text == "" || at < 0 || strings.TrimSpace(text[offset:offset+at]) != "" {
 				selected = nil

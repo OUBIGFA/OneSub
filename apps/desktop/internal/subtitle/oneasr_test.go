@@ -8,6 +8,46 @@ import (
 	"testing"
 )
 
+// Native ASR evidence carries inter-word padding. A subtitle split or SRT
+// round trip removes cue-edge padding without changing any spoken word.
+func TestOneAsrWordsMatchTrimmedCueEdges(t *testing.T) {
+	for _, padding := range []string{" ", "\t", "\u3000"} {
+		t.Run(fmt.Sprintf("%q", padding), func(t *testing.T) {
+			doc := Document{Format: "srt", Cues: []Cue{{ID: "a", Text: "Next sentence.", StartMs: 1000, EndMs: 2200}}}
+			words := []Word{{Text: padding + "Next", StartMs: 1000, EndMs: 1500}, {Text: " sentence." + padding, StartMs: 1600, EndMs: 2200}}
+			raw, err := MarshalOneAsrWords(words)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, warnings, err := AttachOneAsrWords(doc, raw)
+			want := []Word{{Text: "Next", StartMs: 1000, EndMs: 1500}, {Text: " sentence.", StartMs: 1600, EndMs: 2200}}
+			if err != nil || len(warnings) != 0 || !reflect.DeepEqual(out.Cues[0].Words, want) || out.Cues[0].TimingQuality != "aligned" {
+				t.Fatalf("padding %q: words=%+v warnings=%v err=%v", padding, out.Cues, warnings, err)
+			}
+			if out.Cues[0].Text != doc.Cues[0].Text || out.Cues[0].StartMs != 1000 || out.Cues[0].EndMs != 2200 || doc.Cues[0].Words != nil {
+				t.Fatal("changed subtitle text, boundaries or input")
+			}
+		})
+	}
+}
+
+func TestOneAsrWordsStillRequireExactTextAndTime(t *testing.T) {
+	for _, word := range []Word{
+		{Text: " Different sentence.", StartMs: 1000, EndMs: 2200},
+		{Text: " Next sentence!", StartMs: 1000, EndMs: 2200},
+		{Text: " Next  sentence.", StartMs: 1000, EndMs: 2200},
+		{Text: " Next sentence.", StartMs: 999, EndMs: 2200},
+		{Text: " Next sentence.", StartMs: 1000, EndMs: 2201},
+	} {
+		doc := Document{Format: "srt", Cues: []Cue{{ID: "a", Text: "Next sentence.", StartMs: 1000, EndMs: 2200}}}
+		raw, _ := MarshalOneAsrWords([]Word{word})
+		out, warnings, err := AttachOneAsrWords(doc, raw)
+		if err != nil || len(warnings) != 1 || !reflect.DeepEqual(out, doc) {
+			t.Fatalf("accepted mismatched evidence %+v: %+v %v %v", word, out, warnings, err)
+		}
+	}
+}
+
 // Upstream timeline::place_whole/round_millis retain collapsed aligner tokens.
 // A collapsed punctuation token stays with its preceding timed word.
 func TestOneAsrZeroDurationRetainsSentenceAndOtherAnchors(t *testing.T) {
