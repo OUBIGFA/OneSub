@@ -14,6 +14,8 @@ OneSub imports media, transcribes speech, translates, edits, previews, and expor
 
 Local recognition, editing, and export need no cloud account. Translation uses the AI service that you configure.
 
+**Cohere Transcribe 2.0 is recommended in this release**. Local recognition includes word-level timestamps without a separate alignment model by default. Choose the lighter Nano for speed, or 2B for difficult audio and higher recognition quality. Both support automatic detection across 14 languages, including Chinese, English, Japanese, Korean, and Arabic. See [Cohere's model guide](https://docs.cohere.com/docs/transcribe). Actual speed depends on hardware, model variant, and audio content.
+
 ## Interface and video preview
 
 ### OneSub workbench
@@ -62,11 +64,12 @@ Workflow: **Import → Transcribe → Rebuild timing → Translate and review �
 
 ### Recognition and batch processing
 
-- **Multi-engine local recognition**: Run Qwen3-ASR (0.6B/1.7B, FP16/INT8, GPU or CPU) and sherpa-onnx models (SenseVoiceSmall, Paraformer-zh, Parakeet-TDT v3 on CPU).
-- **Alignment and hotwords**: Qwen3-ForcedAligner-Ultra is the default aligner. Qwen Chinese and English recognition supports hotwords with the optional SenseVoiceSmall helper model.
+- **Multi-engine local recognition**: Run Cohere Transcribe 2.0 (2B/Nano, CPU, Vulkan, or CUDA), or Qwen3-ASR (0.6B/1.7B, FP16/INT8, GPU or CPU). SenseVoiceSmall, Paraformer-zh, and Parakeet-TDT v3 run on CPU.
+- **Cohere transcript modes**: The default "Verbatim" mode keeps fillers and repetitions. Choose "Clean" to remove them. Both modes work with single files, file queues, and agent workflows.
+- **Word timing and hotwords**: Cohere uses native word timestamps by default. "Realign timestamps" is off by default; enabling it uses an additional omniASR CTC model and keeps the transcript unchanged. Qwen3-ASR defaults to Qwen3-ForcedAligner-Ultra. Qwen Chinese and English recognition supports hotwords with the optional SenseVoiceSmall helper model.
 - **Smart routing and vocal separation**: Detect spoken language automatically and pick a matching model. Separate vocals with HTDemucs before Qwen3-ASR recognition when needed.
 - **Local speaker labels**: Analyze speakers in the same media file, then edit cue assignments and display names. Automatic labeling is off by default. Names appear in exports only when you select "Show speaker names in output".
-- **Silence protection**: Filter silence and pure music with FireRedVAD (VAD and AED). Long silence creates no false cues.
+- **Silence protection**: Detect speech before recognition and filter silence and pure music to reduce false cues. Recognition results still need review.
 - **Model management and queue**: Download models on demand with resume and SHA-256 checks. Batch transcribe multiple audio or video files and retry failed items alone.
 - **Auto link**: Drop a video to load its same-name subtitle. Drop a subtitle to link its same-name video. Match language suffixes and small name differences by score.
 
@@ -77,6 +80,7 @@ Workflow: **Import → Transcribe → Rebuild timing → Translate and review �
 - **Export to size**: Set a file size limit and choose how to handle resolution, audio tracks, and embedded subtitles. Sizes use decimal units. Output is saved only when it meets the size limit and sampled quality floor.
 - **Consistent preview and output**: Preview ASS subtitle styles in real time, with 9 presets, custom presets, bilingual styles, and glyph checks. Export soft subtitles (muxed) or hard subtitles (burn-in with any of the three encoding options), test a 5-second sample, or run in background.
 - **Bilingual interface**: Switch between Chinese and English interfaces, light and dark themes, and tray mode.
+- **Command palette and feedback**: Press `Ctrl+K` or `Ctrl+Shift+P` to find and run common actions. Unavailable actions explain what is needed, and failed tasks keep their specific error messages visible.
 - **Storage cleanup**: Use Settings → Storage to inspect and clear caches, logs, partial downloads and past projects. Current and pending projects, source files, exports and complete models are kept.
 
 ## Differences from traditional subtitle translators
@@ -89,7 +93,7 @@ Workflow: **Import → Transcribe → Rebuild timing → Translate and review �
 | Failed translation | Often fills source text | Never fills source text; retries and flags missing items |
 | Manual edits | Lost on re-translation | AI never overwrites locked edits |
 | Speech recognition | Cloud service or one model | Local multi-engine with auto language detection and GPU/CPU support |
-| Silence | May produce hallucinated cues | FireRedVAD (VAD and AED) filters silence and pure music |
+| Silence | May produce hallucinated cues | Filters silence and pure music before recognition to reduce false cues |
 | Punctuation | Inconsistent in translation | Applies local rules; keeps protected items unchanged |
 | Preview vs. output | Styles differ | Uses one shared style, font, and subtitle configuration |
 | Workflow | Create a project, then switch pages | Drop media and play; transcribe, translate, and export on one workbench |
@@ -109,6 +113,7 @@ Selection requests send only the selected source cues. Standard translation send
 - Windows x64 (Windows 10 compatibility depends on system media components and bundled dependencies)
 - Audio and video use a native player without WebView2. If an HEVC, AV1, or VP9 decoder is missing, download its extension from the player, install it, then select **Retry after installation**
 - HEVC offers Microsoft's free device-manufacturer version first, subject to device or account eligibility; the other Store version may require payment
+- Cohere Transcribe 2.0 supports CPU and Vulkan. CUDA requires a compatible NVIDIA GPU and CUDA 12 libraries. Selecting CUDA checks reusable local files first; you can also choose libraries manually. Downloads are offered only when files are missing. The installer excludes CUDA libraries and recognition models
 - Qwen3-ASR supports GPU (auto-detected) and CPU; SenseVoiceSmall, Paraformer-zh, and Parakeet-TDT v3 run on the CPU
 
 ## Quick start
@@ -120,10 +125,22 @@ Selection requests send only the selected source cues. Standard translation send
 
 Subtitles only: drop a subtitle file to edit and translate. Media only: click "Media tools" to compress video or extract audio. To limit the output file size, click "Export to size".
 
+### Use Cohere Transcribe 2.0
+
+1. In Settings → Transcription and models, download a Cohere Transcribe 2.0 model from "Recognition and alignment".
+2. In "Recognition settings", set "Recognition mode" to "Choose model", then select your downloaded Cohere model.
+3. Choose the source language or keep automatic detection. Select "Verbatim" or "Clean" as needed.
+4. Keep "Realign timestamps" off to use the model's native word timestamps directly.
+
+Cohere does not support hotwords or vocal separation before recognition. Choose Qwen3-ASR if you need these features. Once models are downloaded, recognition works locally and offline. Translation still uses your configured AI service.
+
 ## Recommended settings
 
 | Item | Value | Reason |
 | --- | --- | --- |
+| Cohere model | Nano for speed; 2B for difficult audio | Nano is lighter; 2B favors recognition quality; actual speed depends on hardware and audio |
+| Cohere transcript mode | Verbatim by default | Choose Clean to remove fillers and repetitions |
+| Cohere realignment | Off by default | Uses native word timestamps; enabling it requires another model and adds a processing step |
 | CPU (SVT-AV1) | High quality for everyday work; Near-lossless when needed for archives | Favors quality and small files; analyzes samples before encoding and takes longer |
 | CPU (H.264) | CRF 20 by default for subtitle exports; CRF 23 for compression | Starts encoding without sample analysis; choose CRF 18, 20, or 23; lower values preserve more detail and produce larger files |
 | GPU | Choose Near-lossless, High quality, or Compact as needed | Uses supported graphics hardware; selects AV1 when available or HEVC otherwise; files may be larger at similar quality |
