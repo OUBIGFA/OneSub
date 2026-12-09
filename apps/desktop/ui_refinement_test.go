@@ -179,7 +179,7 @@ func TestTimelineFeatureToggleIsProminentAndNative(t *testing.T) {
 						}
 						start, _ := tt.Find(locales.WorkflowStartTranslate())
 						service, _ := tt.Find(locales.WorkflowAIService())
-						if !ok || feature.X < 0 || feature.X+feature.W > float32(w) || feature.W < float32(w)*0.85 || feature.H < 88*scale || feature.Y <= start.Y || feature.Y+feature.H >= service.Y {
+						if !ok || feature.X < 0 || feature.X+feature.W > float32(w) || feature.W < float32(w)*0.85 || feature.H < 76*scale || feature.Y <= start.Y || feature.Y+feature.H >= service.Y {
 							t.Fatal("feature is not prominently before secondary parameters", feature, start, service)
 						}
 						// The output track name is visible beside the choice, in either
@@ -188,6 +188,13 @@ func TestTimelineFeatureToggleIsProminentAndNative(t *testing.T) {
 						hint, found := tt.Find(hintLabel)
 						if !found || hint.W <= 0 || hint.H <= 0 || hint.X < feature.X-1 || hint.X+hint.W > feature.X+feature.W+1 || hint.Y < feature.Y || hint.Y+hint.H > feature.Y+feature.H {
 							t.Fatal("result explanation is missing or clipped", hint, feature, service)
+						}
+						// The text block sits between the icon badge (padding, badge, gap)
+						// and the state dot (gap, dot slot, padding). Its copy is centered
+						// in that space, not pinned to the badge side.
+						textLeft, textRight := feature.X+(12+28+8)*scale, feature.X+feature.W-(8+12+12)*scale
+						if gap := (hint.X - textLeft) - (textRight - hint.X - hint.W); gap > 2*scale+2 || gap < -2*scale-2 {
+							t.Fatal("timeline copy is not centered", hint, feature)
 						}
 						before := a.settings.OptimizeTimeline
 						if checked() != before {

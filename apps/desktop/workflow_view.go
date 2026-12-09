@@ -365,9 +365,11 @@ func (a *NativeApp) timelineRebuildChoice(c *ui.Context) {
 		ui.Box(c).Size(em(c, 28), em(c, 28)).Radius(em(c, 8)).Background(badgeBg).Center().Shrink(0).Children(func() {
 			icon(c, "scissors").TextColor(iconColor)
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).AlignItems(ui.Start).Children(func() {
-			ui.Text(c, locales.TranslationOptimizeTimeline()).FontSize(em(c, bodySize)).FontWeight(600)
-			muted(c, hint).FontSize(em(c, captionSize)).LineHeight(1.35)
+		// Center the title and the result hint as one block. Wrapped lines stay
+		// centered too, so narrow columns keep the same visual axis.
+		ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.TranslationOptimizeTimeline()).FontSize(em(c, bodySize)).FontWeight(600).TextAlign(ui.Center)
+			muted(c, hint).FontSize(em(c, captionSize)).LineHeight(1.35).TextAlign(ui.Center)
 		})
 		ui.Box(c).Size(em(c, 12), em(c, 28)).Center().Shrink(0).IgnoreInput(true).Children(func() {
 			ui.Box(c).Size(em(c, 8), em(c, 8)).Radius(em(c, 4)).Background(dotColor)
