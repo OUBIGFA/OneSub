@@ -171,8 +171,13 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 		}
 	})
 	if routed || cohereSelected(a.settings.AsrModel) {
+		a.maybeAutoExpandCohereSettings()
 		separator(c)
-		parameterGroup(c, locales.CohereTitle(), nil, func() {
+		collapsibleParameterGroup(c, "cohere-settings", locales.CohereTitle(), a.cohereSettingsOpen(), func(open bool) {
+			chosen := open
+			a.settings.CohereSettingsExpanded = &chosen
+			a.saveSettings()
+		}, func() {
 			designField(c, locales.CohereMode(), func() ui.Element {
 				return idSelect(c, &a.settings.CohereMode, []option{{"verbatim", locales.CohereVerbatim()}, {"clean", locales.CohereClean()}}).Label(locales.CohereMode()).Tooltip(locales.CohereModeHint()).Disabled(a.busy).OnChange(a.saveSettings)
 			})
@@ -187,9 +192,13 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 			if a.settings.CohereBackend == "cuda" {
 				a.cohereCUDAView(c)
 			}
-			ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
-				preferenceSwitch(c, &a.settings.CohereRealign, locales.CohereRealign()).Tooltip(locales.CohereRealignHint()).Disabled(a.busy).OnChange(a.saveSettings).Grow(1).MinWidth(0)
-				infoHint(c, locales.CohereRealignHint())
+			ui.Row(c).MinHeight(em(c, 36)).Gap(em(c, fieldGap)).AlignItems(ui.Center).Children(func() {
+				var caption ui.Element
+				ui.Row(c).Grow(1).MinWidth(0).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
+					caption = ui.Text(c, locales.CohereRealign()).MinWidth(0)
+					infoHint(c, locales.CohereRealignHint())
+				})
+				ui.Switch(c, &a.settings.CohereRealign).LabelledBy(caption).Tooltip(locales.CohereRealignHint()).Disabled(a.busy).OnChange(a.saveSettings).Shrink(0)
 			})
 		})
 	}

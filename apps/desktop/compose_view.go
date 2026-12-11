@@ -69,24 +69,8 @@ func (a *NativeApp) composeView(c *ui.Context) {
 	fixedDialog(c, &a.composeOpen, locales.ActionCompose(), 740, 0, func() {
 		hard := strings.HasPrefix(a.settings.ComposeMode, "hard")
 		modes := composeModes()
-		var modeWidth float32
-		for _, mode := range modes {
-			width, _ := c.MeasureText(0, ui.Span{Text: mode.Label})
-			modeWidth = max(modeWidth, width)
-		}
 		encoders := composeEncoders()
-		var encoderWidth float32
-		for _, enc := range encoders {
-			width, _ := c.MeasureText(0, ui.Span{Text: enc.Label})
-			encoderWidth = max(encoderWidth, width)
-		}
 		qualities := composeQualities(a.settings.ComposeEncoder)
-		var qualityWidth float32
-		// Reserve both sets of choices in this frame to keep the form stable.
-		for _, q := range append(composeQualities(videoencoding.EncoderCPU), composeQualities(videoencoding.EncoderCPUH264)...) {
-			width, _ := c.MeasureText(0, ui.Span{Text: q.Label})
-			qualityWidth = max(qualityWidth, width)
-		}
 		var potentialIssues []composeSubtitleIssue
 		if a.snapshot != nil {
 			options := a.settings.SubtitleOutput
@@ -135,17 +119,14 @@ func (a *NativeApp) composeView(c *ui.Context) {
 		separator(c)
 		dialogSection(c, locales.ComposeEncodingGroup(), func() { infoHint(c, encodingTip) }, func() {
 			designField(c, locales.ComposeMode(), func() ui.Element {
-				// Reserve every mode's label in this frame, plus the normal
-				// Lobe Select insets and arrow. A shorter selected label must
-				// not shrink the form's intrinsic width and move its footer.
-				return idSelect(c, &a.settings.ComposeMode, modes).MinWidth(modeWidth + 48).Label(locales.ComposeMode()).OnChange(a.saveSettings)
+				return idSelect(c, &a.settings.ComposeMode, modes).Label(locales.ComposeMode()).OnChange(a.saveSettings)
 			})
 			ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, 12)).Children(func() {
 				designField(c, locales.ComposeEncoder(), func() ui.Element {
-					return idSelect(c, &a.settings.ComposeEncoder, encoders).MinWidth(encoderWidth + 48).Label(locales.ComposeEncoder()).Disabled(!hard).OnChange(a.saveSettings)
+					return idSelect(c, &a.settings.ComposeEncoder, encoders).Label(locales.ComposeEncoder()).Disabled(!hard).OnChange(a.saveSettings)
 				})
 				designField(c, locales.ComposeQuality(), func() ui.Element {
-					return idSelect(c, a.settings.VideoQuality(false), qualities).MinWidth(qualityWidth + 48).Label(locales.ComposeQuality()).Disabled(!hard).OnChange(a.saveSettings)
+					return idSelect(c, a.settings.VideoQuality(false), qualities).Label(locales.ComposeQuality()).Disabled(!hard).OnChange(a.saveSettings)
 				})
 			})
 		})

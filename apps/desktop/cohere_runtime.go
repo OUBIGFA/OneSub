@@ -58,6 +58,78 @@ func (s cohereCUDAStatus) needed() error {
 	return errors.New(locales.CohereCudaNeeded())
 }
 
+// cohereRouted reports whether any smart-routing language group resolves to a
+// Cohere Transcribe model.
+func (a *NativeApp) cohereRouted() bool {
+	for _, group := range models.RouteGroups {
+		if cohereSelected(routeModel(a.settings, group)) {
+			return true
+		}
+	}
+	return false
+}
+
+// cohereInUse reports whether the active recognition configuration uses Cohere.
+func (a *NativeApp) cohereInUse() bool {
+	if a.settings.RecognitionMode == recognitionManual {
+		return cohereSelected(a.settings.AsrModel)
+	}
+	return a.cohereRouted()
+}
+
+// cohereNeedsSetup reports whether Cohere currently requires changes in its
+// settings section before recognition can succeed (unready CUDA backend or
+// enabled CTC realignment without its optional aligner downloaded).
+func (a *NativeApp) cohereNeedsSetup() bool {
+	if a.settings.CohereBackend == "cuda" && (a.cudaScan.status == nil || !a.cudaScan.status.Ready) {
+		return true
+	}
+	if a.settings.CohereRealign {
+		if aligner, err := models.ByID("omniASR-CTC-300M-v2-hf"); err != nil || !aligner.FilesPresent(a.modelPath(aligner.ID)) {
+			return true
+		}
+	}
+	return false
+}
+
+// cohereSettingsOpen returns whether the Cohere Transcribe 2.0 inspector group
+// should render expanded. Explicit user choices always take precedence.
+func (a *NativeApp) cohereSettingsOpen() bool {
+	if a.settings.CohereSettingsExpanded != nil {
+		return *a.settings.CohereSettingsExpanded
+	}
+	return a.settings.CohereSettingsAutoExpanded
+}
+
+// maybeAutoExpandCohereSettings expands the Cohere settings section once when
+// Cohere is selected and needs configuration to run, unless the user already
+// explicitly chose a fold state.
+func (a *NativeApp) maybeAutoExpandCohereSettings() {
+	if a.settings.CohereSettingsExpanded != nil || a.settings.CohereSettingsAutoExpanded {
+		return
+	}
+	if a.cohereInUse() && a.cohereNeedsSetup() {
+		a.settings.CohereSettingsAutoExpanded = true
+		a.saveSettings()
+	}
+}
+
+// isCohereConfigError detects recognition failures that can be resolved inside
+// the Cohere settings section.
+func isCohereConfigError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	if msg == locales.CohereCudaNeeded() || strings.HasPrefix(msg, locales.CohereCudaFailed()) {
+		return true
+	}
+	if aligner, e := models.ByID("omniASR-CTC-300M-v2-hf"); e == nil && msg == locales.ErrRouteModelMissing(aligner.Label) {
+		return true
+	}
+	return false
+}
+
 func (t toolset) cohereCPU() string { return filepath.Join(t.resources, "transcribe", "cpu-vulkan") }
 
 var cohereCUDAProber = probeCohereCUDA

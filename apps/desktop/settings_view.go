@@ -334,6 +334,7 @@ func (a *NativeApp) routeField(c *ui.Context, group string) {
 				a.settings.LanguageModels = map[string]string{}
 			}
 			a.settings.LanguageModels[group] = chosen
+			a.maybeAutoExpandCohereSettings()
 			a.saveSettings()
 		})
 	})

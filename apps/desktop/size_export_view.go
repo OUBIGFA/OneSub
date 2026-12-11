@@ -18,7 +18,7 @@ func (a *NativeApp) sizeExportView(c *ui.Context) {
 				var input ui.Element
 				ui.Row(c).Gap(em(c, 8)).Children(func() {
 					input = lobeTextInput(c, &s.Value).Grow(1).MinWidth(0).Label(locales.SizeExportLimit()).OnChange(a.saveSettings)
-					idSelect(c, &s.Unit, []option{{"KB", "KB"}, {"MB", "MB"}, {"GB", "GB"}}).MinWidth(em(c, 84)).Label(locales.SizeExportUnit()).OnChange(a.saveSettings)
+					idSelect(c, &s.Unit, []option{{"KB", "KB"}, {"MB", "MB"}, {"GB", "GB"}}).Width(stableSelectWidth(c, []string{"KB", "MB", "GB"}, em(c, 84))).Label(locales.SizeExportUnit()).OnChange(a.saveSettings)
 				})
 				return input
 			})

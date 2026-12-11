@@ -305,6 +305,9 @@ func (a *NativeApp) startBatchRecognition() {
 		if err.Error() == locales.ErrModelsNeeded() {
 			a.settingsOpen, a.settingsTab = true, 1
 		}
+		if isCohereConfigError(err) {
+			a.maybeAutoExpandCohereSettings()
+		}
 		a.showError(locales.BatchRecognition(), err.Error())
 		return
 	}
@@ -319,6 +322,7 @@ func (a *NativeApp) startBatchRecognition() {
 	items := slices.Clone(a.batchItems)
 	a.runTimed(timingRecognition, continuing, locales.BatchRecognition(), func(ctx context.Context) (func(), error) {
 		var missingPrompt *missingRouteModelError
+		cohereConfigFailed := false
 		for i, item := range items {
 			if ctx.Err() != nil {
 				break
@@ -332,6 +336,9 @@ func (a *NativeApp) startBatchRecognition() {
 			// run releases its context before queued UI updates execute. Freeze
 			// cancellation now so cleanup cannot relabel a published file.
 			cancelled := ctx.Err() != nil
+			if err != nil && !cancelled && isCohereConfigError(err) {
+				cohereConfigFailed = true
+			}
 			if err != nil && !cancelled && missingPrompt == nil {
 				var missing *missingRouteModelError
 				if errors.As(err, &missing) {
@@ -352,6 +359,9 @@ func (a *NativeApp) startBatchRecognition() {
 			})
 		}
 		return func() {
+			if cohereConfigFailed {
+				a.maybeAutoExpandCohereSettings()
+			}
 			if missingPrompt != nil {
 				a.routePrompt = missingPrompt
 			}

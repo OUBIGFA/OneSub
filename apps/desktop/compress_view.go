@@ -16,17 +16,7 @@ func (a *NativeApp) compressView(c *ui.Context) {
 			mode = 1
 		}
 		encoders := composeEncoders()
-		var encoderWidth float32
-		for _, enc := range encoders {
-			width, _ := c.MeasureText(0, ui.Span{Text: enc.Label})
-			encoderWidth = max(encoderWidth, width)
-		}
 		qualities := composeQualities(a.settings.CompressionEncoder)
-		var qualityWidth float32
-		for _, q := range append(composeQualities(videoencoding.EncoderCPU), composeQualities(videoencoding.EncoderCPUH264)...) {
-			width, _ := c.MeasureText(0, ui.Span{Text: q.Label})
-			qualityWidth = max(qualityWidth, width)
-		}
 		note := locales.CompressAv1Note()
 		if a.settings.CompressionEncoder == videoencoding.EncoderGPU {
 			note = locales.CompressGpuNote()
@@ -51,10 +41,10 @@ func (a *NativeApp) compressView(c *ui.Context) {
 			})
 			encoding := ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, 12)).Children(func() {
 				designField(c, locales.ComposeEncoder(), func() ui.Element {
-					return idSelect(c, &a.settings.CompressionEncoder, encoders).MinWidth(encoderWidth + 48).Label(locales.ComposeEncoder()).OnChange(a.saveSettings)
+					return idSelect(c, &a.settings.CompressionEncoder, encoders).Label(locales.ComposeEncoder()).OnChange(a.saveSettings)
 				})
 				designField(c, locales.ComposeQuality(), func() ui.Element {
-					return idSelect(c, a.settings.VideoQuality(true), qualities).MinWidth(qualityWidth + 48).Label(locales.ComposeQuality()).OnChange(a.saveSettings)
+					return idSelect(c, a.settings.VideoQuality(true), qualities).Label(locales.ComposeQuality()).OnChange(a.saveSettings)
 				})
 			})
 			if audio {

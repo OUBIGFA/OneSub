@@ -96,6 +96,12 @@ func TestCohereNativeControlsPersist(t *testing.T) {
 			a.settings.RecognitionMode = recognitionManual
 			a.settings.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
 			view := settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 400, 1800)
+			if view.HasText(locales.CohereVerbatim()) {
+				t.Fatal("Cohere settings should start collapsed when ready with default backend")
+			}
+			if err := view.Click(locales.CohereTitle()); err != nil {
+				t.Fatal(err)
+			}
 			control, found := view.AccessByRole(ui.RoleSwitch, locales.CohereRealign())
 			if !found || control.Checked || !view.HasText(locales.CohereVerbatim()) {
 				t.Fatal("native defaults", control, view.Texts())
@@ -104,8 +110,75 @@ func TestCohereNativeControlsPersist(t *testing.T) {
 				t.Fatal(err)
 			}
 			saved, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
-			if err != nil || !saved.CohereRealign {
-				t.Fatal(saved.CohereRealign, err)
+			if err != nil || !saved.CohereRealign || saved.CohereSettingsExpanded == nil || !*saved.CohereSettingsExpanded {
+				t.Fatal(saved.CohereRealign, saved.CohereSettingsExpanded, err)
+			}
+		})
+	}
+}
+
+func TestCohereSettingsDisclosureAndPersistence(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		inLocale(t, language, func() {
+			// 1. Default collapsed in smart routing and when selecting Cohere with ready CPU/Vulkan defaults.
+			a := nativeForTest(t)
+			view := settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 400, 1800)
+			if !view.HasText(locales.CohereTitle()) || view.HasText(locales.CohereMode()) {
+				t.Fatal("expected Cohere group header collapsed by default", view.Texts())
+			}
+			captureRedesign(t, view, "cohere-collapsed-"+language)
+			a.settings.RecognitionMode = recognitionManual
+			a.settings.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
+			a.asrModelChanged()
+			view.Frame()
+			if view.HasText(locales.CohereMode()) {
+				t.Fatal("Cohere settings expanded when no extra configuration is required", view.Texts())
+			}
+
+			// 2. First time Cohere is in use and requires settings (e.g. CTC aligner missing or CUDA unready), auto-expand once.
+			a.settings.CohereRealign = true
+			a.maybeAutoExpandCohereSettings()
+			view.Frame()
+			if !view.HasText(locales.CohereMode()) || !a.settings.CohereSettingsAutoExpanded {
+				t.Fatal("Cohere settings did not auto-expand when setup is needed", view.Texts())
+			}
+			captureRedesign(t, view, "cohere-expanded-"+language)
+
+			// 3. Explicit user collapse is remembered and prevents later auto-expansion even when setup is needed.
+			if err := view.Click(locales.CohereTitle()); err != nil {
+				t.Fatal(err)
+			}
+			if view.HasText(locales.CohereMode()) {
+				t.Fatal("clicking Cohere header did not collapse settings", view.Texts())
+			}
+			saved, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
+			if err != nil || saved.CohereSettingsExpanded == nil || *saved.CohereSettingsExpanded {
+				t.Fatal("collapsed state not persisted", saved.CohereSettingsExpanded, err)
+			}
+			reopened := nativeForTest(t)
+			reopened.dataRoot = a.dataRoot
+			reopened.settings = saved
+			reopened.settings.CohereBackend = "cuda"
+			reopened.maybeAutoExpandCohereSettings()
+			view2 := settled(func(c *ui.Context) { applyStudioTheme(c); reopened.recognizeTab(c) }, 400, 1800)
+			if view2.HasText(locales.CohereMode()) {
+				t.Fatal("user-collapsed state was overridden by auto-expand", view2.Texts())
+			}
+
+			// 4. Explicit user expand is remembered across reloads even when no setup is needed.
+			if err := view2.Click(locales.CohereTitle()); err != nil {
+				t.Fatal(err)
+			}
+			saved, err = settings.Load(filepath.Join(a.dataRoot, "settings.json"))
+			if err != nil || saved.CohereSettingsExpanded == nil || !*saved.CohereSettingsExpanded {
+				t.Fatal("expanded state not persisted", saved.CohereSettingsExpanded, err)
+			}
+			reopened.settings = saved
+			reopened.settings.CohereBackend = "auto"
+			reopened.settings.CohereRealign = false
+			view3 := settled(func(c *ui.Context) { applyStudioTheme(c); reopened.recognizeTab(c) }, 400, 1800)
+			if !view3.HasText(locales.CohereMode()) {
+				t.Fatal("user-expanded state was not restored", view3.Texts())
 			}
 		})
 	}
@@ -416,6 +489,11 @@ func TestCohereCUDAMultiLibrarySelection(t *testing.T) {
 				},
 			}
 			view := settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 420, 1800)
+			if !view.HasText(locales.CohereCudaLibrary()) {
+				if err := view.Click(locales.CohereTitle()); err != nil {
+					t.Fatal(err)
+				}
+			}
 			// Optimistic rescan: previous selector and status stay mounted while pending.
 			if !view.HasText(locales.CohereCudaLibrary()) || !view.HasText(locales.CohereCudaReuse("LM Studio")) || !view.HasText(locales.CohereCudaScanning()) {
 				t.Fatal("pending rescan hid existing CUDA status/selector", view.Texts())

@@ -50,11 +50,16 @@ type Settings struct {
 	Backend    string            `json:"backend"`
 	// Cohere keeps native timestamps unless the user explicitly requests CTC
 	// realignment. Separate options never reinterpret the OneAsr preferences.
-	CohereMode          string `json:"cohereMode"`
-	CohereBackend       string `json:"cohereBackend"`
-	CohereRealign       bool   `json:"cohereRealign"`
-	CohereCUDAFolder    string `json:"cohereCUDAFolder,omitempty"`
-	CohereCUDASelection string `json:"cohereCUDASelection,omitempty"`
+	CohereMode                 string `json:"cohereMode"`
+	CohereBackend              string `json:"cohereBackend"`
+	CohereRealign              bool   `json:"cohereRealign"`
+	CohereCUDAFolder           string `json:"cohereCUDAFolder,omitempty"`
+	CohereCUDASelection        string `json:"cohereCUDASelection,omitempty"`
+	// CohereSettingsExpanded stores an explicit user fold/unfold choice
+	// (nil = automatic: collapsed by default, auto-expands once when Cohere
+	// is selected and requires configuration to run).
+	CohereSettingsExpanded     *bool  `json:"cohereSettingsExpanded,omitempty"`
+	CohereSettingsAutoExpanded bool   `json:"cohereSettingsAutoExpanded,omitempty"`
 	// RecognitionMode is "route": detect the language and use the model
 	// LanguageModels names for its group (or the group's default model); or
 	// "manual": AsrModel with Language, which is "auto" only for a model

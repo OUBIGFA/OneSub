@@ -46,6 +46,9 @@ func (a *NativeApp) recognizeWithTranslation(translate bool, continuing ...bool)
 			a.settingsOpen = true
 			a.settingsTab = 1
 		}
+		if isCohereConfigError(err) {
+			a.maybeAutoExpandCohereSettings()
+		}
 		a.showError(locales.ActionRecognize(), err.Error())
 		return
 	}
@@ -63,6 +66,9 @@ func (a *NativeApp) recognizeWithTranslation(translate bool, continuing ...bool)
 	a.runTimed(timingRecognition, len(continuing) > 0 && continuing[0], locales.ActionRecognize(), func(ctx context.Context) (func(), error) {
 		recognized, err := t.recognizeDocument(ctx, prefs, source, a.recognitionStepChanged)
 		if err != nil {
+			if isCohereConfigError(err) {
+				return func() { a.maybeAutoExpandCohereSettings() }, err
+			}
 			return nil, err
 		}
 		defer recognized.Cleanup()

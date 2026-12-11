@@ -8,7 +8,9 @@ import (
 	"testing"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/importing"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -167,6 +169,145 @@ func TestCandidateRowsContainDetails(t *testing.T) {
 					captureRedesign(t, tt, "candidate-details-"+language)
 				}
 			}
+		})
+	}
+}
+
+// Dropdown selections must never resize their dialog, grid columns, or sibling
+// controls when switching between short and long labels (including Settings ->
+// Models by language -> English -EN).
+func TestDropdownSelectionsKeepDialogAndLayoutGeometry(t *testing.T) {
+	downloadedOptions := func(t *testing.T, ids ...string) []option {
+		t.Helper()
+		out := make([]option, 0, len(ids))
+		for _, id := range ids {
+			m, err := models.ByID(id)
+			if err != nil {
+				t.Fatal(id, err)
+			}
+			out = append(out, option{m.ID, m.Label})
+		}
+		return out
+	}
+	for _, language := range []string{"zh-Hans", "en"} {
+		inLocale(t, language, func() {
+			for _, viewport := range [][2]int{{1440, 900}, {1920, 1080}} {
+				for _, scale := range []float32{1, 1.5} {
+					t.Run(fmt.Sprintf("settings-routes/%s/%d/%g", language, viewport[0], scale), func(t *testing.T) {
+						a := nativeForTest(t)
+						a.downloadedAsr = downloadedOptions(t,
+							"Qwen3-ASR-0.6B-hf",
+							"sherpa-parakeet-tdt-0.6b-v3-fp32",
+							"cohere-transcribe-2.0-2b-f16",
+							"sherpa-sense-voice-small-int8",
+						)
+						a.settings.LanguageModels["en"] = "Qwen3-ASR-0.6B-hf"
+						a.settingsOpen, a.settingsTab = true, 5
+						tt := ui.NewTester(a.view, int(float32(viewport[0])*scale), int(float32(viewport[1])*scale))
+						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
+						for range 4 {
+							tt.Frame()
+						}
+						enLabel := locales.LanguageBritain() + "-EN"
+						zhLabel := locales.LanguageChina() + "-ZH"
+						checked := []string{
+							locales.SettingsTitle(),
+							locales.A11ySettingsTabs(),
+							locales.A11ySettingsContent(),
+							locales.ActionClose(),
+							zhLabel,
+							enLabel,
+							locales.RouteGroupJaKo(),
+							locales.RouteGroupEu(),
+							locales.RouteGroupOther(),
+						}
+						before := make([]ui.Rect, len(checked))
+						for i, label := range checked {
+							var ok bool
+							if before[i], ok = tt.Find(label); !ok {
+								t.Fatalf("missing settings route element %q", label)
+							}
+						}
+						if scale == 1 && viewport[0] == 1920 {
+							captureRedesign(t, tt, "settings-routes-short-"+language)
+						}
+						longModel, err := models.ByID("cohere-transcribe-2.0-2b-f16")
+						if err != nil {
+							t.Fatal(err)
+						}
+						shortModel, err := models.ByID("Qwen3-ASR-0.6B-hf")
+						if err != nil {
+							t.Fatal(err)
+						}
+						for _, targetLabel := range []string{longModel.Label, shortModel.Label, longModel.Label} {
+							if err := tt.Click(enLabel); err != nil {
+								t.Fatal(err)
+							}
+							if err := tt.Click(targetLabel); err != nil {
+								t.Fatal(err)
+							}
+							for i, label := range checked {
+								after, ok := tt.Find(label)
+								if !ok || after != before[i] {
+									t.Fatalf("element %q changed geometry after picking %q: %v -> %v", label, targetLabel, before[i], after)
+								}
+							}
+						}
+						if scale == 1 && viewport[0] == 1920 {
+							captureRedesign(t, tt, "settings-routes-long-"+language)
+						}
+					})
+				}
+			}
+
+			// Inline scope dropdown in Find & Replace must keep dialog and control rects fixed.
+			t.Run("find-replace/"+language, func(t *testing.T) {
+				a := storeApp(t, subtitle.Cue{ID: "c1", Text: "hello", TranslationSource: "hi", Translated: true})
+				a.subtitleTab = 1
+				a.findReplace.open = true
+				tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.findReplaceView(c) }, 1280, 720)
+				titleBefore, _ := tt.Find(locales.FindReplace())
+				scopeBefore, _ := tt.Find(locales.FindScope())
+				replaceBefore, _ := tt.Find(locales.ReplaceAll())
+				for _, choice := range []string{locales.TabSource(), locales.TabTranslation(), locales.TabSource()} {
+					if err := tt.Click(locales.FindScope()); err != nil {
+						t.Fatal(err)
+					}
+					if err := tt.Click(choice); err != nil {
+						t.Fatal(err)
+					}
+					if r, _ := tt.Find(locales.FindReplace()); r != titleBefore {
+						t.Fatalf("find/replace dialog moved on %q: %v -> %v", choice, titleBefore, r)
+					}
+					if r, _ := tt.Find(locales.FindScope()); r != scopeBefore {
+						t.Fatalf("find/replace scope select resized on %q: %v -> %v", choice, scopeBefore, r)
+					}
+					if r, _ := tt.Find(locales.ReplaceAll()); r != replaceBefore {
+						t.Fatalf("find/replace primary action moved on %q: %v -> %v", choice, replaceBefore, r)
+					}
+				}
+			})
+
+			// Workflow target language dropdown must keep single-line height across short and long names.
+			t.Run("workflow-language/"+language, func(t *testing.T) {
+				a := nativeForTest(t)
+				a.workflowTab = 1
+				a.settings.TargetLanguage = "en"
+				tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.workflowPanel(c) }, 320, 900)
+				targetBefore, ok := tt.Find(locales.TranslationTarget())
+				styleBefore, ok2 := tt.Find(locales.TranslationStyle())
+				if !ok || !ok2 {
+					t.Fatalf("missing workflow controls: target=%v style=%v", ok, ok2)
+				}
+				a.settings.TargetLanguage = "zh-TW"
+				tt.Frame()
+				if r, _ := tt.Find(locales.TranslationTarget()); r != targetBefore {
+					t.Fatalf("language select resized across options: %v -> %v", targetBefore, r)
+				}
+				if r, _ := tt.Find(locales.TranslationStyle()); r != styleBefore {
+					t.Fatalf("sibling control shifted on language change: %v -> %v", styleBefore, r)
+				}
+			})
 		})
 	}
 }

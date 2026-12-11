@@ -168,7 +168,19 @@ func lobeSelect(c *ui.Context, selected *string, options []string) ui.Element {
 	for i, option := range options {
 		items[i] = lobeField.SelectOption{Value: option, Label: option}
 	}
-	return lobeField.Select(c, selected, lobeField.SelectProps{Options: items, Variant: lobeField.InputOutlined})
+	return lobeField.Select(c, selected, lobeField.SelectProps{Options: items, Variant: lobeField.InputOutlined}).MinWidth(0)
+}
+
+// stableSelectWidth reserves one fixed width across every option label so an
+// inline selector never changes size or shifts neighbors when its choice changes.
+func stableSelectWidth(c *ui.Context, labels []string, floor float32) float32 {
+	var widest float32
+	for _, label := range labels {
+		w, _ := c.MeasureText(0, ui.Span{Text: label})
+		widest = max(widest, w)
+	}
+	// Include horizontal field padding, label-to-chevron gap, chevron icon, and border.
+	return max(floor, widest+em(c, 52))
 }
 
 func lobeCombobox(c *ui.Context, selected *string, options []string, frame ...func(ui.Element)) ui.Element {
@@ -411,17 +423,17 @@ func dialogTitle(c *ui.Context, text string) ui.Element {
 	return designHeading(c, text, titleSize, 1)
 }
 
-// Forms take their natural content height. A positive height is reserved for
-// unbounded readers/lists; these fit their preferred size to the viewport so
-// long content cannot stretch them. Form width remains a readable minimum,
-// allowing longer translated labels and actions to take their natural space.
+// Forms take their natural content height while keeping one fixed dialog width.
+// A positive height is reserved for unbounded readers/lists; locking width for
+// every dialog guarantees dropdown options and inner content never resize the shell.
 func fixedDialog(c *ui.Context, open *bool, title string, width, height float32, body, actions func()) {
 	vw, vh := c.Size()
 	look := studioColors(c)
-	lobeFeedback.Modal(c, open, lobeFeedback.ModalProps{Width: min(em(c, width+40), vw-em(c, 40)), NoFooter: true, Instant: true, Panel: func(panel ui.Element) {
+	dialogWidth := min(em(c, width+40), vw-em(c, 40))
+	lobeFeedback.Modal(c, open, lobeFeedback.ModalProps{Width: dialogWidth, NoFooter: true, Instant: true, Panel: func(panel ui.Element) {
 		// The Lobe modal sizes all fields in this frame, without wrapping the
 		// whole form in a scroll view or leaving a dismissing panel mounted.
-		shell := panel.Column().MinWidth(min(em(c, width+40), vw-em(c, 40))).MaxWidth(vw-em(c, 40)).Radius(em(c, 20)).Border(1, look.hairline).Label(title)
+		shell := panel.Column().Width(dialogWidth).MaxWidth(dialogWidth).Radius(em(c, 20)).Border(1, look.hairline).Label(title)
 		shell.NoShadow()
 		if !c.Preferences().HighContrast {
 			alpha := float32(0.10)
@@ -431,9 +443,7 @@ func fixedDialog(c *ui.Context, open *bool, title string, width, height float32,
 			shell.Shadow(0, em(c, 8), em(c, 24), 0, ui.RGB(0, 0, 0).Alpha(alpha))
 		}
 		if height > 0 {
-			shell.Width(min(em(c, width+40), vw-em(c, 40))).
-				MaxWidth(min(em(c, width+40), vw-em(c, 40))).
-				Height(min(em(c, height+40), vh-em(c, 40)))
+			shell.Height(min(em(c, height+40), vh-em(c, 40)))
 		}
 		shell.Children(func() {
 			ui.Row(c).Padding(em(c, 12), em(c, formInset)).Gap(em(c, 16)).AlignItems(ui.Center).Shrink(0).Children(func() {
@@ -565,6 +575,36 @@ func parameterGroup(c *ui.Context, title string, action, fields func()) {
 			}
 		})
 		ui.Column(c).MinWidth(0).Gap(em(c, fieldGap)).Children(fields)
+	})
+}
+
+// collapsibleParameterGroup pairs a flat level-3 inspector heading with native
+// disclosure semantics without multi-frame height animations.
+func collapsibleParameterGroup(c *ui.Context, key, title string, open bool, onToggle func(bool), fields func()) {
+	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Gap(em(c, 12)).Children(func() {
+		expanded := open
+		disclosure := ui.CollapsibleBase(c.Key(key), &expanded)
+		trigger := disclosure.Trigger.FillWidth().MinWidth(0).MinHeight(em(c, 32)).
+			Padding(em(c, 4), 0).Radius(em(c, 6)).Gap(em(c, controlGap)).
+			AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(title).OnChange(func() {
+			onToggle(expanded)
+		})
+		if trigger.Hovered() {
+			trigger.Background(c.Theme().SurfaceHover)
+		}
+		angle := float32(0)
+		if open {
+			angle = 180
+		}
+		trigger.Children(func() {
+			designHeading(c, title, groupHeadingSize, 3).Grow(1).MinWidth(0).IgnoreInput(true)
+			ui.Box(c).Size(em(c, 24), em(c, 24)).Center().Shrink(0).IgnoreInput(true).Children(func() {
+				icon(c, "chevron-down").TextColor(c.Theme().TextMuted).Rotate(angle)
+			})
+		})
+		if open {
+			ui.Column(c).MinWidth(0).Gap(em(c, fieldGap)).Children(fields)
+		}
 	})
 }
 

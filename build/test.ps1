@@ -78,6 +78,7 @@ if ($CoreOnly) {
                 'PunctuationControlsBelongToTranslationOnly',
                 'WorkflowSwitchesKeepSettingsAndAlignedActions',
                 'CohereNeedsOnlyNativeModelByDefault', 'CohereRouteKeepsNativeTiming', 'CohereNativeControlsPersist', 'CohereFinalPartialMillisecond', 'CohereCUDAIsOptional', 'CohereCUDAMultiLibrarySelection',
+                'CohereSettingsDisclosureAndPersistence', 'DropdownSelectionsKeepDialogAndLayoutGeometry',
                 'RecognitionLocalSegmentationFile', 'CohereNativeWordsSurviveSubtitleSegmentation',
                 'CommandPaletteAndShortcuts', 'UndoOverConfirmation', 'ProgressiveDisclosureAndContextAware', 'EdgeStatesAndZeroMatch',
                 'TranslationReviewFitsViewportWithoutStretching',

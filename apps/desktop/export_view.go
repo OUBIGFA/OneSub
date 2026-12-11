@@ -78,28 +78,20 @@ func (a *NativeApp) outputFields(c *ui.Context, keepRoom bool) []func() {
 	if o.SourceFirst {
 		order = "source-first"
 	}
-	// Bilingual options remain in the dialog when disabled; the style
-	// inspector omits them for single-language output.
-	fit := func(e ui.Element) ui.Element {
-		if !keepRoom {
-			e.AlignSelf(ui.Start)
-		}
-		return e
-	}
 	return append(cells, func() {
 		designField(c, locales.OutputOrder(), func() ui.Element {
-			return fit(idSelect(c, &order, []option{{"translation-first", locales.OutputTranslationFirst()}, {"source-first", locales.OutputSourceFirst()}}).Label(locales.OutputOrder()).Disabled(!bilingual).OnChange(func() {
+			return idSelect(c, &order, []option{{"translation-first", locales.OutputTranslationFirst()}, {"source-first", locales.OutputSourceFirst()}}).Label(locales.OutputOrder()).Disabled(!bilingual).OnChange(func() {
 				o.SourceFirst = order == "source-first"
 				a.settings.SubtitleOutput = o
 				a.saveSettings()
-			}))
+			})
 		})
 	}, func() {
 		designField(c, locales.OutputPrimary(), func() ui.Element {
-			return fit(idSelect(c, &o.Primary, []option{{"translation", locales.TabTranslation()}, {"source", locales.TabSource()}}).Label(locales.OutputPrimary()).Disabled(!bilingual).OnChange(func() {
+			return idSelect(c, &o.Primary, []option{{"translation", locales.TabTranslation()}, {"source", locales.TabSource()}}).Label(locales.OutputPrimary()).Disabled(!bilingual).OnChange(func() {
 				a.settings.SubtitleOutput = o
 				a.saveSettings()
-			}))
+			})
 		})
 	})
 }

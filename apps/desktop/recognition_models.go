@@ -52,5 +52,5 @@ func (a *NativeApp) settingsAsrSelect(c *ui.Context) ui.Element {
 				}
 			})
 		},
-	}).OnChange(a.asrModelChanged)
+	}).MinWidth(0).OnChange(a.asrModelChanged)
 }

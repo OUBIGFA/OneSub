@@ -137,6 +137,7 @@ func (a *NativeApp) asrModelChanged() {
 	case !supported(a.settings.Language):
 		a.settings.Language = languages[0].ID
 	}
+	a.maybeAutoExpandCohereSettings()
 	a.sourceLanguageChanged()
 }
 
@@ -170,7 +171,7 @@ func languageSelect(c *ui.Context, value *string, options []languageOption, disa
 	return lobeField.Select(c, value, lobeField.SelectProps{
 		Options: items, Disabled: disabled, Placeholder: *value,
 		RenderLabel: func(option lobeField.SelectOption) { languageLabel(c, byID[option.Value]).Grow(1) },
-	})
+	}).MinWidth(0)
 }
 
 // languageLabel is a language's flag, in the 4:3 of flag-icons, before its
@@ -180,8 +181,8 @@ func languageLabel(c *ui.Context, o languageOption) ui.Element {
 		if flag := languageFlags()[o.Country]; flag != nil {
 			ui.Image(c, flag).Size(em(c, 20), em(c, 15)).Shrink(0)
 		}
-		// Language names are fixed product labels, not abbreviatable user
-		// content. A narrow inspector wraps the complete name and code.
-		ui.Text(c, o.Label).MinWidth(0)
+		// Keep selector triggers single-line so switching between short and
+		// long language names never changes row height; hover reveals elided text.
+		lobeField.ChoiceLabel(c, o.Label).Grow(1)
 	})
 }

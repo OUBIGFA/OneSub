@@ -162,7 +162,8 @@ func (a *NativeApp) findReplaceView(c *ui.Context) {
 				if f.source {
 					track = locales.TabSource()
 				}
-				lobeSelect(c, &track, []string{locales.TabSource(), locales.TabTranslation()}).Label(locales.FindScope()).MinWidth(em(c, 140)).Disabled(a.busy).OnChange(func() { f.source = track == locales.TabSource(); f.current = nil })
+				scopeOptions := []string{locales.TabSource(), locales.TabTranslation()}
+				lobeSelect(c, &track, scopeOptions).Label(locales.FindScope()).Width(stableSelectWidth(c, scopeOptions, em(c, 140))).Disabled(a.busy).OnChange(func() { f.source = track == locales.TabSource(); f.current = nil })
 			})
 		})
 		separator(c)

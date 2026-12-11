@@ -32,7 +32,7 @@ func idSelectWithProps(c *ui.Context, value *string, options []option, props lob
 		items[i] = lobeField.SelectOption{Value: option.ID, Label: option.Label}
 	}
 	props.Options = items
-	return lobeField.Select(c, value, props)
+	return lobeField.Select(c, value, props).MinWidth(0)
 }
 
 // Actions follow Subtitle Edit's separate single/double-click preferences.
