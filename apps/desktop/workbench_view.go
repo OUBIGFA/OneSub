@@ -27,6 +27,11 @@ func (a *NativeApp) view(c *ui.Context) {
 			a.playerView(c)
 			return
 		}
+		if a.studioPage != 0 {
+			a.productionView(c, look)
+			a.statusBar(c, look)
+			return
+		}
 		a.topBar(c, look)
 		separator(c).Height(1).Shrink(0)
 		// Three independent columns: preview/style, subtitles/editor, workflow.
@@ -405,7 +410,14 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 		} else {
 			ui.Text(c, "").Grow(1)
 		}
-		a.moduleTimesView(c)
+		lobeTabs(c, &a.studioPage, locales.StudioTranslate(), locales.StudioCut(), locales.StudioVoice(), locales.StudioNodes(), locales.StudioDeliver()).Label(locales.StudioWorkspace()).Shrink(0).OnChange(func() {
+			if !a.commitEdit(true) {
+				a.studioPage = 0
+			}
+		})
+		if a.studioPage == 0 {
+			a.moduleTimesView(c)
+		}
 
 		activeDownloads := a.activeModelDownloads()
 		hasDownloads := len(activeDownloads) > 0

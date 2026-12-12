@@ -21,6 +21,52 @@
 | `edit_subtitles` | 按索引批量修改文字与时间，整批校验后写入新文件 |
 | `convert_subtitles` | 转换为 SRT、VTT、ASS 或 TXT |
 | `compose_video` | 输出 MP4 或 MKV，支持软字幕（封装）和硬字幕（烧录） |
+| `run_workflow` | 预演或运行节点图，可选择多个输出 |
+| `project_workflow` | 读取或保存已关闭工程的工作流修订 |
+
+## 自动剪辑与配音
+
+将以下参数传给 `run_workflow`。先替换为本机绝对路径，输出目录必须已存在。默认只检查依赖、节点参数和输入文件，不运行模型或编码器。
+
+```json
+{
+  "nodes": [
+    {"id":"video","kind":"media","path":"<视频绝对路径>"},
+    {"id":"lines","kind":"subtitles","path":"<字幕绝对路径>"},
+    {"id":"cut","kind":"autocut","inputs":["video","lines"]},
+    {"id":"timed","kind":"project","inputs":["lines","cut"]},
+    {"id":"dub","kind":"dub","inputs":["timed"]},
+    {"id":"film","kind":"soundtrack","inputs":["cut","dub"]},
+    {"id":"final","kind":"compose","inputs":["film","timed"],"mode":"soft"}
+  ],
+  "targets":["final"],
+  "output_dir":"<输出目录绝对路径>",
+  "execute":false
+}
+```
+
+1. 核对 `order` 中的执行顺序和 `external` 中的翻译节点。预演不保证模型、语音或媒体解码器可用。
+2. 将 `execute` 改为 `true`。有翻译节点时，获得发送文本和使用付费服务的授权后，再设置 `allow_translation: true`。
+3. 读取 `files.final`。每次执行在输出目录中新建子目录，保留完成的中间文件。取消时停止当前调用，不自动撤销已完成的输出。
+
+| 节点 | 输入与行为 |
+| --- | --- |
+| `media`、`subtitles` | 用 `path` 指定媒体或字幕。桌面字幕节点留空表示当前字幕，MCP 运行时必须补全路径 |
+| `transcribe`、`translate` | 分别接收媒体、字幕。可用 `language` 指定识别语言或翻译目标语言 |
+| `edit` | 按 `spans` 数组顺序拼接视频。每段形如 `{"source":0,"start_ms":500,"end_ms":2000}`，源索引从 0 开始，结束时刻不计入片段 |
+| `autocut` | 输入视频、字幕，保留字幕覆盖区间，重叠部分只保留一次。无字幕的画面也会删除 |
+| `project` | 输入字幕、剪辑节点，将第一个视频源的字幕映射到成片时间，输出新 SRT |
+| `speak` | 将 `text` 台本转为 WAV，无需视频 |
+| `dub` | 输入字幕，按时间合成 WAV。可用 `voices` 按从 1 开始的行号指定音色，例如 `{"2":"Microsoft Zira Desktop"}` |
+| `story` | 输入旁白音频节点和一个或多个视频，按输入顺序等分旁白时长，从各视频开头取镜头。素材不足时报错 |
+| `mix` | 同时混合各输入的第一条音轨。用 `gains` 设置各轨线性增益，例如 `[0.2,1]` |
+| `soundtrack` | 输入视频、音频节点，用新声音替换原声。需要背景声时先用 `mix` 混合独立背景轨 |
+| `overlay` | 输入底片和叠加视频，设置像素坐标 `x`、`y` 及 `width`，保留底片声音 |
+| `compose` | 输入视频和字幕，`mode` 为 `soft` 或 `hard` |
+
+`speak` 和 `dub` 使用 Windows PowerShell 与系统桌面语音。`voice` 留空使用系统默认音色，`rate` 范围为 -10 至 10。请选用支持台本语言的音色。单句需要超过两倍加速时，缩短台词或修改时间后再运行。合成缓存保存在本机用户数据目录，不等于原声分离或声音克隆。
+
+使用 `project_workflow` 时，传入已关闭的 `.onesub` 目录 `project_path`。省略 `graph` 时读取最新修订，也可以用 `revision` 读取历史版本。保存时同时传入当前修订号和完整 `graph`，首次保存使用 0。修订冲突时先重新读取。保存不会启动任务，也不会保留执行与付费授权。
 
 能力查询中的配置或文件存在状态不代表云端可用、模型可运行或字体齐全；实际调用会返回具体失败原因
 

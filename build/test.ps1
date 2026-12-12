@@ -89,7 +89,7 @@ if ($CoreOnly) {
                 'ElapsedTimeUsesReadableUnits', 'TaskTimingExcludesPausedAndFinishedWait',
                 'FinishTaskFreezesPreviousModuleBeforeStartingNext',
                 'TaskFailuresKeepReasonInStatusBar', 'SuccessfulRetryClearsOnlyItsError',
-                'MCPServerTools', 'MCPPreflightAvoidsExpensiveWork',
+                'MCPServerTools', 'MCPPreflightAvoidsExpensiveWork', 'StudioRender',
                 'MCPTranslationSavesAndResumes', 'MCPFileWorkflow',
                 'PlainTranslationTrackIsNotLabeledOptimized',
                 'TranslationRestartAction', 'FreshTranslationUsesCurrentModelAndSource',

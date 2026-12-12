@@ -212,8 +212,29 @@ func TestMCPServerTools(t *testing.T) {
 			t.Fatal("tool without schemas or annotations", tool.Name)
 		}
 	}
-	if got := strings.Join(names, " "); got != "annotate_speakers check_subtitles compose_video convert_subtitles edit_subtitles get_capabilities inspect_media list_languages read_subtitles transcribe_media translate_subtitles" {
+	if got := strings.Join(names, " "); got != "annotate_speakers check_subtitles compose_video convert_subtitles edit_subtitles get_capabilities inspect_media list_languages project_workflow read_subtitles run_workflow transcribe_media translate_subtitles" {
 		t.Fatal(got)
+	}
+	for _, test := range []struct {
+		inputs []string
+		fail   bool
+	}{
+		{[]string{"voice"}, false}, {[]string{"missing"}, true}, {[]string{"mix"}, true},
+	} {
+		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "run_workflow", Arguments: map[string]any{
+			"nodes": []any{map[string]any{"id": "voice", "kind": "speak", "text": "Hello"},
+				map[string]any{"id": "mix", "kind": "mix", "inputs": test.inputs}},
+			"targets": []string{"mix"}, "output_dir": t.TempDir(),
+		}})
+		if err != nil || result.IsError != test.fail {
+			t.Fatal(result, err)
+		}
+		if !test.fail {
+			data, _ := json.Marshal(result.StructuredContent)
+			if !strings.Contains(string(data), `"order":["voice","mix"]`) {
+				t.Fatal(string(data))
+			}
+		}
 	}
 	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_languages"})
 	if err != nil || res.IsError {

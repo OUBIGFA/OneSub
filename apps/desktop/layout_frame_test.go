@@ -153,6 +153,13 @@ func TestPagesAreSettledInTheirFirstFrame(t *testing.T) {
 								firstFrameSettled(t, tt, fmt.Sprintf("settings-%d-dark%t", tab, dark), func() { a.settingsTab = tab })
 							}
 							a.settingsOpen = false
+							for page := 1; page <= 4; page++ {
+								firstFrameSettled(t, tt, fmt.Sprintf("studio-%d-dark%t", page, dark), func() { a.studioPage = page })
+								if scale == 1 && !dark {
+									captureRedesign(t, tt, fmt.Sprintf("studio-%s-%d-%d", language, width, page))
+								}
+							}
+							a.studioPage = 0
 							for _, state := range []struct {
 								workflow, queue int
 								mode            string

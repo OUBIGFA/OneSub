@@ -495,6 +495,7 @@ func (a *NativeApp) clearWorkbench() {
 		a.store = nil
 	}
 	a.snapshot = nil
+	a.production = productionState{}
 	a.selected = -1
 	a.loadDraft()
 	a.pending, a.candidatesOpen = nil, false

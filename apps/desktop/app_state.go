@@ -19,6 +19,8 @@ import (
 // NativeApp keeps model data, not ui.Element values. The view and callbacks run
 // on MyGo's main thread; background results enter through Window.Update.
 type NativeApp struct {
+	studioPage                           int
+	production                           productionState
 	cudaScan                             cohereCUDAScan
 	speakers                             speakerUI
 	playerFullscreen                     bool

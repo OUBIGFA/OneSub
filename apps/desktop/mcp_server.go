@@ -105,6 +105,8 @@ func newMCPServer(resources, dataRoot, ffmpeg string) (*mcp.Server, error) {
 		Annotations: &mcp.ToolAnnotations{Title: "Translate subtitles", DestructiveHint: &no, OpenWorldHint: &yes},
 	}, s.translate)
 	s.addFileTools(server)
+	mcp.AddTool(server, &mcp.Tool{Name: "project_workflow", Description: "Read or append workflow revisions in a closed local project. Saves never execute nodes or grant future translation permission.", Annotations: &mcp.ToolAnnotations{Title: "Project workflow", DestructiveHint: &no, OpenWorldHint: &no}}, s.projectWorkflow)
+	mcp.AddTool(server, &mcp.Tool{Name: "run_workflow", Description: "Preview or run a graph. media/subtitles(path); transcribe(media); translate(subtitles, paid); edit(media..., spans); autocut(media, subtitles) keeps speech; project(subtitles, edit or autocut) remaps source 0; speak(text); dub(subtitles); mix(audio or media...); soundtrack(video, audio) replaces sound; compose(video, subtitles). Use explicit targets.", Annotations: &mcp.ToolAnnotations{Title: "Run studio workflow", DestructiveHint: &no, OpenWorldHint: &yes}}, s.runWorkflow)
 	return server, nil
 }
 
@@ -114,6 +116,9 @@ func (s mcpServer) prefs() (settings.Settings, error) {
 
 // progress tells the client how far a call is, when it asked to hear.
 func progress(ctx context.Context, req *mcp.CallToolRequest, done, total float64, message string) {
+	if req == nil {
+		return
+	} // Native workflow tasks have no MCP transport.
 	token := req.Params.GetProgressToken()
 	if token == nil {
 		return
