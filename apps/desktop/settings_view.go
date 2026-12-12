@@ -50,7 +50,9 @@ func (a *NativeApp) settingsView(c *ui.Context) {
 	labels := []string{locales.SettingsGeneral(), locales.SettingsRecognition(), locales.SettingsTranslation(), locales.SettingsTranslationRules(), locales.SettingsMcp(), locales.SettingsLanguageRoutes(), locales.SettingsAbout(), locales.SettingsStorage()}
 	// One distinct icon per category, so the sidebar can be scanned by shape.
 	pageIcons := []string{"sliders-horizontal", "audio-lines", "languages", "scroll-text", "server", "route", "info", "folder-open"}
-	order := []int{0, 1, 5, 2, 3, 4, 7, 6}
+	labels = append(labels, "ComfyUI")
+	pageIcons = append(pageIcons, "settings")
+	order := []int{0, 1, 5, 2, 3, comfyTab, 4, 7, 6}
 	fixedDialog(c, &a.settingsOpen, locales.SettingsTitle(), 1280, 0, func() {
 		// A viewport-relative floor gives sparse pages the same generous
 		// reading area; larger forms still determine the natural height.
@@ -95,6 +97,9 @@ func (a *NativeApp) settingsView(c *ui.Context) {
 		})
 	}, nil)
 	if wasOpen && !a.settingsOpen {
+		if a.comfy.cancel != nil {
+			a.comfy.cancel()
+		}
 		a.providerKey, a.providerKeyVisible = "", false
 		a.saveSettings()
 		a.commitProviderModelInput()
@@ -194,6 +199,8 @@ func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 		a.aboutSettingsView(c)
 	case 7:
 		a.storageSettingsView(c)
+	case comfyTab:
+		a.comfySettings(c)
 	case 5:
 		// The detector and the model of each language group used by smart
 		// routing. One full-width group keeps model names usable at the

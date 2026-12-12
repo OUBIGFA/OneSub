@@ -103,8 +103,48 @@ func storageProjectAvailable(path string) bool {
 	return lock.Close() == nil
 }
 
+// A project may have been opened through the AppData junction or its target.
+func storageProtected(path string, protected []string) bool {
+	for _, active := range protected {
+		if active == "" {
+			continue
+		}
+		if strings.EqualFold(filepath.Clean(active), filepath.Clean(path)) {
+			return true
+		}
+		current, err := os.Stat(active)
+		if err != nil {
+			continue
+		}
+		if candidate, err := os.Stat(path); err == nil && os.SameFile(current, candidate) {
+			return true
+		}
+	}
+	return false
+}
+
 func scanStorage(ctx context.Context, root string, modelPaths map[string]string, protected []string) (map[string]storageGroup, error) {
 	groups := map[string]storageGroup{}
+	// Resolve only the configured data root. Pin the inventory to its physical
+	// location and keep rejecting links anywhere below it, including on recycle.
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return groups, err
+	}
+	// Go reports a Windows junction as ModeIrregular, not ModeSymlink.
+	// EvalSymlinks alone therefore leaves a redirected OneSub folder intact.
+	if info, err := os.Lstat(root); err != nil {
+		return groups, err
+	} else if info.Mode()&os.ModeIrregular != 0 {
+		target, err := os.Readlink(root)
+		if err != nil {
+			return groups, err
+		}
+		if !filepath.IsAbs(target) {
+			return groups, errors.New("invalid data directory junction")
+		}
+		root = filepath.Clean(target)
+	}
 	var failures []error
 	add := func(kind, owner, path string, isProject bool) {
 		group := groups[kind]
@@ -140,14 +180,7 @@ func scanStorage(ctx context.Context, root string, modelPaths map[string]string,
 				kind = "fonts"
 			}
 			if kind == "projects" {
-				keep := false
-				for _, active := range protected {
-					if active != "" && strings.EqualFold(filepath.Clean(active), filepath.Clean(path)) {
-						keep = true
-						break
-					}
-				}
-				if keep || !storageProjectAvailable(path) {
+				if storageProtected(path, protected) || !storageProjectAvailable(path) {
 					group := groups[kind]
 					group.Skipped++
 					groups[kind] = group

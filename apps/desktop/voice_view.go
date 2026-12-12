@@ -93,11 +93,11 @@ func sourcePeaks(ctx context.Context, ff, path string, duration float64) ([]wave
 	return peaks, nil
 }
 
-func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
+func (a *NativeApp) prepareWave() {
 	p := &a.production
-	path, duration, label := a.mediaPath, a.duration, locales.StudioWave()
+	path, duration := a.mediaPath, a.duration
 	if m := p.monitorPlayer; m != nil {
-		path, duration, label = p.monitorPath, m.Duration().Seconds(), filepath.Base(p.monitorPath)
+		path, duration = p.monitorPath, m.Duration().Seconds()
 	}
 	if path == "" || duration <= 0 {
 		return
@@ -126,26 +126,28 @@ func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
 			})
 		}()
 	}
-	if len(p.peaks) == 0 {
-		return
-	}
+}
+
+func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
+	p := &a.production
+	duration, label := a.duration, locales.StudioWave()
 	pos := a.position
 	if p.monitorPlayer != nil {
+		duration, label = p.monitorPlayer.Duration().Seconds(), filepath.Base(p.monitorPath)
 		pos = p.monitorPlayer.Position().Seconds()
 	}
+	if duration <= 0 {
+		return
+	}
 	p.wave.Playhead = max(0, min(1, pos/duration))
-	ui.Column(c).Shrink(0).Padding(em(c, 12), em(c, 16)).Gap(em(c, 8)).Radius(em(c, 10)).Background(look.panel).Children(func() {
+	ui.Column(c).Fill().Padding(em(c, 12), em(c, 16)).Gap(em(c, 8)).Radius(em(c, 10)).Background(look.panel).Children(func() {
 		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
 			studioHeading(c, label, "audio-lines")
 			muted(c, stamp(pos)).FontFeatures("tnum")
 			ui.Box(c).Grow(1)
 			muted(c, stamp(duration)).FontFeatures("tnum")
 		})
-		height := em(c, 88)
-		if _, h := c.Size(); h < em(c, 760) {
-			height = em(c, 44)
-		}
-		if waveform.View(c, &p.wave, p.peaks).Height(height).FillWidth().Label(label).Changed() {
+		if waveform.View(c, &p.wave, p.peaks).Grow(1).MinHeight(0).FillWidth().Label(label).Changed() {
 			at := p.wave.Playhead * duration
 			if p.monitorPlayer != nil {
 				p.monitorPlayer.Seek(time.Duration(at * float64(time.Second)))

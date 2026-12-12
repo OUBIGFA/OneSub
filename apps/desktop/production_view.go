@@ -41,6 +41,9 @@ type productionState struct {
 	fitted                 bool
 	monitorPlayer          *nativePlayer
 	monitorID, monitorPath string
+	proxyCancel            context.CancelFunc
+	proxyDir               string
+	proxyPending           bool
 	resultInfo             map[string]media.Info
 	dialogue               ui.ListState
 	voices                 []string

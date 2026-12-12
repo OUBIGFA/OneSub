@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"image"
@@ -241,9 +242,10 @@ func (p *productionState) invalidateSequence() {
 	delete(p.files, p.sequence)
 	delete(p.resultInfo, p.sequence)
 	p.linesNode = ""
-	if p.monitorID == p.sequence {
+	if p.monitorID == p.sequence || p.proxyCancel != nil {
 		p.closeMonitor()
 	}
+	p.proxyPending = true
 }
 
 func (p *productionState) history(redo bool) {
@@ -536,7 +538,53 @@ func (p *productionState) strip(c *ui.Context, cl timeline.Clip, w, h float32) {
 	})
 }
 
-func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h float32) {
+// Keep slice indices stable for selection and undo. On a packed track, moving
+// past a neighbour's centre exchanges order without discarding either source.
+func insertTimelineClip(clips []timeline.Clip, i int, from timeline.Clip, moving bool) {
+	cl := &clips[i]
+	var order []int
+	for j, other := range clips {
+		if j != i && other.Track == cl.Track {
+			order = append(order, j)
+		}
+	}
+	slices.SortFunc(order, func(a, b int) int { return cmp.Compare(clips[a].Start, clips[b].Start) })
+	if !moving {
+		for _, j := range order {
+			other := clips[j]
+			if other.End() <= from.Start && other.End() > cl.Start {
+				d := other.End() - cl.Start
+				cl.Start, cl.In, cl.Length = other.End(), cl.In+d, cl.Length-d
+			}
+			if other.Start >= from.End() && other.Start < cl.End() {
+				cl.Length = other.Start - cl.Start
+			}
+		}
+		return
+	}
+	at := cl.Start
+	for _, j := range order {
+		other := &clips[j]
+		if from.Track == cl.Track && from.Start < other.Start && cl.Start+cl.Length/2 >= other.Start {
+			other.Start -= cl.Length
+			at = other.End()
+		} else if other.End() > at && other.Start < cl.End() {
+			at = other.Start
+			break
+		}
+	}
+	cl.Start = at
+	cursor := cl.End()
+	for _, j := range order {
+		other := &clips[j]
+		if other.End() > at {
+			other.Start = max(other.Start, cursor)
+			cursor = other.End()
+		}
+	}
+}
+
+func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float32) {
 	p := &a.production
 	t := *c.Theme()
 	t.Spacing = em(c, 4)
@@ -548,6 +596,26 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h float32) {
 		labels[i] = id + "  " + labels[i]
 	}
 	p.edit.ZoomLabel = locales.StudioZoom()
+	p.edit.LaneHeight = max(em(c, 28), (height-em(c, 68)-t.Space(11))/4)
+	p.edit.ResolveOverlap = insertTimelineClip
+	p.edit.TargetTrack = func(from, to int) int {
+		if from < 2 {
+			return min(1, to)
+		}
+		return max(2, to)
+	}
+	p.edit.ZoomHint = locales.StudioZoomHint()
+	p.edit.Viewport = max(1, w-em(c, 160))
+	if !a.anyModalOpen() && !p.edit.Dragging() {
+		switch {
+		case c.Shortcut(ui.Cmd, ui.KeyEqual), c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEqual):
+			p.edit.ZoomBy(1.4, p.playhead)
+		case c.Shortcut(ui.Cmd, ui.KeyMinus):
+			p.edit.ZoomBy(1/1.4, p.playhead)
+		case c.Shortcut(ui.Cmd, ui.Key0), c.Shortcut(ui.Shift, ui.KeyZ):
+			p.edit.Fit(p.edit.Viewport, p.end())
+		}
+	}
 	p.edit.Content = p.strip
 	p.edit.Palette = []ui.Color{ui.RGB(108, 80, 178), ui.RGB(42, 89, 171), ui.RGB(25, 116, 96), ui.RGB(27, 100, 126)}
 	p.edit.Tools = func(c *ui.Context) {
@@ -558,7 +626,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h float32) {
 		toolIcon(c, locales.EditorRedo(), "redo-2").Disabled(len(p.redo) == 0).OnClick(func() { p.history(true) })
 		toolIcon(c, locales.StudioSplit(), "scissors").Disabled(!canSplit).OnClick(func() { timeline.Split(&p.clips, i, p.playhead) })
 		toolIcon(c, locales.StudioRemove(), "trash-2").Disabled(!ok).OnClick(func() { p.clips = slices.Delete(p.clips, i, i+1); p.edit.Select(-1) })
-		toolIcon(c, locales.StudioFit(), "maximize").OnClick(func() { p.edit.Fit(w-em(c, 160), p.end()) })
+		toolIcon(c, locales.StudioFit(), "maximize").Tooltip("Ctrl+0 / Shift+Z").OnClick(func() { p.edit.Fit(p.edit.Viewport, p.end()) })
 		if w >= em(c, 1200) {
 			muted(c, locales.StudioSequence()+"   "+timeline.Clock(p.end()))
 		}
@@ -569,11 +637,15 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h float32) {
 		p.playhead = time.Duration(a.position * float64(time.Second))
 	}
 	before := p.playhead
-	ui.Themed(c, &t).Background(look.panel).Padding(em(c, 8), em(c, 12)).Radius(em(c, 10)).Shrink(0).Children(func() {
+	ui.Themed(c, &t).Fill().Background(look.panel).Padding(em(c, 8), em(c, 12)).Radius(em(c, 10)).Children(func() {
 		timeline.View(c, &p.edit, labels, &p.clips, &p.playhead).WidthPercent(100)
 	})
 	p.edit.Tools = nil
 	p.commitSequence()
+	if p.proxyPending && a.win != nil && !p.edit.Dragging() {
+		p.proxyPending = false
+		a.prepareSequenceProxy()
+	}
 	if before != p.playhead && p.monitorPlayer != nil && p.monitorID == p.sequence {
 		p.monitorPlayer.Seek(p.playhead)
 	} else if before != p.playhead {
@@ -583,7 +655,9 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h float32) {
 					if m := p.source(cl.Input); m != nil && m.length > 0 {
 						at := cl.In + p.playhead - cl.Start
 						if m.path == a.mediaPath {
-							p.closeMonitor()
+							if p.monitorPlayer != nil {
+								p.closeMonitor()
+							}
 							a.seekPlayback(at.Seconds())
 						} else {
 							if p.monitorPath != m.path {

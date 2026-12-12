@@ -44,6 +44,7 @@ type NativeApp struct {
 	settings                             settings.Settings
 	settingsOpen                         bool
 	settingsTab                          int
+	comfy                                comfyForm
 	settingsError                        bool
 	storage                              storageState
 	updates                              appUpdates

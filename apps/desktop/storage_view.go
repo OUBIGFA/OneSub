@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path/filepath"
-	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
@@ -148,12 +146,10 @@ func (a *NativeApp) cleanStorage(kind string, items []storageItem) {
 	// An import can finish after a scan. Recheck the live protection list at
 	// the action boundary instead of trusting the previously displayed total.
 	for _, item := range items {
-		for _, active := range a.protectedStorageProjects() {
-			if active != "" && strings.EqualFold(filepath.Clean(item.Path), filepath.Clean(active)) {
-				a.showError(locales.SettingsStorage(), locales.StorageProjectProtection())
-				a.refreshStorage()
-				return
-			}
+		if item.Project && storageProtected(item.Path, a.protectedStorageProjects()) {
+			a.showError(locales.SettingsStorage(), locales.StorageProjectProtection())
+			a.refreshStorage()
+			return
 		}
 	}
 	a.storage.cleaning = true

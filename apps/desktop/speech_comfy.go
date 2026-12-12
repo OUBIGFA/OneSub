@@ -38,15 +38,17 @@ type comfySpeech struct {
 // A private engine is opt-in via a machine-local config, never project JSON.
 // Keep its model directory across runs but not its queue or intermediate files.
 type comfyInstallation struct {
-	Python string `json:"python"`
-	Main   string `json:"main"`
+	Python    string `json:"python"`
+	Main      string `json:"main"`
+	Dir       string `json:"directory,omitempty"`
+	URL       string `json:"url,omitempty"`
+	Mode      string `json:"mode,omitempty"`
+	Models    string `json:"models,omitempty"`
+	Nodes     string `json:"nodes,omitempty"`
+	Templates string `json:"templates,omitempty"`
 }
 
-func (c *comfySpeech) launch(ctx context.Context, root string, config []byte) error {
-	var install comfyInstallation
-	if json.Unmarshal(config, &install) != nil || !filepath.IsAbs(install.Python) || !filepath.IsAbs(install.Main) {
-		return errors.New("ComfyUI engine.json needs absolute python and main paths")
-	}
+func (c *comfySpeech) launch(ctx context.Context, root string, install comfyInstallation) error {
 	socket, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -64,6 +66,23 @@ func (c *comfySpeech) launch(ctx context.Context, root string, config []byte) er
 	cmd := jobs.CommandContext(run, install.Python, "-u", install.Main,
 		"--base-directory", root, "--output-directory", work, "--temp-directory", filepath.Join(work, "tmp"),
 		"--disable-auto-launch", "--disable-api-nodes", "--database-url", "sqlite:///:memory:", "--listen", "127.0.0.1", "--port", port)
+	if install.Models != "" || install.Nodes != "" {
+		extra := map[string]string{}
+		if install.Models != "" {
+			extra["tts"] = filepath.Join(root, "models", "TTS") + "\n" + filepath.Join(install.Models, "TTS")
+		}
+		if install.Nodes != "" {
+			extra["custom_nodes"] = install.Nodes
+		}
+		paths := filepath.Join(work, "paths.yaml")
+		raw, _ := json.Marshal(map[string]any{"onesub": extra})
+		if err := os.WriteFile(paths, raw, 0600); err != nil {
+			cancel()
+			os.RemoveAll(work)
+			return err
+		}
+		cmd.Args = append(cmd.Args, "--extra-model-paths-config", paths)
+	}
 	cmd.Dir = work
 	cmd.Env = append(os.Environ(), "PYTHONPATH="+filepath.Join(root, "extra"), "HF_HUB_OFFLINE=1", "TRANSFORMERS_OFFLINE=1", "PYTHONUTF8=1", "PYTHONNOUSERSITE=1", "PYTHONDONTWRITEBYTECODE=1")
 	done := make(chan struct{})
@@ -141,25 +160,30 @@ func (c *comfySpeech) request(ctx context.Context, path string, payload, output 
 func (c *comfySpeech) probe(ctx context.Context) error {
 	base := strings.TrimRight(strings.TrimSpace(os.Getenv("ONESUB_COMFY_URL")), "/")
 	if base == "" && filepath.IsAbs(c.dataRoot) {
+		install, err := readComfy(c.dataRoot)
+		if err != nil {
+			return err
+		}
+		return c.connect(ctx, install)
+	}
+	return c.connect(ctx, comfyInstallation{Mode: "server", URL: base})
+}
+
+func (c *comfySpeech) connect(ctx context.Context, install comfyInstallation) error {
+	if err := install.validate(); err != nil {
+		return err
+	}
+	if install.Mode == "server" {
+		c.base = install.URL
+	} else {
 		root := filepath.Join(c.dataRoot, "models", "comfyui")
-		config, err := os.ReadFile(filepath.Join(root, "engine.json"))
-		if err == nil {
-			if err = c.launch(ctx, root, config); err != nil {
-				return err
-			}
-			base = c.base
-		} else if !os.IsNotExist(err) {
+		if err := os.MkdirAll(root, 0700); err != nil {
+			return err
+		}
+		if err := c.launch(ctx, root, install); err != nil {
 			return err
 		}
 	}
-	if base == "" {
-		base = "http://127.0.0.1:8188"
-	}
-	u, err := url.Parse(base)
-	if err != nil || u.Scheme != "http" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || !net.ParseIP(u.Hostname()).IsLoopback() {
-		return errors.New("ONESUB_COMFY_URL must be a local HTTP address such as http://127.0.0.1:8188")
-	}
-	c.base = base
 	return c.request(ctx, "/object_info", nil, &c.nodes)
 }
 

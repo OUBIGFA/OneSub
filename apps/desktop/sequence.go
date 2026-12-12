@@ -80,6 +80,10 @@ func sequenceSpans(clips []sequenceClip) []flowSpan {
 // Video and sound are independent tracks. Gaps are black or silent, never
 // filled by extending the preceding clip or reviving the source soundtrack.
 func (s mcpServer) sequenceArgs(ctx context.Context, dir string, paths []string, clips []sequenceClip) ([]string, int64, error) {
+	return s.sequenceOutput(ctx, dir, paths, clips, false)
+}
+
+func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []string, clips []sequenceClip, preview bool) ([]string, int64, error) {
 	var args []string
 	var width, height int
 	var duration int64
@@ -113,6 +117,10 @@ func (s mcpServer) sequenceArgs(ctx context.Context, dir string, paths []string,
 		} else if !slices.ContainsFunc(info.Streams, func(st media.Stream) bool { return st.CodecType == "audio" }) {
 			return nil, 0, fmt.Errorf("clip %d has no audio", i+1)
 		}
+	}
+	if preview && max(width, height) > 960 {
+		long := max(width, height)
+		width, height = max(2, width*480/long*2), max(2, height*480/long*2)
 	}
 	var f, mix strings.Builder
 	fmt.Fprintf(&f, "color=black:s=%dx%d:r=30:d=%s[base];\n", width, height, seconds(duration))

@@ -45,21 +45,21 @@ type Settings struct {
 	AutoUpdate   bool              `json:"autoUpdate"`
 	NetworkProxy ProxySettings     `json:"networkProxy"`
 	ModelPaths   map[string]string `json:"modelPaths"`
-	AsrModel   string            `json:"asrModel"`
-	Aligner    string            `json:"aligner"`
-	Backend    string            `json:"backend"`
+	AsrModel     string            `json:"asrModel"`
+	Aligner      string            `json:"aligner"`
+	Backend      string            `json:"backend"`
 	// Cohere keeps native timestamps unless the user explicitly requests CTC
 	// realignment. Separate options never reinterpret the OneAsr preferences.
-	CohereMode                 string `json:"cohereMode"`
-	CohereBackend              string `json:"cohereBackend"`
-	CohereRealign              bool   `json:"cohereRealign"`
-	CohereCUDAFolder           string `json:"cohereCUDAFolder,omitempty"`
-	CohereCUDASelection        string `json:"cohereCUDASelection,omitempty"`
+	CohereMode          string `json:"cohereMode"`
+	CohereBackend       string `json:"cohereBackend"`
+	CohereRealign       bool   `json:"cohereRealign"`
+	CohereCUDAFolder    string `json:"cohereCUDAFolder,omitempty"`
+	CohereCUDASelection string `json:"cohereCUDASelection,omitempty"`
 	// CohereSettingsExpanded stores an explicit user fold/unfold choice
 	// (nil = automatic: collapsed by default, auto-expands once when Cohere
 	// is selected and requires configuration to run).
-	CohereSettingsExpanded     *bool  `json:"cohereSettingsExpanded,omitempty"`
-	CohereSettingsAutoExpanded bool   `json:"cohereSettingsAutoExpanded,omitempty"`
+	CohereSettingsExpanded     *bool `json:"cohereSettingsExpanded,omitempty"`
+	CohereSettingsAutoExpanded bool  `json:"cohereSettingsAutoExpanded,omitempty"`
 	// RecognitionMode is "route": detect the language and use the model
 	// LanguageModels names for its group (or the group's default model); or
 	// "manual": AsrModel with Language, which is "auto" only for a model
@@ -124,6 +124,11 @@ type Settings struct {
 	TopHeight      float64 `json:"topHeight"`
 	EditorWidth    float64 `json:"editorWidth"`
 	SubtitleHeight float64 `json:"subtitleHeight"`
+	StudioPanes    [4]struct {
+		Left   float32 `json:"left"`
+		Right  float32 `json:"right"`
+		Bottom float32 `json:"bottom"`
+	} `json:"studioPanes"`
 	// StyleContentWidth is the content/preset share inside the style panel.
 	StyleContentWidth float64 `json:"styleContentWidth"`
 	// Folded inspectors retain their expanded split percentages above.

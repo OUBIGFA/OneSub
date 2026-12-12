@@ -65,7 +65,8 @@ func localSpeechModels(data string) speechCatalog {
 			catalog.preferred = mossModel
 		}
 	}
-	entries, _ := os.ReadDir(filepath.Join(data, "models", "comfy-tts"))
+	install, configErr := readComfy(data)
+	entries, _ := os.ReadDir(install.templateDir(data))
 	for _, f := range entries {
 		if id, ok := strings.CutSuffix(f.Name(), ".json"); ok && flowID.MatchString(id) && f.Type().IsRegular() {
 			catalog.templates = append(catalog.templates, id)
@@ -74,7 +75,7 @@ func localSpeechModels(data string) speechCatalog {
 	root = filepath.Join(data, "models", "comfyui")
 	// A shared server can use its own model search paths. Only report file
 	// presence for the private engine; inference remains the runtime check.
-	if info, err := os.Stat(filepath.Join(root, "engine.json")); err == nil && info.Mode().IsRegular() && strings.TrimSpace(os.Getenv("ONESUB_COMFY_URL")) == "" {
+	if configErr == nil && install.Mode == "local" && strings.TrimSpace(os.Getenv("ONESUB_COMFY_URL")) == "" {
 		catalog.private = true
 		for _, q := range []struct {
 			id, size string
@@ -83,6 +84,9 @@ func localSpeechModels(data string) speechCatalog {
 			{qwenSmall, "0.6B", 1811626576}, {qwenLarge, "1.7B", 3833402552},
 		} {
 			base := filepath.Join(root, "models", "TTS", "Qwen3-TTS", "Qwen3-TTS-12Hz-"+q.size+"-CustomVoice")
+			if _, err := os.Stat(base); os.IsNotExist(err) && install.Models != "" {
+				base = filepath.Join(install.Models, "TTS", "Qwen3-TTS", filepath.Base(base))
+			}
 			model, e1 := os.Stat(filepath.Join(base, "model.safetensors"))
 			tokenizer, e2 := os.Stat(filepath.Join(base, "speech_tokenizer", "model.safetensors"))
 			catalog.files[q.id] = e1 == nil && e2 == nil && model.Size() == q.bytes && tokenizer.Size() == 682293092
@@ -121,8 +125,19 @@ func (s mcpServer) speechTemplate(model string) ([]byte, error) {
 	if !ok {
 		return nil, nil
 	}
-	path := filepath.Join(s.tools.dataRoot, "models", "comfy-tts", id+".json")
+	install, err := readComfy(s.tools.dataRoot)
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(install.templateDir(s.tools.dataRoot), id+".json")
 	return os.ReadFile(path)
+}
+
+func (v comfyInstallation) templateDir(data string) string {
+	if v.Templates != "" {
+		return v.Templates
+	}
+	return filepath.Join(data, "models", "comfy-tts")
 }
 
 func (s mcpServer) modelSpeech(ctx context.Context, n flowNode, item speechRequest, template []byte, comfy *comfySpeech) error {

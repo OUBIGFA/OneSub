@@ -16,8 +16,61 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/xingkaixin/mygo-native-ui/ui/waveform"
 )
+
+func TestStudioComfySettings(t *testing.T) {
+	t.Setenv("ONESUB_COMFY_URL", "")
+	a := nativeForTest(t)
+	a.dataRoot = t.TempDir()
+	a.settingsOpen = true
+	tt := settled(a.view, 1360, 640)
+	if err := tt.Click("ComfyUI"); err != nil {
+		t.Fatal(err)
+	}
+	captureRedesign(t, tt, "comfy")
+	if !tt.HasText("安装目录") {
+		t.Fatal(tt.Texts())
+	}
+	insideRedesign(t, tt, locales.A11ySettingsContent(), "保存配置", "检测引擎", "安装目录", "配音工作流目录")
+	if err := tt.Click("连接已有服务"); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetDark(true)
+	tt.Frame()
+	captureRedesign(t, tt, "comfy-server")
+	insideRedesign(t, tt, locales.A11ySettingsContent(), "保存配置", "检测引擎", "本机服务地址")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/object_info" {
+			t.Error(r.URL.Path)
+		}
+		fmt.Fprint(w, `{"SaveAudio":{}}`)
+	}))
+	defer server.Close()
+	a.comfy.draft.URL = server.URL
+	if err := tt.Click("保存配置"); err != nil {
+		t.Fatal(err)
+	}
+	engine := comfySpeech{dataRoot: a.dataRoot}
+	if err := engine.probe(context.Background()); err != nil || engine.base != server.URL || engine.stop != nil {
+		t.Fatal("saved service not used", err)
+	}
+	a.comfy.draft.URL = "https://example.org"
+	if err := tt.Click("保存配置"); err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := readComfy(a.dataRoot); err != nil || saved.URL != server.URL || a.comfy.err == nil {
+		t.Fatal("invalid service replaced saved engine", saved, err)
+	}
+	install := comfyInstallation{Mode: "local", Dir: t.TempDir()}
+	storageFixture(t, install.Dir, "ComfyUI/main.py", "")
+	storageFixture(t, install.Dir, "python_embeded/python.exe", "")
+	install.detect()
+	if err := install.save(a.dataRoot); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestStudioSpeechModels(t *testing.T) {
 	t.Run("selector", func(t *testing.T) {

@@ -2,16 +2,181 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/mygo-native-ui/ui/waveform"
 )
+
+func TestStudioPanelResize(t *testing.T) {
+	a := nativeForTest(t)
+	a.mediaPath, a.duration = "interview.mp4", 12
+	a.production.peaks = make([]waveform.Peak, 64)
+	tt := settled(a.view, 1600, 960)
+	for page := 1; page <= 4; page++ {
+		a.studioPage = page
+		tt.Frame()
+		center := func() ui.Rect {
+			r, ok := tt.Find(locales.StudioMonitor())
+			if page == 3 {
+				r, ok = tt.Find("Node graph")
+			}
+			if !ok {
+				t.Fatal("missing center pane", page)
+			}
+			return r
+		}
+		drag := func(x, y, dx, dy float32) {
+			tt.Press(x, y)
+			tt.Move(x+dx, y+dy)
+			tt.Release(x+dx, y+dy)
+			tt.Advance(time.Second)
+		}
+		r := center()
+		drag(r.X-4, r.Y+r.H/2, 48, 0)
+		if center().X < r.X+40 {
+			t.Fatal("left divider", page, r, center())
+		}
+		r = center()
+		drag(r.X+r.W+4, r.Y+r.H/2, -48, 0)
+		if center().W > r.W-40 {
+			t.Fatal("right divider", page, r, center())
+		}
+		if page <= 2 {
+			r = center()
+			drag(r.X+r.W/2, r.Y+r.H+4, 0, -46)
+			if center().H > r.H-40 {
+				t.Fatal("bottom divider", page, r, center())
+			}
+		}
+		r = center()
+		tt.SetSize(1360, 640)
+		captureRedesign(t, tt, fmt.Sprintf("compact%d", page))
+		tt.SetSize(1600, 960)
+		if center() != r {
+			t.Fatal("resize lost proportions", page)
+		}
+		captureRedesign(t, tt, fmt.Sprintf("studio%d", page))
+	}
+	saved, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
+	if err != nil || saved.StudioPanes != a.settings.StudioPanes {
+		t.Fatal("workspace sizes did not survive save", err)
+	}
+}
+
+func TestStudioTimelineZoom(t *testing.T) {
+	a := nativeForTest(t)
+	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 120, 1
+	tt := ui.NewTester(a.view, 1400, 880)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	ruler := func() ui.Rect {
+		r, ok := tt.Find("Playhead")
+		if !ok {
+			t.Fatal("missing ruler")
+		}
+		return r
+	}
+	r := ruler()
+	x, y := r.X+420, r.Y+5
+	tt.ClickAt(x, y)
+	at := a.production.playhead
+	span := func() int64 {
+		tt.ClickAt(x+100, y)
+		end := a.production.playhead
+		tt.ClickAt(x, y)
+		return (end-a.production.playhead).Milliseconds()
+	}
+	initial := span()
+	for _, mod := range []ui.Modifiers{ui.Cmd, ui.Alt} {
+		tt.HoldModifiers(mod)
+		tt.Scroll(x, y+100, 0, -300)
+		tt.HoldModifiers(0)
+		if d := span(); d <= 0 || d >= initial {
+			t.Fatalf("wheel did not zoom: %d -> %d, %v", initial, d, a.production.edit)
+		}
+		tt.ClickAt(x, y)
+		if d := (a.production.playhead - at).Milliseconds(); d < -1 || d > 1 {
+			t.Fatalf("pointer moved by %d ms", d)
+		}
+		tt.Key(ui.Cmd, ui.Key0)
+		if span() != initial || a.production.playhead != at {
+			t.Fatal("fit did not restore view", r, ruler())
+		}
+	}
+	tt.Key(ui.Cmd, ui.KeyEqual)
+	if span() >= initial || len(a.production.undo) != 0 {
+		t.Fatal("keyboard zoom failed or edited the sequence")
+	}
+	tt.Key(ui.Cmd, ui.KeyMinus)
+	if span() != initial {
+		t.Fatal("zoom out did not restore scale")
+	}
+	captureRedesign(t, tt, "timeline")
+}
+
+func TestStudioPackedTrackDrag(t *testing.T) {
+	a := nativeForTest(t)
+	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 12, 1
+	tt := settled(a.view, 1400, 880)
+	p := &a.production
+	p.clips = p.speechCut([]subtitle.Cue{{StartMs: 0, EndMs: 3000}, {StartMs: 5000, EndMs: 8000}})
+	p.commitSequence()
+	tt.Frame()
+	r, _ := tt.Find("Playhead")
+	for i := range 2 {
+		x, y := r.X+100, r.Y+r.H+56*float32(i+1)+26
+		tt.Press(x, y)
+		tt.Move(x+250, y)
+		tt.Release(x+250, y)
+		tt.Frame()
+		cl := p.node("cut").Clips
+		if cl[i].Start != 3000 || cl[i+2].Start != 0 || cl[i+2].In != 5000 {
+			t.Fatalf("packed track silently reverted: %+v", cl)
+		}
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if p.clips[0].Start != 3*time.Second || p.clips[1].Start != 0 {
+		t.Fatal("one drag must be one independent undo")
+	}
+}
+
+func TestStudioMediaDrag(t *testing.T) {
+	a := nativeForTest(t)
+	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 12, 1
+	tt := settled(a.view, 1400, 880)
+	p := &a.production
+	m := p.source(0)
+	m.video, m.audio, m.length = true, true, 12000
+	m.wave = ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 256, 64)))
+	m.frames = []*ui.Bitmap{m.wave}
+	p.updateClipSources()
+	tt.Frame()
+	r, _ := tt.Find("Playhead")
+	for i, dy := range []float32{-56, 56} {
+		x, y := r.X+150, r.Y+r.H+56*float32(i+1)+38
+		tt.Press(x, y)
+		tt.Move(x+40, y+dy/2)
+		tt.Move(x+90, y+dy)
+		tt.Release(x+90, y+dy)
+		tt.Frame()
+		cl := p.node("cut").Clips[i]
+		if cl.Start <= 0 || cl.Track != i*3 {
+			t.Errorf("media drag %d not committed: %+v", i, cl)
+		}
+	}
+}
 
 func TestStudioEditingGestures(t *testing.T) {
 	inLocale(t, "en", func() {
@@ -136,6 +301,18 @@ func TestStudioSequence(t *testing.T) {
 		{Track: 2, Start: 300, Length: 1800},
 	}}
 	in := workflowInput{Nodes: []flowNode{{ID: "src", Kind: "media", Path: src}, n}, Targets: []string{"seq"}, OutputDir: dir, Execute: true}
+	proxy, err := s.renderProxy(ctx, dir, []string{src}, n.Clips)
+	if err != nil || len(proxy.Streams) != 2 {
+		t.Fatal("preview", err, proxy)
+	}
+	// Independent video and sound offsets must be audible and visible in
+	// the monitor before the user exports anything.
+	for _, at := range []string{"0.1", "0.7"} {
+		samples, err := jobs.CommandContext(ctx, ff, "-v", "error", "-ss", at, "-i", filepath.Join(dir, "preview.mp4"), "-t", "0.1", "-f", "s16le", "-").Output()
+		if err != nil || len(samples) == 0 || slices.ContainsFunc(samples, func(v byte) bool { return v != 0 }) != (at == "0.7") {
+			t.Fatal("preview audio position", at, err)
+		}
+	}
 	_, out, err := s.runWorkflow(ctx, nil, in)
 	if err != nil {
 		t.Fatal(err)

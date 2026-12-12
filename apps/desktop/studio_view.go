@@ -53,14 +53,8 @@ func studioHeading(c *ui.Context, title, image string) {
 	})
 }
 
-func studioPane(c *ui.Context, look studio, width float32, body func()) {
-	col := ui.Column(c).Background(look.panel).Radius(em(c, 10)).MinWidth(0).MinHeight(0).Clip()
-	if width == 0 {
-		col.Grow(1)
-	} else {
-		col.Width(width).Shrink(0)
-	}
-	col.Children(body)
+func studioPane(c *ui.Context, look studio, body func()) ui.Element {
+	return ui.Column(c).Fill().Background(look.panel).Radius(em(c, 10)).MinWidth(0).MinHeight(0).Clip().Children(body)
 }
 
 func studioScroll(c *ui.Context, body func()) {
@@ -109,75 +103,149 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 	p := &a.production
 	w, h := c.Size()
 	gap := em(c, 8)
+	page := a.studioPage
+	prefs := &a.settings.StudioPanes[page-1]
 	side := max(em(c, 256), min(em(c, 352), w*.22))
-	ui.Column(c.Key(a.studioPage)).Grow(1).MinHeight(0).Gap(gap).Padding(gap, gap, 0, gap).Children(func() {
-		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Gap(gap).Children(func() {
+	leftDefault := [...]float32{0, min(w*.24, em(c, 392)), min(w*.30, em(c, 480)), min(w*.17, em(c, 232)), side}[page]
+	leftMin := em(c, [...]float32{0, 224, 288, 180, 196}[page])
+	middleMin, rightMin := em(c, 320), em(c, 256)
+	hideLibrary := page == 3 && w < em(c, 1200)
+	if hideLibrary {
+		leftMin, leftDefault, middleMin = -gap, -gap, em(c, 448)
+	}
+	inner := w - 4*gap
+	height := h - em(c, toolbarSize+32) - workspaceBarHeight(c) - 2 - gap
+	// Only write on a divider gesture. Temporary viewport limits never
+	// replace the preferred sizes, and the two sidebars stay independent.
+	size := func(saved, fallback, room, floor, ceiling float32) float32 {
+		if saved > 0 {
+			fallback = saved * room
+		}
+		return min(max(floor, fallback), max(floor, ceiling))
+	}
+	left := size(prefs.Left, leftDefault, w, leftMin, inner-middleMin-rightMin)
+	if hideLibrary {
+		left = -gap
+	}
+	right := size(prefs.Right, side, w, rightMin, inner-left-middleMin)
+	save := func(dst *float32, value, room, reset float32) {
+		*dst = value / max(1, room)
+		if value == reset {
+			*dst = 0
+		}
+		a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+	}
+	bottomMin, bottomDefault := em(c, 224), em(c, 336)
+	if h < em(c, 760) {
+		bottomDefault = em(c, 260)
+	}
+	if page == 2 {
+		bottomMin, bottomDefault = em(c, 92), em(c, 140)
+		if h < em(c, 760) {
+			bottomDefault = em(c, 100)
+		}
+		a.prepareWave()
+	}
+	bottom := size(prefs.Bottom, bottomDefault, height, bottomMin, height-gap-em(c, 208))
+	leftPane := func() {
+		studioPane(c, look, func() {
+			switch page {
+			case 1:
+				a.assetPool(c, look)
+			case 2:
+				a.dialogueView(c, look)
+			case 3:
+				a.nodeLibrary(c)
+			case 4:
+				a.deliveryTargets(c, look)
+			}
+		})
+	}
+	center := func() {
+		width := inner - left - right
+		if page == 3 {
+			studioPane(c, look, func() { a.graphView(c, width, height-em(c, 52)) })
+		} else {
+			a.monitor(c, look, width, page < 3 && height-bottom-gap < em(c, 360))
+		}
+	}
+	inspector := func() {
+		studioPane(c, look, func() {
 			switch a.studioPage {
 			case 1:
-				pool := max(em(c, 208), min(w*.24, em(c, 392)))
-				studioPane(c, look, pool, func() { a.assetPool(c, look) })
-				a.monitor(c, look, w-pool-side-4*gap)
-				studioPane(c, look, side, func() { studioScroll(c, func() { a.clipInspector(c) }) })
+				studioScroll(c, func() { a.clipInspector(c) })
 			case 2:
-				lines := min(w*.30, em(c, 480))
-				studioPane(c, look, lines, func() { a.dialogueView(c, look) })
-				a.monitor(c, look, w-lines-side-4*gap)
-				studioPane(c, look, side, func() { studioScroll(c, func() { a.voiceInspector(c) }) })
+				studioScroll(c, func() { a.voiceInspector(c) })
 			case 3:
-				library := min(w*.17, em(c, 232))
-				if w >= em(c, 1200) {
-					studioPane(c, look, library, func() { a.nodeLibrary(c) })
-				} else {
-					library = -gap
-				}
-				studioPane(c, look, 0, func() { a.graphView(c, w-library-side-4*gap, h-em(c, 156)-workspaceBarHeight(c)) })
 				opts := make([]option, 0, len(p.graph.Nodes))
 				for _, n := range p.graph.Nodes {
 					opts = append(opts, option{n.ID, kindLabel(n.Kind) + "  " + n.ID})
 				}
-				studioPane(c, look, side, func() {
-					studioScroll(c.Key(p.selected), func() {
-						if n := p.node(p.selected); n != nil {
-							a.nodeInspector(c, n, opts)
-						}
-						separator(c).Height(1)
-						a.outputControls(c, opts)
-					})
+				studioScroll(c.Key(p.selected), func() {
+					if n := p.node(p.selected); n != nil {
+						a.nodeInspector(c, n, opts)
+					}
+					separator(c).Height(1)
+					a.outputControls(c, opts)
 				})
 			case 4:
-				studioPane(c, look, side, func() { a.deliveryTargets(c, look) })
-				a.monitor(c, look, w-side*2-4*gap)
-				studioPane(c, look, side, func() {
-					studioScroll(c, func() {
-						studioHeading(c, locales.StudioDestination(), "file-down")
-						a.outputControls(c, nil)
-						separator(c).Height(1)
-						a.planView(c)
-						if len(p.files) > 0 {
-							studioHeading(c, locales.StudioResults(), "folder-open")
-							for _, n := range p.graph.Nodes {
-								if path := p.files[n.ID]; path != "" && n.Kind != "media" && n.Kind != "subtitles" {
-									if info, ok := p.resultInfo[n.ID]; ok {
-										iconButton(c, filepath.Base(path), "play").OnClick(func() { a.showStudioMedia(n.ID, path, info) })
-									} else {
-										elidedText(c, filepath.Base(path)).Tooltip(path)
-									}
+				studioScroll(c, func() {
+					studioHeading(c, locales.StudioDestination(), "file-down")
+					a.outputControls(c, nil)
+					separator(c).Height(1)
+					a.planView(c)
+					if len(p.files) > 0 {
+						studioHeading(c, locales.StudioResults(), "folder-open")
+						for _, n := range p.graph.Nodes {
+							if path := p.files[n.ID]; path != "" && n.Kind != "media" && n.Kind != "subtitles" {
+								if info, ok := p.resultInfo[n.ID]; ok {
+									iconButton(c, filepath.Base(path), "play").OnClick(func() { a.showStudioMedia(n.ID, path, info) })
+								} else {
+									elidedText(c, filepath.Base(path)).Tooltip(path)
 								}
 							}
 						}
-					})
+					}
 				})
 			}
 		})
-		if a.studioPage == 1 {
-			a.sequenceView(c, look, w, h)
-		} else if a.studioPage == 2 {
-			a.voiceStrip(c, look)
+	}
+	main := func() {
+		ui.Split(c, &right, center, inspector).SplitSecond().SplitGap(gap).SplitReset(side).
+			SplitLimits(ui.SplitLimits{FirstMin: middleMin, SecondMin: rightMin}).Fill().
+			OnChange(func() { save(&prefs.Right, right, w, side) })
+	}
+	top := func() {
+		if hideLibrary {
+			main()
+			return
 		}
+		ui.Split(c, &left, leftPane, main).SplitGap(gap).SplitReset(leftDefault).
+			SplitLimits(ui.SplitLimits{FirstMin: leftMin, SecondMin: middleMin + right + gap}).Fill().
+			OnChange(func() { save(&prefs.Left, left, w, leftDefault) })
+	}
+	ui.Column(c.Key(page)).Grow(1).MinHeight(0).Padding(gap, gap, 0, gap).Children(func() {
+		if page != 1 && (page != 2 || len(p.peaks) == 0) {
+			top()
+			return
+		}
+		ui.SplitVertical(c, &bottom, top, func() {
+			if page == 1 {
+				a.sequenceView(c, look, w, h, bottom)
+			} else {
+				a.voiceStrip(c, look)
+			}
+		}).SplitSecond().SplitGap(gap).SplitReset(bottomDefault).
+			SplitLimits(ui.SplitLimits{FirstMin: em(c, 208), SecondMin: bottomMin}).Fill().
+			OnChange(func() { save(&prefs.Bottom, bottom, height, bottomDefault) })
 	})
 }
 
 func (p *productionState) closeMonitor() {
+	if p.proxyCancel != nil {
+		p.proxyCancel()
+		p.proxyCancel = nil
+	}
 	if p.waveCancel != nil {
 		p.waveCancel()
 		p.waveCancel = nil
@@ -192,6 +260,7 @@ func (p *productionState) closeMonitor() {
 	}
 	p.monitorPlayer = nil
 	p.monitorID, p.monitorPath = "", ""
+	p.releaseProxy()
 }
 
 // In a multi-output delivery the last selected result is the user's
@@ -276,10 +345,10 @@ func (p *productionState) toggleMonitor() {
 	m.Play()
 }
 
-func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
+func (a *NativeApp) monitor(c *ui.Context, look studio, width float32, short bool) {
 	p := &a.production
-	studioPane(c, look, 0, func() {
-		if _, h := c.Size(); h < em(c, 760) && p.monitorPlayer == nil {
+	studioPane(c, look, func() {
+		if _, h := c.Size(); (short || h < em(c, 760)) && p.monitorPlayer == nil && p.proxyCancel == nil {
 			a.playerSurface(c)
 			if a.playerCodec == nil {
 				a.compactTransport(c, width)
@@ -287,9 +356,15 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 			return
 		}
 		ui.Row(c).Height(em(c, 40)).Shrink(0).PaddingX(em(c, 16)).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
-			if p.monitorPlayer != nil {
+			if p.proxyCancel != nil {
+				studioHeading(c, locales.StudioPreviewBuilding(), "clapperboard")
+			} else if p.monitorPlayer != nil {
 				toolIcon(c, locales.StudioMonitor(), "skip-back").OnClick(p.closeMonitor)
-				elidedText(c, filepath.Base(p.monitorPath)).Grow(1).MinWidth(0).Tooltip(p.monitorPath)
+				if p.proxyDir != "" {
+					muted(c, locales.StudioPreview())
+				} else {
+					elidedText(c, filepath.Base(p.monitorPath)).Grow(1).MinWidth(0).Tooltip(p.monitorPath)
+				}
 			} else {
 				studioHeading(c, locales.StudioMonitor(), "eye")
 			}
@@ -321,7 +396,7 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 			return
 		}
 		ui.Column(c).Grow(1).MinHeight(0).Children(func() { a.playerViewAtWidth(c, width) })
-	})
+	}).Role(ui.RoleGroup).Label(locales.StudioMonitor())
 }
 
 func (a *NativeApp) outputControls(c *ui.Context, opts []option) {
@@ -516,6 +591,11 @@ func (a *NativeApp) speechControls(c *ui.Context, n *flowNode) {
 	ui.Row(c).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
 		muted(c, locales.StudioSpeechModel())
 		ui.Box(c).Grow(1)
+		if strings.HasPrefix(model, "comfy:") || model == qwenLarge || model == qwenSmall {
+			toolIcon(c, "ComfyUI", "settings").OnClick(func() {
+				a.settingsTab, a.settingsOpen = comfyTab, true
+			})
+		}
 		if present, known := a.speechModels.files[model]; known {
 			if present {
 				muted(c, locales.StudioFilesFound())

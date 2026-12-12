@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
@@ -22,6 +24,37 @@ func storageFixture(t *testing.T, root, name, text string) string {
 		t.Fatal(err)
 	}
 	return p
+}
+
+func TestStorageRedirectedRoot(t *testing.T) {
+	target := t.TempDir()
+	root := filepath.Join(t.TempDir(), "OneSub")
+	link := func(path string) {
+		t.Helper()
+		if runtime.GOOS == "windows" {
+			if out, err := exec.Command("cmd.exe", "/d", "/c", "mklink", "/J", path, target).CombinedOutput(); err != nil {
+				t.Fatalf("create junction: %v %s", err, out)
+			}
+		} else if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link(root)
+	storageFixture(t, target, "logs/session.log", "log")
+	storageFixture(t, target, "projects/current.onesub/project.json", `{"schema":2,"id":"current"}`)
+	storageFixture(t, target, "projects/current.onesub/project.sqlite", "db")
+	for _, base := range []string{root, target} {
+		groups, err := scanStorage(context.Background(), root, nil, []string{filepath.Join(base, "projects/current.onesub")})
+		if err != nil || groups["logs"].Bytes != 3 || len(groups["projects"].Items) != 0 {
+			t.Fatal(groups, err)
+		}
+	}
+	storageFixture(t, target, "worker/keep", "not a cache")
+	link(filepath.Join(target, "cache"))
+	groups, err := scanStorage(context.Background(), root, nil, nil)
+	if err == nil || len(groups["worker"].Items) != 0 {
+		t.Fatal("nested junction must not be trusted", groups, err)
+	}
 }
 
 func TestStorageInventoryProtectsUserFilesAndActiveProjects(t *testing.T) {

@@ -7,29 +7,53 @@
 +	Gain   float64
  	Name   string
  	Track  int
-@@ -38,4 +40,8 @@
+@@ -38,4 +40,13 @@
  // going on. Keep it in the app's state, one for each timeline.
  type State struct {
-+	ZoomLabel string
-+	Content   func(*ui.Context, Clip, float32, float32)
-+	Tools     func(*ui.Context)
-+	Palette   []ui.Color
++	LaneHeight     float32
++	ResolveOverlap func([]Clip, int, Clip, bool)
++	TargetTrack    func(int, int) int
++	ZoomLabel      string
++	ZoomHint       string
++	Viewport       float32
++	Content        func(*ui.Context, Clip, float32, float32)
++	Tools          func(*ui.Context)
++	Palette        []ui.Color
  	// zoom is DIPs a second, 0 before the first frame sets it.
  	zoom float64
-@@ -79,5 +85,5 @@
+@@ -79,5 +90,5 @@
  
  // split splits clip i at t, when t is inside it.
 -func split(clips *[]Clip, i int, t time.Duration) bool {
 +func Split(clips *[]Clip, i int, t time.Duration) bool {
  	cl := (*clips)[i]
  	if t <= cl.Start+minLength/2 || t >= cl.End()-minLength/2 {
-@@ -104,4 +110,15 @@
+@@ -104,4 +115,34 @@
  // View creates the timeline of *clips on tracks, the playhead at
  // *playhead.
 +func (s *State) Select(index int) { s.chosen = index + 1 }
 +func (s *State) Dragging() bool   { return s.drag.on }
 +func (s *State) Fit(width float32, end time.Duration) {
++	s.scroll.X = 0
 +	s.zoom = min(512, max(0.0001, float64(width)/max(5, end.Seconds()*1.1)))
++}
++
++// Keep the time under the pointer stationary, not the left edge of the cut.
++func (s *State) zoomAt(z float64, x float32) {
++	if s.drag.on || s.zoom <= 0 {
++		return
++	}
++	z = min(2000, max(0.0001, z))
++	s.scroll.X = max(0, float32(float64(s.scroll.X+x)*z/s.zoom)-x)
++	s.zoom = z
++}
++
++func (s *State) ZoomBy(factor float64, at time.Duration) {
++	x := float32(at.Seconds()*s.zoom) - s.scroll.X
++	if x <= 0 || x >= s.Viewport {
++		x = s.Viewport / 2
++	}
++	s.zoomAt(s.zoom*factor, x)
 +}
 +func (s *State) hue(i int) ui.Color {
 +	if i < len(s.Palette) {
@@ -39,21 +63,24 @@
 +}
  func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *time.Duration) ui.Element {
  	t := c.Theme()
-@@ -112,5 +129,5 @@
+@@ -112,5 +153,8 @@
  	}
  	end = max(end, *playhead) + 20*time.Second
 -	laneH, ruler, nameW := t.Space(14), t.Space(9), t.Space(30)
 +	laneH, ruler, nameW := t.Space(14), t.Space(9), max(t.Space(30), t.FontSize*8)
++	if s.LaneHeight > 0 {
++		laneH = s.LaneHeight
++	}
  	root := ui.Column(c).Gap(t.Space(2))
  	if s.changed {
-@@ -121,5 +138,5 @@
+@@ -121,5 +165,5 @@
  		switch {
  		case root.Shortcut(0, ui.KeyS):
 -			if split(clips, i, *playhead) {
 +			if Split(clips, i, *playhead) {
  				s.changed = true
  			}
-@@ -133,8 +150,12 @@
+@@ -133,9 +177,13 @@
  		ui.Row(c).Gap(t.Space(3)).AlignItems(ui.Center).Children(func() {
  			ui.Text(c, Clock(*playhead)).Font("monospace").FontSize(t.FontSize + 2)
 +			if s.Tools != nil {
@@ -64,26 +91,51 @@
 -			ui.Text(c, "Zoom").FontSize(t.FontSize - 1).TextColor(t.TextMuted)
 -			z := math.Log2(max(s.zoom, 1))
 -			if ui.Slider(c, &z, 2, 9).Width(t.Space(40)).Label("Zoom").Changed() {
+-				s.zoom = math.Exp2(z)
 +			ui.Text(c, s.ZoomLabel).FontSize(t.FontSize - 1).TextColor(t.TextMuted)
 +			z := math.Log2(max(s.zoom, 0.0001))
-+			if ui.Slider(c, &z, -13, 9).Width(t.Space(40)).Label(s.ZoomLabel).Changed() {
- 				s.zoom = math.Exp2(z)
++			if ui.Slider(c, &z, -13, math.Log2(2000)).Width(t.Space(40)).Label(s.ZoomLabel).Tooltip(s.ZoomHint).Changed() {
++				s.ZoomBy(math.Exp2(z)/s.zoom, *playhead)
  			}
-@@ -145,5 +166,5 @@
+ 		})
+@@ -145,5 +193,5 @@
  				for i, name := range tracks {
  					ui.Row(c.Key(i)).Height(laneH).PaddingX(t.Space(3)).AlignItems(ui.Center).Children(func() {
 -						ui.Box(c).Size(t.Space(2), t.Space(2)).Radius(t.Space(1)).Background(hue(i))
 +						ui.Box(c).Size(t.Space(2), t.Space(2)).Radius(t.Space(1)).Background(s.hue(i))
  						ui.Text(c, name).FontSize(t.FontSize - 1).PaddingStart(t.Space(2)).SingleLine().Shrink(1)
  					})
-@@ -207,5 +228,5 @@
+@@ -152,4 +200,15 @@
+ 			ui.Divider(c).Vertical().AlignSelf(ui.Stretch)
+ 			sc := ui.ScrollHorizontal(c).Grow(1).Shrink(1).TrackScroll(&s.scroll)
++			sc.HandleInput(func(ev ui.InputEvent) bool {
++				switch {
++				case ev.Kind == ui.InputZoom:
++					s.zoomAt(s.zoom*float64(ev.Scale), ev.X)
++				case ev.Kind == ui.InputScroll && ev.Mods&(ui.Cmd|ui.Alt) != 0:
++					s.zoomAt(s.zoom*math.Exp2(-float64(ev.DY)/300), ev.X)
++				default:
++					return false
++				}
++				return true
++			})
+ 			if w := sc.LayoutBounds().W; s.zoom == 0 && w > 0 {
+ 				s.zoom = float64(w) / end.Seconds()
+@@ -171,5 +230,5 @@
+ 						p.Line(r.X, y, r.X+r.W, y, 1, t.Border)
+ 					}
+-					grid(p, t, r, end, zoom, ruler)
++					grid(p, t, r, end, zoom, ruler, s.scroll.X, s.Viewport)
+ 				})
+ 				box.DrawOver(func(p *ui.Painter, r ui.Rect) {
+@@ -207,5 +266,5 @@
  	x := float32(cl.Start.Seconds()) * zoom
  	w := max(4, float32(cl.Length.Seconds())*zoom)
 -	color := hue(cl.Track)
 +	color := s.hue(cl.Track)
  	el := ui.Box(c).Absolute().Left(x).Top(ruler+float32(cl.Track)*laneH+t.Space(1.5)).Size(w, laneH-t.Space(3)).
  		Radius(t.Space(1.5)).Background(color.Alpha(0.85)).Clip().Cursor(ui.CursorGrab).Role(ui.RoleButton).Label(cl.Name).Focusable()
-@@ -221,9 +242,13 @@
+@@ -221,9 +280,13 @@
  	s.end(clips, el)
  	el.Children(func() {
 -		ui.Column(c).Padding(t.Space(1.5), t.Space(2.5)).Gap(t.Space(0.5)).Children(func() {
@@ -102,6 +154,42 @@
 +		}
  		grip := min(t.Space(2.5), w/3)
  		for k, pt := range []part{head, tail} {
+@@ -298,4 +361,7 @@
+ 		cl.Start = max(0, start)
+ 		cl.Track = max(0, min(tracks-1, from.Track+int(math.Round(float64(s.drag.dy/laneH)))))
++		if s.TargetTrack != nil {
++			cl.Track = s.TargetTrack(from.Track, cl.Track)
++		}
+ 	case head:
+ 		start := from.Start + delta
+@@ -327,5 +393,9 @@
+ 	if _, _, ok := e.DragEnded(); ok && s.drag.on {
+ 		if s.drag.clip < len(*clips) && overlaps(*clips, s.drag.clip) {
+-			(*clips)[s.drag.clip] = s.drag.from
++			if s.ResolveOverlap != nil {
++				s.ResolveOverlap(*clips, s.drag.clip, s.drag.from, s.drag.part == body)
++			} else {
++				(*clips)[s.drag.clip] = s.drag.from
++			}
+ 		}
+ 		s.drag = drag{}
+@@ -342,5 +412,5 @@
+ // grid draws the ruler of times above the lanes of r, at zoom DIPs a
+ // second, a label at least 80 DIPs from the next.
+-func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler float32) {
++func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler, offset, width float32) {
+ 	steps := []float64{0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600}
+ 	step := steps[len(steps)-1]
+@@ -353,5 +423,8 @@
+ 	minor := step / 5
+ 	p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: ruler}, t.Surface, 0)
+-	for k := 0; float64(k)*minor <= end.Seconds(); k++ {
++	// Draw only visible ticks, even on a feature-length sequence at frame scale.
++	first := max(0, int(float64(offset/zoom)/minor)-5)
++	last := min(end.Seconds(), float64((offset+width+160)/zoom))
++	for k := first; float64(k)*minor <= last; k++ {
+ 		sec := float64(k) * minor
+ 		x := r.X + float32(sec)*zoom
 --- a/ui/nodegraph/nodegraph.go
 +++ b/ui/nodegraph/nodegraph.go
 @@ -100,4 +100,5 @@

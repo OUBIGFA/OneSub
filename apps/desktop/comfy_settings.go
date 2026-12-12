@@ -1,0 +1,247 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+const comfyTab = 8
+const defaultComfyURL = "http://127.0.0.1:8188"
+
+type comfyForm struct {
+	draft   comfyInstallation
+	loaded  bool
+	mode    int
+	message string
+	err     error
+	cancel  context.CancelFunc
+}
+
+func comfyFile(data string) string {
+	return filepath.Join(data, "models", "comfyui", "engine.json")
+}
+
+func readComfy(data string) (comfyInstallation, error) {
+	conf := comfyInstallation{URL: defaultComfyURL, Mode: "local"}
+	raw, err := os.ReadFile(comfyFile(data))
+	if os.IsNotExist(err) {
+		conf.Mode = "server"
+		return conf, nil
+	}
+	if err != nil {
+		return conf, err
+	}
+	err = json.Unmarshal(raw, &conf)
+	if conf.Dir == "" && conf.Main != "" {
+		conf.Dir = filepath.Dir(conf.Main)
+	}
+	return conf, err
+}
+
+func (v *comfyInstallation) detect() {
+	dir := strings.TrimSpace(v.Dir)
+	if !filepath.IsAbs(dir) {
+		return
+	}
+	first := func(names ...string) string {
+		for _, name := range names {
+			path := filepath.Join(dir, filepath.FromSlash(name))
+			if st, err := os.Stat(path); err == nil && st.Mode().IsRegular() {
+				return path
+			}
+		}
+		return ""
+	}
+	v.Main = first("main.py", "ComfyUI/main.py", "resources/ComfyUI/main.py", "APP/resources/ComfyUI/main.py")
+	v.Python = first(".venv/Scripts/python.exe", "venv/Scripts/python.exe", "python_embeded/python.exe", "_data/.venv/Scripts/python.exe", "../python_embeded/python.exe", "../_data/.venv/Scripts/python.exe", "../../../_data/.venv/Scripts/python.exe")
+}
+
+func (v *comfyInstallation) validate() error {
+	for _, path := range []*string{&v.Dir, &v.Python, &v.Main, &v.Models, &v.Nodes, &v.Templates} {
+		*path = strings.Trim(strings.TrimSpace(*path), `"`)
+	}
+	if v.Mode == "server" {
+		v.URL = strings.TrimRight(strings.TrimSpace(v.URL), "/")
+		u, err := url.Parse(v.URL)
+		if err != nil || u.Scheme != "http" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || !net.ParseIP(u.Hostname()).IsLoopback() {
+			return errors.New(locales.ComfyURLInvalid())
+		}
+	} else if v.Mode == "local" {
+		for _, path := range []string{v.Main, v.Python} {
+			info, err := os.Stat(path)
+			if !filepath.IsAbs(path) || err != nil || !info.Mode().IsRegular() {
+				return fmt.Errorf("%s: %s", locales.ComfyRuntimeMissing(), path)
+			}
+		}
+	} else {
+		return errors.New(locales.ComfyRuntimeMissing())
+	}
+	dirs := []string{v.Templates}
+	if v.Mode == "local" {
+		dirs = append(dirs, v.Dir, v.Models, v.Nodes)
+	}
+	for _, path := range dirs {
+		if path == "" {
+			continue
+		}
+		st, err := os.Stat(path)
+		if !filepath.IsAbs(path) || err != nil || !st.IsDir() || strings.ContainsAny(path, "\r\n") {
+			return fmt.Errorf("%s: %s", locales.ComfyFolderMissing(), path)
+		}
+	}
+	return nil
+}
+
+func (v comfyInstallation) save(data string) error {
+	if err := v.validate(); err != nil {
+		return err
+	}
+	path := comfyFile(data)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return subtitle.Replace(path, raw)
+}
+
+func (a *NativeApp) testComfy(v comfyInstallation) {
+	f := &a.comfy
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	f.cancel, f.err, f.message = cancel, nil, locales.ComfyChecking()
+	win, data := a.win, a.dataRoot
+	go func() {
+		defer cancel()
+		engine := comfySpeech{dataRoot: data}
+		err := engine.connect(ctx, v)
+		if engine.stop != nil {
+			engine.stop()
+		}
+		win.Update(func() {
+			f.cancel, f.err, f.message = nil, err, ""
+			if err == nil {
+				f.message = fmt.Sprintf("%s · %d", locales.ComfyDetected(), len(engine.nodes))
+				for _, name := range []string{"AILab_Qwen3TTSCustomVoice_Advanced", "SaveAudio"} {
+					if node, ok := engine.nodes[name]; !ok || node.API {
+						f.err = fmt.Errorf("%s: %s", locales.ComfyMissingNode(), name)
+						break
+					}
+				}
+			}
+		})
+	}()
+}
+
+func (a *NativeApp) comfySettings(c *ui.Context) {
+	if a.settingsTab != comfyTab {
+		return
+	}
+	f := &a.comfy
+	if !f.loaded {
+		f.draft, f.err = readComfy(a.dataRoot)
+		f.loaded = true
+		if f.draft.Mode == "server" {
+			f.mode = 1
+		}
+		if _, err := os.Stat(comfyFile(a.dataRoot)); os.IsNotExist(err) {
+			f.mode, f.draft.Mode = 0, "local"
+		}
+	}
+	v := &f.draft
+	busy := a.busy || f.cancel != nil
+	clear := func() { f.err, f.message = nil, "" }
+	ui.Row(c).AlignItems(ui.Center).Gap(em(c, 24)).Children(func() {
+		designHeading(c, "ComfyUI", headingSize, 2)
+		lobeTabs(c, &f.mode, locales.ComfyLocal(), locales.ComfyServer()).Disabled(busy).OnChange(func() {
+			v.Mode = []string{"local", "server"}[f.mode]
+			clear()
+		})
+	})
+	field := func(label string, value *string, folder bool) {
+		ui.Row(c.Key(label)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, label).Width(em(c, 148)).Shrink(0)
+			changed := func() {
+				clear()
+				if value == &v.Dir {
+					v.detect()
+				}
+			}
+			lobeTextInput(c, value).MinWidth(0).Grow(1).Label(label).Disabled(busy).OnChange(changed)
+			if value != &v.URL {
+				toolIcon(c, locales.StudioPick()+" · "+label, "folder-open").Disabled(busy).OnClick(func() {
+					a.run(label, func(context.Context) (func(), error) {
+						paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: label, Directory: folder})
+						if err != nil || len(paths) == 0 {
+							return nil, err
+						}
+						return func() { *value = paths[0]; changed() }, nil
+					})
+				})
+			}
+		})
+	}
+	settingsSurface(c, func() {
+		if f.mode == 0 {
+			field(locales.ComfyDir(), &v.Dir, true)
+			field("main.py", &v.Main, false)
+			field("Python", &v.Python, false)
+		} else {
+			field(locales.ComfyAddress(), &v.URL, false)
+		}
+		separator(c)
+		ui.Text(c, locales.ComfyReuse()).FontWeight(600)
+		if f.mode == 0 {
+			field(locales.ComfyModels(), &v.Models, true)
+			field(locales.ComfyNodes(), &v.Nodes, true)
+			muted(c, locales.ComfyTrust()).Wrap()
+		}
+		field(locales.ComfyTemplates(), &v.Templates, true)
+	}).Gap(em(c, 8)).MinHeight(em(c, 352))
+	ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+		status := f.message
+		if status == "" {
+			status = locales.ComfyIdle()
+			if f.mode == 1 {
+				status = locales.ComfyServerNote()
+			}
+		}
+		if os.Getenv("ONESUB_COMFY_URL") != "" {
+			status = locales.ComfyOverride()
+		}
+		if f.err != nil {
+			status = f.err.Error()
+		}
+		text := elidedText(c, status).MinWidth(0).Grow(1).Tooltip(status)
+		if f.err != nil {
+			text.TextColor(c.Theme().Danger)
+		}
+		if f.cancel != nil {
+			lobeButton(c, locales.ActionCancel()).OnClick(f.cancel)
+		} else {
+			lobeButton(c, locales.ComfyTest()).Disabled(busy).OnClick(func() { a.testComfy(*v) })
+		}
+		lobePrimaryButton(c, locales.ComfyApply()).Disabled(busy).OnClick(func() {
+			clear()
+			f.err = v.save(a.dataRoot)
+			if f.err == nil {
+				a.speechModels = localSpeechModels(a.dataRoot)
+				f.message = locales.ComfySaved()
+			}
+		})
+	})
+}

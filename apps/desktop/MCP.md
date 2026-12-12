@@ -85,9 +85,11 @@ Qwen 的 `language` 留空自动识别，也可指定 `zh`、`en`、`ja`、`ko`�
 {"id":"narration","kind":"speak","model":"qwen3-tts-1.7b","voice":"Vivian","language":"zh","style":"温和自然","text":"清晨，花在阳光下慢慢展开。"}
 ```
 
-**ComfyUI**：默认连接 `http://127.0.0.1:8188`。可设置 `ONESUB_COMFY_URL` 指向其他本机回环 IP 和端口。Qwen 需要 `AILab_Qwen3TTSCustomVoice_Advanced` 和原生 `SaveAudio`。模型选择和工作流预演不启动服务。共享服务取消时，OneSub 停止等待，不打断其他客户端，服务端可能继续处理。
+**ComfyUI**：在「设置 → ComfyUI」选择「复用本机安装」或「连接已有服务」。填写或浏览安装目录，核对 `main.py` 和 Python 路径。模型目录应包含 `TTS` 子目录。只添加可信的自定义节点目录。点击「检测引擎」检查节点，点击「保存配置」供桌面和 MCP 使用，再试听一句验证推理。
 
-未设置地址时，若用户数据目录存在 `models/comfyui/engine.json`，OneSub 改用专用进程。该文件的 `python` 和 `main` 分别是 ComfyUI Python 解释器和 `main.py` 的绝对路径。以 `models/comfyui` 为引擎根目录，插件放 `custom_nodes`，附加 Python 依赖放 `extra`，完整权重放 `models/TTS/Qwen3-TTS/Qwen3-TTS-12Hz-1.7B-CustomVoice`。进程按需启动，复用同一节点的整批台词，结束或取消时关闭。测试版本及来源见 [本机配音清单](../../third_party/manifests/studio-speech.json)。
+未配置时默认连接 `http://127.0.0.1:8188`。`ONESUB_COMFY_URL` 会覆盖已保存的连接设置，仅支持本机回环 IP。Qwen 需要 `AILab_Qwen3TTSCustomVoice_Advanced` 和原生 `SaveAudio`。模型选择和工作流预演不启动服务。共享服务取消时，OneSub 停止等待，不打断其他客户端，服务端可能继续处理。
+
+连接配置保存在用户数据目录 `models/comfyui/engine.json`，兼容旧版 `python` 和 `main`。专用进程以 `models/comfyui` 为引擎根目录，插件放 `custom_nodes`，附加 Python 依赖放 `extra`，完整权重放 `models/TTS/Qwen3-TTS/Qwen3-TTS-12Hz-1.7B-CustomVoice`。进程按需启动，复用同一节点的整批台词，结束或取消时关闭。测试版本及来源见 [本机配音清单](../../third_party/manifests/studio-speech.json)。
 
 **其他社区模型**：在 ComfyUI 中安装可信的本机节点和权重，先试运行，再导出 API 格式 JSON。把文本输入的完整值改为 `{{text}}`，按需使用 `{{voice}}`、`{{language}}` 和 `{{style}}`。只保留一个保存到输出目录的音频结果。将文件放到用户数据目录 `models/comfy-tts/名称.json`，名称使用 1 至 64 个英文字母、数字、下划线或连字符。重开 OneSub 后可从配音模型列表选择。不支持普通画布 JSON 或标记为 API 的在线节点。第三方自定义节点可能自行联网，请先检查其行为。
 
