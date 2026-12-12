@@ -6,7 +6,6 @@ import (
 	"image"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -301,18 +300,6 @@ func TestStudioSequence(t *testing.T) {
 		{Track: 2, Start: 300, Length: 1800},
 	}}
 	in := workflowInput{Nodes: []flowNode{{ID: "src", Kind: "media", Path: src}, n}, Targets: []string{"seq"}, OutputDir: dir, Execute: true}
-	proxy, err := s.renderProxy(ctx, dir, []string{src}, n.Clips)
-	if err != nil || len(proxy.Streams) != 2 {
-		t.Fatal("preview", err, proxy)
-	}
-	// Independent video and sound offsets must be audible and visible in
-	// the monitor before the user exports anything.
-	for _, at := range []string{"0.1", "0.7"} {
-		samples, err := jobs.CommandContext(ctx, ff, "-v", "error", "-ss", at, "-i", filepath.Join(dir, "preview.mp4"), "-t", "0.1", "-f", "s16le", "-").Output()
-		if err != nil || len(samples) == 0 || slices.ContainsFunc(samples, func(v byte) bool { return v != 0 }) != (at == "0.7") {
-			t.Fatal("preview audio position", at, err)
-		}
-	}
 	_, out, err := s.runWorkflow(ctx, nil, in)
 	if err != nil {
 		t.Fatal(err)

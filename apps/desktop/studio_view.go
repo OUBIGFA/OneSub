@@ -151,7 +151,7 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 		studioPane(c, look, func() {
 			switch page {
 			case 1:
-				a.assetPool(c, look)
+				a.mediaBin(c, look)
 			case 2:
 				a.dialogueView(c, look)
 			case 3:
@@ -166,7 +166,7 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 		if page == 3 {
 			studioPane(c, look, func() { a.graphView(c, width, height-em(c, 52)) })
 		} else {
-			a.monitor(c, look, width, page < 3 && height-bottom-gap < em(c, 360))
+			a.monitor(c, look, width)
 		}
 	}
 	inspector := func() {
@@ -179,7 +179,7 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 			case 3:
 				opts := make([]option, 0, len(p.graph.Nodes))
 				for _, n := range p.graph.Nodes {
-					opts = append(opts, option{n.ID, kindLabel(n.Kind) + "  " + n.ID})
+					opts = append(opts, option{n.ID, kindLabel(n.Kind) + " · " + a.nodeSummary(n)})
 				}
 				studioScroll(c.Key(p.selected), func() {
 					if n := p.node(p.selected); n != nil {
@@ -199,7 +199,7 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 						for _, n := range p.graph.Nodes {
 							if path := p.files[n.ID]; path != "" && n.Kind != "media" && n.Kind != "subtitles" {
 								if info, ok := p.resultInfo[n.ID]; ok {
-									iconButton(c, filepath.Base(path), "play").OnClick(func() { a.showStudioMedia(n.ID, path, info) })
+									iconButton(c, filepath.Base(path), "play").Tooltip(path).OnClick(func() { a.showSource(n.ID, path, info) })
 								} else {
 									elidedText(c, filepath.Base(path)).Tooltip(path)
 								}
@@ -242,10 +242,6 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 }
 
 func (p *productionState) closeMonitor() {
-	if p.proxyCancel != nil {
-		p.proxyCancel()
-		p.proxyCancel = nil
-	}
 	if p.waveCancel != nil {
 		p.waveCancel()
 		p.waveCancel = nil
@@ -260,7 +256,6 @@ func (p *productionState) closeMonitor() {
 	}
 	p.monitorPlayer = nil
 	p.monitorID, p.monitorPath = "", ""
-	p.releaseProxy()
 }
 
 // In a multi-output delivery the last selected result is the user's
@@ -269,7 +264,7 @@ func (a *NativeApp) previewTargets(ids []string) {
 	p := &a.production
 	for _, id := range slices.Backward(ids) {
 		if info, ok := p.resultInfo[id]; ok && p.files[id] != "" {
-			a.showStudioMedia(id, p.files[id], info)
+			a.showSource(id, p.files[id], info)
 			return
 		}
 	}
@@ -305,9 +300,6 @@ func (a *NativeApp) prepareDialogue() {
 			return
 		}
 		p.lines = projectedLines(lines, sequenceSpans(seq.Clips))
-		if info, ok := p.resultInfo[seq.ID]; ok {
-			a.showStudioMedia(seq.ID, p.files[seq.ID], info)
-		}
 	} else {
 		p.lines = slices.Clone(lines)
 		for i := range p.lines {
@@ -343,60 +335,6 @@ func (p *productionState) toggleMonitor() {
 		m.Seek(0)
 	}
 	m.Play()
-}
-
-func (a *NativeApp) monitor(c *ui.Context, look studio, width float32, short bool) {
-	p := &a.production
-	studioPane(c, look, func() {
-		if _, h := c.Size(); (short || h < em(c, 760)) && p.monitorPlayer == nil && p.proxyCancel == nil {
-			a.playerSurface(c)
-			if a.playerCodec == nil {
-				a.compactTransport(c, width)
-			}
-			return
-		}
-		ui.Row(c).Height(em(c, 40)).Shrink(0).PaddingX(em(c, 16)).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
-			if p.proxyCancel != nil {
-				studioHeading(c, locales.StudioPreviewBuilding(), "clapperboard")
-			} else if p.monitorPlayer != nil {
-				toolIcon(c, locales.StudioMonitor(), "skip-back").OnClick(p.closeMonitor)
-				if p.proxyDir != "" {
-					muted(c, locales.StudioPreview())
-				} else {
-					elidedText(c, filepath.Base(p.monitorPath)).Grow(1).MinWidth(0).Tooltip(p.monitorPath)
-				}
-			} else {
-				studioHeading(c, locales.StudioMonitor(), "eye")
-			}
-		})
-		if m := p.monitorPlayer; m != nil {
-			ui.Column(c).Grow(1).MinHeight(0).Background(ui.RGB(0, 0, 0)).Center().Children(func() {
-				if m.video != nil {
-					ui.Video(c, m.video).Fill().Fit(ui.Contain)
-				} else {
-					icon(c, "audio-lines").Size(em(c, 36), em(c, 36)).TextColor(ui.RGB(230, 230, 230))
-				}
-			})
-			if err := m.Err(); err != nil {
-				ui.Text(c, err.Error()).TextColor(c.Theme().Danger)
-			}
-			ui.Row(c).Height(em(c, 52)).Shrink(0).PaddingX(em(c, 12)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-				label, img := locales.PlayerPlay(), "play"
-				if m.Playing() {
-					label, img = locales.PlayerPause(), "pause"
-				}
-				toolIcon(c, label, img).OnClick(p.toggleMonitor)
-				pos := m.Position().Seconds()
-				muted(c, stamp(pos)).FontFeatures("tnum")
-				lobeSlider(c, &pos, 0, max(.001, m.Duration().Seconds())).Label(locales.PlayerPosition()).Grow(1).MinWidth(0).OnChange(func() { m.Seek(time.Duration(pos * float64(time.Second))) })
-			})
-			if !m.Ready() || m.Playing() {
-				c.After(33 * time.Millisecond)
-			}
-			return
-		}
-		ui.Column(c).Grow(1).MinHeight(0).Children(func() { a.playerViewAtWidth(c, width) })
-	}).Role(ui.RoleGroup).Label(locales.StudioMonitor())
 }
 
 func (a *NativeApp) outputControls(c *ui.Context, opts []option) {
@@ -437,7 +375,7 @@ func (a *NativeApp) deliveryTargets(c *ui.Context, look studio) {
 						p.graph.Targets = append(p.graph.Targets, n.ID)
 					}
 				}
-				elidedText(c, n.ID).TextColor(c.Theme().TextMuted).FontSize(em(c, captionSize))
+				elidedText(c, a.nodeSummary(n)).TextColor(c.Theme().TextMuted).FontSize(em(c, captionSize))
 			})
 		}
 	})
@@ -464,7 +402,7 @@ func (a *NativeApp) planView(c *ui.Context) {
 		}
 		ui.Row(c.Key(id)).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
 			lobeQuietButton(c, kindLabel(n.Kind)).OnClick(func() { p.closeMonitor(); p.selectNode(id); a.studioPage = 3 })
-			elidedText(c, id).TextColor(c.Theme().TextMuted).MinWidth(0)
+			elidedText(c, a.nodeSummary(*n)).TextColor(c.Theme().TextMuted).MinWidth(0)
 		})
 	}
 	for _, target := range p.graph.Targets {
@@ -528,7 +466,9 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 			}
 			row.OnClick(func() {
 				p.line = i
-				if p.monitorPlayer != nil {
+				if a.showsProgram() {
+					a.seekProgram(time.Duration(line.StartMs) * time.Millisecond)
+				} else if p.monitorPlayer != nil {
 					p.monitorPlayer.Seek(time.Duration(line.StartMs) * time.Millisecond)
 				} else if a.playbackAvailable() {
 					a.seekPlayback(float64(a.activeDocument().Cues[line.Position-1].StartMs) / 1000)
@@ -632,6 +572,45 @@ func (a *NativeApp) speechControls(c *ui.Context, n *flowNode) {
 	}
 }
 
+// nodeSummary names a node by what it holds, never by its internal ID.
+func (a *NativeApp) nodeSummary(n flowNode) string {
+	p := &a.production
+	switch {
+	case n.Path != "":
+		return filepath.Base(n.Path)
+	case n.Kind == "sequence":
+		var end int64
+		for _, clip := range n.Clips {
+			end = max(end, clip.Start+clip.Length)
+		}
+		return fmt.Sprintf("%s %d  ·  %s", locales.StudioClip(), len(n.Clips), timeline.Clock(time.Duration(end)*time.Millisecond))
+	case n.Kind == "subtitles":
+		return fmt.Sprintf("%s %d", locales.StudioLines(), len(a.activeDocument().Cues))
+	case n.neuralSpeech() && n.Voice != "":
+		return n.Model + "  ·  " + n.Voice
+	case n.neuralSpeech():
+		return n.Model
+	case n.Voice != "":
+		return n.Voice
+	case n.Kind == "speak" && strings.TrimSpace(n.Text) != "":
+		return strings.Join(strings.Fields(n.Text), " ")
+	case n.Kind == "speak":
+		return locales.StudioText()
+	case n.Kind == "media":
+		return locales.StudioConnect()
+	}
+	var from []string
+	for _, id := range n.Inputs {
+		if in := p.node(id); in != nil {
+			from = append(from, kindLabel(in.Kind))
+		}
+	}
+	if len(from) == 0 {
+		return locales.StudioConnect()
+	}
+	return strings.Join(from, " + ")
+}
+
 func (a *NativeApp) voiceInspector(c *ui.Context) {
 	p := &a.production
 	if _, h := c.Size(); h >= em(c, 760) {
@@ -640,7 +619,7 @@ func (a *NativeApp) voiceInspector(c *ui.Context) {
 	var choices []option
 	for _, n := range p.graph.Nodes {
 		if n.Kind == "dub" || n.Kind == "speak" {
-			choices = append(choices, option{n.ID, kindLabel(n.Kind) + "  " + n.ID})
+			choices = append(choices, option{n.ID, kindLabel(n.Kind) + " · " + a.nodeSummary(n)})
 		}
 	}
 	if idSelect(c, &p.voiceNode, choices).Label(locales.StudioVoice()).Disabled(a.busy).Changed() {
@@ -683,6 +662,14 @@ func (a *NativeApp) voiceInspector(c *ui.Context) {
 				n.Voices[key] = voice
 			}
 		}
+	}
+	if path, info, ok := p.dubResult(n); ok {
+		separator(c).Height(1)
+		elidedText(c, filepath.Base(path)).Tooltip(path)
+		ui.Row(c).Gap(em(c, 8)).Children(func() {
+			iconButton(c, locales.StudioPlayResult(), "play").Grow(1).OnClick(func() { a.showSource(n.ID, path, info) })
+			iconButton(c, locales.StudioDubToTimeline(), "arrow-down-to-line").Grow(1).Disabled(a.busy).OnClick(func() { a.placeDub(path, info) })
+		})
 	}
 	separator(c).Height(1)
 	muted(c, locales.StudioFolder())
@@ -892,26 +879,7 @@ func (a *NativeApp) graphView(c *ui.Context, w, h float32) {
 	}
 	prev := slices.Clone(g.Links)
 	canvas := nodegraph.View(c, &p.canvas, &g, func(v *nodegraph.Node[string]) {
-		n := p.node(v.Data)
-		label := n.ID
-		if n.Path != "" {
-			label = filepath.Base(n.Path)
-		} else if n.Kind == "sequence" {
-			var end int64
-			for _, clip := range n.Clips {
-				end = max(end, clip.Start+clip.Length)
-			}
-			label += fmt.Sprintf("   %s  %d   %s", locales.StudioClip(), len(n.Clips), timeline.Clock(time.Duration(end)*time.Millisecond))
-		} else if n.Kind == "subtitles" {
-			label += fmt.Sprintf("   %s  %d", locales.StudioLines(), len(a.activeDocument().Cues))
-		} else if n.neuralSpeech() {
-			label = n.Model
-			if n.Voice != "" {
-				label += "   " + n.Voice
-			}
-		} else if n.Voice != "" {
-			label += "   " + n.Voice
-		}
+		label := a.nodeSummary(*p.node(v.Data))
 		elidedText(c, label).FontSize(em(c, 13)).TextColor(c.Theme().TextMuted).Tooltip(label)
 	}).Grow(1).MinHeight(0)
 	p.applyCanvas(g, canvas.Changed() || !slices.Equal(prev, g.Links))

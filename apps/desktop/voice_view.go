@@ -25,6 +25,9 @@ func (a *NativeApp) previewVoice(n flowNode, text, voice string) {
 	if m := a.production.monitorPlayer; m != nil {
 		m.Pause()
 	}
+	if m := a.production.program; m != nil {
+		m.Pause()
+	}
 	if m := a.production.audition; m != nil {
 		m.Close()
 		a.production.audition = nil
@@ -96,7 +99,10 @@ func sourcePeaks(ctx context.Context, ff, path string, duration float64) ([]wave
 func (a *NativeApp) prepareWave() {
 	p := &a.production
 	path, duration := a.mediaPath, a.duration
-	if m := p.monitorPlayer; m != nil {
+	var clips []programClip
+	if a.showsProgram() {
+		path, duration, clips = p.programKey(), p.program.Duration().Seconds(), p.program.clips
+	} else if m := p.monitorPlayer; m != nil {
 		path, duration = p.monitorPath, m.Duration().Seconds()
 	}
 	if path == "" || duration <= 0 {
@@ -110,7 +116,13 @@ func (a *NativeApp) prepareWave() {
 		p.wavePath, p.waveCancel, p.wave, p.peaks = path, cancel, waveform.State{}, nil
 		win, ff := a.win, a.ffmpeg
 		go func() {
-			peaks, err := sourcePeaks(ctx, ff, path, duration)
+			var peaks []waveform.Peak
+			var err error
+			if clips != nil {
+				peaks, err = programPeaks(ctx, ff, clips, time.Duration(duration*float64(time.Second)))
+			} else {
+				peaks, err = sourcePeaks(ctx, ff, path, duration)
+			}
 			if ctx.Err() != nil {
 				return
 			}
@@ -132,7 +144,9 @@ func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
 	p := &a.production
 	duration, label := a.duration, locales.StudioWave()
 	pos := a.position
-	if p.monitorPlayer != nil {
+	if a.showsProgram() {
+		duration, label, pos = p.program.Duration().Seconds(), locales.StudioProgramAudio(), p.program.Position().Seconds()
+	} else if p.monitorPlayer != nil {
 		duration, label = p.monitorPlayer.Duration().Seconds(), filepath.Base(p.monitorPath)
 		pos = p.monitorPlayer.Position().Seconds()
 	}
@@ -149,7 +163,9 @@ func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
 		})
 		if waveform.View(c, &p.wave, p.peaks).Grow(1).MinHeight(0).FillWidth().Label(label).Changed() {
 			at := p.wave.Playhead * duration
-			if p.monitorPlayer != nil {
+			if a.showsProgram() {
+				a.seekProgram(time.Duration(at * float64(time.Second)))
+			} else if p.monitorPlayer != nil {
 				p.monitorPlayer.Seek(time.Duration(at * float64(time.Second)))
 			} else {
 				a.seekPlayback(at)

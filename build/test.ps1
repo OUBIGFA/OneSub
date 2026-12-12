@@ -93,6 +93,7 @@ if ($CoreOnly) {
                 'CompactWorkbenchKeepsSubtitlesReadable', 'UpdatedPaneOrderAndRatio', 'StudioTimelineZoom',
                 'StorageRedirectedRoot', 'StorageRejectsEscapingAndLinkedParentPaths', 'StorageRefusesChangedDirectoryLinks',
                 'StudioPanelResize', 'StudioMediaDrag', 'StudioPackedTrackDrag', 'StudioComfySettings',
+                'StudioProgramFollowsEdits', 'ProgramPicture', 'ProgramPictureAcrossCuts', 'ProgramSound',
                 'MCPServerTools', 'MCPPreflightAvoidsExpensiveWork', 'StudioRender', 'StudioSequence', 'StudioSequenceProjection', 'StudioEditingGestures', 'StudioSpeechModels',
                 'MCPTranslationSavesAndResumes', 'MCPFileWorkflow',
                 'PlainTranslationTrackIsNotLabeledOptimized',

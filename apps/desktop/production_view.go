@@ -41,9 +41,9 @@ type productionState struct {
 	fitted                 bool
 	monitorPlayer          *nativePlayer
 	monitorID, monitorPath string
-	proxyCancel            context.CancelFunc
-	proxyDir               string
-	proxyPending           bool
+	program                *programMonitor
+	monitorMode            int
+	programRev             int
 	resultInfo             map[string]media.Info
 	dialogue               ui.ListState
 	voices                 []string
@@ -81,11 +81,14 @@ func (p *productionState) add(kind string) {
 		if slices.ContainsFunc(p.graph.Nodes, func(n flowNode) bool { return n.ID == id }) {
 			continue
 		}
+		// Never stack a new node on another: step down until its card is free.
 		x, y := p.canvas.Center()
-		for _, n := range p.graph.Nodes {
-			if n.Position != nil && n.Position.X == x && n.Position.Y == y {
-				x += 28
-				y += 32
+		for taken := true; taken; {
+			taken = slices.ContainsFunc(p.graph.Nodes, func(n flowNode) bool {
+				return n.Position != nil && n.Position.X > x-216 && n.Position.X < x+216 && n.Position.Y > y-140 && n.Position.Y < y+140
+			})
+			if taken {
+				y += 140
 			}
 		}
 		p.graph.Nodes = append(p.graph.Nodes, flowNode{ID: id, Kind: kind, Position: &canvasPoint{x, y}})
@@ -93,6 +96,13 @@ func (p *productionState) add(kind string) {
 		p.graph.Targets = []string{id}
 		return
 	}
+}
+
+func (a *NativeApp) inputName(id string) string {
+	if n := a.production.node(id); n != nil {
+		return kindLabel(n.Kind) + " · " + a.nodeSummary(*n)
+	}
+	return id
 }
 
 func (a *NativeApp) initProduction() {
@@ -116,7 +126,7 @@ func (a *NativeApp) initProduction() {
 	p.graph.Targets = []string{"cut"}
 	p.assets = map[string]*studioAsset{}
 	p.assetID = "video"
-	p.track = 1
+	p.track = 0
 	if a.pending != nil && a.mediaPath != "" && a.pending.Selection.Media == a.mediaPath {
 		p.recordAsset("video", a.mediaPath, a.pending.Media)
 	}
@@ -178,7 +188,7 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 				if id == "" {
 					ui.Text(c, locales.StudioConnect()).TextColor(c.Theme().Danger)
 				} else {
-					elidedText(c, id)
+					elidedText(c, a.inputName(id))
 				}
 			})
 		}
@@ -225,7 +235,7 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 	muted(c, locales.StudioInputs())
 	for i, id := range n.Inputs {
 		ui.Row(c.Key(i)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-			lobeQuietButton(c, id).OnClick(func() { p.selectNode(id); a.studioPage = 3 })
+			lobeQuietButton(c, a.inputName(id)).OnClick(func() { p.selectNode(id); a.studioPage = 3 })
 			if n.Kind == "mix" && len(n.Gains) == len(n.Inputs) {
 				lobeNumberInput(c, &n.Gains[i], 0, 16, .1, a.busy).Label(locales.StudioGain())
 			}
@@ -443,6 +453,7 @@ func (a *NativeApp) workflowFile(action string) {
 		in.Execute, in.AllowTranslation = false, false
 		return func() {
 			p.closeMonitor()
+			p.closeProgram()
 			*p = productionState{graph: in, selected: in.Targets[0], kind: "media", revision: rev}
 			p.selectNode(in.Targets[0])
 			a.studioPage = 3

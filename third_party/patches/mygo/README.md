@@ -9,7 +9,7 @@
 ## 本版适配
 
 - `atlas-local.patch`：软件渲染缩放文字时，在字形局部坐标计算双线性采样权重，再加纹理图集的整数偏移。图集重排不会改变节点文字的像素。
-- `production-ui.patch`：针对独立模块 [MyGo Native UI v0.4.0](../../manifests/mygo-native-ui.json) 的 `timeline` 和 `nodegraph`，开放选中、缩放、片段内容、端口与编辑操作。`waveform` 直接使用上游实现。三者均为 MIT 许可，见 [mygo-native-ui.txt](../../licenses/mygo-native-ui.txt)。
+- `production-ui.patch`：针对独立模块 [MyGo Native UI v0.4.0](../../manifests/mygo-native-ui.json) 的 `timeline` 和 `nodegraph`，开放选中、缩放、播放跟随、片段内容、端口与编辑操作。`waveform` 直接使用上游实现。三者均为 MIT 许可，见 [mygo-native-ui.txt](../../licenses/mygo-native-ui.txt)。
 
 | 范围 | 上游变化与处理 |
 | --- | --- |

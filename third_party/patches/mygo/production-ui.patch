@@ -28,7 +28,7 @@
 +func Split(clips *[]Clip, i int, t time.Duration) bool {
  	cl := (*clips)[i]
  	if t <= cl.Start+minLength/2 || t >= cl.End()-minLength/2 {
-@@ -104,4 +115,34 @@
+@@ -104,4 +115,43 @@
  // View creates the timeline of *clips on tracks, the playhead at
  // *playhead.
 +func (s *State) Select(index int) { s.chosen = index + 1 }
@@ -55,6 +55,15 @@
 +	}
 +	s.zoomAt(s.zoom*factor, x)
 +}
++// Reveal scrolls a page on when t leaves the view, as the playhead plays.
++func (s *State) Reveal(t time.Duration) {
++	if s.drag.on || s.zoom <= 0 || s.Viewport <= 0 {
++		return
++	}
++	if x := float32(t.Seconds() * s.zoom); x < s.scroll.X || x > s.scroll.X+s.Viewport*0.95 {
++		s.scroll.X = max(0, x-s.Viewport*0.05)
++	}
++}
 +func (s *State) hue(i int) ui.Color {
 +	if i < len(s.Palette) {
 +		return s.Palette[i]
@@ -63,7 +72,7 @@
 +}
  func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *time.Duration) ui.Element {
  	t := c.Theme()
-@@ -112,5 +153,8 @@
+@@ -112,5 +162,8 @@
  	}
  	end = max(end, *playhead) + 20*time.Second
 -	laneH, ruler, nameW := t.Space(14), t.Space(9), t.Space(30)
@@ -73,14 +82,14 @@
 +	}
  	root := ui.Column(c).Gap(t.Space(2))
  	if s.changed {
-@@ -121,5 +165,5 @@
+@@ -121,5 +174,5 @@
  		switch {
  		case root.Shortcut(0, ui.KeyS):
 -			if split(clips, i, *playhead) {
 +			if Split(clips, i, *playhead) {
  				s.changed = true
  			}
-@@ -133,9 +177,13 @@
+@@ -133,9 +186,13 @@
  		ui.Row(c).Gap(t.Space(3)).AlignItems(ui.Center).Children(func() {
  			ui.Text(c, Clock(*playhead)).Font("monospace").FontSize(t.FontSize + 2)
 +			if s.Tools != nil {
@@ -98,14 +107,14 @@
 +				s.ZoomBy(math.Exp2(z)/s.zoom, *playhead)
  			}
  		})
-@@ -145,5 +193,5 @@
+@@ -145,5 +202,5 @@
  				for i, name := range tracks {
  					ui.Row(c.Key(i)).Height(laneH).PaddingX(t.Space(3)).AlignItems(ui.Center).Children(func() {
 -						ui.Box(c).Size(t.Space(2), t.Space(2)).Radius(t.Space(1)).Background(hue(i))
 +						ui.Box(c).Size(t.Space(2), t.Space(2)).Radius(t.Space(1)).Background(s.hue(i))
  						ui.Text(c, name).FontSize(t.FontSize - 1).PaddingStart(t.Space(2)).SingleLine().Shrink(1)
  					})
-@@ -152,4 +200,15 @@
+@@ -152,4 +209,15 @@
  			ui.Divider(c).Vertical().AlignSelf(ui.Stretch)
  			sc := ui.ScrollHorizontal(c).Grow(1).Shrink(1).TrackScroll(&s.scroll)
 +			sc.HandleInput(func(ev ui.InputEvent) bool {
@@ -121,21 +130,21 @@
 +			})
  			if w := sc.LayoutBounds().W; s.zoom == 0 && w > 0 {
  				s.zoom = float64(w) / end.Seconds()
-@@ -171,5 +230,5 @@
+@@ -171,5 +239,5 @@
  						p.Line(r.X, y, r.X+r.W, y, 1, t.Border)
  					}
 -					grid(p, t, r, end, zoom, ruler)
 +					grid(p, t, r, end, zoom, ruler, s.scroll.X, s.Viewport)
  				})
  				box.DrawOver(func(p *ui.Painter, r ui.Rect) {
-@@ -207,5 +266,5 @@
+@@ -207,5 +275,5 @@
  	x := float32(cl.Start.Seconds()) * zoom
  	w := max(4, float32(cl.Length.Seconds())*zoom)
 -	color := hue(cl.Track)
 +	color := s.hue(cl.Track)
  	el := ui.Box(c).Absolute().Left(x).Top(ruler+float32(cl.Track)*laneH+t.Space(1.5)).Size(w, laneH-t.Space(3)).
  		Radius(t.Space(1.5)).Background(color.Alpha(0.85)).Clip().Cursor(ui.CursorGrab).Role(ui.RoleButton).Label(cl.Name).Focusable()
-@@ -221,9 +280,13 @@
+@@ -221,9 +289,13 @@
  	s.end(clips, el)
  	el.Children(func() {
 -		ui.Column(c).Padding(t.Space(1.5), t.Space(2.5)).Gap(t.Space(0.5)).Children(func() {
@@ -154,7 +163,7 @@
 +		}
  		grip := min(t.Space(2.5), w/3)
  		for k, pt := range []part{head, tail} {
-@@ -298,4 +361,7 @@
+@@ -298,4 +370,7 @@
  		cl.Start = max(0, start)
  		cl.Track = max(0, min(tracks-1, from.Track+int(math.Round(float64(s.drag.dy/laneH)))))
 +		if s.TargetTrack != nil {
@@ -162,7 +171,7 @@
 +		}
  	case head:
  		start := from.Start + delta
-@@ -327,5 +393,9 @@
+@@ -327,5 +402,9 @@
  	if _, _, ok := e.DragEnded(); ok && s.drag.on {
  		if s.drag.clip < len(*clips) && overlaps(*clips, s.drag.clip) {
 -			(*clips)[s.drag.clip] = s.drag.from
@@ -173,14 +182,14 @@
 +			}
  		}
  		s.drag = drag{}
-@@ -342,5 +412,5 @@
+@@ -342,5 +421,5 @@
  // grid draws the ruler of times above the lanes of r, at zoom DIPs a
  // second, a label at least 80 DIPs from the next.
 -func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler float32) {
 +func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler, offset, width float32) {
  	steps := []float64{0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600}
  	step := steps[len(steps)-1]
-@@ -353,5 +423,8 @@
+@@ -353,5 +432,8 @@
  	minor := step / 5
  	p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: ruler}, t.Surface, 0)
 -	for k := 0; float64(k)*minor <= end.Seconds(); k++ {

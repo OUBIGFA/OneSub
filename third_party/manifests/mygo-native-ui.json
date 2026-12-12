@@ -8,7 +8,7 @@
   "licenseSha256": "17834c25bd0a93653de6b629e987f8e8ce74132b6cfe64ffd87aa7cae63d7d24",
   "archiveBytes": 2605999,
   "patch": "third_party/patches/mygo/production-ui.patch",
-  "scope": "Native timeline, nodegraph and unmodified waveform. Expose selection, view fitting, split, media content slots and localization. Build with the desktop modfile and existing MyGo runtime.",
+  "scope": "Native timeline, nodegraph and unmodified waveform. Expose selection, view fitting, playback follow, split, media content slots and localization. Build with the desktop modfile and existing MyGo runtime.",
   "sourceHashes": {
     "ui/nodegraph/nodegraph.go": "0beb8586e017cbc86f4bae29a605db259f50c7a1d31ebd6d2935f7839f00b2bf",
     "ui/timeline/timeline.go": "c305c5eca406f040673bd46bd4bb56720c30afa0a19d4e2be47b767ae8c7031c"

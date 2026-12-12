@@ -83,10 +83,12 @@ func (a *NativeApp) view(c *ui.Context) {
 		}
 		if a.studioPage != 0 {
 			a.initProduction()
-			if a.studioPage == 1 {
+			if a.studioPage != 3 {
 				w, _ := c.Size()
-				a.prepareTimeline(w - em(c, 160))
-			} else if a.studioPage == 2 {
+				a.prepareTimeline(w-em(c, 160), a.studioPage == 1)
+				a.syncProgram()
+			}
+			if a.studioPage == 2 {
 				a.prepareDialogue()
 			}
 		}
@@ -191,13 +193,17 @@ func (a *NativeApp) view(c *ui.Context) {
 		if c.Shortcut(ui.Cmd, ui.KeyO) && !a.busy {
 			a.openWorkspaceFiles()
 		}
-		if a.studioPage != 3 && c.Shortcut(0, ui.KeySpace) {
-			if a.production.monitorPlayer != nil {
+		if a.studioPage != 3 && !c.FocusTakesText() && c.Shortcut(0, ui.KeySpace) {
+			switch {
+			case a.showsProgram():
+				a.toggleProgram()
+			case a.production.monitorPlayer != nil:
 				a.production.toggleMonitor()
-			} else {
+			default:
 				a.togglePlayback()
 			}
 		}
+		a.programKeys(c)
 		return
 	}
 	if !a.playerFullscreen && !a.anyModalOpen() {
@@ -497,6 +503,9 @@ func (a *NativeApp) workspaceBar(c *ui.Context, look studio) {
 			}
 		}).OnChange(func() {
 			a.production.closeMonitor()
+			if a.production.program != nil {
+				a.production.program.Pause()
+			}
 			a.production.linesNode = ""
 			if a.studioPage == 3 {
 				a.pausePlayback()
