@@ -495,6 +495,7 @@ func (a *NativeApp) clearWorkbench() {
 		a.store = nil
 	}
 	a.snapshot = nil
+	a.production.closeMonitor()
 	a.production = productionState{}
 	a.selected = -1
 	a.loadDraft()

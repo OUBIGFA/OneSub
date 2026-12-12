@@ -1,0 +1,134 @@
+--- a/ui/timeline/timeline.go
++++ b/ui/timeline/timeline.go
+@@ -24,4 +24,6 @@
+ // source is, 0 for a source with no end, as a title.
+ type Clip struct {
++	Input  int
++	Gain   float64
+ 	Name   string
+ 	Track  int
+@@ -38,4 +40,8 @@
+ // going on. Keep it in the app's state, one for each timeline.
+ type State struct {
++	ZoomLabel string
++	Content   func(*ui.Context, Clip, float32, float32)
++	Tools     func(*ui.Context)
++	Palette   []ui.Color
+ 	// zoom is DIPs a second, 0 before the first frame sets it.
+ 	zoom float64
+@@ -79,5 +85,5 @@
+ 
+ // split splits clip i at t, when t is inside it.
+-func split(clips *[]Clip, i int, t time.Duration) bool {
++func Split(clips *[]Clip, i int, t time.Duration) bool {
+ 	cl := (*clips)[i]
+ 	if t <= cl.Start+minLength/2 || t >= cl.End()-minLength/2 {
+@@ -104,4 +110,15 @@
+ // View creates the timeline of *clips on tracks, the playhead at
+ // *playhead.
++func (s *State) Select(index int) { s.chosen = index + 1 }
++func (s *State) Dragging() bool   { return s.drag.on }
++func (s *State) Fit(width float32, end time.Duration) {
++	s.zoom = min(512, max(0.0001, float64(width)/max(5, end.Seconds()*1.1)))
++}
++func (s *State) hue(i int) ui.Color {
++	if i < len(s.Palette) {
++		return s.Palette[i]
++	}
++	return hue(i)
++}
+ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *time.Duration) ui.Element {
+ 	t := c.Theme()
+@@ -112,5 +129,5 @@
+ 	}
+ 	end = max(end, *playhead) + 20*time.Second
+-	laneH, ruler, nameW := t.Space(14), t.Space(9), t.Space(30)
++	laneH, ruler, nameW := t.Space(14), t.Space(9), max(t.Space(30), t.FontSize*8)
+ 	root := ui.Column(c).Gap(t.Space(2))
+ 	if s.changed {
+@@ -121,5 +138,5 @@
+ 		switch {
+ 		case root.Shortcut(0, ui.KeyS):
+-			if split(clips, i, *playhead) {
++			if Split(clips, i, *playhead) {
+ 				s.changed = true
+ 			}
+@@ -133,8 +150,12 @@
+ 		ui.Row(c).Gap(t.Space(3)).AlignItems(ui.Center).Children(func() {
+ 			ui.Text(c, Clock(*playhead)).Font("monospace").FontSize(t.FontSize + 2)
++			if s.Tools != nil {
++				s.Tools(c)
++				cs = *clips
++			}
+ 			ui.Box(c).Grow(1)
+-			ui.Text(c, "Zoom").FontSize(t.FontSize - 1).TextColor(t.TextMuted)
+-			z := math.Log2(max(s.zoom, 1))
+-			if ui.Slider(c, &z, 2, 9).Width(t.Space(40)).Label("Zoom").Changed() {
++			ui.Text(c, s.ZoomLabel).FontSize(t.FontSize - 1).TextColor(t.TextMuted)
++			z := math.Log2(max(s.zoom, 0.0001))
++			if ui.Slider(c, &z, -13, 9).Width(t.Space(40)).Label(s.ZoomLabel).Changed() {
+ 				s.zoom = math.Exp2(z)
+ 			}
+@@ -145,5 +166,5 @@
+ 				for i, name := range tracks {
+ 					ui.Row(c.Key(i)).Height(laneH).PaddingX(t.Space(3)).AlignItems(ui.Center).Children(func() {
+-						ui.Box(c).Size(t.Space(2), t.Space(2)).Radius(t.Space(1)).Background(hue(i))
++						ui.Box(c).Size(t.Space(2), t.Space(2)).Radius(t.Space(1)).Background(s.hue(i))
+ 						ui.Text(c, name).FontSize(t.FontSize - 1).PaddingStart(t.Space(2)).SingleLine().Shrink(1)
+ 					})
+@@ -207,5 +228,5 @@
+ 	x := float32(cl.Start.Seconds()) * zoom
+ 	w := max(4, float32(cl.Length.Seconds())*zoom)
+-	color := hue(cl.Track)
++	color := s.hue(cl.Track)
+ 	el := ui.Box(c).Absolute().Left(x).Top(ruler+float32(cl.Track)*laneH+t.Space(1.5)).Size(w, laneH-t.Space(3)).
+ 		Radius(t.Space(1.5)).Background(color.Alpha(0.85)).Clip().Cursor(ui.CursorGrab).Role(ui.RoleButton).Label(cl.Name).Focusable()
+@@ -221,9 +242,13 @@
+ 	s.end(clips, el)
+ 	el.Children(func() {
+-		ui.Column(c).Padding(t.Space(1.5), t.Space(2.5)).Gap(t.Space(0.5)).Children(func() {
+-			white := ui.RGB(255, 255, 255)
+-			ui.Text(c, cl.Name).FontSize(t.FontSize - 1).Bold().TextColor(white).SingleLine()
+-			ui.Text(c, Clock(cl.Length)).FontSize(t.FontSize - 3).FontFeatures("tnum").TextColor(white.Alpha(0.8)).SingleLine()
+-		})
++		if s.Content != nil {
++			s.Content(c, cl, w, laneH-t.Space(3))
++		} else {
++			ui.Column(c).Padding(t.Space(1.5), t.Space(2.5)).Gap(t.Space(0.5)).Children(func() {
++				white := ui.RGB(255, 255, 255)
++				ui.Text(c, cl.Name).FontSize(t.FontSize - 1).Bold().TextColor(white).SingleLine()
++				ui.Text(c, Clock(cl.Length)).FontSize(t.FontSize - 3).FontFeatures("tnum").TextColor(white.Alpha(0.8)).SingleLine()
++			})
++		}
+ 		grip := min(t.Space(2.5), w/3)
+ 		for k, pt := range []part{head, tail} {
+--- a/ui/nodegraph/nodegraph.go
++++ b/ui/nodegraph/nodegraph.go
+@@ -100,4 +100,5 @@
+ // the app's state, one for each view.
+ type State struct {
++	Width            float32
+ 	zoom, panX, panY float32
+ 	w, h             float32
+@@ -117,5 +118,8 @@
+ 
+ // Chosen returns the index of the node chosen.
+-func (s *State) Chosen() (int, bool) { return s.chosen - 1, s.chosen > 0 }
++func (s *State) Chosen() (int, bool)     { return s.chosen - 1, s.chosen > 0 }
++func (s *State) Select(index int)        { s.chosen = index + 1 }
++func (s *State) SetView(x, y, z float32) { s.panX, s.panY, s.zoom = x, y, z }
++func (s *State) Zoom() float32           { return s.scale() }
+ 
+ // Center returns the point of the graph in the middle of the view, as
+@@ -267,5 +271,10 @@
+ 		MinWidth(t.Space(40)).Radius(r).Background(t.Background).Border(1, border).
+ 		Shadow(0, 2, 8, 0, ui.RGB(0, 0, 0).Alpha(0.12)).Role(ui.RoleGroup).Label(n.Title)
+-	s.widths[i] = el.LayoutBounds().W
++	if s.Width > 0 {
++		el.Width(s.Width)
++		s.widths[i] = s.Width
++	} else {
++		s.widths[i] = el.LayoutBounds().W
++	}
+ 	pressed := el.Pressed()
+ 	if pressed {

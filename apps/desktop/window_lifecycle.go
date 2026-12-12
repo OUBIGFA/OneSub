@@ -46,6 +46,7 @@ func (a *NativeApp) requestExit() {
 		a.previewCancel()
 	}
 	a.closePlayer()
+	a.production.closeMonitor()
 	a.cancelAllModelDownloads()
 	if a.tray != nil {
 		a.tray.Destroy()

@@ -13,10 +13,29 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 )
+
+// Suggestions use the same speech engine as synthesis. The field accepts
+// a name manually even if Windows cannot enumerate the optional voices.
+func installedDesktopVoices() []string {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	b, err := jobs.CommandContext(ctx, "powershell.exe", "-NonInteractive", "-NoProfile", "-Command", `
+$ErrorActionPreference='Stop'
+[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
+Add-Type -AssemblyName System.Speech
+$s=New-Object System.Speech.Synthesis.SpeechSynthesizer
+try { $s.GetInstalledVoices() | Where-Object Enabled | ForEach-Object { $_.VoiceInfo.Name } } finally { $s.Dispose() }
+`).Output()
+	if err != nil || len(bytes.TrimSpace(b)) == 0 {
+		return nil
+	}
+	return strings.Split(strings.ReplaceAll(strings.TrimSpace(string(b)), "\r", ""), "\n")
+}
 
 // The command is constant. Script text, voice names and paths are UTF-8 JSON
 // on stdin, never interpolated into PowerShell or interpreted as SSML.
@@ -45,7 +64,32 @@ type speechRequest struct {
 	Rate              int
 }
 
+func (n flowNode) lineVoice(key string) string {
+	return n.voiceForRole(key, n.Speakers[key])
+}
+
+func (n flowNode) voiceForRole(key, role string) string {
+	if voice := n.Voices[key]; voice != "" {
+		return voice
+	}
+	if role != "" && n.Roles[role] != "" {
+		return n.Roles[role]
+	}
+	return n.Voice
+}
+
 func (s mcpServer) speechArgs(ctx context.Context, n flowNode, paths []string, dir string) ([]string, int64, error) {
+	if err := n.validateSpeechModel(); err != nil {
+		return nil, 0, err
+	}
+	template, err := s.speechTemplate(n.Model)
+	if err != nil {
+		return nil, 0, err
+	}
+	cacheID := fmt.Sprintf("%q:%q:%q:%x", n.Model, n.Language, n.Style, sha256.Sum256(template))
+	if n.Model == qwenLarge || n.Model == qwenSmall {
+		cacheID = "sampled-v1:" + cacheID
+	}
 	lines := []subtitle.Cue{{Text: n.Text}}
 	if n.Kind == "dub" {
 		doc, _, err := s.readDocument(ctx, paths[0])
@@ -53,6 +97,12 @@ func (s mcpServer) speechArgs(ctx context.Context, n flowNode, paths []string, d
 			return nil, 0, err
 		}
 		lines = doc.Cues
+		if len(paths) == 2 {
+			lines = projectedLines(lines, n.Spans)
+			if len(lines) == 0 {
+				return nil, 0, errors.New("no dialogue on the selected timeline")
+			}
+		}
 	}
 	cache := filepath.Join(s.tools.dataRoot, "cache", "speech-v1")
 	if err := os.MkdirAll(cache, 0700); err != nil {
@@ -65,11 +115,16 @@ func (s mcpServer) speechArgs(ctx context.Context, n flowNode, paths []string, d
 		if strings.TrimSpace(line.Text) == "" || line.StartMs < 0 || n.Kind == "dub" && line.EndMs <= line.StartMs {
 			return nil, 0, fmt.Errorf("invalid line %d", i+1)
 		}
-		voice := n.Voice
-		if v := n.Voices[strconv.Itoa(i+1)]; v != "" {
-			voice = v
+		number := i + 1
+		if len(paths) == 2 {
+			number = line.Position
 		}
-		key := fmt.Sprintf("%x.pcm", sha256.Sum256([]byte(fmt.Sprintf("%q:%d:%s", voice, n.Rate, line.Text))))
+		voice := n.lineVoice(strconv.Itoa(number))
+		signature := fmt.Sprintf("%q:%d:%s", voice, n.Rate, line.Text)
+		if n.neuralSpeech() {
+			signature = cacheID + ":" + signature
+		}
+		key := fmt.Sprintf("%x.pcm", sha256.Sum256([]byte(signature)))
 		files[i] = filepath.Join(cache, key)
 		if _, ok := unique[key]; ok {
 			continue
@@ -82,28 +137,32 @@ func (s mcpServer) speechArgs(ctx context.Context, n flowNode, paths []string, d
 		pending = append(pending, speechRequest{line.Text, voice, temp, n.Rate})
 	}
 	if len(pending) > 0 {
-		exe := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-		cmd := jobs.CommandContext(ctx, exe, "-NoProfile", "-NonInteractive", "-Command", synthesizeDesktop)
-		raw, err := json.Marshal(pending)
-		if err != nil {
-			return nil, 0, err
-		}
-		cmd.Stdin = bytes.NewReader(raw)
-		if b, e := cmd.CombinedOutput(); e != nil {
-			if ctx.Err() != nil {
-				return nil, 0, ctx.Err()
+		if !n.neuralSpeech() {
+			if err := desktopSpeech(ctx, pending); err != nil {
+				return nil, 0, err
 			}
-			return nil, 0, fmt.Errorf("Windows speech: %w: %.1024s", e, b)
 		}
-		for key, temp := range unique {
-			data, e := os.ReadFile(temp)
+		comfy := comfySpeech{dataRoot: s.tools.dataRoot}
+		defer func() {
+			if comfy.stop != nil {
+				comfy.stop()
+			}
+		}()
+		for i, item := range pending {
+			if n.neuralSpeech() {
+				if err := s.modelSpeech(ctx, n, item, template, &comfy); err != nil {
+					return nil, 0, fmt.Errorf("%s, utterance %d: %w", n.Model, i+1, err)
+				}
+			}
+			data, e := os.ReadFile(item.File)
 			if e != nil {
 				return nil, 0, e
 			}
 			if len(data) == 0 || len(data)%2 != 0 {
 				return nil, 0, errors.New("empty or truncated voice output")
 			}
-			if e = subtitle.Replace(filepath.Join(cache, key), data); e != nil {
+			// Commit each finished line so a cancelled GPU batch can resume.
+			if e = subtitle.Replace(filepath.Join(cache, filepath.Base(item.File)), data); e != nil {
 				return nil, 0, e
 			}
 		}
@@ -166,4 +225,21 @@ func (s mcpServer) speechArgs(ctx context.Context, n flowNode, paths []string, d
 		return nil, 0, err
 	}
 	return []string{"-f", "s16le", "-ar", "24000", "-ac", "1", "-i", track}, length / 48, nil
+}
+
+func desktopSpeech(ctx context.Context, pending []speechRequest) error {
+	exe := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+	cmd := jobs.CommandContext(ctx, exe, "-NoProfile", "-NonInteractive", "-Command", synthesizeDesktop)
+	raw, err := json.Marshal(pending)
+	if err != nil {
+		return err
+	}
+	cmd.Stdin = bytes.NewReader(raw)
+	if b, e := cmd.CombinedOutput(); e != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("Windows speech: %w: %.1024s", e, b)
+	}
+	return nil
 }

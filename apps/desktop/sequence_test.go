@@ -1,0 +1,176 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo/ui"
+)
+
+func TestStudioEditingGestures(t *testing.T) {
+	inLocale(t, "en", func() {
+		a := nativeForTest(t)
+		a.mediaPath, a.duration, a.studioPage = "interview.mp4", 12, 1
+		tt := ui.NewTester(a.view, 1400, 880)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		tt.Frame()
+		p := &a.production
+		rough := p.speechCut([]subtitle.Cue{{StartMs: 1000, EndMs: 3000}, {StartMs: 2000, EndMs: 4000}, {StartMs: 6000, EndMs: 9000}})
+		if len(rough) != 4 || rough[2].Start.Milliseconds() != 3000 || rough[3].In.Milliseconds() != 6000 {
+			t.Fatalf("cut lost A/V sync: %+v", rough)
+		}
+		find := func(text string) ui.Rect {
+			r, ok := tt.Find(text)
+			if !ok {
+				t.Fatalf("missing %s: %v", text, tt.Texts())
+			}
+			return r
+		}
+		drag := func(x, y, dx, dy float32) {
+			tt.Press(x, y)
+			tt.Move(x+dx/2, y+dy/2)
+			tt.Move(x+dx, y+dy)
+			tt.Release(x+dx, y+dy)
+			tt.Frame()
+		}
+		r := find("Playhead")
+		tt.ClickAt(r.X+320, r.Y+5)
+		tt.ClickAt(r.X+140, r.Y+r.H+80)
+		if err := tt.Click(locales.StudioSplit()); err != nil {
+			t.Fatal(err)
+		}
+		n := p.node("cut")
+		if len(n.Clips) != 3 || n.Clips[1].In == 0 || n.Clips[1].In != n.Clips[0].Length {
+			t.Fatalf("split lost source offsets: %+v", n.Clips)
+		}
+		drag(r.X+150, r.Y+r.H+82, 0, -56)
+		if n.Clips[0].Track != 0 {
+			t.Fatalf("cross-track move: %+v", n.Clips)
+		}
+		drag(r.X+4, r.Y+r.H+25, 55, 0)
+		if n.Clips[0].In <= 0 {
+			t.Fatal("trim did not advance in point")
+		}
+		tt.Key(ui.Cmd, ui.KeyZ)
+		if n.Clips[0].In != 0 || n.Clips[0].Track != 0 {
+			t.Fatal("undo did not restore the whole drag")
+		}
+		a.studioPage = 3
+		tt.Frame()
+		r = find("Node graph")
+		pos := *p.node("cut").Position
+		drag(r.X+16, r.Y+25, 40, 52)
+		if *p.node("cut").Position != pos {
+			t.Fatal("pan changed project coordinates")
+		}
+		// The library also contains "Timeline"; only the canvas node is a group.
+		r = ui.Rect{}
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleGroup && node.Name == "Timeline" {
+				r = node.Bounds
+				break
+			}
+		}
+		if r.W == 0 {
+			t.Fatal("missing timeline node on canvas")
+		}
+		drag(r.X+30, r.Y+12, 42, 18)
+		if *p.node("cut").Position == pos {
+			t.Fatal("node did not move")
+		}
+		r = find("Output Video")
+		to := find("Input Video 2")
+		drag(r.X+r.W/2, r.Y+r.H/2, to.X-r.X, to.Y-r.Y)
+		if len(p.node("cut").Inputs) != 2 {
+			t.Fatal("wire was not persisted", p.node("cut").Inputs, r, to)
+		}
+		to = find("Input Video 1")
+		drag(to.X+to.W/2, to.Y+to.H/2, -20, -60)
+		inputs := p.node("cut").Inputs
+		if len(inputs) != 2 || inputs[0] != "" || inputs[1] != "video" {
+			t.Fatalf("disconnect shifted sockets: %v", inputs)
+		}
+	})
+}
+
+func TestStudioSequenceProjection(t *testing.T) {
+	// Two adjacent cuts from the same shot, an overlay, then an earlier shot.
+	clips := []sequenceClip{
+		{Track: 1, Start: 3000, In: 1000, Length: 500},
+		{Track: 0, Start: 800, Length: 1200},
+		{Track: 1, Start: 500, In: 4000, Length: 500},
+		{Track: 1, Start: 1000, In: 4500, Length: 500},
+	}
+	cues := []subtitle.Cue{{StartMs: 1000, EndMs: 1800, Text: "First"}, {StartMs: 2000, EndMs: 2500, Text: "Deleted"}, {StartMs: 4000, EndMs: 5000, Text: "Last"}}
+	got := projectedLines(cues, sequenceSpans(clips))
+	if len(got) != 2 || got[0].Text != "Last" || got[0].StartMs != 500 || got[0].EndMs != 1500 || got[1].Text != "First" || got[1].StartMs != 3000 || got[1].EndMs != 3500 {
+		t.Fatalf("projection lost source order, split continuity or gaps: %+v", got)
+	}
+	voice := flowNode{Voice: "Default", Speakers: map[string]string{"3": "host", "1": "host"}, Roles: map[string]string{"host": "Host"}, Voices: map[string]string{"3": "Override"}}
+	if got[0].Position != 3 || got[1].Position != 1 || voice.lineVoice("3") != "Override" || voice.lineVoice("1") != "Host" || voice.lineVoice("2") != "Default" {
+		t.Fatal("source speaker and line overrides lost after cut", got)
+	}
+}
+
+func TestStudioSequence(t *testing.T) {
+	ff := os.Getenv("ONESUB_FFMPEG")
+	if ff == "" {
+		t.Skip("requires media tools")
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "original.mp4")
+	ctx := context.Background()
+	if b, err := jobs.CommandContext(ctx, ff, "-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:d=2", "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "libx264", "-c:a", "aac", src).CombinedOutput(); err != nil {
+		t.Fatal(err, string(b))
+	}
+	s := mcpServer{tools: toolset{ffmpeg: ff, dataRoot: dir}}
+	n := flowNode{ID: "seq", Kind: "sequence", Inputs: []string{"src"}, Clips: []sequenceClip{
+		{Track: 1, Start: 500, Length: 1000, In: 400},
+		{Track: 0, Start: 1000, Length: 1000},
+		{Track: 2, Start: 300, Length: 1800},
+	}}
+	in := workflowInput{Nodes: []flowNode{{ID: "src", Kind: "media", Path: src}, n}, Targets: []string{"seq"}, OutputDir: dir, Execute: true}
+	_, out, err := s.runWorkflow(ctx, nil, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := media.Probe(ctx, s.probePath(), out.Files["seq"])
+	if err != nil || len(info.Streams) != 2 || info.DurationMs() < 2090 || info.DurationMs() > 2160 {
+		t.Fatal(info, err)
+	}
+	for _, x := range []struct {
+		at  string
+		red bool
+	}{{"0.2", false}, {"0.7", true}, {"1.7", true}} {
+		b, e := jobs.CommandContext(ctx, ff, "-v", "error", "-ss", x.at, "-i", out.Files["seq"], "-frames:v", "1", "-vf", "scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-").Output()
+		if e != nil || len(b) != 3 || (b[0] > 180) != x.red {
+			t.Fatal(x, b, e)
+		}
+	}
+	s.tools.worker.Scratch = dir
+	s.tools.worker.Executable = os.Getenv("ONESUB_SUBTITLE_WORKER")
+	sub := filepath.Join(dir, "input.srt")
+	if err := os.WriteFile(sub, []byte("1\n00:00:00,400 --> 00:00:01,400\nHello\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	in.Nodes = append(in.Nodes, flowNode{ID: "lines", Kind: "subtitles", Path: sub}, flowNode{ID: "voice", Kind: "dub", Inputs: []string{"lines", "seq"}})
+	in.Targets = []string{"voice"}
+	_, out, err = s.runWorkflow(ctx, nil, in)
+	if err != nil || out.Files["seq"] != "" {
+		t.Fatal("voice-only output should not encode the timeline", out, err)
+	}
+	info, err = media.Probe(ctx, s.probePath(), out.Files["voice"])
+	if err != nil || info.DurationMs() != 1500 {
+		t.Fatal("dub did not preserve the leading gap", info, err)
+	}
+	n.Clips[0].Track = 0
+	if _, err := in.plan(); err == nil {
+		t.Fatal("accepted overlapping clips")
+	}
+}

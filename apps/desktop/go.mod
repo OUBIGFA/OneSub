@@ -12,6 +12,7 @@ require (
 	github.com/lobehub/lobe-mygo v0.0.0-20261204063053-301314e86855
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/vinta/pangu/v4 v4.0.0
+	github.com/xingkaixin/mygo-native-ui v0.4.0
 	golang.org/x/image v0.46.0
 	golang.org/x/sys v0.49.0
 	golang.org/x/text v0.43.0

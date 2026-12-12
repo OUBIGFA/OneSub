@@ -24,12 +24,16 @@ type flowSpan struct {
 
 type flowNode struct {
 	ID       string            `json:"id"`
-	Kind     string            `json:"kind" jsonschema:"media, subtitles, transcribe, translate, edit, autocut, project, speak, dub, mix, soundtrack, compose, story(audio then videos), overlay(background then foreground)"`
+	Kind     string            `json:"kind" jsonschema:"media, subtitles, transcribe, translate, edit, sequence, autocut, project, speak, dub, mix, soundtrack, compose, story(audio then videos), overlay(background then foreground)"`
+	Clips    []sequenceClip    `json:"clips,omitempty" jsonschema:"sequence: placed video and audio clips"`
+	Position *canvasPoint      `json:"position,omitempty" jsonschema:"workspace position, independent of overlay coordinates"`
 	Inputs   []string          `json:"inputs,omitempty" jsonschema:"ordered upstream node IDs"`
 	Path     string            `json:"path,omitempty" jsonschema:"absolute input file for media or subtitles"`
-	Language string            `json:"language,omitempty" jsonschema:"source language for transcribe or target for translate"`
+	Language string            `json:"language,omitempty" jsonschema:"source language for transcribe, target for translate, or speech language code"`
 	Text     string            `json:"text,omitempty" jsonschema:"plain text for speak"`
-	Voice    string            `json:"voice,omitempty" jsonschema:"installed Windows desktop voice name"`
+	Model    string            `json:"model,omitempty" jsonschema:"speech: windows (default), moss-tts-nano, qwen3-tts-1.7b, qwen3-tts-0.6b, or comfy:local_template"`
+	Style    string            `json:"style,omitempty" jsonschema:"speech delivery instructions for 1.7B CustomVoice or a local ComfyUI template"`
+	Voice    string            `json:"voice,omitempty" jsonschema:"voice name for the selected speech model"`
 	Rate     int               `json:"rate,omitempty" jsonschema:"speech rate from -10 to 10"`
 	Spans    []flowSpan        `json:"spans,omitempty" jsonschema:"edit: ordered half-open source ranges in milliseconds"`
 	Gains    []float64         `json:"gains,omitempty" jsonschema:"mix: linear volume per input, default 1"`
@@ -38,6 +42,8 @@ type flowNode struct {
 	X        int               `json:"x,omitempty"`
 	Y        int               `json:"y,omitempty"`
 	Voices   map[string]string `json:"voices,omitempty" jsonschema:"dub: voice overrides keyed by one-based subtitle number"`
+	Roles    map[string]string `json:"roles,omitempty" jsonschema:"dub: voice per speaker ID"`
+	Speakers map[string]string `json:"speakers,omitempty" jsonschema:"dub: speaker ID per one-based source line"`
 }
 
 type workflowInput struct {
@@ -55,6 +61,37 @@ type workflowResult struct {
 }
 
 var flowID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+
+// Drafts can have open sockets, but every target must be selectable and
+// every placed clip must address a real socket, including after a reload.
+func (in workflowInput) validateDraft() error {
+	if len(in.Targets) == 0 || len(in.Nodes) == 0 || len(in.Nodes) > 512 {
+		return errors.New("invalid graph size or targets")
+	}
+	ids := map[string]bool{}
+	for _, n := range in.Nodes {
+		if !flowID.MatchString(n.ID) || ids[n.ID] || len(n.Inputs) > 512 {
+			return errors.New("invalid workflow node")
+		}
+		ids[n.ID] = true
+		if n.Kind == "speak" || n.Kind == "dub" {
+			if err := n.validateSpeechModel(); err != nil {
+				return err
+			}
+		}
+		if n.Kind == "sequence" && len(n.Clips) > 0 {
+			if err := validateSequence(n.Clips, strings.Repeat("M", len(n.Inputs))); err != nil {
+				return err
+			}
+		}
+	}
+	for _, id := range in.Targets {
+		if !ids[id] {
+			return fmt.Errorf("unknown output %q", id)
+		}
+	}
+	return nil
+}
 
 // Resolve dependencies before doing any costly work. A disconnected draft may
 // still be incomplete when the user runs a different output.
@@ -111,6 +148,10 @@ func (in workflowInput) plan() ([]flowNode, error) {
 func (n flowNode) validate(ports string) (string, error) {
 	mediaPorts := strings.ReplaceAll(ports, "E", "M")
 	switch n.Kind {
+	case "sequence":
+		if strings.Trim(mediaPorts, "MA") == "" {
+			return "E", validateSequence(n.Clips, mediaPorts)
+		}
 	case "media", "subtitles":
 		if ports == "" {
 			if err := mcpInputFile(n.Path); err != nil {
@@ -150,10 +191,13 @@ func (n flowNode) validate(ports string) (string, error) {
 			return "E", nil
 		}
 	case "speak", "dub":
+		if err := n.validateSpeechModel(); err != nil {
+			return "", err
+		}
 		if n.Rate < -10 || n.Rate > 10 {
 			return "", errors.New("invalid speech rate")
 		}
-		if n.Kind == "speak" && ports == "" && strings.TrimSpace(n.Text) != "" || n.Kind == "dub" && ports == "S" {
+		if n.Kind == "speak" && ports == "" && strings.TrimSpace(n.Text) != "" || n.Kind == "dub" && (ports == "S" || ports == "SE") {
 			return "A", nil
 		}
 	case "mix":
@@ -218,8 +262,8 @@ func (s mcpServer) projectWorkflow(ctx context.Context, req *mcp.CallToolRequest
 			err = json.Unmarshal(raw, &out.Graph)
 		}
 	} else {
-		if len(in.Graph.Nodes) == 0 || len(in.Graph.Targets) == 0 || len(in.Graph.Nodes) > 512 {
-			return nil, out, errors.New("invalid graph size or targets")
+		if err := in.Graph.validateDraft(); err != nil {
+			return nil, out, err
 		}
 		in.Graph.Execute, in.Graph.AllowTranslation = false, false
 		raw, e := json.MarshalIndent(in.Graph, "", "  ")
@@ -261,11 +305,31 @@ func (s mcpServer) runWorkflow(ctx context.Context, req *mcp.CallToolRequest, in
 		return nil, out, err
 	}
 	maps := map[string][]flowSpan{}
+	// A timing-only dependency must not trigger a full video encode for
+	// each voice change. A shared video target still renders exactly once.
+	needFile := map[string]bool{}
+	for _, id := range in.Targets {
+		needFile[id] = true
+	}
+	for _, n := range nodes {
+		for j, id := range n.Inputs {
+			if j != 1 || n.Kind != "dub" && n.Kind != "project" {
+				needFile[id] = true
+			}
+		}
+	}
 	for i, n := range nodes {
 		if err = ctx.Err(); err != nil {
 			return nil, out, err
 		}
 		progress(ctx, req, float64(i), float64(len(nodes)), n.ID)
+		if n.Kind == "sequence" && !needFile[n.ID] {
+			maps[n.ID] = sequenceSpans(n.Clips)
+			continue
+		}
+		if n.Kind == "dub" && len(n.Inputs) == 2 {
+			n.Spans = maps[n.Inputs[1]]
+		}
 		var paths []string
 		for _, id := range n.Inputs {
 			paths = append(paths, out.Files[id])

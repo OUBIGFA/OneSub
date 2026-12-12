@@ -199,6 +199,9 @@ func (a *NativeApp) subtitleProblemSummary(c *ui.Context) {
 		return
 	}
 	ui.Row(c).Padding(em(c, 6), em(c, 12)).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Shrink(0).Background(studioColors(c).warningSoft).Children(func() {
+		if a.showsTranslationProgress() {
+			a.subtitleProblemToggle(c)
+		}
 		label := locales.SubtitleIssuesNone()
 		if count > 0 {
 			label = locales.SubtitleIssuesSummary(cues, count)

@@ -14,6 +14,8 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 MODULE = "github.com/egoist/mygo@v0.11.1"
 BASE_HASHES = {
+    "internal/raster/transform.go": "43b1e77fc2ea986c681e40eaf3ddad129bdadcf4ea0630dbb0095a67ce997c85",
+    "internal/raster/effect.go": "e4d1295769c6e8070645fded0244f7bdc70fa5c7172d46de6bf95a8888a2409a",
     "cmd/mygo/nsis_test.go": "f065f5ded8ffb46c14bd99b021bbf99d3a5350c54f0fbf397e77b626ebc97b68",
     "cmd/mygo/nsis.go": "6bb70b993168cc7b8bdeabbb178a9aef0ef053dcda589f36045920eb5d669a87",
     "internal/windows/menu.go": "a24a11f9099724b47aef3028703a93bc59b191f1a1f87b1a245359cc90c95d09",
@@ -85,15 +87,19 @@ def record_cache(source, output, added, fingerprint):
 
 
 def prepare_lobe():
+    return prepare_kit("lobe-mygo")
+
+
+def prepare_kit(name):
     """Apply the kit's limited native integration without editing its cache."""
-    manifest = json.loads((ROOT / "third_party/manifests/lobe-mygo.json").read_text(encoding="utf-8"))
+    manifest = json.loads((ROOT / f"third_party/manifests/{name}.json").read_text(encoding="utf-8"))
     module = manifest["module"] + "@" + manifest["version"]
     source = ROOT / ".local/gomodcache" / module
-    relative = ".local/lobe-mygo-source-" + manifest["version"]
+    relative = ".local/" + name + "-source-" + manifest["version"]
     output = ROOT / relative
     for name, expected in manifest["sourceHashes"].items():
         if hashlib.sha256((source / name).read_bytes()).hexdigest() != expected:
-            raise RuntimeError(f"Lobe MyGo source changed; review integration patch: {name}")
+            raise RuntimeError(f"{module} source changed; review integration patch: {name}")
     patch = ROOT / manifest["patch"]
     fingerprint = hashlib.sha256(module.encode("ascii") + b"\0" + patch.read_bytes()).hexdigest()
     if not cache_matches(output, fingerprint):
@@ -108,7 +114,7 @@ def prepare_lobe():
 def prepare():
     source = ROOT / ".local/gomodcache" / MODULE
     patches = [ROOT / "third_party/patches/mygo" / name for name in
-               ("windows-native.patch", "ui-interaction.patch", "ui-layout.patch", "ui-row-click.patch", "ui-sidebar.patch", "ui-table-elements.patch", "installer-license.patch")]
+               ("windows-native.patch", "ui-interaction.patch", "ui-layout.patch", "ui-row-click.patch", "ui-sidebar.patch", "ui-table-elements.patch", "installer-license.patch", "atlas-local.patch")]
     relative = ".local/mygo-menu-source-" + MODULE.rsplit("@", 1)[1]
     output = ROOT / relative
     for name, expected in BASE_HASHES.items():
@@ -136,9 +142,11 @@ def prepare():
     modfile.write_bytes((ROOT / "apps/desktop/go.mod").read_bytes())
     modfile.with_suffix(".sum").write_bytes((ROOT / "apps/desktop/go.sum").read_bytes())
     lobe = prepare_lobe()
+    studio = prepare_kit("mygo-native-ui")
     subprocess.run(
         ["go", "mod", "edit", "-modfile=" + str(modfile),
          "-replace=github.com/egoist/mygo=" + str(output),
+         "-replace=github.com/xingkaixin/mygo-native-ui=" + str(studio),
          "-replace=github.com/lobehub/lobe-mygo=" + str(lobe)], cwd=ROOT / "apps/desktop", check=True,
     )
     print(modfile)

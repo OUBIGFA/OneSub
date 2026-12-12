@@ -1,0 +1,23 @@
+--- a/internal/raster/transform.go
++++ b/internal/raster/transform.go
+@@ -466,3 +466,3 @@
+ 				lx, ly := inv.Point(wx, wy)
+-				a := atlasSample(atlas, float32(g.U)+lx-box.X, float32(g.V)+ly-box.Y, int(g.U), int(g.V), int(g.UW), int(g.VH))
++				a := atlasSample(atlas, lx-box.X, ly-box.Y, int(g.U), int(g.V), int(g.UW), int(g.VH))
+ 				tint := g.Color.Premul(1)
+@@ -495,5 +495,8 @@
+ func atlasSample(a *scene.Atlas, u, v float32, ax, ay, w, h int) [4]float32 {
++	// Calculate weights in glyph-local coordinates. Atlas packing must not
++	// affect the fractional precision of transformed text and port masks.
+ 	u, v = u-0.5, v-0.5
+ 	x, y := int(math.Floor(float64(u))), int(math.Floor(float64(v)))
+ 	tx, ty := u-float32(x), v-float32(y)
++	x, y = x+ax, y+ay
+ 	var c [4]float32
+--- a/internal/raster/effect.go
++++ b/internal/raster/effect.go
+@@ -304,3 +304,3 @@
+ 				lx, ly := inv.Point(wx, wy)
+-				s := atlasSample(atlas, float32(g.U)+lx-box.X, float32(g.V)+ly-box.Y, int(g.U), int(g.V), int(g.UW), int(g.VH))
++				s := atlasSample(atlas, lx-box.X, ly-box.Y, int(g.U), int(g.V), int(g.UW), int(g.VH))
+ 				c := px.Color(lx, ly, nil)

@@ -112,14 +112,15 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 			}
 			return
 		}
-		a.subtitleToolbar(c, width, hasCues)
-		// The toolbar boundary spans the whole pane, including the gutter.
-		separator(c)
-		a.subtitleProblemSummary(c)
+		// Progress has its own actions. A second, inactive editing toolbar
+		// would push resume and cancellation outside a compact split.
 		if a.showsTranslationProgress() {
 			a.translationProgressViewAtWidth(c, width)
 			return
 		}
+		a.subtitleToolbar(c, width, hasCues)
+		separator(c)
+		a.subtitleProblemSummary(c)
 		cues := a.activeDocument().Cues
 		problems := a.subtitleProblems()
 		rows := []int{}
@@ -448,9 +449,23 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 		cue := cues[a.selected]
 		readonly := cue.ReadOnly || a.busy
 		fixedTiming := readonly || a.snapshot.Document.Format == "ass" || a.snapshot.Document.Format == "ssa"
-		// Allocate the remaining space in this frame, as the recognition
-		// queue does. TextArea owns scrolling; no Bounds feedback resizes it.
-		ui.Column(c).Grow(1).MinHeight(0).Padding(em(c, 8), em(c, 16), em(c, 12), em(c, 16)).Gap(em(c, 8)).Children(func() {
+		// On short screens the cue text must be reachable even if the time
+		// fields wrap. Keep timing controls in an inner scroll, not offscreen.
+		short := height < em(c, 240)
+		var body ui.Element
+		if short {
+			body = ui.Scroll(c)
+		} else {
+			body = ui.Column(c)
+		}
+		body.Grow(1).MinHeight(0).Padding(em(c, 8), em(c, 16), em(c, 12), em(c, 16)).Gap(em(c, 8)).Children(func() {
+			textField := func() ui.Element {
+				return lobeTextArea(c.Key(cue.ID), &a.draft).Grow(1).MinHeight(em(c, editSize*1.5+16)).Padding(em(c, 8), em(c, 12)).Radius(em(c, 12)).FontSize(em(c, editSize)).LineHeight(1.5).Background(studioColors(c).panel).ReadOnly(readonly).Label(locales.A11yCueText())
+			}
+			var area ui.Element
+			if short {
+				area = textField().Height(em(c, editSize*3+16))
+			}
 			// Cue number and duration sit at opposite corners as compact
 			// capsules; speaker sits centered between them above timing.
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Justify(ui.SpaceBetween).Shrink(0).Children(func() {
@@ -504,7 +519,9 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 			}
 			// One full line of reading text always shows: line box plus the
 			// field's own padding. Extra lines scroll inside the native field.
-			area := lobeTextArea(c.Key(cue.ID), &a.draft).Grow(1).MinHeight(em(c, editSize*1.5+12)).Padding(em(c, 8), em(c, 12)).Radius(em(c, 12)).FontSize(em(c, editSize)).LineHeight(1.5).Background(studioColors(c).panel).ReadOnly(readonly).Label(locales.A11yCueText())
+			if !short {
+				area = textField()
+			}
 			a.composing = area.Composing() || timeComposing
 			a.editing = area.Focused() || timeFocused
 			if area.Changed() {

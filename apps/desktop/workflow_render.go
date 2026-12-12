@@ -37,25 +37,33 @@ func srtClock(ms int64) string {
 	return fmt.Sprintf("%02d:%02d:%02d,%03d", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
 }
 
-// Project into a fresh, plain SRT. Never rewrite or unlock the source document.
-func projectLines(path string, lines []subtitle.Cue, spans []flowSpan) error {
-	var text strings.Builder
+func projectedLines(lines []subtitle.Cue, spans []flowSpan) []subtitle.Cue {
+	var result []subtitle.Cue
 	var offset int64
-	count := 0
 	for _, r := range spans {
 		if r.Source == 0 {
-			for _, line := range lines {
+			for index, line := range lines {
 				start, end := max(line.StartMs, r.Start), min(line.EndMs, r.End)
 				if start >= end {
 					continue
 				}
-				count++
-				fmt.Fprintf(&text, "%d\n%s --> %s\n%s\n\n", count, srtClock(offset+start-r.Start), srtClock(offset+end-r.Start), line.Text)
+				line.Position = index + 1
+				line.StartMs, line.EndMs = offset+start-r.Start, offset+end-r.Start
+				result = append(result, line)
 			}
 		}
 		offset += r.End - r.Start
 	}
-	if count == 0 {
+	return result
+}
+
+// Project into a fresh, plain SRT. Never rewrite or unlock the source document.
+func projectLines(path string, lines []subtitle.Cue, spans []flowSpan) error {
+	var text strings.Builder
+	for i, line := range projectedLines(lines, spans) {
+		fmt.Fprintf(&text, "%d\n%s --> %s\n%s\n\n", i+1, srtClock(line.StartMs), srtClock(line.EndMs), line.Text)
+	}
+	if text.Len() == 0 {
 		return errors.New("no subtitles in the selected ranges")
 	}
 	return subtitle.Publish(path, []byte(text.String()))
@@ -76,6 +84,10 @@ func (s mcpServer) renderNode(ctx context.Context, n flowNode, paths []string, b
 	var args []string
 	ext := ".wav"
 	switch n.Kind {
+	case "sequence":
+		ext = ".mp4"
+		args, duration, err = s.sequenceArgs(ctx, dir, paths, n.Clips)
+		n.Spans = sequenceSpans(n.Clips)
 	case "story":
 		// Divide narration time equally among the supplied shots. Missing
 		// footage is an error, never a silent freeze frame or a repeated shot.

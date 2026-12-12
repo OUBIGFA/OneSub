@@ -44,25 +44,31 @@ type mcpModel struct {
 	Downloaded bool   `json:"downloaded"`
 }
 type capabilitiesOut struct {
-	CohereRuntime         bool       `json:"cohere_runtime"`
-	CohereCUDASource      string     `json:"cohere_cuda_source,omitempty"`
-	CohereCUDACandidates  []string   `json:"cohere_cuda_candidates,omitempty"`
-	CohereCUDAReady       bool       `json:"cohere_cuda_ready"`
-	CohereMode            string     `json:"cohere_mode"`
-	CohereBackend         string     `json:"cohere_backend"`
-	CohereRealign         bool       `json:"cohere_realign"`
-	SpeakerModelsReady    bool       `json:"speaker_models_ready"`
-	SubtitleWorker        bool       `json:"subtitle_worker"`
-	StyleWorker           bool       `json:"style_worker"`
-	MediaTools            bool       `json:"media_tools"`
-	TranslationConfigured bool       `json:"translation_configured"`
-	TranslationModel      string     `json:"translation_model"`
-	TargetLanguage        string     `json:"target_language"`
-	RecognitionMode       string     `json:"recognition_mode"`
-	RecognitionModel      string     `json:"recognition_model"`
-	Models                []mcpModel `json:"models"`
-	SubtitleFormats       []string   `json:"subtitle_formats"`
-	ComposeModes          []string   `json:"compose_modes"`
+	SpeechModels          []string        `json:"speech_models" jsonschema:"supported model IDs, not proof of installed weights"`
+	SpeechFiles           map[string]bool `json:"speech_files" jsonschema:"local weight files for private Qwen or worker and voice manifest for MOSS; omitted models not probed"`
+	SpeechDefault         string          `json:"speech_default,omitempty" jsonschema:"preferred local model for new desktop projects; pass explicitly in run_workflow"`
+	MossVoices            []string        `json:"moss_voices,omitempty"`
+	QwenVoices            []string        `json:"qwen_voices"`
+	PrivateComfyEngine    bool            `json:"private_comfy_engine"`
+	CohereRuntime         bool            `json:"cohere_runtime"`
+	CohereCUDASource      string          `json:"cohere_cuda_source,omitempty"`
+	CohereCUDACandidates  []string        `json:"cohere_cuda_candidates,omitempty"`
+	CohereCUDAReady       bool            `json:"cohere_cuda_ready"`
+	CohereMode            string          `json:"cohere_mode"`
+	CohereBackend         string          `json:"cohere_backend"`
+	CohereRealign         bool            `json:"cohere_realign"`
+	SpeakerModelsReady    bool            `json:"speaker_models_ready"`
+	SubtitleWorker        bool            `json:"subtitle_worker"`
+	StyleWorker           bool            `json:"style_worker"`
+	MediaTools            bool            `json:"media_tools"`
+	TranslationConfigured bool            `json:"translation_configured"`
+	TranslationModel      string          `json:"translation_model"`
+	TargetLanguage        string          `json:"target_language"`
+	RecognitionMode       string          `json:"recognition_mode"`
+	RecognitionModel      string          `json:"recognition_model"`
+	Models                []mcpModel      `json:"models"`
+	SubtitleFormats       []string        `json:"subtitle_formats"`
+	ComposeModes          []string        `json:"compose_modes"`
 }
 
 func (s mcpServer) capabilities(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, capabilitiesOut, error) {
@@ -72,6 +78,14 @@ func (s mcpServer) capabilities(ctx context.Context, req *mcp.CallToolRequest, _
 	}
 	available := func(path string) bool { info, err := os.Stat(path); return err == nil && info.Mode().IsRegular() }
 	out := capabilitiesOut{SubtitleWorker: available(s.tools.worker.Executable), StyleWorker: available(s.tools.styles.Executable), MediaTools: available(s.tools.ffmpeg) && available(s.probePath()), TranslationConfigured: prefs.ProviderURL != "" && prefs.ProviderModel != "", TranslationModel: prefs.ProviderModel, TargetLanguage: prefs.TargetLanguage, RecognitionMode: prefs.RecognitionMode, RecognitionModel: prefs.AsrModel, Models: []mcpModel{}, SubtitleFormats: []string{"srt", "vtt", "ass", "ssa"}, ComposeModes: []string{"soft", "hard"}}
+	speech := localSpeechModels(s.tools.dataRoot)
+	out.SpeechModels = []string{"windows", mossModel, qwenLarge, qwenSmall}
+	out.MossVoices, out.QwenVoices = speech.moss, qwenVoices
+	out.SpeechDefault = speech.preferred
+	out.PrivateComfyEngine, out.SpeechFiles = speech.private, speech.files
+	for _, id := range speech.templates {
+		out.SpeechModels = append(out.SpeechModels, "comfy:"+id)
+	}
 	cuda, err := s.tools.findCohereCUDA(ctx, prefs.CohereCUDAFolder, prefs.CohereCUDASelection, true)
 	if err != nil {
 		return nil, capabilitiesOut{}, err

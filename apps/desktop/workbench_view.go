@@ -5,85 +5,108 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *NativeApp) view(c *ui.Context) {
-	look := applyStudioTheme(c)
+func (a *NativeApp) translationWorkspace(c *ui.Context, look studio) {
 	x, y, subtitles, editor := a.paneSizes(c)
 	width, height := c.Size()
 	// The split percentage and viewport are known in this frame; the list
 	// can choose its compact controls without measuring an earlier layout.
 	insets := em(c, 2*workbenchInset)
 	subtitleWidth := ((width-1)*(100-x)/100-1)*editor/100 - insets
-	paneHeight := height - em(c, toolbarSize+32) - 3
-	surface := ui.Column(c).Fill().Background(look.chrome)
-	surface.Children(func() {
-		if a.playerFullscreen {
-			// Reuse the native player and subtitle renderer at the new size.
-			// None of the four saved dividers participates in fullscreen layout.
-			a.playerView(c)
-			return
-		}
-		if a.studioPage != 0 {
-			a.productionView(c, look)
-			a.statusBar(c, look)
-			return
-		}
-		a.topBar(c, look)
-		separator(c).Height(1).Shrink(0)
-		// Three independent columns: preview/style, subtitles/editor, workflow.
-		// Native splitters retain pointer, keyboard and same-frame layout.
-		panelSplit(c, false, &x, func() {
-			panelSplit(c, true, &y, func() {
-				workbenchPanel(c, look, func() { a.playerViewAtWidth(c, (width-1)*x/100-insets) })
+	paneHeight := height - em(c, toolbarSize+32) - workspaceBarHeight(c) - 3
+	// Three independent columns: preview/style, subtitles/editor, workflow.
+	// Native splitters retain pointer, keyboard and same-frame layout.
+	panelSplit(c, false, &x, func() {
+		panelSplit(c, true, &y, func() {
+			workbenchPanel(c, look, func() { a.playerViewAtWidth(c, (width-1)*x/100-insets) })
+		}, func() {
+			workbenchPanel(c, look, func() { a.stylePanelAtSize(c, (width-1)*x/100-insets, paneHeight*(100-y)/100-insets) })
+		}, func() {
+			previous := a.splitY
+			a.settings.StylePanelCollapsed = false
+			a.splitY = y
+			_, a.splitY, _, _ = a.paneSizes(c)
+			if paneHeight*(100-a.splitY)/100-insets <= em(c, headerSize)+1.01 {
+				// A drag to the title folds without discarding the height
+				// that the disclosure must restore on its next click.
+				a.settings.StylePanelCollapsed, a.splitY = true, previous
+			}
+			a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+		}).Fill()
+	}, func() {
+		panelSplit(c, false, &editor, func() {
+			// Live rows cannot be edited. Give them the empty editor's space
+			// without changing the split restored when translation finishes.
+			if a.showsTranslationProgress() {
+				a.editing, a.composing = false, false
+				workbenchPanel(c, look, func() { a.subtitlesViewAtWidth(c, subtitleWidth) })
+				return
+			}
+			panelSplit(c, true, &subtitles, func() {
+				workbenchPanel(c, look, func() { a.subtitlesViewAtWidth(c, subtitleWidth) })
 			}, func() {
-				workbenchPanel(c, look, func() { a.stylePanelAtSize(c, (width-1)*x/100-insets, paneHeight*(100-y)/100-insets) })
+				workbenchPanel(c, look, func() { a.editorViewAtHeight(c, paneHeight*(100-subtitles)/100-insets) })
 			}, func() {
-				previous := a.splitY
-				a.settings.StylePanelCollapsed = false
-				a.splitY = y
-				_, a.splitY, _, _ = a.paneSizes(c)
-				if paneHeight*(100-a.splitY)/100-insets <= em(c, headerSize)+1.01 {
-					// A drag to the title folds without discarding the height
-					// that the disclosure must restore on its next click.
-					a.settings.StylePanelCollapsed, a.splitY = true, previous
+				previous := a.subtitleSplit
+				a.settings.EditorPanelCollapsed = false
+				a.subtitleSplit = subtitles
+				_, _, a.subtitleSplit, _ = a.paneSizes(c)
+				if paneHeight*(100-a.subtitleSplit)/100-insets <= em(c, headerSize)+1.01 {
+					a.settings.EditorPanelCollapsed, a.subtitleSplit = true, previous
 				}
 				a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
 			}).Fill()
 		}, func() {
-			panelSplit(c, false, &editor, func() {
-				panelSplit(c, true, &subtitles, func() {
-					workbenchPanel(c, look, func() { a.subtitlesViewAtWidth(c, subtitleWidth) })
-				}, func() {
-					workbenchPanel(c, look, func() { a.editorViewAtHeight(c, paneHeight*(100-subtitles)/100-insets) })
-				}, func() {
-					previous := a.subtitleSplit
-					a.settings.EditorPanelCollapsed = false
-					a.subtitleSplit = subtitles
-					_, _, a.subtitleSplit, _ = a.paneSizes(c)
-					if paneHeight*(100-a.subtitleSplit)/100-insets <= em(c, headerSize)+1.01 {
-						a.settings.EditorPanelCollapsed, a.subtitleSplit = true, previous
-					}
-					a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
-				}).Fill()
-			}, func() {
-				workbenchPanel(c, look, func() { a.workflowColumn(c) })
-			}, func() {
-				a.editorSplit = editor
-				_, _, _, a.editorSplit = a.paneSizes(c)
-			}).Fill()
+			workbenchPanel(c, look, func() { a.workflowColumn(c) })
 		}, func() {
-			a.splitX = x
-			a.splitX, _, _, _ = a.paneSizes(c)
-		}).Grow(1)
+			a.editorSplit = editor
+			_, _, _, a.editorSplit = a.paneSizes(c)
+		}).Fill()
+	}, func() {
+		a.splitX = x
+		a.splitX, _, _, _ = a.paneSizes(c)
+	}).Grow(1)
+}
+
+func (a *NativeApp) view(c *ui.Context) {
+	look := applyStudioTheme(c)
+	surface := ui.Column(c).Fill().Background(look.chrome)
+	surface.Children(func() {
+		if a.playerFullscreen {
+			a.playerView(c)
+			return
+		}
+		if a.studioPage != 0 {
+			a.initProduction()
+			if a.studioPage == 1 {
+				w, _ := c.Size()
+				a.prepareTimeline(w - em(c, 160))
+			} else if a.studioPage == 2 {
+				a.prepareDialogue()
+			}
+		}
+		a.topBar(c, look)
+		separator(c).Height(1).Shrink(0)
+		if a.studioPage == 0 {
+			a.translationWorkspace(c, look)
+		} else {
+			a.productionView(c, look)
+		}
 		ui.Box(c).Height(1).Shrink(0)
 		a.statusBar(c, look)
+		a.workspaceBar(c, look)
 	})
 	if paths := surface.DroppedFiles(); len(paths) > 0 {
-		a.acceptFiles(paths)
+		if a.studioPage == 1 && a.store != nil {
+			a.addStudioMedia(paths)
+		} else {
+			a.acceptFiles(paths)
+		}
 	}
 	a.settingsView(c)
 	a.modelManagerView(c)
@@ -145,6 +168,37 @@ func (a *NativeApp) view(c *ui.Context) {
 		a.setPlayerFullscreen(!a.playerFullscreen)
 	} else if a.playerFullscreen && c.Shortcut(0, ui.KeyEscape) {
 		a.setPlayerFullscreen(false)
+	}
+	if a.studioPage != 0 && !a.playerFullscreen && !a.anyModalOpen() {
+		if c.Shortcut(ui.Cmd, ui.KeyComma) {
+			a.reloadTranslationProfiles()
+			a.settingsOpen = true
+		}
+		if c.Shortcut(ui.Cmd, ui.KeyK) {
+			a.openCommandPalette()
+		}
+		if c.Shortcut(ui.Cmd, ui.KeyS) && !a.busy && a.store != nil {
+			a.workflowFile("save")
+		}
+		if a.studioPage == 1 && !a.busy {
+			if c.Shortcut(ui.Cmd, ui.KeyZ) {
+				a.production.history(false)
+			}
+			if c.Shortcut(ui.Cmd, ui.KeyY) || c.Shortcut(ui.Cmd|ui.Shift, ui.KeyZ) {
+				a.production.history(true)
+			}
+		}
+		if c.Shortcut(ui.Cmd, ui.KeyO) && !a.busy {
+			a.openWorkspaceFiles()
+		}
+		if a.studioPage != 3 && c.Shortcut(0, ui.KeySpace) {
+			if a.production.monitorPlayer != nil {
+				a.production.toggleMonitor()
+			} else {
+				a.togglePlayback()
+			}
+		}
+		return
 	}
 	if !a.playerFullscreen && !a.anyModalOpen() {
 		if c.Shortcut(ui.Cmd, ui.KeyK) || c.Shortcut(ui.Cmd|ui.Shift, ui.KeyP) {
@@ -228,7 +282,7 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 	toolbar := em(c, toolbarSize)
 	// Two horizontal rules and the split's own one-DIP line are not part
 	// of either pane. Include them instead of leaving a phantom scrollbar.
-	height -= toolbar + em(c, 32) + 3
+	height -= toolbar + em(c, 32) + workspaceBarHeight(c) + 3
 	keep := func(percent *float32, room, first, second float32) {
 		// Nested percentage conversion can lose a fraction of a pixel at
 		// an exact minimum. Keep the bound instead of reverting to the ratio.
@@ -252,6 +306,9 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 	insets := em(c, 2*workbenchInset)
 	workflowMinimum += insets
 	playerFloor := em(c, 160) + insets
+	if a.playerCodec != nil {
+		playerFloor = em(c, 324) + insets
+	}
 	listMinimum := min(em(c, 356)+insets, max(em(c, 160)+insets, width-2-playerFloor-workflowMinimum))
 	otherMinimum := listMinimum + workflowMinimum + 1
 	playerMinimum := min(em(c, 700)+insets, max(playerFloor, width-1-otherMinimum))
@@ -262,6 +319,22 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 	// Content visibility uses this same frame's allocation, never old bounds.
 	keep(&top, height, em(c, 240)+insets, em(c, headerSize)+1+insets)
 	keep(&subtitles, height, em(c, 240)+insets, em(c, headerSize)+1+insets)
+	// Reserve a usable inspector at the initial proportions. Neither a
+	// resize nor a temporary height constraint updates a user's saved split.
+	defaults := settings.Default()
+	if top == float32(defaults.TopHeight) {
+		keep(&top, height, em(c, 240)+insets, min(height-em(c, 240)-insets, em(c, 210)+insets))
+	}
+	// The recovery instructions and wrapped actions replace the picture.
+	// Temporarily borrow space from styles until the decoder is available.
+	if a.playerCodec != nil {
+		keep(&top, height, em(c, 368)+insets, em(c, headerSize)+1+insets)
+	}
+	if subtitles == float32(defaults.SubtitleHeight) && height < em(c, 880) {
+		// Three wrapped toolbar rows still leave room for a complete cue.
+		list := em(c, 336) + insets
+		keep(&subtitles, height, list, min(height-list, em(c, 260)+insets))
+	}
 	// Folding is independent of the saved split: expanding restores the
 	// previous working height even after a resize or application restart.
 	foldedTop := max(0, 100-(em(c, headerSize)+1+insets)/max(height, 1)*100)
@@ -273,6 +346,14 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 	}
 	keep(&editor, (width-1)*(100-player)/100-1, listMinimum, workflowMinimum)
 	return
+}
+
+func (a *NativeApp) openWorkspaceFiles() {
+	if a.studioPage == 1 && a.store != nil {
+		a.importAssets()
+		return
+	}
+	a.pickFiles()
 }
 
 // The flexible filename gives way to commands as the viewport narrows.
@@ -298,8 +379,12 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			clearReason = busyHint
 		}
 		ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
-			iconButton(c, locales.ActionAddFiles(), "folder-open").MinHeight(em(c, 36)).Disabled(a.busy).
-				Tooltip(actionTooltip(tooltipWithShortcut(locales.ActionAddFiles(), "Ctrl+O"), busyHint, a.busy)).OnClick(a.pickFiles)
+			add := locales.ActionAddFiles()
+			if a.studioPage == 1 && a.store != nil {
+				add = locales.StudioImportMedia()
+			}
+			iconButton(c, add, "folder-open").MinHeight(em(c, 36)).Disabled(a.busy).
+				Tooltip(actionTooltip(tooltipWithShortcut(add, "Ctrl+O"), busyHint, a.busy)).OnClick(a.openWorkspaceFiles)
 			toolIcon(c, locales.ActionClearWorkbench(), "eraser").Size(em(c, 36), em(c, 36)).Disabled(a.busy || a.snapshot == nil).
 				Tooltip(actionTooltip(locales.ActionClearWorkbench(), clearReason, a.busy || a.snapshot == nil)).OnClick(a.requestClear)
 		})
@@ -312,15 +397,17 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 				path = a.snapshot.Manifest.SubtitlePath
 			}
 		}
-		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if path != "" {
-				ui.Row(c).Gap(em(c, controlGap)).AlignItems(ui.Center).Padding(em(c, 4), em(c, 12)).
-					Radius(em(c, 8)).Background(c.Theme().Surface).MinWidth(0).Shrink(1).Children(func() {
+				ui.Row(c).Gap(em(c, controlGap)).AlignItems(ui.Center).MinWidth(0).Shrink(1).Children(func() {
 					icon(c, docIcon).TextColor(c.Theme().TextMuted).Shrink(0)
-					elidedText(c, filepath.Base(path)).MinWidth(0).Shrink(1).FontWeight(500)
+					elidedText(c, filepath.Base(path)).MinWidth(0).Shrink(1).FontWeight(500).Tooltip(path)
 				})
 			}
 		})
+		if a.studioPage != 0 {
+			a.productionCommands(c)
+		}
 		ui.Row(c).AlignItems(ui.Center).Gap(em(c, 4)).Shrink(0).Children(func() {
 			exportReason := locales.HintNeedsSubtitles()
 			mediaReason := locales.HintNeedsMedia()
@@ -331,6 +418,9 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 				Tooltip(tooltipWithShortcut(locales.CommandPaletteTitle(), "Ctrl+K")).OnClick(a.openCommandPalette)
 			toolIcon(c, locales.ActionSettings(), "settings").Size(em(c, 36), em(c, 36)).
 				Tooltip(tooltipWithShortcut(locales.ActionSettings(), "Ctrl+,")).OnClick(func() { a.reloadTranslationProfiles(); a.settingsOpen = true })
+			if a.studioPage != 0 {
+				return
+			}
 			command(locales.MenuExportSubtitles(), "file-down").Disabled(a.busy || !hasCues).
 				Tooltip(actionTooltip(tooltipWithShortcut(locales.MenuExportSubtitles(), "Ctrl+E"), exportReason, a.busy || !hasCues)).OnClick(a.requestExport)
 			command(locales.ActionCompress(), "file-video").Disabled(a.busy || !hasMedia).
@@ -339,6 +429,10 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 				Tooltip(actionTooltip(locales.SizeExportTitle(), mediaReason, a.busy || !hasMedia)).OnClick(func() { a.sizeExportOpen = true })
 		})
 		separator(c).Height(em(c, 20)).AlignSelf(ui.Center).Shrink(0)
+		if a.studioPage != 0 {
+			a.productionAction(c)
+			return
+		}
 		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
 			label, disabled, run := locales.ActionCompose(), a.busy || !hasMedia || !hasCues, a.compose
 			// Reopen a background export from the same place it started.
@@ -357,6 +451,64 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 
 // Both split sizing and the toolbar use this height in the first frame.
 const toolbarSize = 56
+
+func workspaceBarHeight(c *ui.Context) float32 {
+	_, h := c.Size()
+	if h < em(c, 760) {
+		return em(c, 44)
+	}
+	return em(c, 56)
+}
+
+// Keep the workspace switcher independent of the variable-width task receipts.
+func (a *NativeApp) workspaceBar(c *ui.Context, look studio) {
+	w, _ := c.Size()
+	height := workspaceBarHeight(c)
+	items := [...]struct{ label, glyph string }{
+		{locales.StudioTranslate(), "languages"},
+		{locales.StudioCut(), "clapperboard"},
+		{locales.StudioVoice(), "audio-lines"},
+		{locales.StudioNodes(), "route"},
+		{locales.StudioDeliver(), "file-down"},
+	}
+	width := min(em(c, 112), w/float32(len(items)))
+	ui.Row(c).FillWidth().Height(height).Shrink(0).Justify(ui.Center).Background(look.panel).InsetShadow(0, 1, 0, 0, look.hairline).Children(func() {
+		tabs := ui.TabsBase(c, &a.studioPage, len(items))
+		tabs.List.Label(locales.StudioWorkspace()).Children(func() {
+			for i, item := range items {
+				tab := tabs.Tab(i).Label(item.label).Size(width, height).Center().Cursor(ui.CursorPointer)
+				if height >= em(c, 56) || width < em(c, 100) {
+					tab.Column().Gap(em(c, 4))
+				} else {
+					tab.Gap(em(c, 8))
+				}
+				ink := c.Theme().TextMuted
+				if i == a.studioPage {
+					ink = navigationInk(c.Theme())
+					tab.Background(look.selected).InsetShadow(0, em(c, 2), 0, 0, c.Theme().Accent)
+				} else if tab.Hovered() {
+					ink = c.Theme().Text
+					tab.Background(c.Theme().SurfaceHover)
+				}
+				tab.Children(func() {
+					icon(c, item.glyph).Size(em(c, 20), em(c, 20)).TextColor(ink)
+					ui.Text(c, item.label).FontSize(em(c, captionSize)).FontWeight(500).TextColor(ink).SingleLine()
+				})
+			}
+		}).OnChange(func() {
+			a.production.closeMonitor()
+			a.production.linesNode = ""
+			if a.studioPage == 3 {
+				a.pausePlayback()
+			} else if a.studioPage == 4 {
+				a.previewTargets(a.production.graph.Targets)
+			}
+			if !a.commitEdit(true) {
+				a.studioPage = 0
+			}
+		})
+	})
+}
 
 // Keep the failure reason visible until its operation clears or replaces it.
 // Elapsed time alone cannot resolve an error; long reasons remain in a tooltip.
@@ -410,11 +562,6 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 		} else {
 			ui.Text(c, "").Grow(1)
 		}
-		lobeTabs(c, &a.studioPage, locales.StudioTranslate(), locales.StudioCut(), locales.StudioVoice(), locales.StudioNodes(), locales.StudioDeliver()).Label(locales.StudioWorkspace()).Shrink(0).OnChange(func() {
-			if !a.commitEdit(true) {
-				a.studioPage = 0
-			}
-		})
 		if a.studioPage == 0 {
 			a.moduleTimesView(c)
 		}

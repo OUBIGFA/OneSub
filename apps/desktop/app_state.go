@@ -21,6 +21,7 @@ import (
 type NativeApp struct {
 	studioPage                           int
 	production                           productionState
+	speechModels                         speechCatalog
 	cudaScan                             cohereCUDAScan
 	speakers                             speakerUI
 	playerFullscreen                     bool

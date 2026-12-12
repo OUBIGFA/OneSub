@@ -54,17 +54,44 @@
 | `media`、`subtitles` | 用 `path` 指定媒体或字幕。桌面字幕节点留空表示当前字幕，MCP 运行时必须补全路径 |
 | `transcribe`、`translate` | 分别接收媒体、字幕。可用 `language` 指定识别语言或翻译目标语言 |
 | `edit` | 按 `spans` 数组顺序拼接视频。每段形如 `{"source":0,"start_ms":500,"end_ms":2000}`，源索引从 0 开始，结束时刻不计入片段 |
+| `sequence` | 使用 `clips` 编排多轨时间线。`{"source":0,"track":1,"start_ms":1000,"in_ms":500,"length_ms":2000}` 将第一个输入从 500 毫秒起的两秒画面放在第 1 秒。轨道 0、1、2、3 分别对应 V2、V1、A1、A2。同轨不能重叠，音频需单独放置，可设 `gain` |
 | `autocut` | 输入视频、字幕，保留字幕覆盖区间，重叠部分只保留一次。无字幕的画面也会删除 |
-| `project` | 输入字幕、剪辑节点，将第一个视频源的字幕映射到成片时间，输出新 SRT |
+| `project` | 输入字幕、剪辑节点，将第一个视频源的字幕映射到成片时间，输出新 SRT。多轨时间线使用 V1，保留空隙，V2 不重复生成台词 |
 | `speak` | 将 `text` 台本转为 WAV，无需视频 |
-| `dub` | 输入字幕，按时间合成 WAV。可用 `voices` 按从 1 开始的行号指定音色，例如 `{"2":"Microsoft Zira Desktop"}` |
+| `dub` | 第一个输入为字幕，第二个输入可选 `sequence`、`edit` 或 `autocut`，用于按剪辑结果配音。`speakers` 将原字幕行号映射到角色 ID，`roles` 将角色 ID 映射到音色。`voices` 按从 1 开始的原字幕行号覆盖角色和默认音色。单独配音时读取 `sequence` 时间映射，不编码视频 |
 | `story` | 输入旁白音频节点和一个或多个视频，按输入顺序等分旁白时长，从各视频开头取镜头。素材不足时报错 |
 | `mix` | 同时混合各输入的第一条音轨。用 `gains` 设置各轨线性增益，例如 `[0.2,1]` |
 | `soundtrack` | 输入视频、音频节点，用新声音替换原声。需要背景声时先用 `mix` 混合独立背景轨 |
 | `overlay` | 输入底片和叠加视频，设置像素坐标 `x`、`y` 及 `width`，保留底片声音 |
 | `compose` | 输入视频和字幕，`mode` 为 `soft` 或 `hard` |
 
-`speak` 和 `dub` 使用 Windows PowerShell 与系统桌面语音。`voice` 留空使用系统默认音色，`rate` 范围为 -10 至 10。请选用支持台本语言的音色。单句需要超过两倍加速时，缩短台词或修改时间后再运行。合成缓存保存在本机用户数据目录，不等于原声分离或声音克隆。
+### 本机配音
+
+`speak` 和 `dub` 共用 `model`、`voice` 和 `rate`。先调用 `get_capabilities`。`speech_models` 列出支持的接口，不表示权重已下载。`speech_default` 是桌面新工程优先选择的本机模型。MCP 需要显式传入该值，省略 `model` 的旧图仍用 Windows 语音。选定的模型失败时不会改用其他模型。
+
+`speech_files` 与配音页的文件状态一致。对专用 ComfyUI，检查 Qwen 主权重与分词器权重大小。对 MOSS，检查工作程序与音色清单。未列出的模型未检查。文件状态不代表依赖已就绪，请先试听一句。
+
+| `model` | 用法 |
+| --- | --- |
+| `qwen3-tts-1.7b` | ComfyUI 的 Qwen3-TTS 12Hz CustomVoice。`voice` 默认 `Vivian`，可选值见 `qwen_voices`。`style` 可写语气和表演要求 |
+| `qwen3-tts-0.6b` | 较小的 CustomVoice 权重，需单独安装。不接受 `style` |
+| `moss-tts-nano` | 调用本机 FreeFolio 的 `moss-worker` 在 CPU 上运行，音色见 `moss_voices`，默认 `Junhao` |
+| `comfy:名称` | 本机安装的 ComfyUI API 格式配音图，每次提交一条台词 |
+| `windows` | 使用 Windows PowerShell 和系统桌面语音，`voice` 留空使用系统默认值 |
+
+Qwen 的 `language` 留空自动识别，也可指定 `zh`、`en`、`ja`、`ko`、`de`、`fr`、`es`、`pt`、`ru`、`it`。`rate` 为 -10 至 10。神经模型在合成后调速。单句仍需超过两倍加速时，请缩短台词或修改时间。音色名按模型区分，切换模型后请复核角色和逐句音色。
+
+```json
+{"id":"narration","kind":"speak","model":"qwen3-tts-1.7b","voice":"Vivian","language":"zh","style":"温和自然","text":"清晨，花在阳光下慢慢展开。"}
+```
+
+**ComfyUI**：默认连接 `http://127.0.0.1:8188`。可设置 `ONESUB_COMFY_URL` 指向其他本机回环 IP 和端口。Qwen 需要 `AILab_Qwen3TTSCustomVoice_Advanced` 和原生 `SaveAudio`。模型选择和工作流预演不启动服务。共享服务取消时，OneSub 停止等待，不打断其他客户端，服务端可能继续处理。
+
+未设置地址时，若用户数据目录存在 `models/comfyui/engine.json`，OneSub 改用专用进程。该文件的 `python` 和 `main` 分别是 ComfyUI Python 解释器和 `main.py` 的绝对路径。以 `models/comfyui` 为引擎根目录，插件放 `custom_nodes`，附加 Python 依赖放 `extra`，完整权重放 `models/TTS/Qwen3-TTS/Qwen3-TTS-12Hz-1.7B-CustomVoice`。进程按需启动，复用同一节点的整批台词，结束或取消时关闭。测试版本及来源见 [本机配音清单](../../third_party/manifests/studio-speech.json)。
+
+**其他社区模型**：在 ComfyUI 中安装可信的本机节点和权重，先试运行，再导出 API 格式 JSON。把文本输入的完整值改为 `{{text}}`，按需使用 `{{voice}}`、`{{language}}` 和 `{{style}}`。只保留一个保存到输出目录的音频结果。将文件放到用户数据目录 `models/comfy-tts/名称.json`，名称使用 1 至 64 个英文字母、数字、下划线或连字符。重开 OneSub 后可从配音模型列表选择。不支持普通画布 JSON 或标记为 API 的在线节点。第三方自定义节点可能自行联网，请先检查其行为。
+
+**MOSS**：安装支持 `moss-worker` 的 FreeFolio。默认从当前用户的 Programs 目录查找，也可用 `ONESUB_FREEFOLIO_EXE` 指定程序绝对路径。将 `ONESUB_MOSS_ROOT` 指向含 `moss` 子目录及 ONNX Runtime 归档的资源目录，或将这两项放在 OneSub 用户数据目录的 `models/moss-tts-nano`。FreeFolio 在合成前核对文件。安装器不含模型、插件或外部程序。
 
 使用 `project_workflow` 时，传入已关闭的 `.onesub` 目录 `project_path`。省略 `graph` 时读取最新修订，也可以用 `revision` 读取历史版本。保存时同时传入当前修订号和完整 `graph`，首次保存使用 0。修订冲突时先重新读取。保存不会启动任务，也不会保留执行与付费授权。
 

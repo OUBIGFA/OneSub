@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "checkedAt": "2026-12-08",
+  "checkedAt": "2026-12-12",
   "scope": "Fixed corresponding-source and build-recipe material. Cargo includes a conservative dev/non-Windows source superset; this is not an exhaustive linked-symbol inventory.",
   "bun": {
     "version": "1.3.9",
@@ -18,11 +18,11 @@
   "buildInputs": [
     {
       "file": "apps/desktop/go.mod",
-      "sha256": "a58c7f905ab61e5883e6a9744a5529342b982b9348caf9f356a17cb27bbf2f6a"
+      "sha256": "e36a42fd6dcdf7b1cad6c2e5fcca67eabd7fa849fcc498e68b2f555da1ae4235"
     },
     {
       "file": "apps/desktop/go.sum",
-      "sha256": "554d81340def1204971c37eaff28d92f4f6a72c06b7f85dd3fcfba7cebf68ae2"
+      "sha256": "8354efb003f3728f7071add9480bf3dba4533c614da3648e41e60c899d1bfa4d"
     },
     {
       "file": "workers/style-core/package.json",
@@ -118,6 +118,12 @@
     }
   ],
   "notices": [
+    {
+      "file": "third_party/licenses/mygo-native-ui.txt",
+      "path": "licenses/mygo-native-ui.txt",
+      "sha256": "17834c25bd0a93653de6b629e987f8e8ce74132b6cfe64ffd87aa7cae63d7d24",
+      "bytes": 1067
+    },
     {
       "file": "third_party/licenses/materials/bun-01.txt",
       "path": "licenses/materials/bun-01.txt",
@@ -651,6 +657,17 @@
         "sha256": "d7aa749198d7975caf8f4f1c29ea2fbbeaa11b6c448b614e3984e445457d99c0"
       },
       "purl": "pkg:golang/github.com/lobehub/lobe-mygo@v0.0.0-20261204063053-301314e86855"
+    },
+    {
+      "name": "github.com/xingkaixin/mygo-native-ui",
+      "license": "MIT",
+      "version": "v0.4.0",
+      "repository": "https://github.com/xingkaixin/mygo-native-ui",
+      "source": {
+        "url": "https://proxy.golang.org/github.com/xingkaixin/mygo-native-ui/@v/v0.4.0.zip",
+        "sha256": "5c0abaa92a3e59e907e16c3854e20afb45661fb8a1130fc1ef34172c26eecb18"
+      },
+      "purl": "pkg:golang/github.com/xingkaixin/mygo-native-ui@v0.4.0"
     },
     {
       "name": "github.com/mattn/go-isatty",
@@ -5409,6 +5426,14 @@
     }
   ],
   "sources": [
+    {
+      "archive": "go-github_com-xingkaixin-mygo-native-ui-v0.4.0.zip",
+      "file": ".local/gomodcache/cache/download/github.com/xingkaixin/mygo-native-ui/@v/v0.4.0.zip",
+      "url": "https://proxy.golang.org/github.com/xingkaixin/mygo-native-ui/@v/v0.4.0.zip",
+      "sha256": "5c0abaa92a3e59e907e16c3854e20afb45661fb8a1130fc1ef34172c26eecb18",
+      "bytes": 2605999,
+      "group": "runtime"
+    },
     {
       "archive": "addr2line-0.24.2.crate",
       "file": ".local/downloads/media-crates/addr2line-0.24.2.crate",

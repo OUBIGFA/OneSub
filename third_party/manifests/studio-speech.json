@@ -1,0 +1,52 @@
+{
+  "scope": "Optional external runtimes and locally installed resources only; no code or weights bundled",
+  "freefolio": {
+    "repository": "https://github.com/OUBIGFA/FreeFolio",
+    "inspectedRevision": "83a1fabac0df61c0b1921d8fa367771cbfb0487c",
+    "license": "MIT",
+    "interface": "moss-worker: JSON stdin, RIFF/WAVE stdout",
+    "reference": ["internal/localresource/comfyui.go", "internal/localresource/comfy_media.go", "internal/localresource/moss.go"]
+  },
+  "comfyui": {
+    "repository": "https://github.com/Comfy-Org/ComfyUI",
+    "localVersion": "0.18.5",
+    "license": "GPL-3.0",
+    "interface": ["system_stats", "object_info", "prompt", "history", "view"],
+    "plugin": {
+      "repository": "https://github.com/1038lab/ComfyUI-QwenTTS",
+      "revision": "d8122a8ba835b65fd65c113d2b273b1ad1579293",
+      "archiveSha256": "8e4f81264dcfb2d6d6e3834f7bea478617105baabd95c05e19ad5d5ac210ab5a",
+      "license": "GPL-3.0",
+      "nodes": ["AILab_Qwen3TTSCustomVoice_Advanced", "SaveAudio"],
+      "extraPackages": ["sox==1.5.0", "onnxruntime==1.28.0", "transformers==4.57.3", "huggingface-hub==0.36.2"]
+    }
+  },
+  "models": [
+    {
+      "repository": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+      "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+      "license": "Apache-2.0",
+      "fileChecksums": "FreeFolio internal/localresource/media_resources.go: qwen3-tts",
+      "weightsSha256": "38b1d5971bdbd982b561cccec982669a53b0537c3cf5e9bd4778ed07bb2f5137",
+      "tokenizerWeightsSha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+    },
+    {
+      "repository": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+      "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
+      "license": "Apache-2.0",
+      "weightsSha256": "bc3c7e785eb961179c25450d1acff03f839e0002f2f3a5aeb67b5735c0fa2adb",
+      "tokenizerWeightsSha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+    },
+    {
+      "repository": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX",
+      "revision": "1a901c370ea95b087bb36ed0b6e227c51c9801ef",
+      "tokenizer": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX",
+      "tokenizerRevision": "ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae",
+      "license": "Apache-2.0",
+      "fileChecksums": "FreeFolio internal/localresource/moss_svg_resources.go: mossPack",
+      "runtime": "onnxruntime-1.28.0-cp311-cp311-win_amd64.whl",
+      "runtimeLicense": "MIT",
+      "runtimeSha256": "0d650aeee29368414367b65529e90afe4bf1bab76254789063b8b2f7ea3013c8"
+    }
+  ]
+}

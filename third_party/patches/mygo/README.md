@@ -8,6 +8,9 @@
 
 ## 本版适配
 
+- `atlas-local.patch`：软件渲染缩放文字时，在字形局部坐标计算双线性采样权重，再加纹理图集的整数偏移。图集重排不会改变节点文字的像素。
+- `production-ui.patch`：针对独立模块 [MyGo Native UI v0.4.0](../../manifests/mygo-native-ui.json) 的 `timeline` 和 `nodegraph`，开放选中、缩放、片段内容、端口与编辑操作。`waveform` 直接使用上游实现。三者均为 MIT 许可，见 [mygo-native-ui.txt](../../licenses/mygo-native-ui.txt)。
+
 | 范围 | 上游变化与处理 |
 | --- | --- |
 | 弹出菜单 DPI | 上游 `Backend.menuDPI`／`trackPopup` 已按弹出位置确定显示器 DPI；移除 OneSub 的 `menuLook.popupDPI`、构建时 DPI 注入和重复回归，保留上游实现与测试；大字体行高补丁仍保留 |

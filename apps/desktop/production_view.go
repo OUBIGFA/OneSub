@@ -3,29 +3,63 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/mygo-native-ui/ui/nodegraph"
+	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
+	"github.com/xingkaixin/mygo-native-ui/ui/waveform"
 )
 
 type productionState struct {
-	graph                 workflowInput
-	selected, kind, input string
-	revision              int64
-	paid                  bool
+	graph                  workflowInput
+	selected, kind, input  string
+	revision               int64
+	paid                   bool
+	canvas                 nodegraph.State
+	edit                   timeline.State
+	clips                  []timeline.Clip
+	playhead               time.Duration
+	sequence               string
+	assets                 map[string]*studioAsset
+	undo, redo             [][]sequenceClip
+	files                  map[string]string
+	line                   int
+	voiceNode              string
+	assetID                string
+	track                  int
+	fitted                 bool
+	monitorPlayer          *nativePlayer
+	monitorID, monitorPath string
+	resultInfo             map[string]media.Info
+	dialogue               ui.ListState
+	voices                 []string
+	voiceScan              bool
+	wave                   waveform.State
+	wavePath               string
+	peaks                  []waveform.Peak
+	waveCancel             context.CancelFunc
+	audition               *nativePlayer
+	lines                  []subtitle.Cue
+	linesNode              string
 }
 
-var nodeKinds = []string{"media", "subtitles", "transcribe", "translate", "edit", "autocut", "project", "speak", "dub", "mix", "soundtrack", "compose", "story", "overlay"}
+var nodeKinds = []string{"media", "subtitles", "transcribe", "translate", "edit", "autocut", "project", "speak", "dub", "mix", "soundtrack", "compose", "story", "overlay", "sequence"}
 
 func kindLabel(kind string) string {
+	if kind == "sequence" {
+		return locales.StudioSequence()
+	}
 	if i := slices.Index(nodeKinds, kind); i >= 0 {
 		return strings.Split(locales.StudioKinds(), "|")[i]
 	}
@@ -34,6 +68,7 @@ func kindLabel(kind string) string {
 
 func (p *productionState) selectNode(id string) {
 	p.selected = id
+	p.canvas.Select(slices.IndexFunc(p.graph.Nodes, func(n flowNode) bool { return n.ID == id }))
 	p.input = ""
 }
 
@@ -43,15 +78,20 @@ func (p *productionState) add(kind string) {
 		if slices.ContainsFunc(p.graph.Nodes, func(n flowNode) bool { return n.ID == id }) {
 			continue
 		}
-		p.graph.Nodes = append(p.graph.Nodes, flowNode{ID: id, Kind: kind})
+		x, y := p.canvas.Center()
+		for _, n := range p.graph.Nodes {
+			if n.Position != nil && n.Position.X == x && n.Position.Y == y {
+				x += 28
+				y += 32
+			}
+		}
+		p.graph.Nodes = append(p.graph.Nodes, flowNode{ID: id, Kind: kind, Position: &canvasPoint{x, y}})
 		p.selectNode(id)
 		p.graph.Targets = []string{id}
 		return
 	}
 }
 
-// The starter graph shares subtitle timing between the cut and the dub.
-// It stays a draft until an output is requested; standalone narration needs no video.
 func (a *NativeApp) initProduction() {
 	p := &a.production
 	if p.graph.Targets != nil {
@@ -63,121 +103,37 @@ func (a *NativeApp) initProduction() {
 		p.graph.OutputDir = filepath.Dir(a.mediaPath)
 	}
 	p.graph.Nodes = []flowNode{
-		{ID: "video", Kind: "media", Path: a.mediaPath},
-		{ID: "lines", Kind: "subtitles"},
-		{ID: "cut", Kind: "autocut", Inputs: []string{"video", "lines"}},
-		{ID: "timed", Kind: "project", Inputs: []string{"lines", "cut"}},
-		{ID: "dub", Kind: "dub", Inputs: []string{"timed"}},
-		{ID: "film", Kind: "soundtrack", Inputs: []string{"cut", "dub"}},
-		{ID: "script", Kind: "speak"},
+		{ID: "video", Kind: "media", Path: a.mediaPath, Position: &canvasPoint{0, 0}},
+		{ID: "lines", Kind: "subtitles", Position: &canvasPoint{268, 216}},
+		{ID: "cut", Kind: "sequence", Inputs: []string{"video"}, Position: &canvasPoint{268, 0}},
+		{ID: "dub", Kind: "dub", Model: a.speechModels.preferred, Inputs: []string{"lines"}, Position: &canvasPoint{550, 216}},
+		{ID: "film", Kind: "soundtrack", Inputs: []string{"cut", "dub"}, Position: &canvasPoint{824, 0}},
+		{ID: "script", Kind: "speak", Model: a.speechModels.preferred, Position: &canvasPoint{0, 216}},
 	}
-	p.graph.Targets = []string{"film"}
-	p.selectNode("cut")
-}
-
-func (a *NativeApp) productionView(c *ui.Context, look studio) {
-	a.initProduction()
-	p := &a.production
-	opts := []option{}
-	visible := false
-	for _, n := range p.graph.Nodes {
-		if n.ID == p.selected && pageKind(a.studioPage, n.Kind) {
-			visible = true
+	p.graph.Targets = []string{"cut"}
+	p.assets = map[string]*studioAsset{}
+	p.assetID = "video"
+	p.track = 1
+	if a.pending != nil && a.mediaPath != "" && a.pending.Selection.Media == a.mediaPath {
+		p.recordAsset("video", a.mediaPath, a.pending.Media)
+	}
+	if a.mediaPath != "" && a.duration > 0 {
+		asset := p.assets["video"]
+		length := int64(a.duration*1000 + .5)
+		if asset != nil && asset.length > 0 {
+			length = asset.length
 		}
-		opts = append(opts, option{n.ID, kindLabel(n.Kind) + "  " + n.ID})
-	}
-	if !visible && a.studioPage != 4 {
-		for _, n := range p.graph.Nodes {
-			if pageKind(a.studioPage, n.Kind) {
-				p.selectNode(n.ID)
-				break
+		for _, track := range []int{1, 2} {
+			if asset != nil && !asset.canPlace(track) {
+				continue
 			}
+			p.graph.Nodes[2].Clips = append(p.graph.Nodes[2].Clips, sequenceClip{Track: track, Length: length})
+		}
+		if len(p.graph.Nodes[2].Clips) > 0 && p.graph.Nodes[2].Clips[0].Track == 1 {
+			p.node("dub").Inputs = append(p.node("dub").Inputs, "cut")
 		}
 	}
-	ui.Row(c).Height(em(c, toolbarSize)).Padding(0, em(c, 16)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-		lobeButton(c, locales.StudioLoad()).Disabled(a.busy || a.store == nil).OnClick(func() { a.workflowFile("load") })
-		lobeButton(c, locales.StudioSave()).Disabled(a.busy || a.store == nil).OnClick(func() { a.workflowFile("save") })
-		lobeQuietButton(c, locales.StudioImport()).Disabled(a.busy).OnClick(func() { a.workflowFile("import") })
-		lobeQuietButton(c, locales.StudioExport()).Disabled(a.busy).OnClick(func() { a.workflowFile("export") })
-		ui.Box(c).Grow(1)
-		lobeButton(c, locales.StudioCheck()).Disabled(a.busy).OnClick(func() { a.executeProduction(false) })
-		lobePrimaryButton(c, locales.StudioRun()).Disabled(a.busy).OnClick(func() { a.executeProduction(true) })
-	})
-	ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Gap(em(c, 12)).Padding(em(c, 12)).Children(func() {
-		if a.studioPage != 3 && a.studioPage != 4 {
-			w, _ := c.Size()
-			playerWidth := min(w*.42, max(w*.28, w-em(c, 720)))
-			ui.Column(c).Width(playerWidth).Children(func() { a.playerViewAtWidth(c, playerWidth) })
-		}
-		if a.studioPage != 4 {
-			ui.Column(c).Width(em(c, 228)).Background(look.panel).Padding(em(c, 12)).Gap(em(c, 8)).Children(func() {
-				kinds := []option{}
-				for _, k := range nodeKinds {
-					if pageKind(a.studioPage, k) {
-						kinds = append(kinds, option{k, kindLabel(k)})
-					}
-				}
-				if !pageKind(a.studioPage, p.kind) {
-					p.kind = kinds[0].ID
-				}
-				idSelect(c, &p.kind, kinds).Label(locales.StudioAdd()).Disabled(a.busy)
-				lobeButton(c, locales.StudioAdd()).Disabled(a.busy).OnClick(func() { p.add(p.kind) })
-				ui.Scroll(c.Key(a.studioPage)).Grow(1).MinHeight(0).Children(func() {
-					ui.Column(c).Gap(em(c, 8)).Padding(0, em(c, 12), 0, 0).Children(func() {
-						for _, n := range p.graph.Nodes {
-							if !pageKind(a.studioPage, n.Kind) {
-								continue
-							}
-							btn := lobeQuietButton
-							if n.ID == p.selected {
-								btn = lobeButton
-							}
-							btn(c.Key(n.ID), kindLabel(n.Kind)+"  "+n.ID).Disabled(a.busy).OnClick(func() { p.selectNode(n.ID); p.graph.Targets = []string{n.ID} })
-						}
-					})
-				})
-			})
-		}
-		ui.Scroll(c.Key(p.selected)).Grow(1).MinWidth(0).Background(look.panel).Children(func() {
-			ui.Column(c).Padding(em(c, 20)).Gap(em(c, 12)).Children(func() {
-				muted(c, locales.StudioTarget())
-				idSelect(c, &p.graph.Targets[0], opts).Label(locales.StudioTarget()).Disabled(a.busy)
-				a.studioPath(c, &p.graph.OutputDir, true)
-				if slices.ContainsFunc(p.graph.Nodes, func(n flowNode) bool { return n.Kind == "translate" }) {
-					lobeCheckbox(c, &p.paid, locales.StudioPaid()).Disabled(a.busy)
-				}
-				separator(c).Height(1)
-				if a.studioPage == 4 {
-					ui.Text(c, locales.StudioInputs()).FontWeight(600)
-					for _, n := range p.graph.Nodes {
-						ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-							lobeButton(c, kindLabel(n.Kind)).OnClick(func() { p.selectNode(n.ID); a.studioPage = 3 })
-							elidedText(c, n.ID).Grow(1)
-							elidedText(c, strings.Join(n.Inputs, ", ")).Grow(1)
-						})
-					}
-					return
-				}
-				for i := range p.graph.Nodes {
-					n := &p.graph.Nodes[i]
-					if n.ID == p.selected && pageKind(a.studioPage, n.Kind) {
-						a.nodeInspector(c, n, opts)
-						return
-					}
-				}
-			})
-		})
-	})
-}
-
-func pageKind(page int, k string) bool {
-	switch page {
-	case 1:
-		return slices.Contains([]string{"media", "subtitles", "edit", "autocut", "project", "soundtrack", "compose", "story", "overlay"}, k)
-	case 2:
-		return slices.Contains([]string{"speak", "dub", "mix", "soundtrack"}, k)
-	}
-	return true
+	p.selectNode("cut")
 }
 
 func (a *NativeApp) studioPath(c *ui.Context, path *string, folder bool) {
@@ -187,7 +143,7 @@ func (a *NativeApp) studioPath(c *ui.Context, path *string, folder bool) {
 	}
 	ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 		lobeTextInput(c, path).Label(label).Placeholder(label).MinWidth(0).Grow(1).Disabled(a.busy)
-		lobeButton(c, choose).Disabled(a.busy).OnClick(func() {
+		toolIcon(c, choose, "folder-open").Disabled(a.busy).OnClick(func() {
 			a.run(choose, func(context.Context) (func(), error) {
 				paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: choose, Directory: folder})
 				if err != nil || len(paths) == 0 {
@@ -211,6 +167,29 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 		})
 	})
 	switch n.Kind {
+	case "sequence":
+		muted(c, fmt.Sprintf("%s   %d", locales.StudioClip(), len(n.Clips)))
+		for i, id := range n.Inputs {
+			ui.Row(c.Key(i)).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
+				muted(c, fmt.Sprintf("%02d", i+1))
+				if id == "" {
+					ui.Text(c, locales.StudioConnect()).TextColor(c.Theme().Danger)
+				} else {
+					elidedText(c, id)
+				}
+			})
+		}
+		iconButton(c, locales.StudioCut(), "clapperboard").OnClick(func() {
+			if p.sequence != n.ID {
+				p.sequence = n.ID
+				p.restoreTimeline(n)
+				p.undo, p.redo = nil, nil
+				w, _ := c.Size()
+				p.edit.Fit(w-em(c, 160), p.end())
+			}
+			a.studioPage = 1
+		})
+		return
 	case "media", "subtitles":
 		a.studioPath(c, &n.Path, false)
 		if n.Kind == "subtitles" {
@@ -224,11 +203,7 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 		if n.Kind == "speak" {
 			lobeTextArea(c, &n.Text).Height(em(c, 148)).Label(locales.StudioText()).Placeholder(locales.StudioText()).Disabled(a.busy)
 		}
-		muted(c, locales.StudioSpeaker())
-		lobeTextInput(c, &n.Voice).Label(locales.StudioSpeaker()).Disabled(a.busy)
-		rate := float64(n.Rate)
-		muted(c, locales.StudioRate())
-		lobeNumberInput(c, &rate, -10, 10, 1, a.busy, func() { n.Rate = int(rate) }).Label(locales.StudioRate())
+		a.speechControls(c, n)
 		if n.Kind == "speak" {
 			return
 		}
@@ -244,26 +219,6 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 			lobeNumberInput(c, &x, 0, 16384, 2, a.busy, func() { *v = int(x) }).Label(label)
 		}
 	}
-	if a.studioPage == 3 {
-		// Navigate both directions without duplicating the editable graph.
-		ui.Row(c).Gap(em(c, 12)).Children(func() {
-			for _, up := range []bool{true, false} {
-				ui.Column(c.Key(up)).Grow(1).MinWidth(0).Gap(em(c, 4)).Children(func() {
-					if up {
-						muted(c, locales.StudioUpstream())
-					} else {
-						muted(c, locales.StudioDownstream())
-					}
-					for _, other := range p.graph.Nodes {
-						if up && !slices.Contains(n.Inputs, other.ID) || !up && !slices.Contains(other.Inputs, n.ID) {
-							continue
-						}
-						lobeButton(c, kindLabel(other.Kind)+"  "+other.ID).OnClick(func() { p.selectNode(other.ID) })
-					}
-				})
-			}
-		})
-	}
 	muted(c, locales.StudioInputs())
 	for i, id := range n.Inputs {
 		ui.Row(c.Key(i)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
@@ -275,14 +230,22 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 				if len(n.Gains) == len(n.Inputs) {
 					n.Gains = slices.Delete(n.Gains, i, i+1)
 				}
-				n.Inputs = slices.Delete(n.Inputs, i, i+1)
+				if n.Kind == "mix" || n.Kind == "edit" {
+					n.Inputs = slices.Delete(n.Inputs, i, i+1)
+				} else {
+					n.Inputs[i] = ""
+				}
 			})
 		})
 	}
 	ui.Row(c).Gap(em(c, 8)).Children(func() {
 		idSelect(c, &p.input, opts).Label(locales.StudioInputs()).Grow(1).Disabled(a.busy)
 		lobeButton(c, locales.StudioConnect()).Disabled(a.busy || p.input == "" || p.input == n.ID).OnClick(func() {
-			n.Inputs = append(n.Inputs, p.input)
+			if i := slices.Index(n.Inputs, ""); i >= 0 {
+				n.Inputs[i] = p.input
+			} else {
+				n.Inputs = append(n.Inputs, p.input)
+			}
 			if n.Kind == "mix" {
 				for len(n.Gains) < len(n.Inputs) {
 					n.Gains = append(n.Gains, 1)
@@ -335,12 +298,32 @@ func (a *NativeApp) executeProduction(execute bool) {
 		return
 	}
 	p := &a.production
-	in := p.graph
-	in.Nodes = slices.Clone(in.Nodes)
-	in.Targets = slices.Clone(in.Targets)
+	in := p.snapshotGraph()
+	if a.studioPage == 1 {
+		in.Targets = []string{p.sequence}
+	}
+	if a.studioPage == 2 {
+		in.Targets = []string{p.voiceNode}
+	}
 	in.Execute, in.AllowTranslation = execute, p.paid
 	p.paid = false
 	doc := a.activeDocument()
+	for i := range in.Nodes {
+		n := &in.Nodes[i]
+		if n.Kind != "dub" || len(n.Inputs) == 0 {
+			continue
+		}
+		source := p.node(n.Inputs[0])
+		if source == nil || source.Kind != "subtitles" || source.Path != "" {
+			continue
+		}
+		n.Speakers = map[string]string{}
+		for j, cue := range doc.Cues {
+			if role := singleRole(cue); role != "" {
+				n.Speakers[strconv.Itoa(j+1)] = role
+			}
+		}
+	}
 	s := mcpServer{tools: a.toolset(), settings: filepath.Join(a.dataRoot, "settings.json")}
 	a.run(locales.StudioRun(), func(ctx context.Context) (func(), error) {
 		// Freeze only the active text, never save the user's subtitle file.
@@ -367,7 +350,38 @@ func (a *NativeApp) executeProduction(execute bool) {
 		if err != nil {
 			return nil, err
 		}
+		infos := map[string]media.Info{}
+		if execute {
+			for _, id := range res.Order {
+				path := res.Files[id]
+				if ext := filepath.Ext(path); ext == ".mp4" || ext == ".wav" {
+					info, e := media.Probe(ctx, s.probePath(), path)
+					if e != nil {
+						return nil, e
+					}
+					infos[id] = info
+				}
+			}
+		}
 		return func() {
+			if execute {
+				if p.files == nil {
+					p.files = map[string]string{}
+					p.resultInfo = map[string]media.Info{}
+				}
+				for id, info := range infos {
+					p.files[id] = res.Files[id]
+					p.resultInfo[id] = info
+				}
+				for _, n := range in.Nodes {
+					if path := res.Files[n.ID]; path != "" && n.Kind != "media" && n.Kind != "subtitles" {
+						p.files[n.ID] = path
+					}
+				}
+				if a.studioPage != 0 && a.studioPage != 3 {
+					a.previewTargets(in.Targets)
+				}
+			}
 			a.status = strings.Join(res.Order, " / ")
 			if execute && res.Files[in.Targets[0]] != "" && in.Targets[0] != "" {
 				for _, n := range in.Nodes {
@@ -382,8 +396,7 @@ func (a *NativeApp) executeProduction(execute bool) {
 
 func (a *NativeApp) workflowFile(action string) {
 	store, p := a.store, &a.production
-	graph, rev := p.graph, p.revision
-	graph.Targets = slices.Clone(graph.Targets)
+	graph, rev := p.snapshotGraph(), p.revision
 	a.run(locales.StudioNodes(), func(ctx context.Context) (func(), error) {
 		raw, err := json.MarshalIndent(graph, "", "  ")
 		if err != nil {
@@ -421,12 +434,14 @@ func (a *NativeApp) workflowFile(action string) {
 		if err = json.Unmarshal(raw, &in); err != nil {
 			return nil, err
 		}
-		if len(in.Targets) == 0 || len(in.Nodes) == 0 || len(in.Nodes) > 512 {
-			return nil, errors.New("invalid workflow")
+		if err := in.validateDraft(); err != nil {
+			return nil, err
 		}
 		in.Execute, in.AllowTranslation = false, false
 		return func() {
+			p.closeMonitor()
 			*p = productionState{graph: in, selected: in.Targets[0], kind: "media", revision: rev}
+			p.selectNode(in.Targets[0])
 			a.studioPage = 3
 		}, nil
 	})

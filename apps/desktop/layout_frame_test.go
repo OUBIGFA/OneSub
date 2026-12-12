@@ -15,6 +15,45 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestWorkspaceTabsStayCentered(t *testing.T) {
+	for _, lang := range []string{"zh-Hans", "en"} {
+		inLocale(t, lang, func() {
+			a := nativeForTest(t)
+			labels := []string{locales.StudioTranslate(), locales.StudioCut(), locales.StudioVoice(), locales.StudioNodes(), locales.StudioDeliver()}
+			tt := ui.NewTester(a.view, 1360, 820)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			for _, width := range []int{1360, 1920} {
+				tt.SetSize(width, 820)
+				for page, name := range labels {
+					a.status = strings.Repeat("Rendering ", page*8)
+					if page > 0 {
+						a.lastOutput = "film.mp4"
+					}
+					tt.Frame()
+					bar, ok := tt.Find(locales.StudioWorkspace())
+					if !ok || bar.X*2+bar.W < float32(width)-1 || bar.X*2+bar.W > float32(width)+1 {
+						t.Fatalf("workspace bar is not centered: width=%d bar=%v", width, bar)
+					}
+					var tabs []ui.Rect
+					for _, node := range tt.AccessAll() {
+						if node.Role == ui.RoleTab && node.Bounds.Y >= bar.Y && node.Bounds.Y < bar.Y+bar.H {
+							tabs = append(tabs, node.Bounds)
+						}
+					}
+					if len(tabs) != len(labels) || tabs[2].X*2+tabs[2].W != float32(width) || tabs[2].H < 44 {
+						t.Fatalf("expected five centered workspace tabs: %v", tabs)
+					}
+					r := tabs[page]
+					tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+					if a.studioPage != page {
+						t.Fatalf("clicking %s selected page %d", name, a.studioPage)
+					}
+				}
+			}
+		})
+	}
+}
+
 // layoutFeedback matches view code that sizes or places elements from
 // what an earlier frame measured, then asks for another frame to apply it.
 // That layout is wrong for the first frame of every page and jumps on the

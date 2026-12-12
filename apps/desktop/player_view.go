@@ -28,7 +28,9 @@ func (a *NativeApp) playerViewAtWidth(c *ui.Context, width float32) {
 	a.subtitleTargetWidth = int(math.Ceil(float64(width) * max(1, scale)))
 	ui.Column(c).Fill().Label(locales.A11yPlayer()).Children(func() {
 		a.playerSurface(c)
-		a.transportBar(c, width)
+		if a.playerCodec == nil {
+			a.transportBar(c, width)
+		}
 	})
 }
 
@@ -77,6 +79,10 @@ func (a *NativeApp) playerSurface(c *ui.Context) {
 // Equal grid tracks center transport on the picture, independently of the
 // side controls. Narrow panes put those controls below the centered transport.
 func (a *NativeApp) transportBar(c *ui.Context, width float32) {
+	if width < em(c, 320) && !a.playerFullscreen {
+		a.compactTransport(c, width)
+		return
+	}
 	disabled := !a.playbackAvailable()
 	ui.Column(c).Padding(em(c, 12), em(c, 20)).Gap(em(c, controlGap)).Shrink(0).Background(studioColors(c).panel).Label(locales.A11yPlayerControls()).Children(func() {
 		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
@@ -145,6 +151,27 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 				toolIcon(c, label, glyph).Tooltip(label + " · F11").Disabled(!a.playerFullscreen && disabled).OnClick(func() { a.setPlayerFullscreen(!a.playerFullscreen) })
 			})
 		})
+	})
+}
+
+// Share the monitor's short controls on displays too narrow for the full
+// transport. Fullscreen still exposes all playback and volume controls.
+func (a *NativeApp) compactTransport(c *ui.Context, width float32) {
+	ui.Row(c).Height(em(c, 48)).Shrink(0).PaddingX(em(c, 12)).Gap(em(c, 8)).AlignItems(ui.Center).Label(locales.A11yPlayerControls()).Children(func() {
+		name, glyph := locales.PlayerPlay(), "play"
+		if !a.paused {
+			name, glyph = locales.PlayerPause(), "pause"
+		}
+		toolIcon(c, name, glyph).Disabled(!a.playbackAvailable()).OnClick(a.togglePlayback)
+		if width >= em(c, 260) {
+			muted(c, stamp(a.position)).FontFeatures("tnum")
+		}
+		at := a.position
+		lobeSlider(c, &at, 0, max(.001, a.duration)).Grow(1).MinWidth(0).Label(locales.PlayerPosition()).Disabled(!a.playbackAvailable()).OnChange(func() { a.seekPlayback(at) })
+		if width >= em(c, 460) {
+			muted(c, stamp(a.duration)).FontFeatures("tnum")
+		}
+		toolIcon(c, locales.PlayerFullscreen(), "maximize").Disabled(!a.playbackAvailable()).OnClick(func() { a.setPlayerFullscreen(true) })
 	})
 }
 

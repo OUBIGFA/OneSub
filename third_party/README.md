@@ -1,5 +1,7 @@
 # 第三方来源与许可规则
 
+本机配音通过独立进程调用 FreeFolio 的 MOSS 工作进程，或使用 ComfyUI 的本机 API。OneSub 不分发这些程序、插件、Python 依赖或权重。来源、许可与验证版本见 [本机配音清单](manifests/studio-speech.json)。
+
 Cohere Transcribe 2.0 与 Nano 使用 MIT 的 transcribe.cpp v0.6.0 原生 C API，提供 CPU、Vulkan 与 CUDA；模型权重按 Apache-2.0 固定修订下载，不随包分发。原生时间戳与默认关闭的可选 CTC 重新对齐分开，CJK 字节词时间修复、Windows 运行库及 CUDA 再分发登记见 [集成说明](patches/transcribe-cpp/README.md)。
 
 工作台组件与主题使用 MIT 的 [Lobe MyGo](patches/lobe-mygo/README.md)，底层窗口、布局、虚拟表格与媒体承载使用 MyGo。旧版 WinOne 和 Fluent UI 设计来源记录保留用于追溯，不再作为当前界面的主题实现。

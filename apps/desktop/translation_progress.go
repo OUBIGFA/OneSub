@@ -238,6 +238,10 @@ func (a *NativeApp) translationProgressViewAtSize(c *ui.Context, width, height f
 	}
 	a.translationStreamingHeader(c, width, height, l, senseGroups, steps, active)
 	separator(c)
+	if l.stopped != "" {
+		// Review interrupted rows without bringing back the editing toolbar.
+		a.subtitleProblemSummary(c)
+	}
 	a.translationStreamingTable(c, width, l)
 }
 
