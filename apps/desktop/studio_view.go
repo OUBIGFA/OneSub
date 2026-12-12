@@ -54,7 +54,7 @@ func studioHeading(c *ui.Context, title, image string) {
 }
 
 func studioPane(c *ui.Context, look studio, body func()) ui.Element {
-	return ui.Column(c).Fill().Background(look.panel).Radius(em(c, 10)).MinWidth(0).MinHeight(0).Clip().Children(body)
+	return ui.Column(c).Fill().Background(look.panel).Radius(em(c, 8)).MinWidth(0).MinHeight(0).Clip().Children(body)
 }
 
 func studioScroll(c *ui.Context, body func()) {
@@ -95,7 +95,7 @@ func (a *NativeApp) productionAction(c *ui.Context) {
 		case 4:
 			run, glyph = locales.StudioExportTargets(), "file-down"
 		}
-		primaryIconButton(c, run, glyph).MinHeight(em(c, 36)).Disabled(a.busy).OnClick(func() { a.executeProduction(true) })
+		stylePrimaryDisabled(c, primaryIconButton(c, run, glyph).MinHeight(em(c, 36)), a.busy).OnClick(func() { a.executeProduction(true) })
 	})
 }
 
@@ -363,16 +363,21 @@ func (a *NativeApp) deliveryTargets(c *ui.Context, look studio) {
 			checked := slices.Contains(p.graph.Targets, n.ID)
 			row := ui.Column(c.Key(n.ID)).Gap(em(c, 6)).Radius(em(c, 6)).Padding(em(c, 12))
 			if checked {
-				row.Background(look.selected)
+				row.Background(look.rowSelected).InsetShadow(em(c, 2), 0, 0, 0, c.Theme().Accent)
 			}
 			row.Children(func() {
-				if lobeCheckbox(c, &checked, kindLabel(n.Kind)).Disabled(a.busy || checked && len(p.graph.Targets) == 1).Changed() {
-					p.graph.Targets = slices.DeleteFunc(p.graph.Targets, func(id string) bool {
-						source := p.node(id)
-						return id == n.ID || source == nil || source.Kind == "media" || source.Kind == "subtitles"
-					})
-					if checked {
-						p.graph.Targets = append(p.graph.Targets, n.ID)
+				soleTarget := checked && len(p.graph.Targets) == 1
+				if lobeCheckbox(c, &checked, kindLabel(n.Kind)).Disabled(a.busy).Changed() {
+					if !checked && soleTarget {
+						checked = true
+					} else {
+						p.graph.Targets = slices.DeleteFunc(p.graph.Targets, func(id string) bool {
+							source := p.node(id)
+							return id == n.ID || source == nil || source.Kind == "media" || source.Kind == "subtitles"
+						})
+						if checked {
+							p.graph.Targets = append(p.graph.Targets, n.ID)
+						}
 					}
 				}
 				elidedText(c, a.nodeSummary(n)).TextColor(c.Theme().TextMuted).FontSize(em(c, captionSize))
@@ -460,7 +465,7 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 			line := lines[i]
 			row := ui.Column(c.Key(i)).Padding(em(c, 12)).Gap(em(c, 6)).Radius(em(c, 6)).Role(ui.RoleButton).Focusable().Label(line.Text).Cursor(ui.CursorPointer)
 			if p.line == i {
-				row.Background(look.selected)
+				row.Background(look.rowSelected).InsetShadow(em(c, 2), 0, 0, 0, c.Theme().Accent)
 			} else if row.Hovered() {
 				row.Background(c.Theme().SurfaceHover)
 			}
@@ -475,7 +480,7 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 				}
 			})
 			row.Children(func() {
-				muted(c, fmt.Sprintf("%02d    %s   –   %s", i+1, timeline.Clock(time.Duration(line.StartMs)*time.Millisecond), timeline.Clock(time.Duration(line.EndMs)*time.Millisecond))).FontFeatures("tnum")
+				muted(c, fmt.Sprintf("%02d    %s   –   %s", i+1, timeline.Clock(time.Duration(line.StartMs)*time.Millisecond), timeline.Clock(time.Duration(line.EndMs)*time.Millisecond))).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum")
 				if name := subtitle.SpeakerLabel(line, a.activeDocument().Speakers); name != "" {
 					elidedText(c, name).FontWeight(600)
 				}
@@ -548,9 +553,8 @@ func (a *NativeApp) speechControls(c *ui.Context, n *flowNode) {
 		n.Model = model
 		n.Voice, n.Style, n.Language = "", "", ""
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
-		muted(c, locales.StudioSpeaker())
-		a.voiceField(c.Key(model), model, &n.Voice, locales.StudioSpeaker()).MinWidth(0).Grow(1)
+	designField(c, locales.StudioSpeaker(), func() ui.Element {
+		return a.voiceField(c.Key(model), model, &n.Voice, locales.StudioSpeaker())
 	})
 	if model == qwenLarge || model == qwenSmall {
 		langs := []option{{"", locales.StudioVoiceAuto()}}
@@ -562,10 +566,9 @@ func (a *NativeApp) speechControls(c *ui.Context, n *flowNode) {
 	if model == qwenLarge || strings.HasPrefix(model, "comfy:") {
 		lobeTextInput(c, &n.Style).Label(locales.StudioVoiceStyle()).Placeholder(locales.StudioVoiceStyle()).Disabled(a.busy)
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
-		muted(c, locales.StudioRate()).Shrink(0)
+	designField(c, locales.StudioRate(), func() ui.Element {
 		rate := float64(n.Rate)
-		lobeNumberInput(c, &rate, -10, 10, 1, a.busy, func() { n.Rate = int(rate) }).Label(locales.StudioRate()).Grow(1).MinWidth(0)
+		return lobeNumberInput(c, &rate, -10, 10, 1, a.busy, func() { n.Rate = int(rate) }).Label(locales.StudioRate())
 	})
 	if n.Kind == "speak" {
 		iconButton(c, locales.StudioVoicePreview(), "play").Disabled(a.busy || strings.TrimSpace(n.Text) == "").OnClick(func() { a.previewVoice(*n, n.Text, n.Voice) })

@@ -172,7 +172,7 @@ func (a *NativeApp) exportView(c *ui.Context) {
 		a.outputMissingActions(c, &a.exportSkipMissing, func() { a.exportOpen = false })
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.exportOpen = false })
-		lobePrimaryButton(c, locales.ExportConfirm()).Disabled(outputErr != nil || a.snapshot == nil || a.busy).OnClick(func() { a.exportOpen = false; a.exportSubtitle() })
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.ExportConfirm()), outputErr != nil || a.snapshot == nil || a.busy).OnClick(func() { a.exportOpen = false; a.exportSubtitle() })
 	})
 }
 

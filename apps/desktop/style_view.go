@@ -472,7 +472,7 @@ func (a *NativeApp) presetDialogView(c *ui.Context) {
 	}, func() {
 		name := strings.TrimSpace(a.presetName)
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.presetDialog = "" })
-		lobePrimaryButton(c, confirm).Disabled(name == "").OnClick(func() { savePreset(name) })
+		stylePrimaryDisabled(c, lobePrimaryButton(c, confirm), name == "").OnClick(func() { savePreset(name) })
 	})
 	if submitted && a.presetDialog != "" {
 		if name := strings.TrimSpace(a.presetName); name != "" {

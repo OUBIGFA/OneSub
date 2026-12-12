@@ -97,7 +97,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				muted(c, label)
 				ui.Row(c).Gap(em(c, 8)).Wrap().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 					if a.subtitleTab == 1 && a.snapshot != nil && len(a.snapshot.SourceDocument.Cues) > 0 {
-						primaryIconButton(c, a.translationActionLabel(), "languages").Disabled(a.busy).OnClick(a.translate)
+						stylePrimaryDisabled(c, primaryIconButton(c, a.translationActionLabel(), "languages"), a.busy).OnClick(a.translate)
 					}
 					iconButton(c, locales.ListImport(), "folder-open").Disabled(a.busy).OnClick(a.pickSubtitle)
 					a.proofreadingButton(c, false, false)
@@ -214,7 +214,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 			}
 			// Selected metadata uses the same readable accent text as the body.
 			cell := func(value string) ui.Element {
-				return rowMuted(c, value, chosen).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+				return rowMuted(c, value, chosen).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
 			}
 			switch {
 			case col == 0:
@@ -460,7 +460,7 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 		}
 		body.Grow(1).MinHeight(0).Padding(em(c, 8), em(c, 16), em(c, 12), em(c, 16)).Gap(em(c, 8)).Children(func() {
 			textField := func() ui.Element {
-				return lobeTextArea(c.Key(cue.ID), &a.draft).Grow(1).MinHeight(em(c, editSize*1.5+16)).Padding(em(c, 8), em(c, 12)).Radius(em(c, 12)).FontSize(em(c, editSize)).LineHeight(1.5).Background(studioColors(c).panel).ReadOnly(readonly).Label(locales.A11yCueText())
+				return lobeTextArea(c.Key(cue.ID), &a.draft).Grow(1).MinHeight(em(c, editSize*1.5+16)).Padding(em(c, 10), em(c, 12)).Radius(em(c, 8)).FontSize(em(c, editSize)).LineHeight(1.5).Background(studioColors(c).well).ReadOnly(readonly).Label(locales.A11yCueText())
 			}
 			var area ui.Element
 			if short {
@@ -472,9 +472,9 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 				metaPill(c, locales.EditorCueNumber(cue.Position+1), pillNeutral)
 				if !cue.ReadOnly {
 					assigned := speakerText(cue, a.activeDocument().Speakers)
-					speaker := lobeQuietButton(c, locales.SpeakerTitle()).Height(em(c, 24)).Padding(0, em(c, 10)).Radius(em(c, 12)).FontSize(em(c, captionSize)).Disabled(a.busy).OnClick(a.openSpeakers).Tooltip(assigned)
+					speaker := lobeQuietButton(c, locales.SpeakerTitle()).Height(em(c, 22)).Padding(0, em(c, 8)).Radius(em(c, 6)).FontSize(em(c, captionSize)).Disabled(a.busy).OnClick(a.openSpeakers).Tooltip(assigned)
 					if assigned != "" {
-						speaker.Background(studioColors(c).selected).TextColor(downloadedInk(c.Theme()))
+						speaker.Background(studioColors(c).selected).Border(1, c.Theme().Accent.Alpha(0.28)).TextColor(downloadedInk(c.Theme()))
 					} else if !speaker.Hovered() {
 						speaker.TextColor(c.Theme().TextMuted)
 					}

@@ -35,10 +35,13 @@ func TestSettingsSidebarKeepsAccentAcrossBlankClicks(t *testing.T) {
 									}
 									nav, _ := tt.Find(locales.A11ySettingsTabs())
 									chosen, _ := tt.Find(labels[tab])
-									// Sample the selected row away from glyphs and the
-									// focus ring, using the sidebar's actual geometry.
-									pixel := tt.Image().RGBAAt(int(nav.X+14*scale), int(chosen.Y+chosen.H/2))
-									accent := ui.Hex("#2563eb")
+									// Sample the crisp 2 DIP left accent bar of the selected settings item
+									// inside the sidebar's 12 DIP horizontal padding.
+									pixel := tt.Image().RGBAAt(int(nav.X+12*scale+1), int(chosen.Y+chosen.H/2))
+									accent := ui.Hex("#2D5E0F")
+									if dark {
+										accent = ui.Hex("#D4FF3F")
+									}
 									if pixel.R != accent.R || pixel.G != accent.G || pixel.B != accent.B {
 										t.Fatal("selected settings item lost its accent", tab, dark, pixel, nav, chosen)
 									}

@@ -216,16 +216,16 @@ func (a *NativeApp) insertSubtitleView(c *ui.Context) {
 		})
 		separator(c)
 		designField(c, locales.TabSource(), func() ui.Element {
-			return lobeTextArea(c, &a.insertSource).Height(em(c, 80)).Padding(em(c, 12)).Radius(em(c, 12)).Label(locales.TabSource()).AutoFocus()
+			return lobeTextArea(c, &a.insertSource).Height(em(c, 80)).Padding(em(c, 12)).Radius(em(c, 8)).Label(locales.TabSource()).AutoFocus()
 		})
 		translation := designField(c, locales.SubtitleTranslationOptional(), func() ui.Element {
-			return lobeTextArea(c, &a.insertTranslation).Height(em(c, 80)).Padding(em(c, 12)).Radius(em(c, 12)).Label(locales.SubtitleTranslationOptional())
+			return lobeTextArea(c, &a.insertTranslation).Height(em(c, 80)).Padding(em(c, 12)).Radius(em(c, 8)).Label(locales.SubtitleTranslationOptional())
 		})
 		if a.subtitleTab == 0 {
 			translation.Invisible()
 		}
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.insertOpen = false })
-		lobePrimaryButton(c, locales.SubtitleInsertConfirm()).Disabled(strings.TrimSpace(a.insertSource) == "" || a.insertEnd <= a.insertStart).OnClick(a.insertSubtitle)
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.SubtitleInsertConfirm()), strings.TrimSpace(a.insertSource) == "" || a.insertEnd <= a.insertStart).OnClick(a.insertSubtitle)
 	})
 }

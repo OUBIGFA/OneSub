@@ -1,13 +1,54 @@
+diff --git a/ui/nodegraph/nodegraph.go b/ui/nodegraph/nodegraph.go
+--- a/ui/nodegraph/nodegraph.go
++++ b/ui/nodegraph/nodegraph.go
+@@ -99,6 +99,7 @@ func (g *Graph[T]) reaches(from, to int) bool {
+ // chosen, the link being dragged, and how wide the nodes were. Keep it in
+ // the app's state, one for each view.
+ type State struct {
++	Width            float32
+ 	zoom, panX, panY float32
+ 	w, h             float32
+ 	// chosen is the index of the node chosen, plus 1, so that the zero
+@@ -116,7 +117,10 @@ type wire struct {
+ }
+ 
+ // Chosen returns the index of the node chosen.
+-func (s *State) Chosen() (int, bool) { return s.chosen - 1, s.chosen > 0 }
++func (s *State) Chosen() (int, bool)     { return s.chosen - 1, s.chosen > 0 }
++func (s *State) Select(index int)        { s.chosen = index + 1 }
++func (s *State) SetView(x, y, z float32) { s.panX, s.panY, s.zoom = x, y, z }
++func (s *State) Zoom() float32           { return s.scale() }
+ 
+ // Center returns the point of the graph in the middle of the view, as
+ // where to put a node the user adds.
+@@ -266,7 +270,12 @@ func node[T any](c *ui.Context, s *State, g *Graph[T], i int, body func(n *Node[
+ 	el := ui.Column(c).Absolute().Left(s.panX+n.X*z).Top(s.panY+n.Y*z).TransformOrigin(0, 0).Scale(z, z).
+ 		MinWidth(t.Space(40)).Radius(r).Background(t.Background).Border(1, border).
+ 		Shadow(0, 2, 8, 0, ui.RGB(0, 0, 0).Alpha(0.12)).Role(ui.RoleGroup).Label(n.Title)
+-	s.widths[i] = el.LayoutBounds().W
++	if s.Width > 0 {
++		el.Width(s.Width)
++		s.widths[i] = s.Width
++	} else {
++		s.widths[i] = el.LayoutBounds().W
++	}
+ 	pressed := el.Pressed()
+ 	if pressed {
+ 		s.chosen = i + 1
+diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
 --- a/ui/timeline/timeline.go
 +++ b/ui/timeline/timeline.go
-@@ -24,4 +24,6 @@
+@@ -23,6 +23,8 @@ import (
+ // and how long it plays, where in its source it starts, and how long the
  // source is, 0 for a source with no end, as a title.
  type Clip struct {
 +	Input  int
 +	Gain   float64
  	Name   string
  	Track  int
-@@ -38,4 +40,13 @@
+ 	Start  time.Duration
+@@ -37,6 +39,15 @@ func (c Clip) End() time.Duration { return c.Start + c.Length }
+ // State is what a timeline keeps: its zoom, the clip chosen and the drag
  // going on. Keep it in the app's state, one for each timeline.
  type State struct {
 +	LaneHeight     float32
@@ -21,14 +62,18 @@
 +	Palette        []ui.Color
  	// zoom is DIPs a second, 0 before the first frame sets it.
  	zoom float64
-@@ -79,5 +90,5 @@
+ 	// chosen is the index of the clip chosen, plus 1, so that the zero
+@@ -78,7 +89,7 @@ func Clock(d time.Duration) string {
+ }
  
  // split splits clip i at t, when t is inside it.
 -func split(clips *[]Clip, i int, t time.Duration) bool {
 +func Split(clips *[]Clip, i int, t time.Duration) bool {
  	cl := (*clips)[i]
  	if t <= cl.Start+minLength/2 || t >= cl.End()-minLength/2 {
-@@ -104,4 +115,43 @@
+ 		return false
+@@ -103,6 +114,45 @@ func overlaps(clips []Clip, i int) bool {
+ 
  // View creates the timeline of *clips on tracks, the playhead at
  // *playhead.
 +func (s *State) Select(index int) { s.chosen = index + 1 }
@@ -72,7 +117,9 @@
 +}
  func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *time.Duration) ui.Element {
  	t := c.Theme()
-@@ -112,5 +162,8 @@
+ 	cs := *clips
+@@ -111,7 +161,10 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+ 		end = max(end, cl.End())
  	}
  	end = max(end, *playhead) + 20*time.Second
 -	laneH, ruler, nameW := t.Space(14), t.Space(9), t.Space(30)
@@ -82,16 +129,22 @@
 +	}
  	root := ui.Column(c).Gap(t.Space(2))
  	if s.changed {
-@@ -121,5 +174,5 @@
+ 		root.SetChanged()
+@@ -120,7 +173,7 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+ 	if i, ok := s.Chosen(); ok && i < len(cs) {
  		switch {
  		case root.Shortcut(0, ui.KeyS):
 -			if split(clips, i, *playhead) {
 +			if Split(clips, i, *playhead) {
  				s.changed = true
  			}
-@@ -133,9 +186,13 @@
+ 		case root.Shortcut(0, ui.KeyBackspace), root.Shortcut(0, ui.KeyDelete):
+@@ -131,12 +184,16 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+ 	}
+ 	root.Children(func() {
  		ui.Row(c).Gap(t.Space(3)).AlignItems(ui.Center).Children(func() {
- 			ui.Text(c, Clock(*playhead)).Font("monospace").FontSize(t.FontSize + 2)
+-			ui.Text(c, Clock(*playhead)).Font("monospace").FontSize(t.FontSize + 2)
++			ui.Text(c, Clock(*playhead)).Font("monospace").FontFeatures("tnum").FontSize(t.FontSize + 1).FontWeight(600).TextColor(t.Accent)
 +			if s.Tools != nil {
 +				s.Tools(c)
 +				cs = *clips
@@ -107,14 +160,17 @@
 +				s.ZoomBy(math.Exp2(z)/s.zoom, *playhead)
  			}
  		})
-@@ -145,5 +202,5 @@
+ 		ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Start).Border(1, t.Border).Radius(t.Space(1.5)).Clip().Children(func() {
+@@ -144,13 +201,24 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+ 				ui.Box(c).Height(ruler)
  				for i, name := range tracks {
  					ui.Row(c.Key(i)).Height(laneH).PaddingX(t.Space(3)).AlignItems(ui.Center).Children(func() {
 -						ui.Box(c).Size(t.Space(2), t.Space(2)).Radius(t.Space(1)).Background(hue(i))
-+						ui.Box(c).Size(t.Space(2), t.Space(2)).Radius(t.Space(1)).Background(s.hue(i))
++						ui.Box(c).Size(6, 6).Radius(2).Background(s.hue(i))
  						ui.Text(c, name).FontSize(t.FontSize - 1).PaddingStart(t.Space(2)).SingleLine().Shrink(1)
  					})
-@@ -152,4 +209,15 @@
+ 				}
+ 			})
  			ui.Divider(c).Vertical().AlignSelf(ui.Stretch)
  			sc := ui.ScrollHorizontal(c).Grow(1).Shrink(1).TrackScroll(&s.scroll)
 +			sc.HandleInput(func(ev ui.InputEvent) bool {
@@ -130,21 +186,46 @@
 +			})
  			if w := sc.LayoutBounds().W; s.zoom == 0 && w > 0 {
  				s.zoom = float64(w) / end.Seconds()
-@@ -171,5 +239,5 @@
+ 			}
+@@ -170,7 +238,7 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+ 						}
  						p.Line(r.X, y, r.X+r.W, y, 1, t.Border)
  					}
 -					grid(p, t, r, end, zoom, ruler)
 +					grid(p, t, r, end, zoom, ruler, s.scroll.X, s.Viewport)
  				})
  				box.DrawOver(func(p *ui.Painter, r ui.Rect) {
-@@ -207,5 +275,5 @@
+ 					if s.drag.on && s.drag.snap >= 0 {
+@@ -178,10 +246,10 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+ 						p.Line(sx, r.Y+ruler, sx, r.Y+r.H, 1.5, t.Warning)
+ 					}
+ 					px := r.X + x(*playhead)
+-					p.Line(px, r.Y, px, r.Y+r.H, 2, t.Danger)
++					p.Line(px, r.Y, px, r.Y+r.H, 2, t.Accent)
+ 					var knob ui.Path
+ 					knob.MoveTo(px-6, r.Y).LineTo(px+6, r.Y).LineTo(px+6, r.Y+ruler-8).LineTo(px, r.Y+ruler-2).LineTo(px-6, r.Y+ruler-8).Close()
+-					p.FillPath(&knob, t.Danger)
++					p.FillPath(&knob, t.Accent)
+ 				})
+ 				box.Children(func() {
+ 					scrub := ui.Box(c).Absolute().Left(0).Top(0).Size(x(end), ruler).Label("Playhead").Focusable()
+@@ -206,11 +274,11 @@ func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, l
+ 	cl := (*clips)[i]
  	x := float32(cl.Start.Seconds()) * zoom
  	w := max(4, float32(cl.Length.Seconds())*zoom)
 -	color := hue(cl.Track)
 +	color := s.hue(cl.Track)
  	el := ui.Box(c).Absolute().Left(x).Top(ruler+float32(cl.Track)*laneH+t.Space(1.5)).Size(w, laneH-t.Space(3)).
- 		Radius(t.Space(1.5)).Background(color.Alpha(0.85)).Clip().Cursor(ui.CursorGrab).Role(ui.RoleButton).Label(cl.Name).Focusable()
-@@ -221,9 +289,13 @@
+-		Radius(t.Space(1.5)).Background(color.Alpha(0.85)).Clip().Cursor(ui.CursorGrab).Role(ui.RoleButton).Label(cl.Name).Focusable()
++		Radius(4).Background(color.Alpha(0.88)).Clip().Cursor(ui.CursorGrab).Role(ui.RoleButton).Label(cl.Name).Focusable()
+ 	if s.chosen == i+1 {
+-		el.Border(2, t.Text)
++		el.Border(2, t.Accent)
+ 	}
+ 	if el.Pressed() {
+ 		s.chosen = i + 1
+@@ -220,11 +288,15 @@ func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, l
+ 	}
  	s.end(clips, el)
  	el.Children(func() {
 -		ui.Column(c).Padding(t.Space(1.5), t.Space(2.5)).Gap(t.Space(0.5)).Children(func() {
@@ -163,7 +244,9 @@
 +		}
  		grip := min(t.Space(2.5), w/3)
  		for k, pt := range []part{head, tail} {
-@@ -298,4 +370,7 @@
+ 			e := ui.Box(c.Key(k)).Absolute().Top(0).Size(grip, laneH-t.Space(3)).Cursor(ui.CursorResizeEW)
+@@ -297,6 +369,9 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+ 		}
  		cl.Start = max(0, start)
  		cl.Track = max(0, min(tracks-1, from.Track+int(math.Round(float64(s.drag.dy/laneH)))))
 +		if s.TargetTrack != nil {
@@ -171,7 +254,9 @@
 +		}
  	case head:
  		start := from.Start + delta
-@@ -327,5 +402,9 @@
+ 		if d, ok := nudge(start); ok {
+@@ -326,7 +401,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+ func (s *State) end(clips *[]Clip, e ui.Element) {
  	if _, _, ok := e.DragEnded(); ok && s.drag.on {
  		if s.drag.clip < len(*clips) && overlaps(*clips, s.drag.clip) {
 -			(*clips)[s.drag.clip] = s.drag.from
@@ -182,14 +267,18 @@
 +			}
  		}
  		s.drag = drag{}
-@@ -342,5 +421,5 @@
+ 	}
+@@ -341,7 +420,7 @@ func abs(d time.Duration) time.Duration {
+ 
  // grid draws the ruler of times above the lanes of r, at zoom DIPs a
  // second, a label at least 80 DIPs from the next.
 -func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler float32) {
 +func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler, offset, width float32) {
  	steps := []float64{0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600}
  	step := steps[len(steps)-1]
-@@ -353,5 +432,8 @@
+ 	for _, st := range steps {
+@@ -352,7 +431,10 @@ func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler
+ 	}
  	minor := step / 5
  	p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: ruler}, t.Surface, 0)
 -	for k := 0; float64(k)*minor <= end.Seconds(); k++ {
@@ -199,33 +288,4 @@
 +	for k := first; float64(k)*minor <= last; k++ {
  		sec := float64(k) * minor
  		x := r.X + float32(sec)*zoom
---- a/ui/nodegraph/nodegraph.go
-+++ b/ui/nodegraph/nodegraph.go
-@@ -100,4 +100,5 @@
- // the app's state, one for each view.
- type State struct {
-+	Width            float32
- 	zoom, panX, panY float32
- 	w, h             float32
-@@ -117,5 +118,8 @@
- 
- // Chosen returns the index of the node chosen.
--func (s *State) Chosen() (int, bool) { return s.chosen - 1, s.chosen > 0 }
-+func (s *State) Chosen() (int, bool)     { return s.chosen - 1, s.chosen > 0 }
-+func (s *State) Select(index int)        { s.chosen = index + 1 }
-+func (s *State) SetView(x, y, z float32) { s.panX, s.panY, s.zoom = x, y, z }
-+func (s *State) Zoom() float32           { return s.scale() }
- 
- // Center returns the point of the graph in the middle of the view, as
-@@ -267,5 +271,10 @@
- 		MinWidth(t.Space(40)).Radius(r).Background(t.Background).Border(1, border).
- 		Shadow(0, 2, 8, 0, ui.RGB(0, 0, 0).Alpha(0.12)).Role(ui.RoleGroup).Label(n.Title)
--	s.widths[i] = el.LayoutBounds().W
-+	if s.Width > 0 {
-+		el.Width(s.Width)
-+		s.widths[i] = s.Width
-+	} else {
-+		s.widths[i] = el.LayoutBounds().W
-+	}
- 	pressed := el.Pressed()
- 	if pressed {
+ 		if k%5 == 0 {

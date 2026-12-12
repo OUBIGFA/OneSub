@@ -104,7 +104,7 @@ func (m *studioAsset) load(ctx context.Context, ff, probe string) error {
 		}
 	}
 	if m.audio {
-		wave, err := read("-filter_complex", "[0:a:0]aresample=4000,showwavespic=s=2048x96:colors=0xaff0db:scale=sqrt")
+		wave, err := read("-filter_complex", "[0:a:0]aresample=4000,showwavespic=s=2048x96:colors=0x2fd1b0:scale=sqrt")
 		if err != nil {
 			return err
 		}
@@ -415,19 +415,21 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio) {
 	m := p.assets[p.assetID]
 	ui.Column(c).Shrink(0).Padding(em(c, 12), em(c, 16)).Gap(em(c, 8)).InsetShadow(0, 1, 0, 0, look.hairline).Children(func() {
 		lobeTabs(c, &p.track, strings.Split(locales.StudioTargets(), "|")...).Label(locales.StudioPlaceOn())
-		lobePrimaryButton(c, locales.StudioPlace()).Disabled(a.busy || len(placeTracks(m, p.track)) == 0).OnClick(func() { p.place(p.assetID, p.track, p.playhead) })
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.StudioPlace()), a.busy || len(placeTracks(m, p.track)) == 0).OnClick(func() { p.place(p.assetID, p.track, p.playhead) })
 	})
 }
 
 func (a *NativeApp) binCard(c *ui.Context, look studio, id string, m *studioAsset) {
 	p := &a.production
 	name := filepath.Base(m.path)
-	card := ui.Column(c).Gap(em(c, 6)).Padding(em(c, 6)).Radius(em(c, 10)).MinWidth(0).Role(ui.RoleButton).Label(name).Focusable().Cursor(ui.CursorPointer).Drag(binItem{id})
+	card := ui.Column(c).Gap(em(c, 6)).Padding(em(c, 6)).Radius(em(c, 6)).MinWidth(0).Role(ui.RoleButton).Label(name).Focusable().Cursor(ui.CursorPointer).Drag(binItem{id})
 	switch {
 	case id == p.assetID:
-		card.Background(look.selected)
+		card.Background(look.rowSelected).Border(1, c.Theme().Accent)
 	case card.Hovered():
-		card.Background(c.Theme().SurfaceHover)
+		card.Background(c.Theme().SurfaceHover).Border(1, look.hairline)
+	default:
+		card.Border(1, ui.Transparent)
 	}
 	if card.DoubleClicked() {
 		p.assetID = id
@@ -452,8 +454,8 @@ func (a *NativeApp) binCard(c *ui.Context, look studio, id string, m *studioAsse
 				ui.Column(c).Fill().Center().Children(func() { icon(c, "file-video").TextColor(ui.RGB(160, 164, 176)) })
 			}
 			if m.length > 0 {
-				ui.Text(c, timeline.Clock(time.Duration(m.length)*time.Millisecond)).FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(ui.RGB(255, 255, 255)).
-					Background(ui.RGB(0, 0, 0).Alpha(.62)).Padding(em(c, 2), em(c, 6)).Radius(em(c, 4)).Absolute().Right(em(c, 6)).Bottom(em(c, 6))
+				ui.Text(c, timeline.Clock(time.Duration(m.length)*time.Millisecond)).Font("monospace").FontSize(em(c, 11)).FontFeatures("tnum").TextColor(ui.Hex("#ECEFE6")).
+					Background(ui.Hex("#080908").Alpha(.82)).Padding(em(c, 2), em(c, 6)).Radius(em(c, 4)).Absolute().Right(em(c, 6)).Bottom(em(c, 6))
 			}
 		})
 		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).MinWidth(0).Children(func() {
@@ -574,7 +576,11 @@ func (p *productionState) strip(c *ui.Context, cl timeline.Clip, w, h float32) {
 	m := p.source(cl.Input)
 	ui.Column(c).Fill().PassThrough().Clip().Children(func() {
 		if w > 40 {
-			ui.Text(c, cl.Name+"   "+timeline.Clock(cl.Length)).FontSize(em(c, 13)).TextColor(ui.RGB(255, 255, 255)).SingleLine().PaddingX(em(c, 8)).Height(h * .43)
+			ui.Row(c).Padding(em(c, 4), em(c, 5)).Shrink(0).Children(func() {
+				ui.Text(c, cl.Name+" · "+timeline.Clock(cl.Length)).Font("monospace").FontSize(em(c, 11)).FontFeatures("tnum").
+					TextColor(ui.Hex("#ECEFE6")).Background(ui.Hex("#080908").Alpha(0.82)).
+					Padding(em(c, 2), em(c, 5)).Radius(em(c, 3)).SingleLine()
+			})
 		}
 		if m == nil || cl.Source <= 0 {
 			return
@@ -675,7 +681,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		}
 	}
 	p.edit.Content = p.strip
-	p.edit.Palette = []ui.Color{ui.RGB(108, 80, 178), ui.RGB(42, 89, 171), ui.RGB(25, 116, 96), ui.RGB(27, 100, 126)}
+	p.edit.Palette = []ui.Color{look.trackViolet, look.trackSteel, look.trackTeal, look.trackAmber}
 	program := p.program
 	p.edit.Tools = func(c *ui.Context) {
 		i, ok := p.edit.Chosen()
@@ -702,7 +708,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		p.edit.Reveal(p.playhead)
 	}
 	before := p.playhead
-	pane := ui.Themed(c, &t).Fill().Background(look.panel).Padding(em(c, 8), em(c, 12)).Radius(em(c, 10)).Children(func() {
+	pane := ui.Themed(c, &t).Fill().Background(look.panel).Padding(em(c, 8), em(c, 12)).Radius(em(c, 8)).Children(func() {
 		timeline.View(c, &p.edit, labels, &p.clips, &p.playhead).WidthPercent(100)
 	})
 	if v, ok := ui.Drop[binItem](pane); ok && !a.busy {

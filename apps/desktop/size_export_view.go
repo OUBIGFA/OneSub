@@ -64,7 +64,7 @@ func (a *NativeApp) sizeExportView(c *ui.Context) {
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.sizeExportOpen = false })
 		_, valueErr := media.ParseSizeLimit(a.settings.SizeExport.Value, a.settings.SizeExport.Unit)
-		lobePrimaryButton(c, locales.SizeExportStart()).Disabled(valueErr != nil).OnClick(func() {
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.SizeExportStart()), valueErr != nil).OnClick(func() {
 			options, err := a.sizeExportOptions()
 			if err != nil {
 				a.showError(locales.SizeExportTitle(), err.Error())

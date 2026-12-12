@@ -211,7 +211,7 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 	}, func() {
 		lobeButton(c, locales.ActionClose()).OnClick(func() { f.open = false })
 		ui.Spacer(c)
-		lobePrimaryButton(c, locales.SpeakerApply()).Disabled(a.busy || f.candidate == nil).OnClick(func() {
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.SpeakerApply()), a.busy || f.candidate == nil).OnClick(func() {
 			a.speakerChange(func() (int64, error) {
 				if a.snapshot.Manifest.ID != f.project {
 					return 0, errors.New(locales.TranslationResumeStale())

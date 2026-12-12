@@ -9,28 +9,33 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Look at the rendered glyphs, not just the row's inherited style: an explicit
-// muted color on any descendant can override the selected row's foreground.
-func assertSelectedText(t *testing.T, tt *ui.Tester, labels ...string) {
+// Look at the rendered glyphs on the soft studio row selection surface and
+// confirm each column paints clear contrast against the row background.
+func assertSelectedText(t *testing.T, tt *ui.Tester, dark bool, labels ...string) {
 	t.Helper()
+	rowBg := ui.Hex("#E6EEE0")
+	if dark {
+		rowBg = ui.Hex("#22281C")
+	}
 	for _, label := range labels {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Errorf("selected text is missing: %q", label)
 			continue
 		}
-		white := 0
+		ink := 0
 		pixels := tt.Image()
 		for y := int(r.Y); y < int(r.Y+r.H); y++ {
 			for x := int(r.X); x < int(r.X+r.W); x++ {
 				p := pixels.RGBAAt(x, y)
-				if p.R > 220 && p.G > 220 && p.B > 220 {
-					white++
+				dr, dg, db := int(p.R)-int(rowBg.R), int(p.G)-int(rowBg.G), int(p.B)-int(rowBg.B)
+				if dr*dr+dg*dg+db*db > 2500 {
+					ink++
 				}
 			}
 		}
-		if white == 0 {
-			t.Errorf("selected text does not use the white row foreground: %q", label)
+		if ink == 0 {
+			t.Errorf("selected text lost readable foreground on row selection: dark=%t %q", dark, label)
 		}
 	}
 }
@@ -66,13 +71,13 @@ func TestTranslationSelectionKeepsEveryColumnReadable(t *testing.T) {
 						if live.selected != index {
 							t.Fatal("row selection did not reach the live translation", live.selected)
 						}
-						assertSelectedText(t, tt, fmt.Sprint(index+1), stamp(float64(live.units[index].StartMs)/1000), live.units[index].Text, live.texts[index])
+						assertSelectedText(t, tt, dark, fmt.Sprint(index+1), stamp(float64(live.units[index].StartMs)/1000), live.units[index].Text, live.texts[index])
 					}
 					// The selected canonical cue is now visible row zero. Selection
 					// styling must follow the filtered native row, not its old index.
 					a.query = "Second source"
 					tt.Frame()
-					assertSelectedText(t, tt, "2", "00:00:04.500", "Second source", live.texts[1])
+					assertSelectedText(t, tt, dark, "2", "00:00:04.500", "Second source", live.texts[1])
 				}
 			})
 		}

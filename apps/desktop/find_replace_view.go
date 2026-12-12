@@ -182,7 +182,7 @@ func (a *NativeApp) findReplaceView(c *ui.Context) {
 		disabled := a.busy || len(a.findMatches()) == 0
 		lobeButton(c, locales.FindNext()).Disabled(disabled).OnClick(a.findNextText)
 		lobeButton(c, locales.ReplaceOne()).Disabled(disabled).OnClick(func() { a.replaceListText(false) })
-		lobePrimaryButton(c, locales.ReplaceAll()).Disabled(disabled).OnClick(func() { a.replaceListText(true) })
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.ReplaceAll()), disabled).OnClick(func() { a.replaceListText(true) })
 	})
 	if submitted && f.open && !a.busy && len(a.findMatches()) > 0 {
 		a.findNextText()

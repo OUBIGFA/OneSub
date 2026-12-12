@@ -19,9 +19,9 @@ func (a *NativeApp) workflowColumn(c *ui.Context) {
 			if a.busy {
 				reason = locales.HintBusy()
 			}
-			lobePrimaryButton(c, "").Label(label).MinHeight(em(c, 44)).Padding(em(c, 12), em(c, 16)).Justify(ui.Center).
+			stylePrimaryDisabled(c, lobePrimaryButton(c, "").Label(label).MinHeight(em(c, 44)).Padding(em(c, 12), em(c, 16)).Justify(ui.Center), disabled).
 				Tooltip(actionTooltip(label, reason, disabled)).
-				Disabled(disabled).OnClick(a.processMedia).Children(func() {
+				OnClick(a.processMedia).Children(func() {
 				icon(c, "languages").Shrink(0)
 				ui.Text(c, label).MinWidth(0).TextAlign(ui.Center)
 			})

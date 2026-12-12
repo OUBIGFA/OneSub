@@ -5,11 +5,9 @@ import (
 	lobeAction "github.com/lobehub/lobe-mygo/pkg/action"
 )
 
-// Lobe's block variant shares the width while MyGo retains radio selection,
-// keyboard navigation and accessibility. Peer options use Lobe's neutral
-// selected surface and border over an unoutlined track; blue is reserved for
-// navigation, lists and primary actions.
+// GoCut-inspired recessed segmented track with crisp elevated selection surface.
 func segmentedFill(c *ui.Context, selected *int, labels ...string) ui.Element {
+	look := studioColors(c)
 	return lobeAction.Segmented(c, selected, labels, lobeAction.SegmentedProps{Block: true}).
-		Padding(em(c, 4)).Radius(em(c, 12)).Background(c.Theme().Surface).Border(0, ui.Transparent)
+		Padding(em(c, 3)).Radius(em(c, 8)).Background(look.well).Border(1, look.hairline)
 }

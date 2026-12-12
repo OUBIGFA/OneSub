@@ -50,9 +50,9 @@ func (a *NativeApp) playerCodecView(c *ui.Context) {
 	// The monitor stays black in either theme. Native text/buttons use an
 	// explicit readable foreground here, just like the empty import target.
 	ui.Column(c).WidthPercent(100).MaxWidth(em(c, 640)).MinWidth(0).Padding(em(c, 16)).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.PlayerCodecMissing(extension.name)).FontSize(em(c, bodySize)).TextColor(ui.Hex("#F2F2F2")).WidthPercent(100)
+		ui.Text(c, locales.PlayerCodecMissing(extension.name)).FontSize(em(c, bodySize)).TextColor(ui.Hex("#ECEFE6")).WidthPercent(100)
 		if extension.name == "HEVC" {
-			ui.Text(c, locales.PlayerCodecHevcNote()).FontSize(em(c, captionSize)).TextColor(ui.Hex("#C5C6CC")).WidthPercent(100)
+			ui.Text(c, locales.PlayerCodecHevcNote()).FontSize(em(c, captionSize)).TextColor(ui.Hex("#939A8D")).WidthPercent(100)
 		}
 		ui.Row(c).Wrap().Gap(em(c, 8)).Justify(ui.Center).Children(func() {
 			if extension.name == "HEVC" {

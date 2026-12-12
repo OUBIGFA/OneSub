@@ -34,7 +34,7 @@ func (a *NativeApp) translationSettingsView(c *ui.Context) {
 	look := studioColors(c)
 	ui.Column(c).Fill().Gap(em(c, 12)).Children(func() {
 		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Background(look.panel).Border(1, look.hairline).
-			Radius(em(c, 16)).Padding(em(c, 12), em(c, 16)).Children(func() {
+			Radius(em(c, 10)).Padding(em(c, 12), em(c, 16)).Children(func() {
 			a.providerSelect(c).Grow(1).MinWidth(0)
 			lobeButton(c, locales.TranslationAddProvider()).OnClick(func() { a.addProvider(); a.providerSettingsTab = 1 })
 			lobeQuietButton(c, locales.TranslationDeleteProvider()).Disabled(a.settings.Provider() == nil).OnClick(func() { a.providerDelete = true })
@@ -59,7 +59,7 @@ func (a *NativeApp) translationSettingsView(c *ui.Context) {
 		})
 		// Both subpages determine the shared settings size before painting.
 		ui.Grid(c).Columns(1).Grow(1).Background(look.panel).Border(1, look.hairline).
-			Radius(em(c, 16)).Padding(em(c, 16), em(c, 20)).Children(func() {
+			Radius(em(c, 10)).Padding(em(c, 16), em(c, 20)).Children(func() {
 			for tab := 0; tab < 2; tab++ {
 				page := ui.Column(c.Key(tab)).ColumnStart(1).RowStart(1)
 				if tab != a.providerSettingsTab {
@@ -183,7 +183,7 @@ func (a *NativeApp) providerConnectionFields(c *ui.Context) {
 				a.modelsLoading = false
 				a.modelChecks = nil
 			})
-			lobePrimaryButton(c, locales.TranslationSaveKey()).Disabled(a.providerKey == "" || a.settings.ProviderURL == "").OnClick(func() {
+			stylePrimaryDisabled(c, lobePrimaryButton(c, locales.TranslationSaveKey()), a.providerKey == "" || a.settings.ProviderURL == "").OnClick(func() {
 				if err := security.SaveKey(a.settings.CredentialScope(), a.providerKey); err != nil {
 					a.showError("provider-key", err.Error())
 					return
@@ -245,7 +245,7 @@ func (a *NativeApp) translationRulesView(c *ui.Context) {
 				return sel
 			})
 			designField(c, locales.TranslationGlossary(), func() ui.Element {
-				return lobeTextArea(c, &a.settings.Glossary).Height(em(c, 180)).Padding(em(c, 12)).Radius(em(c, 12)).Label(locales.TranslationGlossary()).Placeholder(locales.TranslationGlossaryPlaceholder()).OnChange(a.saveSettings)
+				return lobeTextArea(c, &a.settings.Glossary).Height(em(c, 180)).Padding(em(c, 12)).Radius(em(c, 8)).Label(locales.TranslationGlossary()).Placeholder(locales.TranslationGlossaryPlaceholder()).OnChange(a.saveSettings)
 			})
 		})
 	})

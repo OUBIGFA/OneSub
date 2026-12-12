@@ -405,9 +405,14 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 		}
 		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if path != "" {
-				ui.Row(c).Gap(em(c, controlGap)).AlignItems(ui.Center).MinWidth(0).Shrink(1).Children(func() {
+				ui.Row(c).Gap(em(c, controlGap)).AlignItems(ui.Center).MinWidth(0).Shrink(1).
+					Padding(em(c, 5), em(c, 12)).Radius(em(c, 6)).Background(look.well).Border(1, look.hairline).Children(func() {
 					icon(c, docIcon).TextColor(c.Theme().TextMuted).Shrink(0)
-					elidedText(c, filepath.Base(path)).MinWidth(0).Shrink(1).FontWeight(500).Tooltip(path)
+					elidedText(c, filepath.Base(path)).FontSize(em(c, captionSize)).MinWidth(0).Shrink(1).FontWeight(500).Tooltip(path)
+					if hasMedia && width >= em(c, 960) {
+						ui.Box(c).Width(1).Height(em(c, 12)).Background(look.hairline).Shrink(0)
+						ui.Text(c, stamp(a.position)).Font("monospace").FontFeatures("tnum").FontSize(em(c, captionSize)).FontWeight(600).TextColor(navigationInk(c.Theme())).NoWrap().Shrink(0)
+					}
 				})
 			}
 		})
@@ -420,8 +425,23 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			if a.busy {
 				exportReason, mediaReason = locales.HintBusy(), locales.HintBusy()
 			}
-			toolIcon(c, locales.CommandPaletteTitle(), "text-search").Size(em(c, 36), em(c, 36)).
-				Tooltip(tooltipWithShortcut(locales.CommandPaletteTitle(), "Ctrl+K")).OnClick(a.openCommandPalette)
+			if width >= em(c, 1240) {
+				cmdBtn := ui.ButtonBase(c).Height(em(c, 32)).Padding(0, em(c, 10)).Gap(em(c, 8)).
+					Radius(em(c, 6)).Background(look.well).Border(1, c.Theme().Border).
+					AlignItems(ui.Center).Cursor(ui.CursorPointer).Shrink(0).
+					Label(locales.CommandPaletteTitle()).Tooltip(tooltipWithShortcut(locales.CommandPaletteTitle(), "Ctrl+K")).
+					OnClick(a.openCommandPalette)
+				if cmdBtn.Hovered() {
+					cmdBtn.Background(c.Theme().SurfaceHover)
+				}
+				cmdBtn.Children(func() {
+					icon(c, "text-search").TextColor(c.Theme().TextMuted).Shrink(0)
+					kbdChip(c, "Ctrl+K")
+				})
+			} else {
+				toolIcon(c, locales.CommandPaletteTitle(), "text-search").Size(em(c, 36), em(c, 36)).
+					Tooltip(tooltipWithShortcut(locales.CommandPaletteTitle(), "Ctrl+K")).OnClick(a.openCommandPalette)
+			}
 			toolIcon(c, locales.ActionSettings(), "settings").Size(em(c, 36), em(c, 36)).
 				Tooltip(tooltipWithShortcut(locales.ActionSettings(), "Ctrl+,")).OnClick(func() { a.reloadTranslationProfiles(); a.settingsOpen = true })
 			if a.studioPage != 0 {
@@ -449,7 +469,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			if a.busy {
 				composeReason = locales.HintBusy()
 			}
-			primaryIconButton(c, label, "clapperboard").MinHeight(em(c, 36)).Disabled(disabled).
+			stylePrimaryDisabled(c, primaryIconButton(c, label, "clapperboard").MinHeight(em(c, 36)), disabled).
 				Tooltip(actionTooltip(label, composeReason, disabled)).OnClick(run)
 		})
 	})
@@ -489,8 +509,10 @@ func (a *NativeApp) workspaceBar(c *ui.Context, look studio) {
 					tab.Gap(em(c, 8))
 				}
 				ink := c.Theme().TextMuted
+				weight := 500
 				if i == a.studioPage {
 					ink = navigationInk(c.Theme())
+					weight = 600
 					tab.Background(look.selected).InsetShadow(0, em(c, 2), 0, 0, c.Theme().Accent)
 				} else if tab.Hovered() {
 					ink = c.Theme().Text
@@ -498,7 +520,7 @@ func (a *NativeApp) workspaceBar(c *ui.Context, look studio) {
 				}
 				tab.Children(func() {
 					icon(c, item.glyph).Size(em(c, 20), em(c, 20)).TextColor(ink)
-					ui.Text(c, item.label).FontSize(em(c, captionSize)).FontWeight(500).TextColor(ink).SingleLine()
+					ui.Text(c, item.label).FontSize(em(c, captionSize)).FontWeight(weight).TextColor(ink).SingleLine()
 				})
 			}
 		}).OnChange(func() {
@@ -597,7 +619,7 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 			if len(activeDownloads) == 1 {
 				label = locales.StatusModelDownloadSingle(activeDownloads[0].label)
 			}
-			dlBtn := ui.ButtonBase(c).MinHeight(em(c, 24)).Height(em(c, 24)).Padding(0, em(c, 8)).Radius(em(c, 8)).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Background(look.panel).Border(1, look.hairline).Cursor(ui.CursorPointer).Label(label).Tooltip(label).OnClick(a.openActiveModelDownload)
+			dlBtn := ui.ButtonBase(c).MinHeight(em(c, 24)).Height(em(c, 24)).Padding(0, em(c, 8)).Radius(em(c, 6)).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Background(look.panel).Border(1, c.Theme().Border).Cursor(ui.CursorPointer).Label(label).Tooltip(label).OnClick(a.openActiveModelDownload)
 			if dlBtn.Hovered() {
 				dlBtn.Background(c.Theme().SurfaceHover)
 			}

@@ -510,14 +510,18 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 					}
 					return muted(c, value)
 				}
-				ui.Column(c).Grow(1).MinHeight(0).Background(modalInsetSurface(c)).Border(1, studioColors(c).hairline).Radius(em(c, 12)).Clip().Children(func() {
+				ui.Column(c).Grow(1).MinHeight(0).Background(modalInsetSurface(c)).Border(1, studioColors(c).hairline).Radius(em(c, 8)).Clip().Children(func() {
 					var list ui.Element
 					ui.Themed(c, &listTheme).Grow(1).MinWidth(0).MinHeight(0).Background(ui.Transparent).Children(func() {
 						list = ui.List(c, &r.list, len(rows), func(i int) {
 							chosen := i == selected
 							index := rows[i]
 							row := &r.rows[index]
-							ui.Column(c).Padding(em(c, fieldGap), em(c, panelPad)).Children(func() {
+							rowBox := ui.Column(c).Padding(em(c, fieldGap), em(c, panelPad))
+							if chosen {
+								rowBox.InsetShadow(em(c, 2), 0, 0, 0, normal.Accent)
+							}
+							rowBox.Children(func() {
 								ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Start).Children(func() {
 									ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, controlGap)).Children(func() {
 										ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
@@ -609,7 +613,7 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 			if note != "" {
 				// Reuse the diagnostic reader so new messages open at the start,
 				// retain padding, and remain selectable without moving the actions.
-				ui.Column(c).Height(em(c, 64)).Shrink(0).Padding(em(c, 12)).Background(modalInsetSurface(c)).Border(1, studioColors(c).hairline).Radius(em(c, 12)).Children(func() {
+				ui.Column(c).Height(em(c, 64)).Shrink(0).Padding(em(c, 12)).Background(modalInsetSurface(c)).Border(1, studioColors(c).hairline).Radius(em(c, 8)).Children(func() {
 					// The outer padding stays clear even while the text scrolls.
 					status := reviewReadOnlyText(c, locales.RetranslateChecks(), note).Padding(0).FontSize(em(c, captionSize)).LineHeight(1.45).TextColor(c.Theme().TextMuted)
 					if stale || r.errorText != "" {
@@ -634,6 +638,6 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 			}
 			lobeButton(c, label).Tooltip(locales.RetranslateScope()).Disabled(a.busy || stale).OnClick(func() { a.startRetranslation(false) })
 		}
-		lobePrimaryButton(c, locales.RetranslateApply()).Disabled(a.busy || len(r.replacementEdits(false)) == 0 || stale).OnClick(func() { a.acceptRetranslation(false) })
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.RetranslateApply()), a.busy || len(r.replacementEdits(false)) == 0 || stale).OnClick(func() { a.acceptRetranslation(false) })
 	})
 }

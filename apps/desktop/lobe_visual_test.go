@@ -5,11 +5,13 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/importing"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 )
 
 // Audit the production pages, not a gallery reproducing their widgets. Light
@@ -17,7 +19,13 @@ import (
 func TestLobeVisualAudit(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
-			pages := []string{"workbench", "translate", "queue", "style-appearance", "style-layout", "settings-0", "settings-1", "settings-2", "settings-3", "settings-4", "settings-5", "settings-6", "settings-7", "provider-connection", "compress", "audio", "compose", "export", "insert", "candidates", "model", "speakers", "find-replace", "review", "retranslation"}
+			pages := []string{
+				"workbench", "translate", "queue", "style-appearance", "style-layout",
+				"studio-cut", "studio-voice", "studio-nodes", "studio-deliver",
+				"command-palette", "size-export",
+				"settings-0", "settings-1", "settings-2", "settings-3", "settings-4", "settings-5", "settings-6", "settings-7", "settings-8",
+				"provider-connection", "compress", "audio", "compose", "export", "insert", "candidates", "model", "speakers", "find-replace", "review", "retranslation",
+			}
 			for _, page := range pages {
 				t.Run(language+"/"+page, func(t *testing.T) {
 					a := withStyleCatalog(t)
@@ -46,6 +54,33 @@ func TestLobeVisualAudit(t *testing.T) {
 						a.workflowTab = 1
 					case "queue":
 						a.recognitionMode = 1
+					case "studio-cut":
+						a.studioPage = 1
+						a.initProduction()
+						a.production.sequence = "seq-1"
+						a.production.graph.Nodes = append(a.production.graph.Nodes, flowNode{ID: "seq-1", Kind: "sequence"})
+						a.production.clips = []timeline.Clip{
+							{Input: 0, Name: "opening.mp4", Track: 1, Start: 0, Length: 6 * time.Second, Source: 6 * time.Second, Gain: 1},
+							{Input: 0, Name: "opening.mp4", Track: 2, Start: 0, Length: 6 * time.Second, Source: 6 * time.Second, Gain: 1},
+							{Input: 1, Name: "cafe.mp4", Track: 1, Start: 6 * time.Second, Length: 5 * time.Second, Source: 5 * time.Second, Gain: 1},
+							{Input: 2, Name: "title-overlay.mov", Track: 0, Start: 2 * time.Second, Length: 4 * time.Second, Source: 4 * time.Second, Gain: 1},
+							{Input: 3, Name: "voiceover.wav", Track: 3, Start: 1 * time.Second, Length: 7 * time.Second, Source: 7 * time.Second, Gain: 1},
+						}
+						a.production.playhead = 4200 * time.Millisecond
+						a.production.edit.Select(0)
+					case "studio-voice":
+						a.studioPage = 2
+						a.initProduction()
+					case "studio-nodes":
+						a.studioPage = 3
+						a.initProduction()
+					case "studio-deliver":
+						a.studioPage = 4
+						a.initProduction()
+					case "command-palette":
+						a.openCommandPalette()
+					case "size-export":
+						a.sizeExportOpen = true
 					case "speakers":
 						a.speakers.open = true
 					case "find-replace":

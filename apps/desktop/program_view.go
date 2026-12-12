@@ -208,9 +208,14 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 		ui.Grid(c).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			clock := stamp(pos.Seconds())
 			if width >= em(c, 560) {
-				clock += "  /  " + stamp(length.Seconds())
+				ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).MinWidth(0).JustifySelf(ui.Start).Children(func() {
+					ui.Text(c, clock).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").FontWeight(600).TextColor(navigationInk(c.Theme())).NoWrap()
+					ui.Text(c, "/").Font("monospace").FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted).NoWrap()
+					ui.Text(c, stamp(length.Seconds())).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(c.Theme().TextMuted).NoWrap()
+				})
+			} else {
+				ui.Text(c, clock).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").FontWeight(600).TextColor(navigationInk(c.Theme())).NoWrap().MinWidth(0).JustifySelf(ui.Start)
 			}
-			ui.Text(c, clock).FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(c.Theme().TextMuted).NoWrap().MinWidth(0).JustifySelf(ui.Start)
 			ui.Toolbar(c, func() {
 				toolIcon(c, locales.PlayerStart(), "skip-back").Tooltip(tooltipWithShortcut(locales.PlayerStart(), "Home")).Disabled(disabled).OnClick(func() { seek(0) })
 				toolIcon(c, locales.StudioPreviousFrame(), "chevron-left").Tooltip(tooltipWithShortcut(locales.StudioPreviousFrame(), "←")).Disabled(disabled).OnClick(func() { seek(max(0, pos-frame)) })

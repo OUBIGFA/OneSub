@@ -235,7 +235,7 @@ func (a *NativeApp) comfySettings(c *ui.Context) {
 		} else {
 			lobeButton(c, locales.ComfyTest()).Disabled(busy).OnClick(func() { a.testComfy(*v) })
 		}
-		lobePrimaryButton(c, locales.ComfyApply()).Disabled(busy).OnClick(func() {
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.ComfyApply()), busy).OnClick(func() {
 			clear()
 			f.err = v.save(a.dataRoot)
 			if f.err == nil {

@@ -141,9 +141,9 @@ func TestPlayerPlayPauseHasNoBackgroundBlock(t *testing.T) {
 				if !ok {
 					t.Fatalf("missing play/pause button %q (dark=%t media=%q paused=%t)", label, dark, mediaPath, paused)
 				}
-				panel := ui.Hex("#FFFFFF")
+				panel := ui.Hex("#FAFBFA")
 				if dark {
-					panel = ui.Hex("#1C1D22")
+					panel = ui.Hex("#171917")
 				}
 				img := tt.Image()
 				for _, x := range []float32{play.X + 3, play.X + play.W - 4} {

@@ -21,9 +21,9 @@ func TestWorkbenchHidesOnlyDividersBetweenPanels(t *testing.T) {
 		style, _ := tt.Find(locales.A11yStylePanel())
 		workflow, _ := tt.Find(locales.A11yWorkflowColumn())
 		controls, _ := tt.Find(locales.A11yPlayerControls())
-		canvas, panel := ui.Hex("#F5F5F7"), ui.Hex("#FFFFFF")
+		canvas, panel := ui.Hex("#EFF1EC"), ui.Hex("#FAFBFA")
 		if dark {
-			canvas, panel = ui.Hex("#111215"), ui.Hex("#1C1D22")
+			canvas, panel = ui.Hex("#0F110F"), ui.Hex("#171917")
 		}
 		pixel := func(x, y float32, want ui.Color) {
 			t.Helper()
@@ -172,23 +172,25 @@ func TestLightTooltipsUseDarkFillWhiteTextWithoutShadow(t *testing.T) {
 func TestLobePaletteKeepsBlueAndTextScaling(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, scale := range []float32{1, 1.5, 2} {
-			base, tokens := *ui.LightTheme(), lobeTheme.Light()
+			base := *ui.LightTheme()
 			if dark {
-				base, tokens = *ui.DarkTheme(), lobeTheme.Dark()
+				base = *ui.DarkTheme()
 			}
 			base.Font, base.FontSize = "system-test-font", 14*scale
 			got, _ := studioTheme(&base, false)
-			ink, secondary := ui.Hex("#181818"), ui.Hex("#6A6A6A")
-			surface, border := ui.Hex("#F5F5F7"), ui.Hex("#D2D2D7")
+			bg, ink, secondary := ui.Hex("#EFF1EC"), ui.Hex("#141713"), ui.Hex("#535B4E")
+			surface, border := ui.Hex("#E9ECE4"), ui.Hex("#C4C9BC")
+			accent, hover, pressed, accentText := ui.Hex("#2D5E0F"), ui.Hex("#254F0C"), ui.Hex("#1D4009"), ui.Hex("#FFFFFF")
 			if dark {
-				ink, secondary = ui.Hex("#F2F2F2"), ui.Hex("#A8ABB3")
-				surface, border = ui.Hex("#262830"), ui.Hex("#383A44")
+				bg, ink, secondary = ui.Hex("#0F110F"), ui.Hex("#ECEFE6"), ui.Hex("#939A8D")
+				surface, border = ui.Hex("#22261F"), ui.Hex("#2D332A")
+				accent, hover, pressed, accentText = ui.Hex("#D4FF3F"), ui.Hex("#DEFF6B"), ui.Hex("#BFE832"), ui.Hex("#131A00")
 			}
-			if got.Background != tokens.BgLayout || got.Surface != surface || got.Border != border || got.Radius != 8 || got.Text != ink || got.TextMuted != secondary {
-				t.Fatalf("not the Lobe palette: dark=%v %+v", dark, got)
+			if got.Background != bg || got.Surface != surface || got.Border != border || got.Radius != 6 || got.Text != ink || got.TextMuted != secondary {
+				t.Fatalf("not the studio palette: dark=%v %+v", dark, got)
 			}
-			if got.Accent != ui.Hex("#2563eb") || got.AccentHover != ui.Hex("#1d4ed8") || got.AccentPressed != ui.Hex("#1e40af") || got.AccentText != ui.Hex("#ffffff") {
-				t.Fatalf("blue selection was lost: dark=%v", dark)
+			if got.Accent != accent || got.AccentHover != hover || got.AccentPressed != pressed || got.AccentText != accentText {
+				t.Fatalf("studio accent was lost: dark=%v got=%+v", dark, got)
 			}
 			if got.Font != base.Font || got.FontSize != bodySize*scale || got.Dark != dark {
 				t.Fatal("theme lost native font/scale/appearance", got)
@@ -211,11 +213,11 @@ func TestLobeSurfaceRoles(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		tt.SetDark(dark)
 		tt.Frame()
-		frame, panel, hairline, selected, rowSelected := ui.Hex("#F5F5F7"), ui.Hex("#FFFFFF"), ui.Hex("#E5E5EA"), ui.Hex("#2563eb").Alpha(0.10), ui.Hex("#EDF4FF")
+		frame, panel, well, hairline, selected, rowSelected := ui.Hex("#EFF1EC"), ui.Hex("#FAFBFA"), ui.Hex("#FFFFFF"), ui.Hex("#DDE1D7"), ui.Hex("#2D5E0F").Alpha(0.10), ui.Hex("#E6EEE0")
 		if dark {
-			frame, panel, hairline, selected, rowSelected = ui.Hex("#111215"), ui.Hex("#1C1D22"), ui.Hex("#2C2E36"), ui.Hex("#2563eb").Alpha(0.18), ui.Hex("#1F2D47")
+			frame, panel, well, hairline, selected, rowSelected = ui.Hex("#0F110F"), ui.Hex("#171917"), ui.Hex("#121412"), ui.Hex("#1F231D"), ui.Hex("#D4FF3F").Alpha(0.12), ui.Hex("#22281C")
 		}
-		if look.chrome != frame || look.panel != panel || look.hairline != hairline || look.selected != selected || look.rowSelected != rowSelected {
+		if look.chrome != frame || look.panel != panel || look.well != well || look.hairline != hairline || look.selected != selected || look.rowSelected != rowSelected {
 			t.Fatal("the neutral canvas, shared panel surface or selection changed", look)
 		}
 		tokens := lobeTheme.Light()

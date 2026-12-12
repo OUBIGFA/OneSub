@@ -245,8 +245,11 @@ func TestOneClickActionStaysAboveWorkflowTabs(t *testing.T) {
 								t.Fatal("toolbar action overlaps the primary action", name, r, button)
 							}
 						}
-						primaryPixels, white := 0, 0
-						accent := ui.Hex("#2563eb")
+						primaryPixels, inkPixels := 0, 0
+						accent, wantInk := ui.Hex("#2D5E0F"), ui.Hex("#FFFFFF")
+						if dark {
+							accent, wantInk = ui.Hex("#D4FF3F"), ui.Hex("#131A00")
+						}
 						image := tt.Image()
 						for y := int(button.Y); y < int(button.Y+button.H); y++ {
 							for x := int(button.X); x < int(button.X+button.W); x++ {
@@ -254,13 +257,14 @@ func TestOneClickActionStaysAboveWorkflowTabs(t *testing.T) {
 								if p.R == accent.R && p.G == accent.G && p.B == accent.B {
 									primaryPixels++
 								}
-								if p.R == 255 && p.G == 255 && p.B == 255 {
-									white++
+								dr, dg, db := int(p.R)-int(wantInk.R), int(p.G)-int(wantInk.G), int(p.B)-int(wantInk.B)
+								if dr*dr+dg*dg+db*db < 900 {
+									inkPixels++
 								}
 							}
 						}
-						if primaryPixels < int(button.W*button.H)/4 || white < 20 {
-							t.Fatal("primary button does not use the selected theme's accent and white text", primaryPixels, white, button)
+						if primaryPixels < int(button.W*button.H)/4 || inkPixels < 20 {
+							t.Fatal("primary button does not use the selected theme's accent and foreground ink", primaryPixels, inkPixels, button)
 						}
 						if err := tt.Click(label); err != nil {
 							t.Fatal(err)

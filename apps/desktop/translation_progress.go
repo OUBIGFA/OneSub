@@ -167,7 +167,7 @@ func (l *translationLive) barFraction() float64 {
 
 func (a *NativeApp) translationActionButton(c *ui.Context, stopped bool) {
 	if stopped {
-		lobePrimaryButton(c, locales.TranslationResume()).Disabled(a.busy).OnClick(a.retryTranslation)
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.TranslationResume()), a.busy).OnClick(a.retryTranslation)
 		return
 	}
 	lobeButton(c, locales.ActionCancelTask()).Disabled(a.cancel == nil).OnClick(func() {

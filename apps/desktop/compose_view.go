@@ -144,7 +144,7 @@ func (a *NativeApp) composeView(c *ui.Context) {
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.composeOpen = false })
 		lobeButton(c, locales.ComposeSample()).Disabled(outputErr != nil).OnClick(func() { a.composeOpen = false; a.startCompose(true) })
-		lobePrimaryButton(c, locales.ComposeStart()).Disabled(outputErr != nil).OnClick(func() { a.composeOpen = false; a.startCompose(false) })
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.ComposeStart()), outputErr != nil).OnClick(func() { a.composeOpen = false; a.startCompose(false) })
 	})
 }
 

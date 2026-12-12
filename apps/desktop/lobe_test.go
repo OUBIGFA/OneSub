@@ -25,8 +25,12 @@ func TestLobeThemeOwnsWorkbench(t *testing.T) {
 		if tokens.Dark != dark || tokens.BgLayout != native.Background || tokens.Primary != native.Accent || tokens.Text != native.Text || tokens.FontSize != native.FontSize {
 			t.Fatalf("Lobe and native themes disagree: dark=%v", dark)
 		}
-		if native.Accent != ui.Hex("#2563eb") || native.AccentText != ui.Hex("#ffffff") {
-			t.Fatalf("blue emphasis lost: dark=%v", dark)
+		wantAccent, wantText := ui.Hex("#2D5E0F"), ui.Hex("#FFFFFF")
+		if dark {
+			wantAccent, wantText = ui.Hex("#D4FF3F"), ui.Hex("#131A00")
+		}
+		if native.Accent != wantAccent || native.AccentText != wantText {
+			t.Fatalf("studio emphasis lost: dark=%v got=(%v,%v)", dark, native.Accent, native.AccentText)
 		}
 	}
 }

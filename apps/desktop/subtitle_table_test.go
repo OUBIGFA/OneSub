@@ -17,10 +17,10 @@ func TestSubtitleNavigationCapsuleSeparatesSelectedRow(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		a := storeApp(t, navigationCues(1)...)
 		a.selected = 0
-		var panel, accent ui.Color
+		var panel, rowSelected ui.Color
 		tt := settled(func(c *ui.Context) {
-			panel = applyStudioTheme(c).panel
-			accent = c.Theme().Accent
+			look := applyStudioTheme(c)
+			panel, rowSelected = look.panel, look.rowSelected
 			ui.Column(c).Fill().Background(panel).Children(func() {
 				subtitleTableWithGuide(c, &a.list, []ui.TableColumn{{Title: "Subtitle"}}, 1, func(int, int) {
 					ui.Text(c, "Selected subtitle").Height(800)
@@ -45,8 +45,8 @@ func TestSubtitleNavigationCapsuleSeparatesSelectedRow(t *testing.T) {
 				t.Fatal("navigation group has no continuous theme-colored capsule", dark, pixel, panel)
 			}
 			edge := tt.Image().RGBAAt(598, int(y))
-			if edge != (color.RGBA{accent.R, accent.G, accent.B, 255}) {
-				t.Fatal("capsule replaced the selected row outside its bounds", edge, accent)
+			if edge != (color.RGBA{rowSelected.R, rowSelected.G, rowSelected.B, 255}) {
+				t.Fatal("capsule replaced the selected row outside its bounds", edge, rowSelected)
 			}
 		}
 		captureRedesign(t, tt, fmt.Sprintf("subtitle-navigation-capsule-dark%t", dark))
@@ -98,10 +98,10 @@ func TestSubtitleSelectionReachesRightEdge(t *testing.T) {
 				nativeForTest(t)
 				selected := 0
 				state := ui.ListState{Selected: &selected}
-				var accent ui.Color
+				var accent, rowSelected ui.Color
 				tt := ui.NewTester(func(c *ui.Context) {
-					theme, _ := studioTheme(c.Theme(), false)
-					accent = theme.Accent
+					theme, look := studioTheme(c.Theme(), false)
+					accent, rowSelected = theme.Accent, look.rowSelected
 					c.SetTheme(&theme)
 					ui.Column(c).Fill().Children(func() {
 						subtitleTable(c, &state, []ui.TableColumn{{Title: "Subtitle"}}, 3, func(row, col int) {
@@ -120,12 +120,16 @@ func TestSubtitleSelectionReachesRightEdge(t *testing.T) {
 					}
 					y := int(row.Y + row.H/2)
 					pixels := tt.Image()
-					left, right := pixels.RGBAAt(int(2*scale), y), pixels.RGBAAt(pixels.Bounds().Max.X-2, y)
+					accentBar := pixels.RGBAAt(1, y)
+					if accentBar.R != accent.R || accentBar.G != accent.G || accentBar.B != accent.B {
+						t.Fatal("selected row lost its 2 DIP left accent bar", accentBar, accent)
+					}
+					left, right := pixels.RGBAAt(int(4*scale), y), pixels.RGBAAt(pixels.Bounds().Max.X-2, y)
 					if left != right {
 						t.Fatal("selected background stops before the right edge", left, right)
 					}
-					if left.R != accent.R || left.G != accent.G || left.B != accent.B {
-						t.Fatal("unfocused subtitle selection lost its accent", left, accent)
+					if left.R != rowSelected.R || left.G != rowSelected.G || left.B != rowSelected.B {
+						t.Fatal("unfocused subtitle selection lost its studio row tint", left, rowSelected)
 					}
 				}
 				captureRedesign(t, tt, fmt.Sprintf("selection-edge-dark%t-%g", dark, scale))

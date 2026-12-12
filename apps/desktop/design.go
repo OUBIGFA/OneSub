@@ -20,24 +20,25 @@ import (
 const (
 	bodySize         = 15 // the product's body text
 	captionSize      = 13 // the smallest text: status bar, units, hints
-	groupHeadingSize = 16 // inspector parameter group headings (level 3)
-	headingSize      = 18 // panel titles and dialog section headings (level 2)
-	titleSize        = 24 // dialog titles (level 1)
+	groupHeadingSize = 15 // inspector parameter group headings (level 3)
+	headingSize      = 16 // panel titles and dialog section headings (level 2)
+	titleSize        = 20 // dialog titles (level 1)
 	headerSize       = 48 // common panel navigation/title row
 	workbenchInset   = 4  // each side supplies half of the gutter around a divider
-	panelPad         = 24 // generous breathing room around inspector content
+	panelPad         = 20 // balanced breathing room around inspector content
 	iconSize         = 16 // Fluent and Spectrum's icon beside 14–15 text
 	subtitleSize     = 17
-	editSize         = 20
+	editSize         = 19
 	controlGap       = 8
 	fieldGap         = 16
-	sectionGap       = 28
-	formInset        = 28
+	sectionGap       = 24
+	formInset        = 24
 )
 
 // studio holds the colors the theme has no field for.
 type studio struct {
-	chrome, panel, hairline, selected, rowSelected, warningSoft, dangerSoft ui.Color
+	chrome, panel, well, hairline, selected, rowSelected, warningSoft, dangerSoft ui.Color
+	trackViolet, trackSteel, trackTeal, trackAmber                                ui.Color
 }
 
 // Switch foregrounds and surfaces atomically. Lobe's color transitions would
@@ -134,6 +135,15 @@ func lobePrimaryButton(c *ui.Context, label string) ui.Element {
 	return lobeAction.Button(c, label, lobeAction.ButtonProps{Variant: lobeAction.Primary})
 }
 
+// stylePrimaryDisabled gives disabled primary actions a clean neutral keycap
+// surface instead of half-transparent lime over a dark studio canvas.
+func stylePrimaryDisabled(c *ui.Context, button ui.Element, disabled bool) ui.Element {
+	if !disabled {
+		return button
+	}
+	t := c.Theme()
+	return button.Disabled(true).Background(t.Surface).Border(1, t.Border).TextColor(t.TextMuted)
+}
 func lobeTextInput(c *ui.Context, value *string) ui.Element {
 	return lobeField.Input(c, value, lobeField.InputProps{Variant: lobeField.InputOutlined})
 }
@@ -220,12 +230,13 @@ func lobeToggle(c *ui.Context, checked *bool, label string) ui.Element {
 	button := lobeAction.StyleButton(c, ui.ToggleBase(c, checked), label, lobeAction.ButtonProps{Variant: variant}).Label(label)
 	// Match Lobe's segmented selection: an elevated selected surface over a
 	// neutral track, independent of the containing page's background.
-	tokens := lobeTheme.TokensOf(c)
-	background := tokens.FillTertiary
+	t := c.Theme()
+	background := t.Surface
 	if *checked {
-		background = tokens.BgElevated
-		if tokens.Dark {
-			background = lobeTheme.Mix(tokens.BgElevated, tokens.Text, 0.16)
+		if t.Dark {
+			background = ui.Hex("#2F352A")
+		} else {
+			background = ui.Hex("#FFFFFF")
 		}
 	}
 	return button.Background(background)
@@ -288,27 +299,27 @@ func metaPill(c *ui.Context, text string, tone pillTone) ui.Element {
 	look := studioColors(c)
 	t := c.Theme()
 	highContrast := c.Preferences().HighContrast
-	pill := ui.Box(c).Height(em(c, 24)).Padding(0, em(c, 10)).Radius(em(c, 12)).Center().Shrink(0)
+	pill := ui.Box(c).Height(em(c, 22)).Padding(0, em(c, 8)).Radius(em(c, 6)).Center().Shrink(0)
 	var bg, fg, border ui.Color
 	weight := 400
 	switch tone {
 	case pillAccent:
-		bg, fg, weight = look.selected, downloadedInk(t), 500
+		bg, fg, border, weight = look.selected, downloadedInk(t), t.Accent.Alpha(0.28), 500
 		if highContrast {
 			bg, fg, border = t.Background, t.Accent, t.Accent
 		}
 	case pillWarning:
-		bg, fg, weight = look.warningSoft, t.Warning, 500
+		bg, fg, border, weight = look.warningSoft, t.Warning, t.Warning.Alpha(0.32), 500
 		if highContrast {
 			bg, fg, border = t.Background, t.Warning, t.Warning
 		}
 	case pillDanger:
-		bg, fg, weight = look.dangerSoft, t.Danger, 500
+		bg, fg, border, weight = look.dangerSoft, t.Danger, t.Danger.Alpha(0.32), 500
 		if highContrast {
 			bg, fg, border = t.Background, t.Danger, t.Danger
 		}
 	default:
-		bg, fg, border = t.Surface, t.TextMuted, look.hairline
+		bg, fg, border = t.Surface, t.TextMuted, t.Border
 		if highContrast {
 			bg, fg, border = t.Background, t.Text, t.Border
 		}
@@ -327,7 +338,7 @@ func metaPill(c *ui.Context, text string, tone pillTone) ui.Element {
 // stay out of the primary reading path while remaining one hover away.
 func infoHint(c *ui.Context, tip string) ui.Element {
 	t := c.Theme()
-	box := ui.Box(c).Size(em(c, 24), em(c, 24)).Radius(em(c, 12)).Center().Shrink(0).
+	box := ui.Box(c).Size(em(c, 24), em(c, 24)).Radius(em(c, 6)).Center().Shrink(0).
 		Tooltip(tip).Label(tip).Cursor(ui.CursorPointer)
 	ink := t.TextMuted
 	if box.Hovered() {
@@ -338,6 +349,20 @@ func infoHint(c *ui.Context, tip string) ui.Element {
 		icon(c, "info").TextColor(ink)
 	})
 	return box
+}
+
+// kbdChip renders a GoCut-inspired tactile monospace keycap badge.
+func kbdChip(c *ui.Context, label string) ui.Element {
+	t := c.Theme()
+	chip := ui.Box(c).Height(em(c, 20)).Padding(0, em(c, 6)).Radius(em(c, 4)).
+		Background(t.Surface).Border(1, t.Border).Center().Shrink(0)
+	if t.Dark {
+		chip.InsetShadow(0, -1, 0, 0, ui.Hex("#0A0B0A"))
+	}
+	chip.Children(func() {
+		ui.Text(c, label).Font("monospace").FontSize(em(c, 11)).FontWeight(500).TextColor(t.TextMuted).NoWrap()
+	})
+	return chip
 }
 
 // metaPillStrip lays out secondary metadata capsules in a calm wrapping row.
@@ -429,24 +454,25 @@ func dialogTitle(c *ui.Context, text string) ui.Element {
 func fixedDialog(c *ui.Context, open *bool, title string, width, height float32, body, actions func()) {
 	vw, vh := c.Size()
 	look := studioColors(c)
+	t := c.Theme()
 	dialogWidth := min(em(c, width+40), vw-em(c, 40))
 	lobeFeedback.Modal(c, open, lobeFeedback.ModalProps{Width: dialogWidth, NoFooter: true, Instant: true, Panel: func(panel ui.Element) {
 		// The Lobe modal sizes all fields in this frame, without wrapping the
 		// whole form in a scroll view or leaving a dismissing panel mounted.
-		shell := panel.Column().Width(dialogWidth).MaxWidth(dialogWidth).Radius(em(c, 20)).Border(1, look.hairline).Label(title)
+		shell := panel.Column().Width(dialogWidth).MaxWidth(dialogWidth).Radius(em(c, 12)).Background(look.panel).Border(1, t.Border).Label(title)
 		shell.NoShadow()
 		if !c.Preferences().HighContrast {
-			alpha := float32(0.10)
+			alpha := float32(0.14)
 			if c.Theme().Dark {
-				alpha = 0.28
+				alpha = 0.52
 			}
-			shell.Shadow(0, em(c, 8), em(c, 24), 0, ui.RGB(0, 0, 0).Alpha(alpha))
+			shell.Shadow(0, em(c, 18), em(c, 48), 0, ui.RGB(0, 0, 0).Alpha(alpha))
 		}
 		if height > 0 {
 			shell.Height(min(em(c, height+40), vh-em(c, 40)))
 		}
 		shell.Children(func() {
-			ui.Row(c).Padding(em(c, 12), em(c, formInset)).Gap(em(c, 16)).AlignItems(ui.Center).Shrink(0).Children(func() {
+			ui.Row(c).Padding(em(c, 14), em(c, formInset)).Gap(em(c, 16)).AlignItems(ui.Center).Shrink(0).Children(func() {
 				dialogTitle(c, title).Grow(1).MinWidth(0)
 				if actions == nil {
 					lobeButton(c, locales.ActionClose()).OnClick(func() { *open = false })
@@ -458,7 +484,7 @@ func fixedDialog(c *ui.Context, open *bool, title string, width, height float32,
 				content.Grow(1).MinHeight(0)
 			}
 			if actions != nil {
-				content.Gap(em(c, 12)).Padding(em(c, 12), em(c, formInset))
+				content.Gap(em(c, 12)).Padding(em(c, 16), em(c, formInset))
 			}
 			content.Children(body)
 			if actions != nil {
@@ -503,14 +529,18 @@ func muted(c *ui.Context, text string) ui.Element {
 	return ui.Text(c, text).TextColor(c.Theme().TextMuted)
 }
 
-// Secondary row text inherits the native selection foreground when chosen.
-// An explicit muted color would override that foreground in every descendant.
+// Selected rows use a soft studio tint with primary ink, so secondary row
+// text keeps a high-contrast muted tone that lifts subtly on selection.
 func rowMuted(c *ui.Context, text string, chosen bool) ui.Element {
-	label := ui.Text(c, text)
-	if !chosen {
-		label.TextColor(c.Theme().TextMuted)
+	t := c.Theme()
+	color := t.TextMuted
+	if chosen {
+		color = t.Text.Mix(t.TextMuted, 0.45)
+		if c.Preferences().HighContrast {
+			color = t.Text
+		}
 	}
-	return label
+	return ui.Text(c, text).TextColor(color)
 }
 
 // Within a panel, headings and tool groups retain their normal native rule.
@@ -522,7 +552,7 @@ func separator(c *ui.Context) ui.Element {
 // native splitter outside the clipped corners and available for dragging.
 func workbenchPanel(c *ui.Context, look studio, content func()) {
 	ui.Column(c).Fill().Padding(em(c, workbenchInset)).Children(func() {
-		ui.Column(c).Fill().MinWidth(0).MinHeight(0).Radius(em(c, 16)).Clip().Background(look.panel).Children(content)
+		ui.Column(c).Fill().MinWidth(0).MinHeight(0).Radius(em(c, 8)).Clip().Background(look.panel).Children(content)
 	})
 }
 
@@ -660,11 +690,11 @@ func designFieldError(c *ui.Context, label, errText string, content func() ui.El
 }
 
 // settingsSurface is a single-level grouped surface sitting on the chrome
-// canvas inside Settings pages (macOS System Settings pattern, never nested).
+// canvas inside Settings pages (never nested).
 func settingsSurface(c *ui.Context, content func()) ui.Element {
 	look := studioColors(c)
 	return ui.Column(c).MinWidth(0).Background(look.panel).Border(1, look.hairline).
-		Radius(em(c, 16)).Padding(em(c, 16), em(c, 20)).Gap(em(c, 12)).Children(content)
+		Radius(em(c, 10)).Padding(em(c, 16), em(c, 20)).Gap(em(c, 12)).Children(content)
 }
 
 // settingsListSurface houses horizontal key-value setting rows with subtle
@@ -672,17 +702,14 @@ func settingsSurface(c *ui.Context, content func()) ui.Element {
 func settingsListSurface(c *ui.Context, content func()) ui.Element {
 	look := studioColors(c)
 	return ui.Column(c).MinWidth(0).Background(look.panel).Border(1, look.hairline).
-		Radius(em(c, 16)).Padding(em(c, 4), em(c, 24)).Children(content)
+		Radius(em(c, 10)).Padding(em(c, 4), em(c, 20)).Children(content)
 }
 
 // modalInsetSurface gives recessed list, code and detail containers inside
 // dialogs a clean depth contrast in both appearances.
 func modalInsetSurface(c *ui.Context) ui.Color {
 	look := studioColors(c)
-	if c.Theme().Dark {
-		return look.chrome
-	}
-	return look.panel
+	return look.well
 }
 
 // parameterGrid sets a deliberate density ceiling instead of packing every

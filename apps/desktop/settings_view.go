@@ -298,7 +298,7 @@ func (a *NativeApp) mcpSettingsView(c *ui.Context) {
 					a.notifyInfo(locales.ToastCopied())
 				})
 			})
-			ui.Column(c).Padding(em(c, 16), em(c, 20)).Background(studioColors(c).chrome).Border(1, studioColors(c).hairline).Radius(em(c, 12)).Children(func() {
+			ui.Column(c).Padding(em(c, 14), em(c, 18)).Background(studioColors(c).well).Border(1, studioColors(c).hairline).Radius(em(c, 8)).Children(func() {
 				ui.Text(c, config).Font("monospace").Selectable().Label(locales.A11yMcpConfig())
 			})
 		})
@@ -662,7 +662,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 	fixedDialog(c, &a.modelOpen, locales.ModelManageTitle(), 960, 600, func() {
 		ui.Row(c).Grow(1).MinHeight(0).Gap(em(c, 20)).AlignItems(ui.Stretch).Children(func() {
 			// Left pane: recessed grouped series catalog with readiness indicators and sizes.
-			ui.Column(c).Grow(43).Basis(0).MinWidth(0).MinHeight(0).Background(look.chrome).Border(1, look.hairline).Radius(em(c, 12)).Clip().Role(ui.RoleGroup).Label(locales.ModelCatalog()).Children(func() {
+			ui.Column(c).Grow(43).Basis(0).MinWidth(0).MinHeight(0).Background(look.well).Border(1, look.hairline).Radius(em(c, 8)).Clip().Role(ui.RoleGroup).Label(locales.ModelCatalog()).Children(func() {
 				ui.Row(c).Padding(em(c, 12), em(c, 16)).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
 					ui.Text(c, locales.ModelCatalog()).FontSize(em(c, bodySize)).FontWeight(600).Grow(1).MinWidth(0)
 					if activeCount := a.activeModelDownloadCount(); activeCount > 0 {
@@ -700,22 +700,16 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 									downloading := candDL.active()
 									row := ui.ButtonBase(c.Key(candidate.ID)).Label(candidate.Label).
 										FillWidth().AlignItems(ui.Center).Gap(em(c, 8)).Padding(em(c, 8), em(c, 12)).
-										Radius(em(c, 8)).Cursor(ui.CursorPointer)
-									borderColor := ui.Transparent
+										Radius(em(c, 6)).Cursor(ui.CursorPointer)
 									if selected {
-										borderColor = t.Accent.Alpha(0.35)
-										if c.Preferences().HighContrast {
-											borderColor = t.Accent
-										}
-										row.Background(look.rowSelected)
+										row.Background(look.rowSelected).InsetShadow(em(c, 2), 0, 0, 0, t.Accent)
 									} else if row.Hovered() {
 										row.Background(t.SurfaceHover)
 									}
-									row.Border(1, borderColor)
 									row.Children(func() {
 										// Keep a clear left-edge indicator plus foreground contrast so
 										// users immediately distinguish downloaded vs missing models.
-										dot := ui.Box(c).Size(em(c, 8), em(c, 8)).Radius(em(c, 4)).Shrink(0)
+										dot := ui.Box(c).Size(em(c, 6), em(c, 6)).Radius(em(c, 3)).Shrink(0)
 										if hasFiles || downloading {
 											dot.Background(t.Accent)
 										} else {
@@ -809,7 +803,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 					})
 				})
 				if dl != nil && (modelActive || dl.phase == modelDownloadFailed || dl.phase == modelDownloadCancelled) {
-					ui.Column(c).Background(look.panel).Border(1, look.hairline).Radius(em(c, 12)).Padding(em(c, 8), em(c, 12)).Gap(em(c, 8)).Shrink(0).Children(func() {
+					ui.Column(c).Background(look.well).Border(1, look.hairline).Radius(em(c, 8)).Padding(em(c, 8), em(c, 12)).Gap(em(c, 8)).Shrink(0).Children(func() {
 						switch {
 						case modelActive:
 							ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
@@ -855,7 +849,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 						}
 						metaPill(c, fmt.Sprintf("%d / %d", readyFiles, len(model.Files)), countTone)
 					})
-					ui.Column(c).Grow(1).MinHeight(0).Background(look.chrome).Border(1, look.hairline).Radius(em(c, 12)).Clip().Children(func() {
+					ui.Column(c).Grow(1).MinHeight(0).Background(look.well).Border(1, look.hairline).Radius(em(c, 8)).Clip().Children(func() {
 						ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
 							ui.Column(c).Padding(em(c, 8), em(c, 12)).Gap(em(c, 4)).Children(func() {
 								for i, file := range model.Files {

@@ -328,7 +328,7 @@ func (a *NativeApp) aboutSettingsView(c *ui.Context) {
 					stableVariants(c, selected, func() {
 						iconButton(c, locales.AboutCheckUpdates(), "rotate-cw").AlignSelf(ui.End).Disabled(!a.updates.enabled || a.settingsError || a.updates.phase == updateChecking || a.updates.phase == updateInstalling || a.updates.phase == updateInstalled).OnClick(a.checkUpdates)
 					}, func() {
-						primaryIconButton(c, locales.AboutInstallUpdate(), "download").AlignSelf(ui.End).Disabled(a.busy || a.settingsError).OnClick(func() { a.installUpdate(false) })
+						stylePrimaryDisabled(c, primaryIconButton(c, locales.AboutInstallUpdate(), "download").AlignSelf(ui.End), a.busy || a.settingsError).OnClick(func() { a.installUpdate(false) })
 					}, func() {
 						primaryIconButton(c, locales.AboutDownloadInstaller(), "download").AlignSelf(ui.End).OnClick(func() {
 							c.OpenURL(a.updates.installer.URL)

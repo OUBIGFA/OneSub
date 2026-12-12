@@ -45,6 +45,7 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 	}
 	contentColumns := len(columns)
 	normal := c.Theme()
+	look := studioColors(c)
 	// Header alignment is independent of body cells; retain their existing
 	// reading alignment and center only the list's non-subtitle headings.
 	state.HeaderCell = func(header ui.Element, col int) {
@@ -55,12 +56,24 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 	}
 	railWidth := em(c, subtitleNavigationRailSize)
 	columns = append(columns, ui.TableColumn{ID: "navigation-gutter", Width: railWidth, MinWidth: railWidth, Fixed: true})
-	// Keep the native row selection and unruled body used in 0.1.2.
-	// MyGo 0.11 otherwise turns selection gray when the editor takes focus.
+	// Use GoCut's soft tinted active row surface with a 2 DIP left accent bar
+	// instead of a blinding full-width solid selection fill.
 	state.KeepAccent = true
-	state.CellElement = nil
-	if len(cellMenu) > 0 {
-		state.CellElement = func(target ui.Element, row, col int) { cellMenu[0](row, target) }
+	state.SelectionColor = look.rowSelected
+	state.SelectionTextColor = normal.Text
+	accentEdge := em(c, 2)
+	accentColor := normal.Accent
+	selectedRow := -1
+	if state.Selected != nil {
+		selectedRow = *state.Selected
+	}
+	state.CellElement = func(target ui.Element, row, col int) {
+		if row == selectedRow && col == 0 {
+			target.InsetShadow(accentEdge, 0, 0, 0, accentColor)
+		}
+		if len(cellMenu) > 0 {
+			cellMenu[0](row, target)
+		}
 	}
 	var table ui.Element
 	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
@@ -94,7 +107,7 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 				}
 				ui.Box(c).Absolute().Right(em(c, 4)).Bottom(em(c, bottomInset-4)).
 					Width(em(c, buttonSize+8)).Height(em(c, capsuleHeight+8)).
-					Radius(em(c, (buttonSize+8)/2)).Background(studioColors(c).panel).IgnoreInput(true)
+					Radius(em(c, 8)).Background(look.panel).Border(1, look.hairline).IgnoreInput(true)
 			}
 			ui.Column(c).Absolute().Right(em(c, 8)).Bottom(em(c, bottomInset+actionsHeight)).
 				Width(em(c, buttonSize)).Gap(em(c, edgeGap)).PassThrough().Children(func() {

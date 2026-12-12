@@ -88,16 +88,26 @@ func timecodeField(c *ui.Context, label string, value *float64, step float64, di
 	box.Children(func() {
 		ui.Column(c).Gap(em(c, 4)).Shrink(0).Children(func() {
 			var lbl ui.Element
-			ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
+			look := studioColors(c)
+			t := c.Theme()
+			ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Shrink(0).Children(func() {
 				lbl = ui.Text(c, label).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
-				ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
+				borderColor := t.Border
+				if draft.invalid {
+					borderColor = t.Danger
+				} else if draft.focused {
+					borderColor = t.Accent
+				}
+				ui.Row(c).Gap(0).AlignItems(ui.Center).Shrink(0).MinHeight(em(c, 30)).
+					Background(look.well).Border(1, borderColor).Radius(em(c, 6)).Clip().Children(func() {
 					// Measure the exact text style and own the field's padding. Kit
 					// defaults must not consume the final milliseconds after migration.
-					fontSize, padding := em(c, bodySize), em(c, 8)
-					width, _ := c.MeasureText(0, ui.Span{Text: stamp(*value), Size: fontSize, Features: "tnum"})
+					fontSize, padding := em(c, captionSize+1), em(c, 8)
+					width, _ := c.MeasureText(0, ui.Span{Text: stamp(*value), Font: "monospace", Size: fontSize, Features: "tnum"})
 					width = float32(math.Ceil(float64(width + 2*padding + 4)))
-					input = lobeTextInput(c, &draft.text).Width(width).MinWidth(width).Shrink(0).
-						Padding(em(c, 4), padding).FontSize(fontSize).FontFeatures("tnum").NoWrap().
+					input = ui.TextInputBase(c, &draft.text).Width(width).MinWidth(width).Shrink(0).
+						MinHeight(em(c, 28)).Padding(em(c, 4), padding).Background(ui.Transparent).Border(0, ui.Transparent).
+						FocusRing(false).Font("monospace").FontSize(fontSize).FontFeatures("tnum").TextColor(t.Text).NoWrap().
 						Disabled(disabled).LabelledBy(lbl)
 					input.OnTextKey(func(k ui.TextKey) bool {
 						if disabled || k.Mods != 0 || (k.Key != ui.KeyUp && k.Key != ui.KeyDown) {
@@ -129,13 +139,22 @@ func timecodeField(c *ui.Context, label string, value *float64, step float64, di
 						draft.text = stamp(*value)
 					}
 					draft.focused = input.Focused()
+					ui.Box(c).Width(1).Height(em(c, 16)).Background(look.hairline).Shrink(0)
 					for _, button := range []struct {
 						text, name string
 						delta      float64
 					}{{"−", locales.EditorDecreaseTime(label), -step}, {"+", locales.EditorIncreaseTime(label), step}} {
-						arrow := lobeButton(c, button.text).MinWidth(em(c, 24)).MinHeight(em(c, 28)).Padding(em(c, 4), em(c, 4)).KeepFocus().Label(button.name).
+						arrow := ui.ButtonBase(c).MinWidth(em(c, 24)).MinHeight(em(c, 28)).Padding(em(c, 2), em(c, 4)).
+							Center().Radius(0).Background(ui.Transparent).TextColor(t.TextMuted).Cursor(ui.CursorPointer).
+							KeepFocus().Label(button.name).
 							Tooltip(button.name + "\n" + locales.EditorTimeStepHint(int(step*1000))).
 							Disabled(disabled || button.delta < 0 && *value <= 0 || button.delta > 0 && *value >= 9007199254740)
+						if arrow.Hovered() && !disabled {
+							arrow.Background(t.SurfaceHover).TextColor(t.Text)
+						}
+						arrow.Children(func() {
+							ui.Text(c, button.text).FontSize(em(c, bodySize)).FontWeight(600).SingleLine()
+						})
 						hold := ui.Local(arrow, "hold", func() timecodeHold { return timecodeHold{} })
 						arrow.HandleInput(func(ev ui.InputEvent) bool {
 							if ev.Button == 0 {

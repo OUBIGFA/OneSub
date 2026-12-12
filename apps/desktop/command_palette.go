@@ -463,7 +463,7 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 			}
 		}
 
-		ui.Column(c).Grow(1).MinHeight(0).Background(look.chrome).Border(1, look.hairline).Radius(em(c, 12)).Clip().Children(func() {
+		ui.Column(c).Grow(1).MinHeight(0).Background(look.well).Border(1, look.hairline).Radius(em(c, 8)).Clip().Children(func() {
 			if len(filtered) == 0 {
 				ui.Column(c).Fill().Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() {
 					ui.Icon(c, icons["text-search"]).Size(em(c, 28), em(c, 28)).TextColor(t.TextMuted)
@@ -485,7 +485,7 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 					Cursor(ui.CursorPointer)
 				switch {
 				case selected:
-					row.Background(look.rowSelected)
+					row.Background(look.rowSelected).InsetShadow(em(c, 2), 0, 0, 0, t.Accent)
 				case row.Hovered() && !cmd.Disabled:
 					row.Background(t.SurfaceHover)
 				default:
@@ -524,7 +524,7 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 						})
 					}
 				}).OnClick(func() { a.runPaletteCommand(cmd) })
-			}).Fill().Dividers(1, t.Border).Label(locales.CommandPaletteTitle())
+			}).Fill().Dividers(1, look.hairline).Label(locales.CommandPaletteTitle())
 		})
 	}, func() {
 		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {

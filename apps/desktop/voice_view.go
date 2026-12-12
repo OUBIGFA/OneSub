@@ -154,12 +154,12 @@ func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
 		return
 	}
 	p.wave.Playhead = max(0, min(1, pos/duration))
-	ui.Column(c).Fill().Padding(em(c, 12), em(c, 16)).Gap(em(c, 8)).Radius(em(c, 10)).Background(look.panel).Children(func() {
+	ui.Column(c).Fill().Padding(em(c, 12), em(c, 16)).Gap(em(c, 8)).Radius(em(c, 8)).Background(look.panel).Children(func() {
 		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
 			studioHeading(c, label, "audio-lines")
-			muted(c, stamp(pos)).FontFeatures("tnum")
+			ui.Text(c, stamp(pos)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").FontWeight(600).TextColor(navigationInk(c.Theme()))
 			ui.Box(c).Grow(1)
-			muted(c, stamp(duration)).FontFeatures("tnum")
+			muted(c, stamp(duration)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum")
 		})
 		if waveform.View(c, &p.wave, p.peaks).Grow(1).MinHeight(0).FillWidth().Label(label).Changed() {
 			at := p.wave.Playhead * duration
