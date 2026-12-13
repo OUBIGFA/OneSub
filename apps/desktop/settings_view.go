@@ -17,11 +17,35 @@ import (
 )
 
 // Settings group a level-2 heading cleanly above an elevated panel surface.
+// A group is its heading and its rows; groups stack with groupGap between
+// them, so the room between groups is over twice the room inside one.
 func settingsGroup(c *ui.Context, title string, content func()) {
-	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, 8)).Children(func() {
-		designHeading(c, title, headingSize, 2)
+	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, 6)).Children(func() {
+		designHeading(c, title, headingSize, 2).PaddingBottom(em(c, 2))
 		content()
 	})
+}
+
+// settingsSoleGroup is a page's only group: the page title already names
+// it, so it shows no heading of its own.
+func settingsSoleGroup(c *ui.Context, title string, content func()) {
+	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, 16)).Children(content)
+}
+
+// settingsPage stacks a page's groups in one readable column.
+func settingsPage(c *ui.Context, groups func()) {
+	ui.Column(c).MinWidth(0).MaxWidth(em(c, 820)).Gap(em(c, groupGap)).Children(groups)
+}
+
+// settingsSwitchRow is a boolean preference as the last row of a group: its
+// label on the label edge, a switch on the control edge.
+func settingsSwitchRow(c *ui.Context, checked *bool, label string) ui.Element {
+	var control ui.Element
+	ui.Row(c).MinHeight(em(c, 44)).Padding(em(c, 6), 0).Gap(em(c, 14)).AlignItems(ui.Center).Children(func() {
+		caption := ui.Text(c, label).Grow(1).MinWidth(0)
+		control = ui.Switch(c, checked).LabelledBy(caption).Shrink(0)
+	})
+	return control
 }
 
 // Settings are read as rows: a stable label edge and a stable control edge.
@@ -35,8 +59,12 @@ func settingsRowLast(c *ui.Context, label string, control func() ui.Element) {
 }
 
 func settingsRowItem(c *ui.Context, label string, divided bool, control func() ui.Element) {
-	ui.Field(c, label, func() { control().Width(em(c, 200)) }).Row().Justify(ui.SpaceBetween).
-		AlignItems(ui.Center).Gap(em(c, 14)).Padding(em(c, 6), 0).MinHeight(em(c, 40))
+	// The caption ignores input so a click on the row's name reaches the
+	// control, which carries the same accessible name.
+	ui.Row(c).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(em(c, 14)).Padding(em(c, 6), 0).MinHeight(em(c, 44)).Children(func() {
+		ui.Text(c, label).Grow(1).MinWidth(0).IgnoreInput(true)
+		control().Width(em(c, 260)).Shrink(0)
+	})
 	if divided {
 		ui.Divider(c).Background(studioColors(c).hairline.Alpha(0.72))
 	}
@@ -57,8 +85,10 @@ func (a *NativeApp) settingsView(c *ui.Context) {
 	labels = append(labels, "ComfyUI")
 	pageIcons = append(pageIcons, "settings")
 	order := []int{0, 1, 5, 2, 3, comfyTab, 4, 7, 6}
-	dialogWidth := min(em(c, 980), vw-em(c, 48))
-	dialogHeight := min(em(c, 576), vh-em(c, 48))
+	// The window follows the screen: about three quarters of the app
+	// window, within a readable minimum and a maximum that keeps rows short.
+	dialogWidth := min(max(vw*0.74, em(c, 860)), em(c, 1320), vw-em(c, 48))
+	dialogHeight := min(max(vh*0.8, em(c, 560)), em(c, 960), vh-em(c, 48))
 	lobeFeedback.Modal(c, &a.settingsOpen, lobeFeedback.ModalProps{Width: dialogWidth, NoFooter: true, Instant: true, Panel: func(panel ui.Element) {
 		shell := panel.Row().Width(dialogWidth).MaxWidth(dialogWidth).Height(dialogHeight).Radius(em(c, 12)).
 			Background(look.panel).Border(1, t.Border).AlignItems(ui.Stretch).Label(locales.SettingsTitle())
@@ -100,11 +130,10 @@ func (a *NativeApp) settingsView(c *ui.Context) {
 			})
 			separator(c)
 			ui.Column(c).Grow(1).MinWidth(0).Background(look.panel).Children(func() {
-				ui.Row(c).Padding(em(c, 14), em(c, 16), em(c, 10), em(c, 28)).AlignItems(ui.Center).Shrink(0).Children(func() {
-					ui.Text(c, labels[a.settingsTab]).FontSize(em(c, 15)).FontWeight(600).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+				ui.Row(c).Padding(em(c, 18), em(c, 14), em(c, 4), em(c, 28)).AlignItems(ui.Center).Shrink(0).Children(func() {
+					ui.Text(c, labels[a.settingsTab]).FontSize(em(c, titleSize)).FontWeight(600).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
 					dialogCloseButton(c, func() { a.settingsOpen = false })
 				})
-				separator(c)
 				ui.Scroll(c.Key(a.settingsTab)).Grow(1).MinHeight(0).Children(func() {
 					ui.Column(c).MinWidth(0).Padding(em(c, 18), em(c, 28), em(c, 24), em(c, 28)).Gap(em(c, sectionGap)).Label(locales.A11ySettingsContent()).Children(func() {
 						a.settingsContent(c, a.settingsTab)
@@ -137,60 +166,53 @@ func interfaceLanguages() []option {
 func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 	switch tab {
 	case 0:
-		ui.Column(c).MinWidth(0).Gap(em(c, 20)).Children(func() {
-			parameterGrid(c, 320, 2, func() {
-				settingsGroup(c, locales.SettingsInterface(), func() {
-					behavior := "exit"
-					if a.settings.CloseToTray {
-						behavior = "tray"
-					}
-					settingsListSurface(c, func() {
-						settingsRow(c, locales.SettingsLanguage(), func() ui.Element {
-							return idSelect(c, &a.settings.UILanguage, interfaceLanguages()).Label(locales.SettingsLanguage()).OnChange(func() {
-								mygo.App.SetLocale(a.settings.UILanguage)
-								a.saveSettings()
-							})
-						})
-						settingsRow(c, locales.SettingsAppearance(), func() ui.Element {
-							return idSelect(c, &a.settings.Appearance, appearances()).Label(locales.SettingsAppearance()).OnChange(func() {
-								mygo.Theme.SetSource(mygo.ThemeSource(a.settings.Appearance))
-								a.saveSettings()
-							})
-						})
-						settingsRowLast(c, locales.SettingsCloseWindow(), func() ui.Element {
-							return idSelect(c, &behavior, []option{{"tray", locales.SettingsCloseTray()}, {"exit", locales.SettingsCloseExit()}}).Label(locales.SettingsCloseWindow()).OnChange(func() {
-								a.settings.CloseToTray = behavior == "tray"
-								a.saveSettings()
-							})
+		settingsPage(c, func() {
+			settingsGroup(c, locales.SettingsInterface(), func() {
+				behavior := "exit"
+				if a.settings.CloseToTray {
+					behavior = "tray"
+				}
+				settingsListSurface(c, func() {
+					settingsRow(c, locales.SettingsLanguage(), func() ui.Element {
+						return idSelect(c, &a.settings.UILanguage, interfaceLanguages()).Label(locales.SettingsLanguage()).OnChange(func() {
+							mygo.App.SetLocale(a.settings.UILanguage)
+							a.saveSettings()
 						})
 					})
-				})
-			}, func() {
-				settingsGroup(c, locales.SettingsPlayback(), func() {
-					settingsListSurface(c, func() {
-						settingsRow(c, locales.SettingsSingleClick(), func() ui.Element {
-							return idSelect(c, &a.settings.SingleClickAction, subtitleActions()).Label(locales.SettingsSingleClick()).OnChange(a.saveSettings)
+					settingsRow(c, locales.SettingsAppearance(), func() ui.Element {
+						return idSelect(c, &a.settings.Appearance, appearances()).Label(locales.SettingsAppearance()).OnChange(func() {
+							mygo.Theme.SetSource(mygo.ThemeSource(a.settings.Appearance))
+							a.saveSettings()
 						})
-						settingsRow(c, locales.SettingsDoubleClick(), func() ui.Element {
-							return idSelect(c, &a.settings.DoubleClickAction, subtitleActions()).Label(locales.SettingsDoubleClick()).OnChange(a.saveSettings)
-						})
-						ui.Row(c).Padding(em(c, 8), 0).MinHeight(em(c, 48)).AlignItems(ui.Center).Children(func() {
-							lobeCheckbox(c, &a.settings.FollowPlayback, locales.SettingsFollowPlayback()).OnChange(func() { a.activeCue = -1; a.saveSettings() })
+					})
+					settingsRowLast(c, locales.SettingsCloseWindow(), func() ui.Element {
+						return idSelect(c, &behavior, []option{{"tray", locales.SettingsCloseTray()}, {"exit", locales.SettingsCloseExit()}}).Label(locales.SettingsCloseWindow()).OnChange(func() {
+							a.settings.CloseToTray = behavior == "tray"
+							a.saveSettings()
 						})
 					})
 				})
 			})
-			separator(c)
+			settingsGroup(c, locales.SettingsPlayback(), func() {
+				settingsListSurface(c, func() {
+					settingsRow(c, locales.SettingsSingleClick(), func() ui.Element {
+						return idSelect(c, &a.settings.SingleClickAction, subtitleActions()).Label(locales.SettingsSingleClick()).OnChange(a.saveSettings)
+					})
+					settingsRow(c, locales.SettingsDoubleClick(), func() ui.Element {
+						return idSelect(c, &a.settings.DoubleClickAction, subtitleActions()).Label(locales.SettingsDoubleClick()).OnChange(a.saveSettings)
+					})
+					settingsSwitchRow(c, &a.settings.FollowPlayback, locales.SettingsFollowPlayback()).OnChange(func() { a.activeCue = -1; a.saveSettings() })
+				})
+			})
 			a.networkProxySettingsView(c)
 		})
 	case 1:
 		// The models and their folders. The options of a recognition and its
 		// output are beside the subtitles, in recognition and translation.
-		ui.Grid(c).Columns(2).Gap(em(c, 20)).AlignItems(ui.Start).Children(func() {
+		settingsPage(c, func() {
 			settingsGroup(c, locales.SettingsModels(), func() {
 				settingsSurface(c, func() {
 					a.recognitionModelField(c, locales.ModelKindAsr(), "asr", &a.settings.AsrModel)
-					separator(c)
 					a.recognitionModelField(c, locales.ModelKindAligner(), "aligner", &a.settings.Aligner)
 				})
 			})
@@ -198,8 +220,7 @@ func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 				hotword, demucs := "SenseVoiceSmall", "htdemucs_ft"
 				settingsSurface(c, func() {
 					a.recognitionModelField(c, locales.ModelKindDemucs(), "separation", &demucs)
-					lobeCheckbox(c, &a.settings.VocalSeparation, locales.SettingsVocalSeparation()).OnChange(a.saveSettings)
-					separator(c)
+					settingsSwitchRow(c, &a.settings.VocalSeparation, locales.SettingsVocalSeparation()).OnChange(a.saveSettings)
 					a.recognitionModelField(c, locales.ModelKindHotword(), "hotword", &hotword)
 					designField(c, locales.SettingsHotwords(), func() ui.Element {
 						return lobeTextInput(c, &a.settings.Hotwords).Placeholder(locales.SettingsHotwordsPlaceholder()).Label(locales.SettingsHotwords()).OnChange(a.saveSettings)
@@ -223,13 +244,12 @@ func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 		// The detector and the model of each language group used by smart
 		// routing. One full-width group keeps model names usable at the
 		// smallest window.
-		settingsGroup(c, locales.SettingsLanguageRoutes(), func() {
-			ui.Column(c).MinWidth(0).Gap(em(c, 20)).Children(func() {
+		settingsSoleGroup(c, locales.SettingsLanguageRoutes(), func() {
+			ui.Column(c).MinWidth(0).Gap(em(c, groupGap)).Children(func() {
 				lid := models.LanguageDetector
 				settingsSurface(c, func() {
 					a.recognitionModelField(c, locales.ModelKindLid(), "lid", &lid)
 				})
-				separator(c)
 				settingsSurface(c, func() {
 					cells := []func(){}
 					for _, group := range models.RouteGroups {
@@ -252,50 +272,44 @@ func (a *NativeApp) networkProxySettingsView(c *ui.Context) {
 			proxyErr = err.Error()
 		}
 	}
-	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(locales.SettingsNetwork()).Gap(em(c, 12)).Children(func() {
-		ui.Row(c).MinWidth(0).MinHeight(em(c, 24)).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-			designHeading(c, locales.SettingsNetwork(), headingSize, 2).Shrink(0)
-			ui.Spacer(c)
-			if proxyErr != "" {
-				ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).MinWidth(0).Children(func() {
-					icon(c, "triangle-alert").TextColor(c.Theme().Danger).Shrink(0)
-					elidedText(c, proxyErr).FontSize(em(c, captionSize)).TextColor(c.Theme().Danger).Tooltip(proxyErr).MinWidth(0)
-				})
-			}
-		})
-		settingsSurface(c, func() {
-			placeholder := locales.SettingsProxySystemHint()
-			switch mode {
-			case settings.ProxyModeDirect:
-				placeholder = locales.SettingsProxyDirectHint()
-			case settings.ProxyModeHTTP:
-				placeholder = "127.0.0.1:7890"
-			case settings.ProxyModeSOCKS5:
-				placeholder = "127.0.0.1:1080"
-			}
-			parameterGrid(c, 240, 2, func() {
-				designField(c, locales.SettingsProxyMode(), func() ui.Element {
-					return idSelect(c, &mode, []option{
-						{settings.ProxyModeDirect, locales.SettingsProxyDirect()},
-						{settings.ProxyModeSystem, locales.SettingsProxySystem()},
-						{settings.ProxyModeHTTP, locales.SettingsProxyHttp()},
-						{settings.ProxyModeSOCKS5, locales.SettingsProxySocks5()},
-					}).Label(locales.SettingsProxyMode()).OnChange(func() {
-						a.settings.NetworkProxy.Mode = mode
-						a.applyNetworkProxy()
-						a.saveSettings()
-					})
-				})
-			}, func() {
-				designField(c, locales.SettingsProxyAddress(), func() ui.Element {
-					return lobeTextInput(c, &a.settings.NetworkProxy.Address).MinHeight(em(c, 36)).
-						Placeholder(placeholder).Label(locales.SettingsProxyAddress()).
-						Tooltip(a.settings.NetworkProxy.Address).Disabled(!manual).OnChange(func() {
-						a.applyNetworkProxy()
-						a.saveSettings()
-					})
+	placeholder := locales.SettingsProxySystemHint()
+	switch mode {
+	case settings.ProxyModeDirect:
+		placeholder = locales.SettingsProxyDirectHint()
+	case settings.ProxyModeHTTP:
+		placeholder = "127.0.0.1:7890"
+	case settings.ProxyModeSOCKS5:
+		placeholder = "127.0.0.1:1080"
+	}
+	settingsGroup(c, locales.SettingsNetwork(), func() {
+		settingsListSurface(c, func() {
+			settingsRow(c, locales.SettingsProxyMode(), func() ui.Element {
+				return idSelect(c, &mode, []option{
+					{settings.ProxyModeDirect, locales.SettingsProxyDirect()},
+					{settings.ProxyModeSystem, locales.SettingsProxySystem()},
+					{settings.ProxyModeHTTP, locales.SettingsProxyHttp()},
+					{settings.ProxyModeSOCKS5, locales.SettingsProxySocks5()},
+				}).Label(locales.SettingsProxyMode()).OnChange(func() {
+					a.settings.NetworkProxy.Mode = mode
+					a.applyNetworkProxy()
+					a.saveSettings()
 				})
 			})
+			settingsRowLast(c, locales.SettingsProxyAddress(), func() ui.Element {
+				return lobeTextInput(c, &a.settings.NetworkProxy.Address).
+					Placeholder(placeholder).Label(locales.SettingsProxyAddress()).
+					Tooltip(a.settings.NetworkProxy.Address).Disabled(!manual).OnChange(func() {
+					a.applyNetworkProxy()
+					a.saveSettings()
+				})
+			})
+			// The reason stays beside the field it belongs to.
+			if proxyErr != "" {
+				ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).MinWidth(0).Children(func() {
+					icon(c, "triangle-alert").TextColor(c.Theme().Danger).Shrink(0)
+					elidedText(c, proxyErr).FontSize(em(c, captionSize)).TextColor(c.Theme().Danger).MinWidth(0)
+				})
+			}
 		})
 	})
 }
@@ -303,7 +317,7 @@ func (a *NativeApp) networkProxySettingsView(c *ui.Context) {
 // MCP is a dedicated settings destination, not a disclosure nested under
 // General. Its copyable client configuration is immediately visible.
 func (a *NativeApp) mcpSettingsView(c *ui.Context) {
-	settingsGroup(c, locales.SettingsMcp(), func() {
+	settingsSoleGroup(c, locales.SettingsMcp(), func() {
 		config := mcpConfig()
 		settingsSurface(c, func() {
 			ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
@@ -317,7 +331,7 @@ func (a *NativeApp) mcpSettingsView(c *ui.Context) {
 					a.notifyInfo(locales.ToastCopied())
 				})
 			})
-			ui.Column(c).Padding(em(c, 14), em(c, 18)).Background(studioColors(c).well).Border(1, studioColors(c).hairline).Radius(em(c, 8)).Children(func() {
+			ui.Column(c).Padding(em(c, 14), em(c, 18)).Background(studioColors(c).stage).Radius(em(c, 6)).Children(func() {
 				ui.Text(c, config).Font("monospace").Selectable().Label(locales.A11yMcpConfig())
 			})
 		})
@@ -681,7 +695,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 	fixedDialog(c, &a.modelOpen, locales.ModelManageTitle(), 960, 600, func() {
 		ui.Row(c).Grow(1).MinHeight(0).Gap(em(c, 20)).AlignItems(ui.Stretch).Children(func() {
 			// Left pane: recessed grouped series catalog with readiness indicators and sizes.
-			ui.Column(c).Grow(43).Basis(0).MinWidth(0).MinHeight(0).Background(look.well).Border(1, look.hairline).Radius(em(c, 8)).Clip().Role(ui.RoleGroup).Label(locales.ModelCatalog()).Children(func() {
+			ui.Column(c).Grow(40).Basis(0).MinWidth(0).MinHeight(0).Background(look.well).Radius(em(c, 10)).Clip().Role(ui.RoleGroup).Label(locales.ModelCatalog()).Children(func() {
 				ui.Row(c).Padding(em(c, 12), em(c, 16)).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
 					ui.Text(c, locales.ModelCatalog()).FontSize(em(c, bodySize)).FontWeight(600).Grow(1).MinWidth(0)
 					if activeCount := a.activeModelDownloadCount(); activeCount > 0 {
@@ -689,17 +703,13 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 					}
 					headerTone := pillNeutral
 					if downloadedTotal > 0 {
-						headerTone = pillAccent
+						headerTone = pillSuccess
 					}
 					metaPill(c, locales.ModelDownloadedCount(downloadedTotal, totalCount), headerTone)
 				})
-				separator(c)
 				ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-					ui.Column(c).Padding(em(c, 8)).Gap(em(c, 12)).Children(func() {
-						for gi, g := range groups {
-							if gi > 0 {
-								separator(c)
-							}
+					ui.Column(c).Padding(0, em(c, 8), em(c, 8), em(c, 8)).Gap(em(c, 16)).Children(func() {
+						for _, g := range groups {
 							groupDownloaded := 0
 							for _, candidate := range g.Models {
 								if present[candidate.ID] {
@@ -728,10 +738,13 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 									row.Children(func() {
 										// Keep a clear left-edge indicator plus foreground contrast so
 										// users immediately distinguish downloaded vs missing models.
-										dot := ui.Box(c).Size(em(c, 6), em(c, 6)).Radius(em(c, 3)).Shrink(0)
-										if hasFiles || downloading {
+										dot := ui.Box(c).Size(em(c, 8), em(c, 8)).Radius(em(c, 4)).Shrink(0)
+										switch {
+										case downloading:
 											dot.Background(t.Accent)
-										} else {
+										case hasFiles:
+											dot.Background(t.Success)
+										default:
 											dot.Border(1.5, t.Border)
 										}
 										ui.Column(c).Grow(1).MinWidth(0).Gap(0).Children(func() {
@@ -755,7 +768,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 										case candDL != nil && candDL.phase == modelDownloadFailed:
 											metaPill(c, locales.ModelDownloadFailed(), pillDanger).Tooltip(candDL.err)
 										case hasFiles:
-											metaPill(c, locales.ModelDownloaded(), pillAccent)
+											metaPill(c, locales.ModelDownloaded(), pillSuccess)
 										default:
 											muted(c, formatModelSize(candidate.Size())).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
 										}
@@ -769,9 +782,11 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 					})
 				})
 			})
-			// Right pane: bold primary identity, compact metadata capsules,
-			// concise summary, storage folder and clean file readiness list.
-			ui.Column(c).Grow(57).Basis(0).MinWidth(0).MinHeight(0).Gap(em(c, 12)).Padding(em(c, 4), 0).Children(func() {
+			// Right pane, read top to bottom: the model's name first and largest,
+			// then colored tags, where the state, the kind and the plain facts
+			// each have their own color, then where it is kept, then its few
+			// files at their natural height.
+			ui.Column(c).Grow(60).Basis(0).MinWidth(0).MinHeight(0).Gap(em(c, 20)).Padding(em(c, 4), 0).Children(func() {
 				state := a.modelStates[model.ID]
 				stateTone := pillNeutral
 				stateTooltip := ""
@@ -788,41 +803,40 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 					stateTone = pillWarning
 				case !downloaded && (state == "" || state == locales.ModelStateVerified()):
 					state = locales.ModelNotDownloaded()
+					stateTone = pillWarning
 				case downloaded && state == "":
 					state = locales.ModelDownloaded()
-					stateTone = pillAccent
+					stateTone = pillSuccess
 				case downloaded || state == locales.ModelStateVerified():
-					stateTone = pillAccent
+					stateTone = pillSuccess
 				}
-				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
-					ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
-						designHeading(c, model.Label, headingSize, 2).SingleLine().MinWidth(0)
-						if summary := modelSummary(model.ID); summary != "" {
-							infoHint(c, summary)
+				ui.Column(c).Gap(em(c, 10)).Shrink(0).Children(func() {
+					designHeading(c, model.Label, 22, 2).Wrap().MinWidth(0)
+					ui.Row(c).Wrap().GapX(em(c, 8)).GapY(em(c, 6)).AlignItems(ui.Center).Children(func() {
+						pill := metaPill(c, state, stateTone).Label(locales.A11yModelState())
+						if stateTooltip != "" {
+							pill.Tooltip(stateTooltip)
 						}
+						metaPill(c, modelKindLabel(model), pillViolet).Tooltip(locales.ModelDetailKind() + " · " + modelSeriesAndRole(model))
+						if lang := modelLanguageSummary(model); lang != "" {
+							metaPill(c, modelLanguageShort(model), pillAccent).Tooltip(locales.ModelDetailLanguages() + " · " + lang)
+						}
+						metaPill(c, formatModelSize(model.Size()), pillNeutral).Tooltip(locales.ModelDetailSize())
 					})
-					pill := metaPill(c, state, stateTone).Label(locales.A11yModelState())
-					if stateTooltip != "" {
-						pill.Tooltip(stateTooltip)
+					if summary := modelSummary(model.ID); summary != "" {
+						muted(c, summary).Wrap().LineHeight(1.5)
 					}
 				})
-				pills := []specPill{
-					{Text: modelKindLabel(model), Tooltip: locales.ModelDetailKind() + " · " + modelSeriesAndRole(model), Tone: pillNeutral},
-					{Text: formatModelSize(model.Size()), Tooltip: locales.ModelDetailSize(), Tone: pillNeutral},
-				}
-				if lang := modelLanguageSummary(model); lang != "" {
-					pills = append(pills, specPill{Text: modelLanguageShort(model), Tooltip: locales.ModelDetailLanguages() + " · " + lang, Tone: pillNeutral})
-				}
-				metaPillStrip(c, pills...).Shrink(0)
-				separator(c)
 				designField(c, locales.A11yModelFolder(), func() ui.Element {
-					return ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-						lobeTextInput(c, &path).ReadOnly(true).Label(locales.A11yModelFolder()).Tooltip(path).Grow(1).MinWidth(0)
-						lobeButton(c, locales.ModelChooseFolder()).Label(locales.A11yModelChooseFolder()).Shrink(0).Disabled(a.busy || modelActive).OnClick(func() { a.pickModelDir(model) })
+					return ui.Row(c).MinWidth(0).MinHeight(em(c, 40)).Gap(em(c, 8)).Padding(em(c, 4), em(c, 4), em(c, 4), em(c, 12)).
+						Radius(em(c, 8)).Background(look.well).AlignItems(ui.Center).Role(ui.RoleGroup).Label(locales.A11yModelFolder()).Children(func() {
+						icon(c, "folder").TextColor(t.TextMuted).Shrink(0)
+						elidedText(c, path).Font("monospace").FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
+						lobeButton(c, locales.ModelChooseFolder()).MinHeight(em(c, 30)).Height(em(c, 30)).Padding(0, em(c, 12)).Label(locales.A11yModelChooseFolder()).Shrink(0).Disabled(a.busy || modelActive).OnClick(func() { a.pickModelDir(model) })
 					})
 				})
 				if dl != nil && (modelActive || dl.phase == modelDownloadFailed || dl.phase == modelDownloadCancelled) {
-					ui.Column(c).Background(look.well).Border(1, look.hairline).Radius(em(c, 8)).Padding(em(c, 8), em(c, 12)).Gap(em(c, 8)).Shrink(0).Children(func() {
+					ui.Column(c).Background(look.well).Radius(em(c, 8)).Padding(em(c, 10), em(c, 12)).Gap(em(c, 8)).Shrink(0).Children(func() {
 						switch {
 						case modelActive:
 							ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
@@ -859,20 +873,23 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 						}
 					})
 				}
-				ui.Column(c).Grow(1).MinHeight(em(c, 84)).Gap(em(c, 4)).Children(func() {
+				ui.Column(c).Shrink(1).MinHeight(0).Gap(em(c, 8)).Children(func() {
 					ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
 						ui.Text(c, locales.ModelFiles()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(t.TextMuted).IgnoreInput(true).Grow(1)
 						countTone := pillNeutral
 						if readyFiles == len(model.Files) && len(model.Files) > 0 {
-							countTone = pillAccent
+							countTone = pillSuccess
 						}
 						metaPill(c, fmt.Sprintf("%d / %d", readyFiles, len(model.Files)), countTone)
 					})
-					ui.Column(c).Grow(1).MinHeight(0).Background(look.well).Border(1, look.hairline).Radius(em(c, 8)).Clip().Children(func() {
-						ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-							ui.Column(c).Padding(em(c, 8), em(c, 12)).Gap(em(c, 4)).Children(func() {
+					ui.Column(c).Shrink(1).MinHeight(0).Background(look.well).Radius(em(c, 8)).Clip().Children(func() {
+						ui.Scroll(c).Shrink(1).MinHeight(0).Children(func() {
+							ui.Column(c).Padding(em(c, 2), em(c, 12)).Children(func() {
 								for i, file := range model.Files {
-									ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Padding(em(c, 4), 0).Children(func() {
+									if i > 0 {
+										ui.Divider(c).Background(look.hairline)
+									}
+									ui.Row(c.Key(i)).Gap(em(c, 10)).AlignItems(ui.Center).MinHeight(em(c, 38)).Children(func() {
 										statusText := locales.ModelFileMissing()
 										statusTone := pillNeutral
 										if modelActive && dl.file == file.Name {
@@ -882,7 +899,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 											switch fileStates[i] {
 											case "ready":
 												statusText = locales.ModelFilePresent()
-												statusTone = pillAccent
+												statusTone = pillSuccess
 											case "partial":
 												statusText = locales.ModelFilePartial()
 												statusTone = pillWarning

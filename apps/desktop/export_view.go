@@ -135,9 +135,8 @@ func (a *NativeApp) exportView(c *ui.Context) {
 		}
 		dialogSection(c, locales.OutputTrackGroup(), nil, func() {
 			a.outputTrackFields(c)
-			lobeCheckbox(c, &a.settings.SubtitleOutput.ShowSpeakers, locales.SpeakerShow()).OnChange(func() { a.saveSettings(); a.previewPending = true })
+			preferenceSwitch(c, &a.settings.SubtitleOutput.ShowSpeakers, locales.SpeakerShow()).OnChange(func() { a.saveSettings(); a.previewPending = true })
 		})
-		separator(c)
 		var formatAction func()
 		if formatTip != "" {
 			formatAction = func() { infoHint(c, formatTip) }

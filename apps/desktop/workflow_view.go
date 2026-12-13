@@ -258,19 +258,31 @@ func folderField(c *ui.Context, dir, fallback string, busy bool, choose, reset f
 }
 
 func folderControls(c *ui.Context, dir, fallback string, busy bool, choose, reset func()) {
-	ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
-		if dir == "" {
-			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Grow(1).Basis(em(c, 180)).MinWidth(0).Children(func() {
-				icon(c, "folder-open").TextColor(c.Theme().TextMuted).Shrink(0)
-				muted(c, fallback).FontSize(em(c, captionSize)).SingleLine().Grow(1).MinWidth(0).Tooltip(fallback)
-			})
-		} else {
-			lobeTextInput(c, &dir).ReadOnly(true).Grow(1).Basis(em(c, 180)).MinWidth(0).Label(locales.RecognitionDirectory()).Tooltip(dir)
+	pathRow(c, dir, fallback, busy, true, choose, reset)
+}
+
+// pathRow is the one destination control: a recessed row whose primary
+// text is the folder in use (or the default it falls back to), with its
+// commands at the end. Compact rows, as in a side panel, use icon commands
+// with their names in tooltips; dialogs show the names.
+func pathRow(c *ui.Context, dir, fallback string, busy, compact bool, choose, reset func()) ui.Element {
+	look := studioColors(c)
+	t := c.Theme()
+	text := fallback
+	if dir != "" {
+		text = dir
+	}
+	return ui.Row(c).MinWidth(0).MinHeight(em(c, 40)).Gap(em(c, 8)).Padding(em(c, 4), em(c, 4), em(c, 4), em(c, 12)).
+		Radius(em(c, 8)).Background(look.well).AlignItems(ui.Center).Role(ui.RoleGroup).Label(locales.RecognitionDirectory()).Children(func() {
+		icon(c, "folder").TextColor(t.TextMuted).Shrink(0)
+		elidedText(c, text).Grow(1).MinWidth(0)
+		if compact {
+			toolIcon(c, locales.RecognitionResetFolder(), "rotate-cw").Size(em(c, 30), em(c, 30)).Disabled(busy || dir == "").OnClick(reset)
+			toolIcon(c, locales.RecognitionChooseFolder(), "folder-open").Size(em(c, 30), em(c, 30)).Disabled(busy).OnClick(choose)
+			return
 		}
-		// The actions are direct items of the wrapping row: in a narrow
-		// pane each long translated label takes its own line; neither is cut.
-		lobeButton(c, locales.RecognitionChooseFolder()).Shrink(0).Disabled(busy).OnClick(choose)
-		lobeButton(c, locales.RecognitionResetFolder()).Shrink(0).Disabled(busy || dir == "").OnClick(reset)
+		lobeQuietButton(c, locales.RecognitionResetFolder()).MinHeight(em(c, 30)).Height(em(c, 30)).Padding(0, em(c, 10)).Shrink(0).Disabled(busy || dir == "").OnClick(reset)
+		lobeButton(c, locales.RecognitionChooseFolder()).MinHeight(em(c, 30)).Height(em(c, 30)).Padding(0, em(c, 12)).Shrink(0).Disabled(busy).OnClick(choose)
 	})
 }
 

@@ -151,7 +151,7 @@ func (a *NativeApp) findReplaceView(c *ui.Context) {
 			return lobeTextInput(c, &f.replacement).Label(locales.ReplaceWith()).Disabled(a.busy)
 		})
 		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Children(func() {
-			lobeCheckbox(c, &f.matchCase, locales.FindMatchCase()).Disabled(a.busy).OnChange(func() { f.current = nil })
+			inlineSwitch(c, &f.matchCase, locales.FindMatchCase()).Disabled(a.busy).OnChange(func() { f.current = nil })
 			ui.Spacer(c)
 			stableVariants(c, a.subtitleTab, func() {
 				ui.Row(c).Justify(ui.End).Children(func() {
@@ -166,7 +166,6 @@ func (a *NativeApp) findReplaceView(c *ui.Context) {
 				lobeSelect(c, &track, scopeOptions).Label(locales.FindScope()).Width(stableSelectWidth(c, scopeOptions, em(c, 140))).Disabled(a.busy).OnChange(func() { f.source = track == locales.TabSource(); f.current = nil })
 			})
 		})
-		separator(c)
 		matches := a.findMatches()
 		text := locales.FindCount(len(matches))
 		if f.current != nil {

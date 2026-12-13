@@ -33,8 +33,8 @@ func TestUpdatedPaneOrderAndRatio(t *testing.T) {
 			if math.Abs(float64((editor.W+insets)/(player.W+insets))-1) > .015 || math.Abs(float64((workflow.W+insets)/(player.W+insets))-1.0/3) > .015 {
 				t.Fatal("column widths are not 3:3:1", player, editor, workflow)
 			}
-			listHeight := editor.Y - player.Y - 1
-			if math.Abs(float64((player.H+insets)/(style.H+insets))-3) > .015 || math.Abs(float64(listHeight/(editor.H+insets))-3) > .015 || math.Abs(float64(workflow.H-player.H-style.H-insets-1)) > 1 {
+			listHeight := editor.Y - player.Y - panelGap
+			if math.Abs(float64((player.H+insets)/(style.H+insets))-3) > .015 || math.Abs(float64(listHeight/(editor.H+insets))-3) > .015 || math.Abs(float64(workflow.H-player.H-style.H-insets-panelGap)) > 1 {
 				t.Fatal("independent upper/lower shares are not 3:1", player, style, editor, workflow)
 			}
 			captureRedesign(t, tt, "three-columns-"+language)

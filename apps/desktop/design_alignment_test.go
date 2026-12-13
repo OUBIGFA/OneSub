@@ -41,7 +41,9 @@ func TestDesignAlignment(t *testing.T) {
 							}
 						}
 						first, second := sections[locales.SettingsInterface()], sections[locales.SettingsPlayback()]
-						if width == 1440 && (first.Y != second.Y || first.X+first.W > second.X) || width == 900 && (first.X != second.X || first.Y+first.H >= second.Y) {
+						// Groups stack in one column at every width, so each
+						// group reads as its heading and its own rows.
+						if first.X != second.X || first.Y+first.H >= second.Y {
 							t.Errorf("settings groups have the wrong reading order: %v / %v", first, second)
 						}
 						visibleRedesign(t, view, locales.SettingsLanguage(), locales.SettingsDoubleClick(), locales.ActionClose())

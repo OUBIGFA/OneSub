@@ -32,7 +32,6 @@ func (a *NativeApp) sizeExportView(c *ui.Context) {
 				return idSelect(c, &s.Quality, composeQualities("cpu")).Label(locales.SizeExportQuality()).OnChange(a.saveSettings)
 			})
 		})
-		separator(c)
 		ui.Grid(c).Columns(3).GapX(em(c, 16)).Children(func() {
 			ui.Column(c).MinWidth(0).Gap(em(c, 4)).Children(func() {
 				ui.Row(c).MinHeight(em(c, 24)).AlignItems(ui.Center).Children(func() {
@@ -59,7 +58,6 @@ func (a *NativeApp) sizeExportView(c *ui.Context) {
 			note, warning = err.Error(), true
 		}
 		stableDialogNote(c, note, warning, "", locales.ErrSizeValue())
-		separator(c)
 		a.outputDestination(c)
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.sizeExportOpen = false })

@@ -520,14 +520,10 @@ func (p *productionState) speechCut(lines []subtitle.Cue) []timeline.Clip {
 }
 
 func inspectorRow(c *ui.Context, label, value string) {
-	ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).MinHeight(em(c, 24)).Children(func() {
+	ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).MinHeight(em(c, 26)).Children(func() {
 		muted(c, label).Grow(1).MinWidth(0)
-		ui.Text(c, value).FontFeatures("tnum").Shrink(0)
+		ui.Text(c, value).Font("monospace").FontFeatures("tnum").Shrink(0)
 	})
-}
-
-func inspectorSection(c *ui.Context, title string) {
-	ui.Text(c, title).FontSize(em(c, captionSize)).FontWeight(600).TextColor(c.Theme().TextMuted).PaddingTop(em(c, 4))
 }
 
 func trackLabel(track int) string {
@@ -538,49 +534,57 @@ func (a *NativeApp) clipInspector(c *ui.Context) {
 	p := &a.production
 	if i, ok := p.edit.Chosen(); ok && i < len(p.clips) {
 		cl := &p.clips[i]
-		inspectorSection(c, locales.StudioSequence())
-		inspectorRow(c, locales.StudioSourceTime(), timeline.Clock(cl.Start))
-		inspectorRow(c, locales.StudioTimelineOut(), timeline.Clock(cl.End()))
-		inspectorRow(c, locales.StudioLength(), timeline.Clock(cl.Length))
-		inspectorSection(c, locales.StudioSourceClip())
-		inspectorRow(c, locales.StudioTrim(), timeline.Clock(cl.In))
-		inspectorRow(c, locales.StudioSourceOut(), timeline.Clock(cl.In+cl.Length))
-		if cl.Track >= 2 {
-			inspectorSection(c, locales.StudioGain())
-			lobeNumberInput(c, &cl.Gain, 0, 16, .1, a.busy).Label(locales.StudioGain())
-		}
-		canSplit := p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond
-		ui.Row(c).Gap(em(c, 8)).PaddingTop(em(c, 4)).Children(func() {
-			iconButton(c, locales.StudioSplitShort(), "scissors").Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S")).Grow(1).Disabled(a.busy || !canSplit).OnClick(func() { timeline.Split(&p.clips, i, p.playhead) })
-			iconButton(c, locales.StudioRemove(), "trash-2").Grow(1).Disabled(a.busy).OnClick(func() { p.clips = slices.Delete(p.clips, i, i+1); p.edit.Select(-1) })
+		inspectorBlock(c, locales.StudioClip(), nil, func() {
+			ui.Column(c).Gap(em(c, 2)).Children(func() {
+				inspectorRow(c, locales.StudioSourceTime(), timeline.Clock(cl.Start))
+				inspectorRow(c, locales.StudioTimelineOut(), timeline.Clock(cl.End()))
+				inspectorRow(c, locales.StudioLength(), timeline.Clock(cl.Length))
+			})
 		})
-		separator(c).Height(1)
-	} else if len(p.clips) > 0 {
-		muted(c, locales.StudioClipHint()).Wrap()
-		separator(c).Height(1)
-	}
-	studioHeading(c, locales.StudioSequence(), "clapperboard")
-	inspectorRow(c, locales.StudioLength(), timeline.Clock(p.end()))
-	inspectorRow(c, locales.StudioClip(), strconv.Itoa(len(p.clips)))
-	if m := p.program; m != nil {
-		inspectorRow(c, locales.StudioPreviewSize(), fmt.Sprintf("%d × %d · %d fps", m.w, m.h, programFPS))
-	}
-	if len(p.clips) > 0 && len(p.clips) <= 2 && len(a.activeDocument().Cues) > 0 {
-		if m := p.source(p.clips[0].Input); m != nil && m.path == a.mediaPath {
-			if cut := p.speechCut(a.activeDocument().Cues); len(cut) > 0 {
-				iconButton(c, kindLabel("autocut"), "scissors").Disabled(a.busy).OnClick(func() {
-					p.clips = cut
-					p.edit.Select(0)
-					p.playhead = 0
-					p.commitSequence()
-					p.edit.Fit(p.edit.Viewport, p.end())
+		inspectorBlock(c, locales.StudioSourceClip(), nil, func() {
+			ui.Column(c).Gap(em(c, 2)).Children(func() {
+				inspectorRow(c, locales.StudioTrim(), timeline.Clock(cl.In))
+				inspectorRow(c, locales.StudioSourceOut(), timeline.Clock(cl.In+cl.Length))
+			})
+			if cl.Track >= 2 {
+				designField(c, locales.StudioGain(), func() ui.Element {
+					return lobeNumberInput(c, &cl.Gain, 0, 16, .1, a.busy).Label(locales.StudioGain())
 				})
 			}
-		}
+			canSplit := p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond
+			ui.Row(c).Gap(em(c, 8)).PaddingTop(em(c, 4)).Children(func() {
+				iconButton(c, locales.StudioSplitShort(), "scissors").Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S")).Grow(1).Disabled(a.busy || !canSplit).OnClick(func() { timeline.Split(&p.clips, i, p.playhead) })
+				iconButton(c, locales.StudioRemove(), "trash-2").Grow(1).Disabled(a.busy).OnClick(func() { p.clips = slices.Delete(p.clips, i, i+1); p.edit.Select(-1) })
+			})
+		})
+	} else if len(p.clips) > 0 {
+		inspectorBlock(c, "", nil, func() { muted(c, locales.StudioClipHint()).Wrap() })
 	}
-	separator(c).Height(1)
-	muted(c, locales.StudioFolder())
-	a.studioPath(c, &p.graph.OutputDir, true)
+	inspectorBlock(c, locales.StudioSequence(), nil, func() {
+		ui.Column(c).Gap(em(c, 2)).Children(func() {
+			inspectorRow(c, locales.StudioLength(), timeline.Clock(p.end()))
+			inspectorRow(c, locales.StudioClip(), strconv.Itoa(len(p.clips)))
+			if m := p.program; m != nil {
+				inspectorRow(c, locales.StudioPreviewSize(), fmt.Sprintf("%d × %d · %d fps", m.w, m.h, programFPS))
+			}
+		})
+		if len(p.clips) > 0 && len(p.clips) <= 2 && len(a.activeDocument().Cues) > 0 {
+			if m := p.source(p.clips[0].Input); m != nil && m.path == a.mediaPath {
+				if cut := p.speechCut(a.activeDocument().Cues); len(cut) > 0 {
+					iconButton(c, kindLabel("autocut"), "scissors").Disabled(a.busy).OnClick(func() {
+						p.clips = cut
+						p.edit.Select(0)
+						p.playhead = 0
+						p.commitSequence()
+						p.edit.Fit(p.edit.Viewport, p.end())
+					})
+				}
+			}
+		}
+	})
+	inspectorBlock(c, locales.StudioFolder(), nil, func() {
+		a.outputFolder(c)
+	})
 }
 
 func (p *productionState) strip(c *ui.Context, cl timeline.Clip, w, h float32) {
@@ -719,6 +723,8 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 	}
 	p.edit.Content = p.strip
 	p.edit.Palette = []ui.Color{look.trackViolet, look.trackSteel, look.trackTeal, look.trackAmber}
+	p.edit.Base, p.edit.Lane, p.edit.Line = look.lane, look.panel, look.hairline
+	p.edit.ZoomOutIcon, p.edit.ZoomInIcon = icons["zoom-out"], icons["zoom-in"]
 	program := p.program
 	p.edit.Tools = func(c *ui.Context) {
 		i, ok := p.edit.Chosen()
@@ -728,16 +734,19 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		if program != nil && program.Playing() {
 			label, glyph = locales.PlayerPause(), "pause"
 		}
-		toolIcon(c, label, glyph).Tooltip(tooltipWithShortcut(label, "Space")).Disabled(program == nil).OnClick(a.toggleProgram)
-		separator(c).Width(1).Height(em(c, 20))
-		toolIcon(c, locales.EditorUndo(), "undo-2").Tooltip(tooltipWithShortcut(locales.EditorUndo(), "Ctrl+Z")).Disabled(len(p.undo) == 0).OnClick(func() { p.history(false) })
-		toolIcon(c, locales.EditorRedo(), "redo-2").Tooltip(tooltipWithShortcut(locales.EditorRedo(), "Ctrl+Y")).Disabled(len(p.redo) == 0).OnClick(func() { p.history(true) })
-		separator(c).Width(1).Height(em(c, 20))
-		toolIcon(c, locales.StudioSplit(), "scissors").Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S")).Disabled(!canSplit).OnClick(func() { timeline.Split(&p.clips, i, p.playhead) })
-		toolIcon(c, locales.StudioRemove(), "trash-2").Tooltip(tooltipWithShortcut(locales.StudioRemove(), "Delete")).Disabled(!ok).OnClick(func() { p.clips = slices.Delete(p.clips, i, i+1); p.edit.Select(-1) })
-		toolIcon(c, locales.StudioFit(), "maximize").Tooltip(tooltipWithShortcut(locales.StudioFit(), "Ctrl+0")).OnClick(func() { p.edit.Fit(p.edit.Viewport, p.end()) })
+		// One recessed group holds the transport and history, as GoCut's
+		// tool group; the edit commands follow as labeled quiet commands.
+		toolGroup(c, func() {
+			toolIcon(c, label, glyph).Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(label, "Space")).Disabled(program == nil).OnClick(a.toggleProgram)
+			toolIcon(c, locales.EditorUndo(), "undo-2").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.EditorUndo(), "Ctrl+Z")).Disabled(len(p.undo) == 0).OnClick(func() { p.history(false) })
+			toolIcon(c, locales.EditorRedo(), "redo-2").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.EditorRedo(), "Ctrl+Y")).Disabled(len(p.redo) == 0).OnClick(func() { p.history(true) })
+		})
+		ui.Box(c).Width(em(c, 4))
+		toolCommand(c, locales.StudioSplitShort(), "scissors", "S", !canSplit).Label(locales.StudioSplit()).Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S")).OnClick(func() { timeline.Split(&p.clips, i, p.playhead) })
+		toolCommand(c, locales.StudioRemove(), "trash-2", "Delete", !ok).OnClick(func() { p.clips = slices.Delete(p.clips, i, i+1); p.edit.Select(-1) })
+		toolCommand(c, locales.StudioFit(), "maximize", "Ctrl+0", false).OnClick(func() { p.edit.Fit(p.edit.Viewport, p.end()) })
 		if w >= em(c, 1200) {
-			separator(c).Width(1).Height(em(c, 16))
+			ui.Box(c).Width(em(c, 8))
 			muted(c, timeline.Clock(p.end())).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum")
 		}
 	}

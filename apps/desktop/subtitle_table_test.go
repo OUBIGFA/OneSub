@@ -44,9 +44,13 @@ func TestSubtitleNavigationCapsuleSeparatesSelectedRow(t *testing.T) {
 			if pixel != (color.RGBA{panel.R, panel.G, panel.B, 255}) {
 				t.Fatal("navigation group has no continuous theme-colored capsule", dark, pixel, panel)
 			}
-			edge := tt.Image().RGBAAt(598, int(y))
+			// The selected row stops at the list's inset, then the panel.
+			edge := tt.Image().RGBAAt(588, int(y))
 			if edge != (color.RGBA{rowSelected.R, rowSelected.G, rowSelected.B, 255}) {
 				t.Fatal("capsule replaced the selected row outside its bounds", edge, rowSelected)
+			}
+			if outside := tt.Image().RGBAAt(597, int(y)); outside != (color.RGBA{panel.R, panel.G, panel.B, 255}) {
+				t.Fatal("selected row touches the panel edge", outside, panel)
 			}
 		}
 		captureRedesign(t, tt, fmt.Sprintf("subtitle-navigation-capsule-dark%t", dark))
@@ -124,12 +128,18 @@ func TestSubtitleSelectionReachesRightEdge(t *testing.T) {
 					if edge.R == accent.R && edge.G == accent.G && edge.B == accent.B {
 						t.Fatal("selected row must not draw a left accent bar", edge, accent)
 					}
-					left, right := pixels.RGBAAt(1, y), pixels.RGBAAt(pixels.Bounds().Max.X-2, y)
+					// The chosen row is an inset block: tinted inside the
+					// list's side inset, the background outside it.
+					inset := int(8 * scale)
+					left, right := pixels.RGBAAt(inset+int(3*scale), y), pixels.RGBAAt(pixels.Bounds().Max.X-inset-int(3*scale), y)
 					if left != right {
-						t.Fatal("selected background stops before the right edge", left, right)
+						t.Fatal("selected background stops before the list's inset", left, right)
 					}
 					if left.R != rowSelected.R || left.G != rowSelected.G || left.B != rowSelected.B {
 						t.Fatal("unfocused subtitle selection lost its studio row tint", left, rowSelected)
+					}
+					if outer := pixels.RGBAAt(1, y); outer.R == rowSelected.R && outer.G == rowSelected.G && outer.B == rowSelected.B {
+						t.Fatal("selected row touches the pane edge", outer)
 					}
 				}
 				captureRedesign(t, tt, fmt.Sprintf("selection-edge-dark%t-%g", dark, scale))

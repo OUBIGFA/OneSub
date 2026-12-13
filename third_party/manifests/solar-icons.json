@@ -83,6 +83,12 @@
       "bytes": 778
     },
     {
+      "path": "apps/desktop/icons/cursor.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/ui/Linear/cursor.svg",
+      "sha256": "93adbefdcd50a0b7b3e267be0cf2e34f74b1bbccd5639622af94ac982e3a981c",
+      "bytes": 881
+    },
+    {
       "path": "apps/desktop/icons/download.svg",
       "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/arrows-action/Linear/download-minimalistic.svg",
       "sha256": "6b7eb63993667f8cb3bb271c5c1c02220e52d41479f7131cb380bbb19f453c33",
@@ -101,16 +107,16 @@
       "bytes": 643
     },
     {
-      "path": "apps/desktop/icons/eye.svg",
-      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/security/Linear/eye.svg",
-      "sha256": "0ed865eb264b99b637cfed719e8370f649916e9797624dcf8d12d354231dcb11",
-      "bytes": 656
-    },
-    {
       "path": "apps/desktop/icons/eye-off.svg",
       "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/security/Linear/eye-off.svg",
       "sha256": "85052fd9df781eee7b2e83eee38e8597cbd48bd8aecd012f6da24b2b024c98ab",
       "bytes": 1072
+    },
+    {
+      "path": "apps/desktop/icons/eye.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/security/Linear/eye.svg",
+      "sha256": "0ed865eb264b99b637cfed719e8370f649916e9797624dcf8d12d354231dcb11",
+      "bytes": 656
     },
     {
       "path": "apps/desktop/icons/fast-forward.svg",
@@ -149,6 +155,12 @@
       "bytes": 1419
     },
     {
+      "path": "apps/desktop/icons/folder.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/folders/Linear/folder.svg",
+      "sha256": "cdc5caad5186f76ab5e15ec2006a58cd03412705354d843af0be8be7fd08efbf",
+      "bytes": 905
+    },
+    {
       "path": "apps/desktop/icons/grip-horizontal.svg",
       "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/ui/Linear/grip-horizontal.svg",
       "sha256": "51a4ecc9c7b8b1c874f8548532f78f801af15da31d68f8bc5eaf8244f5c3ef84",
@@ -159,6 +171,12 @@
       "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/ui/Linear/grip-vertical.svg",
       "sha256": "c037fc634492a44ec4aa23de4daf18204d51d858c830f416439dceaefef6d863",
       "bytes": 683
+    },
+    {
+      "path": "apps/desktop/icons/hand.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/hands/Linear/hand.svg",
+      "sha256": "415d021eeb00302b5a9e536514efe20923b8e58c34fcadc027d5a311e9930373",
+      "bytes": 865
     },
     {
       "path": "apps/desktop/icons/info.svg",
@@ -311,6 +329,12 @@
       "bytes": 916
     },
     {
+      "path": "apps/desktop/icons/subtitles.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/ui/Linear/subtitles.svg",
+      "sha256": "c516c42ba7c3b8419c84a3352f7d32334e85e311f1981bccda41293cad277eb7",
+      "bytes": 918
+    },
+    {
       "path": "apps/desktop/icons/text-format.svg",
       "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/text-formatting/Linear/text-format.svg",
       "sha256": "fdda3e1ac1635d1eb7b40034cd79add2626fec1b2fb2561baaa2b8a00eedc874",
@@ -351,6 +375,24 @@
       "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/video/Linear/volume-cross.svg",
       "sha256": "92641561b3c9c96c7379196c887eac8ee387108e1ef177055fecc85291fd6a91",
       "bytes": 1615
+    },
+    {
+      "path": "apps/desktop/icons/widget-add.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/settings/Linear/widget-add.svg",
+      "sha256": "ed169bf1373da209b9f371fc6b8f7c56e8fa7c21e8cde3fa1c361094efb3dc04",
+      "bytes": 1383
+    },
+    {
+      "path": "apps/desktop/icons/zoom-in.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/search/Linear/magnifier-zoom-in.svg",
+      "sha256": "d1f0cbc2ef62721239ae51278e6f4dfc2b31595e5ed81739bcf673f11641acf3",
+      "bytes": 420
+    },
+    {
+      "path": "apps/desktop/icons/zoom-out.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/search/Linear/magnifier-zoom-out.svg",
+      "sha256": "a075eb64cec7a1665627358b52842cde00f4ea9005dd2bebd217b79b1bd283dc",
+      "bytes": 385
     }
   ]
 }

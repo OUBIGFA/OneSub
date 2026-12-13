@@ -150,7 +150,8 @@ func TestSubtitleHeadersCenterExceptText(t *testing.T) {
 		}
 		subtitleTable(c, &state, cols, 1, func(row, col int) { ui.Text(c, fmt.Sprintf("cell %d", col)) }, func(bool) {})
 	}, 1000, 400)
-	x := float32(0)
+	// The table sits inside the list's 8 DIP side inset.
+	x := float32(8)
 	pixels := tt.Image()
 	for i, title := range titles {
 		box, ok := tt.Find(title)

@@ -214,7 +214,6 @@ func (a *NativeApp) insertSubtitleView(c *ui.Context) {
 			timecodeField(c, locales.EditorStart(), &a.insertStart, step, false, nil)
 			timecodeField(c, locales.EditorEnd(), &a.insertEnd, step, false, nil)
 		})
-		separator(c)
 		designField(c, locales.TabSource(), func() ui.Element {
 			return lobeTextArea(c, &a.insertSource).Height(em(c, 80)).Padding(em(c, 12)).Radius(em(c, 8)).Label(locales.TabSource()).AutoFocus()
 		})

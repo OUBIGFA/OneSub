@@ -133,7 +133,6 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 			lobeButton(c, locales.SpeakerDownload()).Disabled(speakerDownloading).OnClick(a.downloadSpeakerModels)
 			lobeButton(c, locales.SpeakerAnnotate()).Disabled(a.busy || speakerDownloading || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "").OnClick(a.analyzeCurrentSpeakers)
 		})
-		separator(c)
 		// Both states participate in layout so completion does not move controls.
 		variant := 0
 		if f.candidate != nil {
@@ -147,7 +146,7 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 				metaPill(c, locales.SpeakerPreview(), pillAccent)
 			})
 		})
-		ui.Column(c).Border(1, look.hairline).Radius(em(c, 8)).Clip().Children(func() {
+		ui.Column(c).Background(look.well).Radius(em(c, 10)).Padding(em(c, 4)).Clip().Children(func() {
 			if len(f.preview) == 0 {
 				ui.Column(c).Height(em(c, 110)).MinHeight(em(c, 110)).Center().Gap(em(c, 6)).Padding(em(c, 12)).Children(func() {
 					muted(c, locales.SpeakerPreviewEmpty()).FontSize(em(c, captionSize)).TextAlign(ui.Center)
@@ -180,7 +179,6 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 				options = append(options, option{id, state.Names[id]})
 			}
 		}
-		separator(c)
 		ui.Grid(c).Columns(2).GapX(em(c, 20)).Children(func() {
 			designField(c, locales.SpeakerAssign(), func() ui.Element {
 				return idSelect(c, &f.selected, options).Disabled(a.busy).Label(locales.SpeakerTitle()).OnChange(func() {

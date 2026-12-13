@@ -58,6 +58,9 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 	columns = append(columns, ui.TableColumn{ID: "navigation-gutter", Width: railWidth, MinWidth: railWidth, Fixed: true})
 	// Use a clean soft-tinted active row surface without a side accent bar.
 	state.KeepAccent = true
+	// A chosen row is a rounded block inset from the pane's edges, never a
+	// band touching them.
+	state.RoundRows = true
 	state.SelectionColor = look.rowSelected
 	state.SelectionTextColor = normal.Text
 	state.CellElement = func(target ui.Element, row, col int) {
@@ -66,7 +69,7 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 		}
 	}
 	var table ui.Element
-	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
+	ui.Column(c).Grow(1).MinHeight(0).PaddingX(em(c, 8)).Children(func() {
 		table = ui.Table(c, state, columns, count, func(row, col int) {
 			if col < contentColumns {
 				cell(row, col)
@@ -86,7 +89,7 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 		}
 		// Anchor each group to the same bottom edge. A short viewport clips
 		// the upper controls instead of pushing the actions menu below the list.
-		ui.Column(c).Absolute().Top(0).Bottom(0).Right(0).Width(railWidth).
+		ui.Column(c).Absolute().Top(0).Bottom(0).Right(em(c, 8)).Width(railWidth).
 			ClipY().KeepFocus().PassThrough().Children(func() {
 			// One continuous backing matches the list at rest and separates all
 			// rail actions from a selected row, including the gaps between them.

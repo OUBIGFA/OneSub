@@ -15,6 +15,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/mygo-native-ui/ui/nodegraph"
 	"github.com/xingkaixin/mygo-native-ui/ui/waveform"
 )
 
@@ -45,18 +46,26 @@ func TestStudioPanelResize(t *testing.T) {
 		// Panes meet at a 1 DIP hairline; press the centre of that divider,
 		// inside MyGo's native resize handle, rather than a retired gutter.
 		r := center()
-		drag(r.X-0.5, r.Y+r.H/2, 48, 0)
+		drag(r.X-panelGap/2, r.Y+r.H/2, 48, 0)
 		if center().X < r.X+40 {
 			t.Fatal("left divider", page, r, center())
 		}
+		// The voice desk stacks the monitor over its settings at the right
+		// edge; every other workspace has a right inspector divider.
 		r = center()
-		drag(r.X+r.W+0.5, r.Y+r.H/2, -48, 0)
-		if center().W > r.W-40 {
-			t.Fatal("right divider", page, r, center())
+		if page == 2 {
+			if r.X+r.W < 1600-1 {
+				t.Fatal("voice monitor does not reach the right edge", r)
+			}
+		} else {
+			drag(r.X+r.W+panelGap/2, r.Y+r.H/2, -48, 0)
+			if center().W > r.W-40 {
+				t.Fatal("right divider", page, r, center())
+			}
 		}
 		if page <= 2 {
 			r = center()
-			drag(r.X+r.W/2, r.Y+r.H+0.5, 0, -46)
+			drag(r.X+r.W/2, r.Y+r.H+panelGap/2, 0, -46)
 			if center().H > r.H-40 {
 				t.Fatal("bottom divider", page, r, center())
 			}
@@ -97,7 +106,7 @@ func TestStudioTimelineZoom(t *testing.T) {
 		tt.ClickAt(x+100, y)
 		end := a.production.playhead
 		tt.ClickAt(x, y)
-		return (end-a.production.playhead).Milliseconds()
+		return (end - a.production.playhead).Milliseconds()
 	}
 	initial := span()
 	for _, mod := range []ui.Modifiers{ui.Cmd, ui.Alt} {
@@ -185,6 +194,58 @@ func TestStudioMediaDrag(t *testing.T) {
 			t.Errorf("media drag %d not committed: %+v", i, cl)
 		}
 	}
+}
+
+// The node canvas selects as React Flow and ComfyUI do: a box dragged over
+// empty canvas chooses every node it touches, dragging one chosen node
+// moves them all, and the hand tool pans without choosing.
+func TestNodeCanvasBoxSelectionMovesTogether(t *testing.T) {
+	inLocale(t, "en", func() {
+		a := nativeForTest(t)
+		a.studioPage = 3
+		tt := ui.NewTester(a.view, 1600, 960)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		tt.Frame()
+		p := &a.production
+		drag := func(x, y, dx, dy float32) {
+			tt.Press(x, y)
+			tt.Move(x+dx/2, y+dy/2)
+			tt.Move(x+dx, y+dy)
+			tt.Release(x+dx, y+dy)
+			tt.Frame()
+		}
+		cards := map[string]ui.Rect{}
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleGroup && (node.Name == "Media" || node.Name == "Timeline") {
+				cards[node.Name] = node.Bounds
+			}
+		}
+		media, cut := cards["Media"], cards["Timeline"]
+		if media.W == 0 || cut.W == 0 {
+			t.Fatal("missing canvas nodes", cards)
+		}
+		// From empty canvas above and left of both, to below the second.
+		x0, y0 := min(media.X, cut.X)-20, min(media.Y, cut.Y)-20
+		drag(x0, y0, max(media.X+media.W, cut.X+cut.W)-x0-10, max(media.Y, cut.Y)+20-y0)
+		if got := p.canvas.Selected(); len(got) != 2 {
+			t.Fatalf("box chose %v, want the two nodes it touches", got)
+		}
+		before, other := *p.node("video").Position, *p.node("cut").Position
+		drag(media.X+media.W/2, media.Y+12, 30, 40)
+		after, moved := *p.node("video").Position, *p.node("cut").Position
+		near := func(a, b float32) bool { return a-b < .01 && b-a < .01 }
+		if after == before || !near(moved.X-other.X, after.X-before.X) || !near(moved.Y-other.Y, after.Y-before.Y) {
+			t.Fatal("chosen nodes did not move together", before, after, other, moved)
+		}
+		p.canvas.Tool = nodegraph.Pan
+		p.canvas.Select(-1)
+		zoom := p.canvas.Zoom()
+		drag(x0, y0, 60, 30)
+		if len(p.canvas.Selected()) != 0 || p.canvas.Zoom() != zoom || *p.node("video").Position != after {
+			t.Fatal("the hand tool chose nodes or moved them", p.canvas.Selected())
+		}
+		captureRedesign(t, tt, "node-canvas-selection")
+	})
 }
 
 func TestStudioEditingGestures(t *testing.T) {

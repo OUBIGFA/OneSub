@@ -109,14 +109,16 @@ func TestModelManagerShowsStructuredDetailsAndInlineFolder(t *testing.T) {
 						insideRedesign(t, tt, locales.ModelManageTitle(), locales.ModelCatalog(), locales.ModelFiles(), "1.58 GB", locales.ModelLangShortQwen(), locales.A11yModelFolder(), locales.A11yModelChooseFolder(), locales.ModelDownload(), locales.ActionClose())
 						var folder ui.Rect
 						var okFolder bool
+						// The folder is the path row of that name, taller than
+						// its field caption.
 						for _, node := range tt.AccessAll() {
-							if node.Role == ui.RoleTextField && node.Name == locales.A11yModelFolder() {
+							if node.Name == locales.A11yModelFolder() && node.Bounds.H > folder.H {
 								folder, okFolder = node.Bounds, true
-								break
 							}
 						}
 						choose, okChoose := tt.Find(locales.A11yModelChooseFolder())
-						if !okFolder || !okChoose || choose.X < folder.X+folder.W || choose.Y+choose.H < folder.Y || folder.Y+folder.H < choose.Y {
+						// The choose action ends the path row, on its line.
+						if !okFolder || !okChoose || choose.X < folder.X+folder.W/2 || choose.X+choose.W > folder.X+folder.W+1 || choose.Y+choose.H < folder.Y || folder.Y+folder.H < choose.Y {
 							t.Fatalf("choose folder is not inline beside path: folder=%v choose=%v", folder, choose)
 						}
 						if !tt.HasText("model.safetensors") || !tt.HasText(locales.ModelLangShortQwen()) {

@@ -204,14 +204,14 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 	frame := time.Second / programFPS
 	look := studioColors(c)
 	t := c.Theme()
-	ui.Column(c).Shrink(0).Padding(em(c, 8), em(c, 16), em(c, 10), em(c, 16)).Gap(em(c, 6)).Background(look.panel).InsetShadow(0, 1, 0, 0, look.hairline).Label(locales.A11yPlayerControls()).Children(func() {
+	ui.Column(c).Shrink(0).Padding(em(c, 10), em(c, 16), em(c, 12), em(c, 16)).Gap(em(c, 8)).Background(look.panel).Label(locales.A11yPlayerControls()).Children(func() {
 		at := pos.Seconds()
 		lobeSlider(c, &at, 0, max(.001, length.Seconds())).FillWidth().Label(locales.PlayerPosition()).Disabled(disabled).OnChange(func() { seek(time.Duration(at * float64(time.Second))) })
 		ui.Grid(c).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			clock := stamp(pos.Seconds())
 			if width >= em(c, 560) {
 				ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).MinWidth(0).JustifySelf(ui.Start).Children(func() {
-					ui.Text(c, clock).Font("monospace").FontSize(em(c, 16)).FontFeatures("tnum").FontWeight(600).TextColor(t.Text).NoWrap()
+					ui.Text(c, clock).Font("monospace").FontSize(em(c, 20)).FontFeatures("tnum").FontWeight(700).TextColor(t.Text).NoWrap()
 					ui.Text(c, "/").Font("monospace").FontSize(em(c, captionSize)).TextColor(t.TextMuted.Alpha(0.75)).NoWrap()
 					ui.Text(c, stamp(length.Seconds())).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.85)).NoWrap()
 				})
@@ -225,7 +225,7 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 				if playing {
 					label, glyph = locales.PlayerPause(), "pause"
 				}
-				playBtn := toolIcon(c, label, glyph).Size(em(c, 36), em(c, 36)).Radius(em(c, 18)).Tooltip(tooltipWithShortcut(label, "Space")).Disabled(disabled).OnClick(toggle)
+				playBtn := toolIcon(c, label, glyph).Size(em(c, 40), em(c, 40)).Radius(em(c, 20)).Tooltip(tooltipWithShortcut(label, "Space")).Disabled(disabled).OnClick(toggle)
 				if !c.Preferences().HighContrast {
 					bg := t.SurfaceHover
 					ink := t.Text

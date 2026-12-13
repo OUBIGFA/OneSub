@@ -21,9 +21,10 @@ func TestWorkbenchHidesOnlyDividersBetweenPanels(t *testing.T) {
 		style, _ := tt.Find(locales.A11yStylePanel())
 		workflow, _ := tt.Find(locales.A11yWorkflowColumn())
 		controls, _ := tt.Find(locales.A11yPlayerControls())
-		canvas, panel, ruleColor := ui.Hex("#F4F4F6"), ui.Hex("#FFFFFF"), ui.Hex("#E5E5EA")
+		// The window's chrome shows in the gutters between the panels.
+		canvas, panel, ruleColor := ui.Hex("#E8E8EC"), ui.Hex("#FFFFFF"), ui.Hex("#E8E8EC")
 		if dark {
-			canvas, panel, ruleColor = ui.Hex("#0D0D0F"), ui.Hex("#121215"), ui.Hex("#232329")
+			canvas, panel, ruleColor = ui.Hex("#060607"), ui.Hex("#161618"), ui.Hex("#060607")
 		}
 		pixel := func(x, y float32, want ui.Color) {
 			t.Helper()
@@ -45,8 +46,8 @@ func TestWorkbenchHidesOnlyDividersBetweenPanels(t *testing.T) {
 		if rule == next && rule.R == panel.R && rule.G == panel.G && rule.B == panel.B {
 			t.Fatal("the internal editor divider disappeared", dark, rule)
 		}
-		// At rest, all four boundaries between the five main panels show a clean
-		// 1px hairline. Hovering any boundary reveals a centered grip icon.
+		// At rest, all four boundaries between the five main panels are the
+		// same dark gutter. Hovering any boundary reveals a centered grip icon.
 		_ = canvas
 		paneCenterY := (player.Y + style.Y + style.H) / 2
 		gaps := []struct {
@@ -56,10 +57,10 @@ func TestWorkbenchHidesOnlyDividersBetweenPanels(t *testing.T) {
 			centerX, centerY float32
 			offCenterX, offY float32
 		}{
-			{"player-middle", false, player.X + player.W + workbenchInset + .5, player.Y + player.H/2, player.X + player.W + workbenchInset + .5, paneCenterY, player.X + player.W + workbenchInset + .5, player.Y + 24},
-			{"player-style", true, player.X + 24, style.Y - workbenchInset - .5, player.X + player.W/2, style.Y - workbenchInset - .5, player.X + 24, style.Y - workbenchInset - .5},
-			{"middle-workflow", false, workflow.X - workbenchInset - .5, workflow.Y + 24, workflow.X - workbenchInset - .5, paneCenterY, workflow.X - workbenchInset - .5, workflow.Y + 24},
-			{"subtitles-editor", true, editor.X + 24, editor.Y - workbenchInset - .5, editor.X + editor.W/2, editor.Y - workbenchInset - .5, editor.X + 24, editor.Y - workbenchInset - .5},
+			{"player-middle", false, player.X + player.W + workbenchInset + panelGap/2, player.Y + player.H/2, player.X + player.W + workbenchInset + panelGap/2, paneCenterY, player.X + player.W + workbenchInset + panelGap/2, player.Y + 24},
+			{"player-style", true, player.X + 24, style.Y - workbenchInset - panelGap/2, player.X + player.W/2, style.Y - workbenchInset - panelGap/2, player.X + 24, style.Y - workbenchInset - panelGap/2},
+			{"middle-workflow", false, workflow.X - workbenchInset - panelGap/2, workflow.Y + 24, workflow.X - workbenchInset - panelGap/2, paneCenterY, workflow.X - workbenchInset - panelGap/2, workflow.Y + 24},
+			{"subtitles-editor", true, editor.X + 24, editor.Y - workbenchInset - panelGap/2, editor.X + editor.W/2, editor.Y - workbenchInset - panelGap/2, editor.X + 24, editor.Y - workbenchInset - panelGap/2},
 		}
 		hasGrip := func(cx, cy float32, vertical bool) bool {
 			img := tt.Image()
@@ -176,13 +177,13 @@ func TestLobePaletteKeepsBlueAndTextScaling(t *testing.T) {
 			}
 			base.Font, base.FontSize = "system-test-font", 14*scale
 			got, _ := studioTheme(&base, false)
-			bg, ink, secondary := ui.Hex("#F4F4F6"), ui.Hex("#141418"), ui.Hex("#686873")
-			surface, border := ui.Hex("#F2F2F5"), ui.Hex("#D4D4DC")
+			bg, ink, secondary := ui.Hex("#F2F2F5"), ui.Hex("#141418"), ui.Hex("#666671")
+			surface, border := ui.Hex("#F0F0F3"), ui.Hex("#D6D6DD")
 			blue := ui.LightTheme()
 			accent, hover, pressed, accentText := blue.Accent, blue.AccentHover, blue.AccentPressed, blue.AccentText
 			if dark {
-				bg, ink, secondary = ui.Hex("#0D0D0F"), ui.Hex("#F4F4F6"), ui.Hex("#8C8C96")
-				surface, border = ui.Hex("#1E1E24"), ui.Hex("#2A2A32")
+				bg, ink, secondary = ui.Hex("#0B0B0C"), ui.Hex("#F2F2F3"), ui.Hex("#8E8E96")
+				surface, border = ui.Hex("#232326"), ui.Hex("#2E2E33")
 			}
 			if got.Background != bg || got.Surface != surface || got.Border != border || got.Radius != 8 || got.Text != ink || got.TextMuted != secondary {
 				t.Fatalf("not the studio palette: dark=%v %+v", dark, got)
@@ -212,9 +213,9 @@ func TestLobeSurfaceRoles(t *testing.T) {
 		tt.SetDark(dark)
 		tt.Frame()
 		blue := ui.LightTheme().Accent
-		frame, panel, well, hairline, selected, rowSelected := ui.Hex("#F4F4F6"), ui.Hex("#FFFFFF"), ui.Hex("#F5F5F7"), ui.Hex("#E5E5EA"), blue.Alpha(0.10), ui.Hex("#EAF2FF")
+		frame, panel, well, hairline, selected, rowSelected := ui.Hex("#E8E8EC"), ui.Hex("#FFFFFF"), ui.Hex("#F4F4F6"), ui.Hex("#E6E6EB"), blue.Alpha(0.10), ui.Hex("#EAF2FF")
 		if dark {
-			frame, panel, well, hairline, selected, rowSelected = ui.Hex("#0D0D0F"), ui.Hex("#121215"), ui.Hex("#17171B"), ui.Hex("#232329"), blue.Alpha(0.16), ui.Hex("#1A2538")
+			frame, panel, well, hairline, selected, rowSelected = ui.Hex("#060607"), ui.Hex("#161618"), ui.Hex("#1C1C1F"), ui.Hex("#242427"), blue.Alpha(0.18), ui.Hex("#1A2538")
 		}
 		if look.chrome != frame || look.panel != panel || look.well != well || look.hairline != hairline || look.selected != selected || look.rowSelected != rowSelected {
 			t.Fatal("the neutral canvas, shared panel surface or selection changed", look)

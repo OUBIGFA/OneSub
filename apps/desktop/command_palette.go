@@ -462,7 +462,7 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 			}
 		}
 
-		ui.Column(c).Grow(1).MinHeight(0).Background(look.well).Border(1, look.hairline).Radius(em(c, 8)).Padding(em(c, 4)).Clip().Children(func() {
+		ui.Column(c).Grow(1).MinHeight(0).Background(look.well).Radius(em(c, 8)).Padding(em(c, 4)).Clip().Children(func() {
 			if len(filtered) == 0 {
 				ui.Column(c).Fill().Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() {
 					ui.Icon(c, icons["text-search"]).Size(em(c, 28), em(c, 28)).TextColor(t.TextMuted)

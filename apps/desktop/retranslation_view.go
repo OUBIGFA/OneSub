@@ -510,7 +510,7 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 					}
 					return muted(c, value)
 				}
-				ui.Column(c).Grow(1).MinHeight(0).Background(modalInsetSurface(c)).Border(1, studioColors(c).hairline).Radius(em(c, 8)).Clip().Children(func() {
+				ui.Column(c).Grow(1).MinHeight(0).Background(modalInsetSurface(c)).Radius(em(c, 10)).Padding(em(c, 6)).Clip().Children(func() {
 					var list ui.Element
 					ui.Themed(c, &listTheme).Grow(1).MinWidth(0).MinHeight(0).Background(ui.Transparent).Children(func() {
 						list = ui.List(c, &r.list, len(rows), func(i int) {
@@ -610,7 +610,7 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 			if note != "" {
 				// Reuse the diagnostic reader so new messages open at the start,
 				// retain padding, and remain selectable without moving the actions.
-				ui.Column(c).Height(em(c, 64)).Shrink(0).Padding(em(c, 12)).Background(modalInsetSurface(c)).Border(1, studioColors(c).hairline).Radius(em(c, 8)).Children(func() {
+				ui.Column(c).Height(em(c, 64)).Shrink(0).Padding(em(c, 12)).Background(modalInsetSurface(c)).Radius(em(c, 8)).Children(func() {
 					// The outer padding stays clear even while the text scrolls.
 					status := reviewReadOnlyText(c, locales.RetranslateChecks(), note).Padding(0).FontSize(em(c, captionSize)).LineHeight(1.45).TextColor(c.Theme().TextMuted)
 					if stale || r.errorText != "" {

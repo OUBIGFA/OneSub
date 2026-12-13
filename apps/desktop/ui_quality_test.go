@@ -85,7 +85,9 @@ func TestCompactWorkbenchKeepsSubtitlesReadable(t *testing.T) {
 						t.Fatalf("toolbar displaced subtitle content: %v", list)
 					}
 					text, ok := tt.Find("Read the subtitle")
-					if !ok || text.W < 110*scale || text.Y+text.H > list.Y+list.H {
+					// The list's 8 DIP row inset costs the text column 16 DIP;
+					// the cue still reads in place, without scrolling sideways.
+					if !ok || text.W < 96*scale || text.X+text.W > list.X+list.W || text.Y+text.H > list.Y+list.H {
 						t.Fatalf("subtitle requires horizontal scrolling to read: %v, list %v", text, list)
 					}
 					for _, label := range []string{locales.ListColumnStart() + " / " + locales.ListColumnEnd(), locales.ListColumnText()} {

@@ -37,7 +37,6 @@ func (a *NativeApp) translationSettingsView(c *ui.Context) {
 			lobeButton(c, locales.TranslationAddProvider()).OnClick(func() { a.addProvider(); a.providerSettingsTab = 1 })
 			lobeQuietButton(c, locales.TranslationDeleteProvider()).Disabled(a.settings.Provider() == nil).OnClick(func() { a.providerDelete = true })
 		})
-		separator(c)
 		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Children(func() {
 			lobeTabs(c, &a.providerSettingsTab, locales.TranslationModels(), locales.TranslationService()).OnChange(a.commitProviderModelInput)
 			ui.Spacer(c)
@@ -216,7 +215,7 @@ func (a *NativeApp) toggleProviderKey() {
 // Language rules are independent of service credentials. Giving them their own
 // settings page leaves room to actually edit a glossary without crowding keys.
 func (a *NativeApp) translationRulesView(c *ui.Context) {
-	settingsGroup(c, locales.SettingsTranslationRules(), func() {
+	settingsSoleGroup(c, locales.SettingsTranslationRules(), func() {
 		settingsSurface(c, func() {
 			designFieldError(c, locales.TranslationStyle(), a.profilesError, func() ui.Element {
 				var sel ui.Element

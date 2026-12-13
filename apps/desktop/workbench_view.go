@@ -19,15 +19,15 @@ func (a *NativeApp) translationWorkspace(c *ui.Context, look studio) {
 	// The split percentage and viewport are known in this frame; the list
 	// can choose its compact controls without measuring an earlier layout.
 	insets := em(c, 2*workbenchInset)
-	subtitleWidth := ((width-1)*(100-x)/100-1)*editor/100 - insets
-	paneHeight := height - em(c, toolbarSize+statusBarSize) - workspaceBarHeight(c) - 3
+	subtitleWidth := ((width-panelGap)*(100-x)/100-panelGap)*editor/100 - insets
+	paneHeight := height - em(c, toolbarSize+statusBarSize) - workspaceBarHeight(c) - 2*panelGap
 	// Three independent columns: preview/style, subtitles/editor, workflow.
 	// Native splitters retain pointer, keyboard and same-frame layout.
 	panelSplit(c, false, &x, func() {
 		panelSplit(c, true, &y, func() {
-			workbenchPanel(c, look, func() { a.playerViewAtWidth(c, (width-1)*x/100-insets) })
+			workbenchPanel(c, look, func() { a.playerViewAtWidth(c, (width-panelGap)*x/100-insets) })
 		}, func() {
-			workbenchPanel(c, look, func() { a.stylePanelAtSize(c, (width-1)*x/100-insets, paneHeight*(100-y)/100-insets) })
+			workbenchPanel(c, look, func() { a.stylePanelAtSize(c, (width-panelGap)*x/100-insets, paneHeight*(100-y)/100-insets) })
 		}, func() {
 			previous := a.splitY
 			a.settings.StylePanelCollapsed = false
@@ -95,13 +95,12 @@ func (a *NativeApp) view(c *ui.Context) {
 			}
 		}
 		a.topBar(c, look)
-		separator(c).Height(1).Shrink(0)
+		ui.Box(c).Height(panelGap).Shrink(0)
 		if a.studioPage == 0 {
 			a.translationWorkspace(c, look)
 		} else {
 			a.productionView(c, look)
 		}
-		separator(c).Height(1).Shrink(0)
 		a.statusBar(c, look)
 		a.workspaceBar(c, look)
 	})
@@ -288,9 +287,9 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 	player, top, subtitles, editor = a.splitX, a.splitY, a.subtitleSplit, a.editorSplit
 	width, height := c.Size()
 	toolbar := em(c, toolbarSize)
-	// Two horizontal rules and the split's own one-DIP line are not part
+	// The gutter below the toolbar and the split's own gutter are not part
 	// of either pane. Include them instead of leaving a phantom scrollbar.
-	height -= toolbar + em(c, statusBarSize) + workspaceBarHeight(c) + 3
+	height -= toolbar + em(c, statusBarSize) + workspaceBarHeight(c) + 2*panelGap
 	keep := func(percent *float32, room, first, second float32) {
 		// Nested percentage conversion can lose a fraction of a pixel at
 		// an exact minimum. Keep the bound instead of reverting to the ratio.
@@ -317,10 +316,10 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 	if a.playerCodec != nil {
 		playerFloor = em(c, 324) + insets
 	}
-	listMinimum := min(em(c, 356)+insets, max(em(c, 160)+insets, width-2-playerFloor-workflowMinimum))
-	otherMinimum := listMinimum + workflowMinimum + 1
-	playerMinimum := min(em(c, 700)+insets, max(playerFloor, width-1-otherMinimum))
-	keep(&player, width-1, playerMinimum, otherMinimum)
+	listMinimum := min(em(c, 356)+insets, max(em(c, 160)+insets, width-2*panelGap-playerFloor-workflowMinimum))
+	otherMinimum := listMinimum + workflowMinimum + panelGap
+	playerMinimum := min(em(c, 700)+insets, max(playerFloor, width-panelGap-otherMinimum))
+	keep(&player, width-panelGap, playerMinimum, otherMinimum)
 	// Content must scroll inside a deliberately shortened pane, never
 	// override a user's drag with its measured natural height.
 	// Inspectors can fold to their native title bar and its separator.
@@ -352,7 +351,7 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 	if a.settings.EditorPanelCollapsed {
 		subtitles = foldedTop
 	}
-	keep(&editor, (width-1)*(100-player)/100-1, listMinimum, workflowMinimum)
+	keep(&editor, (width-panelGap)*(100-player)/100-panelGap, listMinimum, workflowMinimum)
 	return
 }
 
@@ -528,7 +527,7 @@ func (a *NativeApp) workspaceBar(c *ui.Context, look studio) {
 	tabPadY := em(c, 4)
 	tabGap := em(c, 4)
 	width := min(em(c, 96), (w-em(c, 16)-tabGap*float32(len(items)-1))/float32(len(items)))
-	ui.Row(c).FillWidth().Height(height).Shrink(0).Padding(tabPadY, em(c, 8)).Justify(ui.Center).AlignItems(ui.Center).Background(look.panel).InsetShadow(0, 1, 0, 0, look.hairline).Children(func() {
+	ui.Row(c).FillWidth().Height(height).Shrink(0).Padding(tabPadY, em(c, 8)).Justify(ui.Center).AlignItems(ui.Center).Background(look.chrome).Children(func() {
 		tabs := ui.TabsBase(c, &a.studioPage, len(items))
 		tabs.List.Gap(tabGap).AlignItems(ui.Center).Label(locales.StudioWorkspace()).Children(func() {
 			for i, item := range items {

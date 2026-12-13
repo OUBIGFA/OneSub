@@ -50,9 +50,9 @@ func (a *NativeApp) batchRecognitionView(c *ui.Context) {
 			done, failed := a.batchCounts()
 			metaPill(c, locales.BatchProgress(strconv.Itoa(done+failed), strconv.Itoa(len(a.batchItems))), pillNeutral)
 		})
-		area := ui.Column(c).Grow(1).MinHeight(0).Background(studioColors(c).well).Border(1, studioColors(c).hairline).Radius(em(c, 8)).Clip().Label(locales.BatchDropArea())
+		area := ui.Column(c).Grow(1).MinHeight(0).Background(studioColors(c).well).Radius(em(c, 10)).Padding(em(c, 4)).Clip().Label(locales.BatchDropArea())
 		if area.FileDragOver() && !a.busy {
-			area.BorderColor(c.Theme().Accent).Background(c.Theme().SurfaceHover)
+			area.Border(1, c.Theme().Accent).Background(c.Theme().SurfaceHover)
 		}
 		area.Children(func() {
 			if len(a.batchItems) == 0 {

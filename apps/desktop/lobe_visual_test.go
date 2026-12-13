@@ -30,7 +30,7 @@ func TestLobeVisualAudit(t *testing.T) {
 				t.Run(language+"/"+page, func(t *testing.T) {
 					a := withStyleCatalog(t)
 					switch page {
-					case "workbench":
+					case "workbench", "studio-voice":
 						// A subtitle-only document exercises the filename, both text
 						// tracks, the selection and an empty monitor in the same frame.
 						a.snapshot.Manifest.SubtitlePath = "Morning walk.srt"
@@ -50,6 +50,12 @@ func TestLobeVisualAudit(t *testing.T) {
 						}
 						a.subtitleTab, a.selected = 1, 2
 						a.loadDraft()
+						if page == "studio-voice" {
+							// The voice desk edits the selected line in place.
+							a.studioPage = 2
+							a.initProduction()
+							a.production.line = 1
+						}
 					case "translate":
 						a.workflowTab = 1
 					case "queue":
@@ -72,9 +78,6 @@ func TestLobeVisualAudit(t *testing.T) {
 							a.production.edit.Fit(1200, 11*time.Second)
 							a.production.edit.ZoomBy(0.15, a.production.playhead)
 						}
-					case "studio-voice":
-						a.studioPage = 2
-						a.initProduction()
 					case "studio-nodes":
 						a.studioPage = 3
 						a.initProduction()

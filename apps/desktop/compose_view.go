@@ -116,7 +116,6 @@ func (a *NativeApp) composeView(c *ui.Context) {
 				fields[2]()
 			})
 		})
-		separator(c)
 		dialogSection(c, locales.ComposeEncodingGroup(), func() { infoHint(c, encodingTip) }, func() {
 			designField(c, locales.ComposeMode(), func() ui.Element {
 				return idSelect(c, &a.settings.ComposeMode, modes).Label(locales.ComposeMode()).OnChange(a.saveSettings)
@@ -130,6 +129,10 @@ func (a *NativeApp) composeView(c *ui.Context) {
 				})
 			})
 		})
+		a.outputDestination(c)
+		// Problems that block the export sit last, beside the action they
+		// block; their reserved room is spare space at rest, not a hole
+		// between groups.
 		if len(potentialIssues) > 0 {
 			selected := 0
 			if len(issues) > 0 {
@@ -139,8 +142,6 @@ func (a *NativeApp) composeView(c *ui.Context) {
 		} else {
 			normalNote()
 		}
-		separator(c)
-		a.outputDestination(c)
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.composeOpen = false })
 		lobeButton(c, locales.ComposeSample()).Disabled(outputErr != nil).OnClick(func() { a.composeOpen = false; a.startCompose(true) })
@@ -148,13 +149,21 @@ func (a *NativeApp) composeView(c *ui.Context) {
 	})
 }
 
+// outputDestination reads in one direction: the heading, the folder in use
+// as the row's primary text with its commands, then the per-export prompt
+// as a switch row.
 func (a *NativeApp) outputDestination(c *ui.Context) {
-	ui.Column(c).Role(ui.RoleGroup).Label(locales.RecognitionDirectory()).Gap(em(c, 12)).Children(func() {
-		ui.Row(c).Wrap().Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
-			designHeading(c, locales.RecognitionDirectory(), groupHeadingSize, 2).Grow(1).MinWidth(0)
-			lobeCheckbox(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings)
-		})
-		folderControls(c, a.settings.OutputDir, locales.RecognitionBesideMedia(), a.busy, a.pickComposeDir, func() { a.settings.OutputDir = ""; a.saveSettings() })
+	// A short window keeps the whole form in view: the prompt moves to the
+	// end of the heading row instead of taking a row of its own.
+	var action func()
+	if _, h := c.Size(); h < em(c, 760) {
+		action = func() { inlineSwitch(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings) }
+	}
+	dialogSection(c, locales.RecognitionDirectory(), action, func() {
+		pathRow(c, a.settings.OutputDir, locales.RecognitionBesideMedia(), a.busy, false, a.pickComposeDir, func() { a.settings.OutputDir = ""; a.saveSettings() })
+		if action == nil {
+			preferenceSwitch(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings)
+		}
 	})
 }
 

@@ -86,13 +86,13 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 	disabled := !a.playbackAvailable()
 	look := studioColors(c)
 	t := c.Theme()
-	ui.Column(c).Padding(em(c, 8), em(c, 16), em(c, 10), em(c, 16)).Gap(em(c, 6)).Shrink(0).Background(look.panel).InsetShadow(0, 1, 0, 0, look.hairline).Label(locales.A11yPlayerControls()).Children(func() {
+	ui.Column(c).Padding(em(c, 10), em(c, 16), em(c, 12), em(c, 16)).Gap(em(c, 8)).Shrink(0).Background(look.panel).Label(locales.A11yPlayerControls()).Children(func() {
 		ui.Row(c).Gap(em(c, 10)).AlignItems(ui.Center).Children(func() {
 			posColor := t.TextMuted
 			if a.playbackAvailable() {
 				posColor = t.Text
 			}
-			ui.Text(c, stamp(a.position)).Font("monospace").FontSize(em(c, 14)).FontFeatures("tnum").FontWeight(600).TextColor(posColor).NoWrap().Shrink(0)
+			ui.Text(c, stamp(a.position)).Font("monospace").FontSize(em(c, 17)).FontFeatures("tnum").FontWeight(700).TextColor(posColor).NoWrap().Shrink(0)
 			value := a.position
 			lobeSlider(c, &value, 0, math.Max(a.duration, .001)).Grow(1).MinWidth(0).Label(locales.PlayerPosition()).Disabled(disabled).OnChange(func() { a.seekPlayback(value) })
 			ui.Text(c, stamp(a.duration)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.85)).NoWrap().Shrink(0)
@@ -111,7 +111,7 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 				if !a.paused {
 					label, name = locales.PlayerPause(), "pause"
 				}
-				playBtn := toolIcon(c, label, name).Size(em(c, 36), em(c, 36)).Radius(em(c, 18)).Tooltip(locales.PlayerSpaceShortcut()).Disabled(disabled).OnClick(a.togglePlayback)
+				playBtn := toolIcon(c, label, name).Size(em(c, 40), em(c, 40)).Radius(em(c, 20)).Tooltip(locales.PlayerSpaceShortcut()).Disabled(disabled).OnClick(a.togglePlayback)
 				if !c.Preferences().HighContrast {
 					bg := t.SurfaceHover
 					ink := t.Text

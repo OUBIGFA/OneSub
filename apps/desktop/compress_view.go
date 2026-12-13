@@ -51,7 +51,6 @@ func (a *NativeApp) compressView(c *ui.Context) {
 				encoding.Invisible()
 			}
 		})
-		separator(c)
 		a.outputDestination(c)
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.compressOpen = false })

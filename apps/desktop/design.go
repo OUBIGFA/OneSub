@@ -25,7 +25,8 @@ const (
 	headingSize      = 14 // panel titles and dialog section headings (level 2)
 	titleSize        = 18 // dialog titles (level 1)
 	headerSize       = 42 // common panel navigation/title row
-	workbenchInset   = 0  // seamless lacquer panels separated by 1px hairlines
+	workbenchInset   = 0  // panels sit flush against the dark gutters between them
+	panelGap         = 3  // dark gutter between workspace panels, as GoCut's
 	panelPad         = 16 // balanced breathing room around inspector content
 	iconSize         = 15 // refined linear icon beside 13–14 studio text
 	subtitleSize     = 16.5
@@ -33,13 +34,15 @@ const (
 	controlGap       = 8
 	fieldGap         = 14
 	sectionGap       = 20
+	groupGap         = 28 // between unrelated groups: over twice the 12 inside one
 	formInset        = 20
 )
 
 // studio holds the colors the theme has no field for.
 type studio struct {
-	chrome, panel, well, hairline, selected, rowSelected, warningSoft, dangerSoft ui.Color
-	trackViolet, trackSteel, trackTeal, trackAmber                                ui.Color
+	chrome, panel, stage, lane, well, hairline, selected, rowSelected ui.Color
+	warningSoft, dangerSoft, successSoft, violet                      ui.Color
+	trackViolet, trackSteel, trackTeal, trackAmber                    ui.Color
 }
 
 // Switch foregrounds and surfaces atomically. Lobe's color transitions would
@@ -111,6 +114,24 @@ func primaryPillButton(c *ui.Context, label, name string) ui.Element {
 // middle; the tooltip and the accessible name carry the action.
 func toolIcon(c *ui.Context, label, name string) ui.Element {
 	return lobeAction.ActionIcon(c, icons[name], lobeAction.ActionIconProps{Size: lobeTheme.Middle, IconLabel: locales.A11yIconOf(label)}).Label(label).Tooltip(label).Size(em(c, 32), em(c, 32))
+}
+
+// toolGroup is GoCut's recessed group of icon tools: one quiet well with a
+// hairline edge, its tools flush inside it.
+func toolGroup(c *ui.Context, tools func()) ui.Element {
+	look := studioColors(c)
+	return ui.Row(c).Gap(em(c, 2)).Padding(em(c, 2)).Radius(em(c, 8)).Background(look.stage).Border(1, look.hairline).AlignItems(ui.Center).Shrink(0).Children(tools)
+}
+
+// toolCommand is a labeled quiet toolbar command: icon and short label in
+// the muted ink, the shortcut in its tooltip.
+func toolCommand(c *ui.Context, label, glyph, shortcut string, disabled bool) ui.Element {
+	b := quietIconButton(c, label, glyph).MinHeight(em(c, 30)).Height(em(c, 30)).Padding(0, em(c, 10)).Shrink(0).
+		Tooltip(tooltipWithShortcut(label, shortcut)).Disabled(disabled)
+	if !b.Hovered() && !disabled {
+		b.TextColor(c.Theme().Text.Mix(c.Theme().TextMuted, 0.35))
+	}
+	return b
 }
 
 func tooltipWithShortcut(label, shortcut string) string {
@@ -228,6 +249,18 @@ func preferenceSwitch(c *ui.Context, checked *bool, label string) ui.Element {
 	return control
 }
 
+// inlineSwitch is a switch followed by its label, for a choice that sits
+// among other controls in a row rather than on a settings row of its own.
+func inlineSwitch(c *ui.Context, checked *bool, label string) ui.Element {
+	var control ui.Element
+	ui.Row(c).MinHeight(em(c, 32)).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
+		control = ui.Switch(c, checked)
+		caption := ui.Text(c, label).SingleLine()
+		control.LabelledBy(caption)
+	})
+	return control
+}
+
 func lobeToggle(c *ui.Context, checked *bool, label string) ui.Element {
 	variant := lobeAction.Filled
 	if *checked {
@@ -293,6 +326,8 @@ const (
 	pillAccent
 	pillWarning
 	pillDanger
+	pillSuccess
+	pillViolet
 )
 
 type specPill struct {
@@ -325,6 +360,16 @@ func metaPill(c *ui.Context, text string, tone pillTone) ui.Element {
 		bg, fg, border, weight = look.dangerSoft, t.Danger, t.Danger.Alpha(0.32), 500
 		if highContrast {
 			bg, fg, border = t.Background, t.Danger, t.Danger
+		}
+	case pillSuccess:
+		bg, fg, border, weight = look.successSoft, t.Success, t.Success.Alpha(0.32), 500
+		if highContrast {
+			bg, fg, border = t.Background, t.Success, t.Success
+		}
+	case pillViolet:
+		bg, fg, border, weight = look.violet.Alpha(0.14), look.violet, look.violet.Alpha(0.32), 500
+		if highContrast {
+			bg, fg, border = t.Background, t.Text, t.Border
 		}
 	default:
 		bg, fg, border = t.Surface, t.TextMuted, t.Border
@@ -476,6 +521,11 @@ func fixedDialogShell(c *ui.Context, open *bool, title string, width, height flo
 	look := studioColors(c)
 	t := c.Theme()
 	dialogWidth := min(em(c, width+40), vw-em(c, 40))
+	// Short windows keep the same order with tighter room between groups.
+	between, edge := float32(groupGap), float32(20)
+	if vh < em(c, 760) {
+		between, edge = 16, 14
+	}
 	lobeFeedback.Modal(c, open, lobeFeedback.ModalProps{Width: dialogWidth, NoFooter: true, Instant: true, Panel: func(panel ui.Element) {
 		// The Lobe modal sizes all fields in this frame, without wrapping the
 		// whole form in a scroll view or leaving a dismissing panel mounted.
@@ -491,27 +541,27 @@ func fixedDialogShell(c *ui.Context, open *bool, title string, width, height flo
 		if height > 0 {
 			shell.Height(min(em(c, height+40), vh-em(c, 40)))
 		}
+		// Title, body and actions are told apart by position and room, not
+		// by rules: a dialog draws no line under its title or above its
+		// actions, as GoCut's dialogs do. Groups inside the body are
+		// separated by sectionGap.
 		shell.Children(func() {
-			ui.Row(c).Padding(em(c, 14), em(c, formInset)).Gap(em(c, 16)).AlignItems(ui.Center).Shrink(0).Children(func() {
+			ui.Row(c).Padding(em(c, edge-2), em(c, 14), em(c, 8), em(c, formInset)).Gap(em(c, 16)).AlignItems(ui.Center).Shrink(0).Children(func() {
 				dialogTitle(c, title).Grow(1).MinWidth(0)
 				if showClose {
 					dialogCloseButton(c, func() { *open = false })
 				}
 			})
-			separator(c)
 			content := ui.Column(c).Gap(em(c, fieldGap))
 			if height > 0 {
 				content.Grow(1).MinHeight(0)
 			}
 			if actions != nil {
-				content.Gap(em(c, 12)).Padding(em(c, 16), em(c, formInset))
+				content.Gap(em(c, between)).Padding(em(c, 8), em(c, formInset), em(c, 4), em(c, formInset))
 			}
 			content.Children(body)
 			if actions != nil {
-				separator(c)
-				// Flush surfaces inherit the modal's outer clipping, so their
-				// corners cannot disagree with its border or the divider above.
-				ui.Row(c).Padding(em(c, 12), em(c, formInset)).Gap(em(c, controlGap)).Justify(ui.End).AlignItems(ui.Center).Shrink(0).Background(look.panel).Children(actions)
+				ui.Row(c).Padding(em(c, edge-4), em(c, formInset), em(c, edge), em(c, formInset)).Gap(em(c, controlGap)).Justify(ui.End).AlignItems(ui.Center).Shrink(0).Background(look.panel).Children(actions)
 			}
 		})
 	}}, nil)
@@ -568,14 +618,14 @@ func separator(c *ui.Context) ui.Element {
 	return ui.Divider(c).Background(studioColors(c).hairline)
 }
 
-// Each resizable region is a seamless lacquer pane bounded directly by 1px
-// hairlines with zero floating card gaps.
+// Each resizable region is a flat pane; the window's dark chrome shows in the
+// gutters between panes, which separate them without drawing lines.
 func workbenchPanel(c *ui.Context, look studio, content func()) {
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Clip().Background(look.panel).Children(content)
 }
 
-// Every resizable boundary across all five workspaces shares one 1px hairline
-// divider at rest and reveals a subtle centered grip icon when hovered.
+// Every resizable boundary across all five workspaces is the same dark
+// gutter at rest and reveals a subtle centered grip icon when hovered.
 func splitTheme(c *ui.Context, normal *ui.Theme) ui.Theme {
 	look := studioColors(c)
 	quiet := *normal
@@ -600,7 +650,7 @@ func panelSplit(c *ui.Context, vertical bool, share *float32, first, second, cha
 		}
 	}
 	return ui.Themed(c, &quiet).MinHeight(0).MinWidth(0).Background(ui.Transparent).Children(func() {
-		s := split(c, share, pane(&firstPane, first), pane(&secondPane, second)).Fill().OnChange(changed)
+		s := split(c, share, pane(&firstPane, first), pane(&secondPane, second)).SplitGap(panelGap).Fill().OnChange(changed)
 		if s.Hovered() && !firstPane.Hovered() && !secondPane.Hovered() {
 			indicator := splitGripBox(c, normal, glyph)
 			if vertical {
@@ -641,15 +691,15 @@ func studioSplit(c *ui.Context, vertical, secondSide bool, size *float32, gap, r
 			half := em(c, 8)
 			if vertical {
 				if secondSide {
-					indicator.Bottom(center - half).LeftPercent(50).TranslatePercent(-50, 0)
+					indicator.Bottom(center-half).LeftPercent(50).TranslatePercent(-50, 0)
 				} else {
-					indicator.Top(center - half).LeftPercent(50).TranslatePercent(-50, 0)
+					indicator.Top(center-half).LeftPercent(50).TranslatePercent(-50, 0)
 				}
 			} else {
 				if secondSide {
-					indicator.Right(center - half).TopPercent(50).TranslatePercent(0, -50)
+					indicator.Right(center-half).TopPercent(50).TranslatePercent(0, -50)
 				} else {
-					indicator.Left(center - half).TopPercent(50).TranslatePercent(0, -50)
+					indicator.Left(center-half).TopPercent(50).TranslatePercent(0, -50)
 				}
 			}
 		}
@@ -663,6 +713,33 @@ func splitGripBox(c *ui.Context, normal *ui.Theme, glyph *ui.SVG) ui.Element {
 	}
 	return ui.Box(c).Absolute().IgnoreInput(true).Center().Size(em(c, 16), em(c, 16)).Children(func() {
 		ui.Icon(c, glyph).Size(em(c, 16), em(c, 16)).TextColor(gripColor)
+	})
+}
+
+// inspectorScroll is an inspector's scrolling body without side padding, so
+// each inspectorBlock can draw its full-width dividing hairline.
+func inspectorScroll(c *ui.Context, body func()) {
+	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
+		ui.Column(c).PaddingRight(em(c, 4)).Children(body)
+	})
+}
+
+// inspectorBlock is one GoCut inspector section: a level-3 heading, its
+// rows and controls, generous padding and one full-width hairline below.
+// Blocks, not lines between fields, separate unrelated groups.
+func inspectorBlock(c *ui.Context, title string, action, body func()) ui.Element {
+	look := studioColors(c)
+	return ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Padding(em(c, 18), em(c, panelPad)).Gap(em(c, 12)).
+		InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
+		if title != "" {
+			ui.Row(c).MinWidth(0).MinHeight(em(c, 24)).Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
+				designHeading(c, title, headingSize, 3).Grow(1).MinWidth(0)
+				if action != nil {
+					action()
+				}
+			})
+		}
+		body()
 	})
 }
 
@@ -729,16 +806,16 @@ func formSection(c *ui.Context, title string, level int, action, fields func()) 
 // dialogSection renders a flat modal group led by a Level-2 heading, keeping
 // clean spacing without nested card boxes.
 func dialogSection(c *ui.Context, title string, action, fields func()) ui.Element {
-	return ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, 8)).Children(func() {
+	return ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, 10)).Children(func() {
 		// Reserve one capsule/infoHint height so toggling an optional section
 		// hint never shifts dialog geometry.
 		ui.Row(c).MinWidth(0).MinHeight(em(c, 24)).Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
-			designHeading(c, title, groupHeadingSize, 2).Grow(1).MinWidth(0)
+			designHeading(c, title, headingSize, 2).Grow(1).MinWidth(0)
 			if action != nil {
 				action()
 			}
 		})
-		ui.Column(c).MinWidth(0).Gap(em(c, 8)).Children(fields)
+		ui.Column(c).MinWidth(0).Gap(em(c, 12)).Children(fields)
 	})
 }
 
@@ -761,16 +838,17 @@ func designFieldError(c *ui.Context, label, errText string, content func() ui.El
 	})
 }
 
-// settingsSurface groups related controls flat on the unified Settings surface
-// without card boxes or contrasting containers.
+// settingsSurface holds one group's controls on a single recessed surface:
+// the surface, not lines, tells which controls belong together. Surfaces
+// are never nested.
 func settingsSurface(c *ui.Context, content func()) ui.Element {
-	return ui.Column(c).MinWidth(0).Gap(em(c, 12)).Children(content)
+	return ui.Column(c).MinWidth(0).Gap(em(c, 16)).Padding(em(c, 16)).Radius(em(c, 10)).Background(studioColors(c).well).Children(content)
 }
 
-// settingsListSurface lays out horizontal key-value setting rows with hairline
-// dividers directly on the unified Settings surface (no card box).
+// settingsListSurface is settingsSurface for label and control rows, which
+// hairlines inside the surface divide.
 func settingsListSurface(c *ui.Context, content func()) ui.Element {
-	return ui.Column(c).MinWidth(0).Children(content)
+	return ui.Column(c).MinWidth(0).Padding(em(c, 2), em(c, 16)).Radius(em(c, 10)).Background(studioColors(c).well).Children(content)
 }
 
 // modalInsetSurface gives recessed list, code and detail containers inside

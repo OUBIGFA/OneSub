@@ -21,10 +21,10 @@ func studioTheme(base *ui.Theme, highContrast bool) (ui.Theme, studio) {
 	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = blue.Accent, blue.AccentHover, blue.AccentPressed, blue.AccentText
 	t.Selection, t.Focus = blue.Selection, blue.Focus
 	if base.Dark {
-		t.Background = ui.Hex("#0D0D0F")
-		t.Text, t.TextMuted = ui.Hex("#F4F4F6"), ui.Hex("#8C8C96")
-		t.Surface, t.SurfaceHover, t.SurfacePressed = ui.Hex("#1E1E24"), ui.Hex("#282830"), ui.Hex("#33333D")
-		t.Border = ui.Hex("#2A2A32")
+		t.Background = ui.Hex("#0B0B0C")
+		t.Text, t.TextMuted = ui.Hex("#F2F2F3"), ui.Hex("#8E8E96")
+		t.Surface, t.SurfaceHover, t.SurfacePressed = ui.Hex("#232326"), ui.Hex("#2D2D31"), ui.Hex("#38383D")
+		t.Border = ui.Hex("#2E2E33")
 		t.Danger = ui.Hex("#FF6B6B")
 		t.Warning = ui.Hex("#FFB84D")
 		t.Success = ui.Hex("#2FD1B0")
@@ -41,10 +41,10 @@ func studioTheme(base *ui.Theme, highContrast bool) (ui.Theme, studio) {
 			Active:     ui.Hex("#6C6C7A"),
 		}
 	} else {
-		t.Background = ui.Hex("#F4F4F6")
-		t.Text, t.TextMuted = ui.Hex("#141418"), ui.Hex("#686873")
-		t.Surface, t.SurfaceHover, t.SurfacePressed = ui.Hex("#F2F2F5"), ui.Hex("#E8E8EE"), ui.Hex("#DCDCE4")
-		t.Border = ui.Hex("#D4D4DC")
+		t.Background = ui.Hex("#F2F2F5")
+		t.Text, t.TextMuted = ui.Hex("#141418"), ui.Hex("#666671")
+		t.Surface, t.SurfaceHover, t.SurfacePressed = ui.Hex("#F0F0F3"), ui.Hex("#E7E7EC"), ui.Hex("#DBDBE2")
+		t.Border = ui.Hex("#D6D6DD")
 		t.Danger = ui.Hex("#C62828")
 		t.Warning = ui.Hex("#9A5800")
 		t.Success = ui.Hex("#0F766E")
@@ -90,9 +90,13 @@ func studioColors(c *ui.Context) studio {
 
 func surfaceColors(t *ui.Theme, highContrast bool) studio {
 	look := studio{
-		chrome: ui.Hex("#F4F4F6"), panel: ui.Hex("#FFFFFF"),
-		well:        ui.Hex("#F5F5F7"),
-		hairline:    ui.Hex("#E5E5EA"),
+		chrome: ui.Hex("#E8E8EC"), panel: ui.Hex("#FFFFFF"),
+		stage:       ui.Hex("#F2F2F5"),
+		lane:        ui.Hex("#F7F7F9"),
+		well:        ui.Hex("#F4F4F6"),
+		hairline:    ui.Hex("#E6E6EB"),
+		successSoft: t.Success.Alpha(0.12),
+		violet:      ui.Hex("#6D4FD8"),
 		selected:    t.Accent.Alpha(0.10),
 		rowSelected: ui.Hex("#EAF2FF"),
 		warningSoft: t.Warning.Alpha(0.12),
@@ -103,11 +107,14 @@ func surfaceColors(t *ui.Theme, highContrast bool) studio {
 		trackAmber:  ui.Hex("#B8701A"),
 	}
 	if t.Dark {
-		look.chrome, look.panel = ui.Hex("#0D0D0F"), ui.Hex("#121215")
-		look.well = ui.Hex("#17171B")
-		look.hairline = ui.Hex("#232329")
-		look.selected = t.Accent.Alpha(0.16)
+		look.chrome, look.panel = ui.Hex("#060607"), ui.Hex("#161618")
+		look.stage, look.lane = ui.Hex("#0B0B0C"), ui.Hex("#0F0F11")
+		look.well = ui.Hex("#1C1C1F")
+		look.hairline = ui.Hex("#242427")
+		look.selected = t.Accent.Alpha(0.18)
 		look.rowSelected = ui.Hex("#1A2538")
+		look.successSoft = t.Success.Alpha(0.16)
+		look.violet = ui.Hex("#A48BFF")
 		look.warningSoft = t.Warning.Alpha(0.16)
 		look.dangerSoft = t.Danger.Alpha(0.16)
 		look.trackViolet = ui.Hex("#5B4BB7")
@@ -117,6 +124,7 @@ func surfaceColors(t *ui.Theme, highContrast bool) studio {
 	}
 	if highContrast {
 		look.chrome, look.panel, look.well, look.hairline = t.Background, t.Background, t.Background, t.Border
+		look.stage, look.lane, look.successSoft, look.violet = t.Background, t.Background, t.Background, t.Text
 		look.rowSelected = t.SurfaceHover
 		look.warningSoft, look.dangerSoft = t.Background, t.Background
 	}

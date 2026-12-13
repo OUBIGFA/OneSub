@@ -93,7 +93,7 @@ func (a *NativeApp) translationFindingsView(c *ui.Context, candidate *translatio
 			})
 			a.translationIssueList.Selected = &selected
 			a.translationIssueList.Key = func(i int) any { return findings[i].index }
-			ui.Column(c).Grow(1).MinHeight(0).Background(modalInsetSurface(c)).Border(1, studioColors(c).hairline).Radius(em(c, 8)).Clip().Children(func() {
+			ui.Column(c).Grow(1).MinHeight(0).Background(modalInsetSurface(c)).Radius(em(c, 8)).Clip().Children(func() {
 				table := subtitleTable(c, &a.translationIssueList, []ui.TableColumn{
 					{Title: locales.ReviewSeverity(), Width: em(c, 88), Fixed: true},
 					{Title: locales.ReviewMessage(), Fixed: true},

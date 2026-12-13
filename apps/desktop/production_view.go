@@ -55,6 +55,7 @@ type productionState struct {
 	audition               *nativePlayer
 	lines                  []subtitle.Cue
 	linesNode              string
+	voiceMonitor           float32
 }
 
 var nodeKinds = []string{"media", "subtitles", "transcribe", "translate", "edit", "autocut", "project", "speak", "dub", "mix", "soundtrack", "compose", "story", "overlay", "sequence"}
@@ -71,7 +72,7 @@ func kindLabel(kind string) string {
 
 func (p *productionState) selectNode(id string) {
 	p.selected = id
-	p.canvas.Select(slices.IndexFunc(p.graph.Nodes, func(n flowNode) bool { return n.ID == id }))
+	p.canvas.Focus(slices.IndexFunc(p.graph.Nodes, func(n flowNode) bool { return n.ID == id }))
 	p.input = ""
 }
 
@@ -149,16 +150,14 @@ func (a *NativeApp) initProduction() {
 	p.selectNode("cut")
 }
 
-func (a *NativeApp) studioPath(c *ui.Context, path *string, folder bool) {
+// studioPath edits a node's source file, typed or picked.
+func (a *NativeApp) studioPath(c *ui.Context, path *string) {
 	label, choose := locales.StudioSource(), locales.StudioPick()
-	if folder {
-		label, choose = locales.StudioFolder(), locales.RecognitionChooseFolder()
-	}
 	ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 		lobeTextInput(c, path).Label(label).Placeholder(label).MinWidth(0).Grow(1).Disabled(a.busy)
 		toolIcon(c, choose, "folder-open").Disabled(a.busy).OnClick(func() {
 			a.run(choose, func(context.Context) (func(), error) {
-				paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: choose, Directory: folder})
+				paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: choose})
 				if err != nil || len(paths) == 0 {
 					return nil, err
 				}
@@ -195,7 +194,7 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 		})
 		return
 	case "media", "subtitles":
-		a.studioPath(c, &n.Path, false)
+		a.studioPath(c, &n.Path)
 		if n.Kind == "subtitles" {
 			lobeButton(c, locales.StudioTrack()).Disabled(a.busy || len(a.activeDocument().Cues) == 0).OnClick(func() { n.Path = "" })
 			if n.Path == "" {

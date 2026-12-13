@@ -13,7 +13,6 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/google/uuid"
-	lobeLayout "github.com/lobehub/lobe-mygo/pkg/layout"
 )
 
 func (a *NativeApp) pickFiles() {
@@ -205,12 +204,13 @@ func (a *NativeApp) replaceProject(next *project.Store, state project.Snapshot, 
 	a.loadVideo()
 }
 func (a *NativeApp) candidatesView(c *ui.Context) {
+	look := studioColors(c)
 	fixedDialog(c, &a.candidatesOpen, locales.CandidatesTitle(), 600, 0, func() {
 		_, height := c.Size()
 		// Candidate rows size to both text lines; only a long list scrolls.
 		// Do not estimate the viewport from a fixed single-line button height.
 		ui.Scroll(c).MaxHeight(height * .55).Children(func() {
-			ui.Column(c).Gap(em(c, 8)).Children(func() {
+			ui.Column(c).Gap(em(c, 6)).Children(func() {
 				if a.pending != nil {
 					for idx, candidate := range a.pending.Selection.Candidates {
 						path := candidate.Path
@@ -226,16 +226,28 @@ func (a *NativeApp) candidatesView(c *ui.Context) {
 						score := locales.CandidatesScore(candidate.Score)
 						scoreTone := pillNeutral
 						if idx == 0 {
-							scoreTone = pillAccent
+							scoreTone = pillSuccess
 						}
-						lobeLayout.Block(c.Key(path), lobeLayout.BlockProps{Variant: lobeLayout.BlockOutlined, Clickable: true}).
-							Row().Gap(em(c, 12)).Padding(em(c, 12), em(c, 16)).AlignItems(ui.Center).
-							Label(filepath.Base(path)).Tooltip(path + "\n" + score + " · " + rule).Disabled(a.busy).
-							Children(func() {
-								ui.Text(c, filepath.Base(path)).FontWeight(500).SingleLine().Grow(1).MinWidth(0)
-								metaPill(c, rule, pillNeutral)
-								metaPill(c, score, scoreTone)
-							}).OnClick(func() {
+						// Each candidate is one filled row: no outline and no
+						// rules around the list, so only the files read as items.
+						row := ui.ButtonBase(c.Key(path)).FillWidth().Gap(em(c, 12)).Padding(em(c, 10), em(c, 12)).Radius(em(c, 8)).
+							Background(look.well).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+							Label(filepath.Base(path)).Tooltip(path).Disabled(a.busy)
+						if row.Hovered() && !a.busy {
+							row.Background(c.Theme().SurfaceHover)
+						}
+						row.Children(func() {
+							glyph := "file-video"
+							if a.pending.Selection.CandidateKind == "subtitle" {
+								glyph = "subtitles"
+							}
+							icon(c, glyph).TextColor(c.Theme().TextMuted).Shrink(0)
+							ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 2)).Children(func() {
+								ui.Text(c, filepath.Base(path)).FontWeight(600).SingleLine().MinWidth(0)
+								muted(c, rule).FontSize(em(c, captionSize)).SingleLine()
+							})
+							metaPill(c, score, scoreTone)
+						}).OnClick(func() {
 							a.candidatesOpen = false
 							paths := []string{path}
 							if a.pending.Selection.CandidateKind == "subtitle" {

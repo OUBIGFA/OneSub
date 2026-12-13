@@ -99,7 +99,7 @@ func (a *NativeApp) outputMissingActions(c *ui.Context, skip *bool, close func()
 		ui.Row(c).Wrap().Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			lobeButton(c, locales.TranslationLocateMissing()).OnClick(func() { close(); a.locateMissingTranslation() })
 			lobeButton(c, locales.TranslationResume()).Disabled(a.busy).OnClick(func() { close(); a.continueMissingTranslation() })
-			lobeCheckbox(c, skip, locales.TranslationSkipMissing()).Tooltip(locales.TranslationSkipNote())
+			inlineSwitch(c, skip, locales.TranslationSkipMissing()).Tooltip(locales.TranslationSkipNote())
 		})
 	}, func() {})
 }
