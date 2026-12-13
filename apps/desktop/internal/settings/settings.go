@@ -73,21 +73,26 @@ type Settings struct {
 	// ManualLanguages remembers the source-language choice per ASR model.
 	// A detecting model defaults to auto once; later explicit choices survive
 	// switching models or recognition modes.
-	ManualLanguages        map[string]string      `json:"manualLanguages,omitempty"`
-	ChunkSeconds           float64                `json:"chunkSeconds"`
-	MaxTokens              float64                `json:"maxTokens"`
-	VocalSeparation        bool                   `json:"vocalSeparation"`
-	Hotwords               string                 `json:"hotwords"`
-	ProviderAPI            string                 `json:"providerApi"` // translator.APIChatCompletions or APIResponses
-	ProviderURL            string                 `json:"providerUrl"`
-	ProviderModel          string                 `json:"providerModel"`
-	ActiveProvider         string                 `json:"activeProvider,omitempty"`
-	Providers              []Provider             `json:"providers,omitempty"`
-	TargetLanguage         string                 `json:"targetLanguage"`
-	Glossary               string                 `json:"glossary"`
-	Domain3D               bool                   `json:"domain3D"`
-	TranslationProfile     string                 `json:"translationProfile"`
-	OptimizeTimeline       bool                   `json:"optimizeTimeline"`
+	ManualLanguages    map[string]string `json:"manualLanguages,omitempty"`
+	ChunkSeconds       float64           `json:"chunkSeconds"`
+	MaxTokens          float64           `json:"maxTokens"`
+	VocalSeparation    bool              `json:"vocalSeparation"`
+	Hotwords           string            `json:"hotwords"`
+	ProviderAPI        string            `json:"providerApi"` // translator.APIChatCompletions or APIResponses
+	ProviderURL        string            `json:"providerUrl"`
+	ProviderModel      string            `json:"providerModel"`
+	ActiveProvider     string            `json:"activeProvider,omitempty"`
+	Providers          []Provider        `json:"providers,omitempty"`
+	TargetLanguage     string            `json:"targetLanguage"`
+	Glossary           string            `json:"glossary"`
+	Domain3D           bool              `json:"domain3D"`
+	TranslationProfile string            `json:"translationProfile"`
+	OptimizeTimeline   bool              `json:"optimizeTimeline"`
+	// SplitRebuild sends the sense-group rebuild to RebuildProvider's
+	// RebuildModel; the translation keeps the active provider and model.
+	SplitRebuild           bool                   `json:"splitRebuild,omitempty"`
+	RebuildProvider        string                 `json:"rebuildProvider,omitempty"`
+	RebuildModel           string                 `json:"rebuildModel,omitempty"`
 	MaxRequests            float64                `json:"maxRequests"`
 	TranslationConcurrency int                    `json:"translationConcurrency"`
 	TranslationBatchSize   int                    `json:"translationBatchSize"`
@@ -130,7 +135,13 @@ type Settings struct {
 	// ModelListHeight is the translation model list's height the user
 	// dragged, in DIPs; 0 fills the settings page.
 	ModelListHeight float64 `json:"modelListHeight,omitempty"`
-	StudioPanes     [4]struct {
+	// ProgramPreview is the timeline monitor's resolution: "" (auto, the
+	// full frame up to 1080p), "full", "half" or "quarter".
+	ProgramPreview string `json:"programPreview,omitempty"`
+	// MonitorSplit is the source viewer's share of the split monitor's
+	// width; 0 halves it.
+	MonitorSplit float64 `json:"monitorSplit,omitempty"`
+	StudioPanes  [4]struct {
 		Left   float32 `json:"left"`
 		Right  float32 `json:"right"`
 		Bottom float32 `json:"bottom"`

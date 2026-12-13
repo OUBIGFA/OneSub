@@ -191,3 +191,45 @@ func TestSenseGroupsOnlyForSRT(t *testing.T) {
 		}
 	}
 }
+
+// With a separate rebuild model, the reading and the timeline rebuild go to
+// that service and model, and the translation of the rebuilt subtitles to
+// the translation's own; usage and the request limit cover both.
+func TestSeparateRebuildModelRebuildsThenAnotherTranslates(t *testing.T) {
+	doc := fragments()
+	rebuild, rebuildConfig := serve(t, lines("Okay, to start with, I'll use a circle mesh\nAs you can see in the reference image, the object has three identical sections each spaced exactly 120 degrees apart\nBecause of this, we need to use a circle with a vertex count that's divisible by three"))
+	translate, config := serve(t, ok)
+	config.OptimizeTimeline = true
+	config.Rebuild = &Phase{Endpoint: rebuildConfig.Endpoint, Model: "rebuild-test", Key: rebuildConfig.Key}
+	result, err := Translate(context.Background(), config, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rebuild.seen() {
+		if r.Operation != "segment" && r.Operation != "analyze" && r.Operation != "merge summaries" {
+			t.Fatal("the rebuild model was asked to", r.Operation)
+		}
+	}
+	translated := translate.seen()
+	for _, r := range translated {
+		if r.Operation != "translate" {
+			t.Fatal("the translation model was asked to", r.Operation)
+		}
+	}
+	if len(rebuild.seen()) == 0 || len(translated) == 0 || !result.Report.Rebuilt || len(result.Document.Cues) != 3 {
+		t.Fatal("the run did not rebuild with one model and translate with the other", len(rebuild.seen()), len(translated), result.Report)
+	}
+	if got := len(translated[0].Payload.Units); got != 3 {
+		t.Fatal("the translation did not receive the rebuilt subtitles", got)
+	}
+	if result.Report.Requests != len(rebuild.seen())+len(translated) {
+		t.Fatal("usage does not cover both models", result.Report.Requests)
+	}
+	// A limit the rebuild uses up leaves the translation nothing to send.
+	_, limited := serve(t, ok)
+	limited.OptimizeTimeline, limited.MaxRequests, limited.CacheDir = true, 1, ""
+	limited.Rebuild = &Phase{Endpoint: rebuildConfig.Endpoint, Model: "rebuild-test", Key: rebuildConfig.Key}
+	if _, err := Translate(context.Background(), limited, doc); err == nil || err.Error() != locales.ErrRequestLimit() {
+		t.Fatal("the request limit does not cover the rebuild", err)
+	}
+}

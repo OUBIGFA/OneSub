@@ -1,11 +1,13 @@
 package settings
 
 import (
+	"errors"
 	"net/url"
 	"slices"
 	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
+	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 )
 
 // Provider owns its model catalog and last selection. Secrets remain in the
@@ -158,8 +160,46 @@ func (s *Settings) ModelInfo() *translator.ModelInfo {
 // migrated provider keeps the existing endpoint-key association without copying
 // a secret into settings or using another provider's key as a fallback.
 func (s *Settings) CredentialScope() string {
-	if p := s.Provider(); p != nil && !p.LegacyKey {
-		return "provider:" + p.ID + ":" + strings.TrimRight(strings.TrimSpace(s.ProviderURL), "/")
+	if p := s.Provider(); p != nil {
+		return p.credentialScope(s.ProviderURL)
 	}
 	return s.ProviderURL
+}
+
+func (p *Provider) credentialScope(endpoint string) string {
+	if p.LegacyKey {
+		return endpoint
+	}
+	return "provider:" + p.ID + ":" + strings.TrimRight(strings.TrimSpace(endpoint), "/")
+}
+
+// RebuildPhase is the service and model that rebuild timing by sense groups
+// when SplitRebuild is on, with the scope of its key: nil when it is off or
+// timing is not rebuilt. An unfinished choice is an error, not a silent
+// return to one model.
+func (s *Settings) RebuildPhase() (*translator.Phase, string, error) {
+	if !s.SplitRebuild || !s.OptimizeTimeline {
+		return nil, "", nil
+	}
+	for i := range s.Providers {
+		p := &s.Providers[i]
+		if p.ID != s.RebuildProvider {
+			continue
+		}
+		endpoint, api := p.URL, p.API
+		if p.ID == s.ActiveProvider {
+			endpoint, api = s.ProviderURL, s.ProviderAPI // edits not yet synced to the provider
+		}
+		if strings.TrimSpace(endpoint) == "" || strings.TrimSpace(s.RebuildModel) == "" {
+			break
+		}
+		phase := &translator.Phase{Endpoint: endpoint, API: api, Model: s.RebuildModel}
+		for _, m := range p.Models {
+			if m.ID == s.RebuildModel {
+				phase.MaxOutputTokens = m.MaxOutputTokens
+			}
+		}
+		return phase, p.credentialScope(endpoint), nil
+	}
+	return nil, "", errors.New(locales.TranslationRebuildUnset())
 }

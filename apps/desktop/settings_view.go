@@ -32,11 +32,16 @@ func settingsSoleGroup(c *ui.Context, title string, content func()) {
 	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, 16)).Children(content)
 }
 
-// settingsPage stacks a page's groups in one readable column.
+// settingsPage stacks a page's groups. The settings shell gives every page
+// the same centred column, so pages do not set their own width.
 func settingsPage(c *ui.Context, groups func()) {
-	// A short line keeps each label within reach of its control.
-	ui.Column(c).MinWidth(0).MaxWidth(em(c, 680)).Gap(em(c, groupGap)).Children(groups)
+	ui.Column(c).MinWidth(0).Gap(em(c, groupGap)).Children(groups)
 }
+
+// settingsColumn is the widest every settings page's column grows: a short
+// line keeps each label within reach of its control, and the room beyond it
+// is shared equally on both sides.
+const settingsColumn = 680
 
 // settingsSwitchRow is a boolean preference as the last row of a group: its
 // label on the label edge, a switch on the control edge.
@@ -137,8 +142,10 @@ func (a *NativeApp) settingsView(c *ui.Context) {
 					dialogCloseButton(c, func() { a.settingsOpen = false })
 				})
 				ui.Scroll(c.Key(a.settingsTab)).Grow(1).MinHeight(0).Children(func() {
-					ui.Column(c).MinWidth(0).Padding(em(c, 4), em(c, 28), em(c, 24), em(c, 28)).Gap(em(c, sectionGap)).Label(locales.A11ySettingsContent()).Children(func() {
-						a.settingsContent(c, a.settingsTab)
+					ui.Column(c).MinWidth(0).Padding(em(c, 4), em(c, 28), em(c, 24), em(c, 28)).AlignItems(ui.Center).Label(locales.A11ySettingsContent()).Children(func() {
+						ui.Column(c).WidthPercent(100).MaxWidth(em(c, settingsColumn)).MinWidth(0).Gap(em(c, sectionGap)).Children(func() {
+							a.settingsContent(c, a.settingsTab)
+						})
 					})
 				})
 			})
@@ -300,7 +307,7 @@ func (a *NativeApp) networkProxySettingsView(c *ui.Context) {
 			settingsRowLast(c, locales.SettingsProxyAddress(), func() ui.Element {
 				return lobeTextInput(c, &a.settings.NetworkProxy.Address).
 					Placeholder(placeholder).Label(locales.SettingsProxyAddress()).
-					Tooltip(a.settings.NetworkProxy.Address).Disabled(!manual).OnChange(func() {
+					Tooltip(a.settings.NetworkProxy.Address).OnChange(func() {
 					a.applyNetworkProxy()
 					a.saveSettings()
 				})

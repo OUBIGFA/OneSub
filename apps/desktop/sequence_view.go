@@ -4,13 +4,19 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
 	"math"
+	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
@@ -49,68 +55,217 @@ func (a *NativeApp) loadStrip(id string, m *studioAsset) {
 	}
 	m.loading = true
 	win, ff, probe := a.win, a.ffmpeg, a.probe
-	value := *m
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-		defer cancel()
-		err := value.load(ctx, ff, probe)
+	// The worker cache is listed and cleaned with the other caches.
+	cache := filepath.Join(a.dataRoot, "cache", "worker", "previews")
+	src := *m
+	publish := func(apply func(*studioAsset)) {
 		win.Update(func() {
 			p := &a.production
 			if p.assets[id] != m {
 				return
 			}
-			if err != nil {
-				value.err = err.Error()
-			}
-			*m = value
+			apply(m)
 			if p.sequence != "" && !p.edit.Dragging() {
 				p.updateClipSources()
 			}
 		})
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		if err := src.stream(ctx, ff, probe, cache, publish); err != nil {
+			publish(func(m *studioAsset) { m.err = err.Error() })
+		}
 	}()
 }
 
-// Decode a bounded contact sheet and a downsampled envelope, not the
-// original frames or a copy of the entire PCM stream in the UI process.
+// load fills m in at once, for callers that wait for it.
 func (m *studioAsset) load(ctx context.Context, ff, probe string) error {
+	var mu sync.Mutex
+	src := *m
+	return src.stream(ctx, ff, probe, "", func(apply func(*studioAsset)) {
+		mu.Lock()
+		defer mu.Unlock()
+		apply(m)
+	})
+}
+
+// previewWidth and previewHeight are one contact frame of a source.
+const previewWidth, previewHeight = 160, 90
+
+// stream finds a source's facts, then its pictures and its sound, each
+// published as soon as it is ready: a poster frame first, then the contact
+// strip, with the waveform alongside. Pictures are key frames reached by
+// seeking, as editors' thumbnails are, never a decode of the whole file;
+// a bounded strip and a downsampled envelope stay out of the UI process's
+// memory. A cache folder keeps both for the next time the file is opened.
+// m is a copy that stream may change; publish applies to the shown asset.
+func (m *studioAsset) stream(ctx context.Context, ff, probe, cache string, publish func(func(*studioAsset))) error {
 	if m.length == 0 {
 		info, err := media.Probe(ctx, probe, m.path)
 		if err != nil {
 			return err
 		}
-		m.info = info
-		m.video, m.length = info.HasVideo(), info.DurationMs()
-		m.audio = slices.ContainsFunc(info.Streams, func(s media.Stream) bool { return s.CodecType == "audio" })
+		video, audio, length := info.HasVideo(), slices.ContainsFunc(info.Streams, func(s media.Stream) bool { return s.CodecType == "audio" }), info.DurationMs()
+		m.info, m.video, m.audio, m.length = info, video, audio, length
+		publish(func(t *studioAsset) { t.info, t.video, t.audio, t.length = info, video, audio, length })
 	}
-	read := func(filter, expr string) (image.Image, error) {
-		b, err := jobs.CommandContext(ctx, ff, "-nostdin", "-v", "error", "-i", m.path, filter, expr, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-").Output()
-		if err != nil {
-			return nil, err
+	key := ""
+	if cache != "" {
+		if st, err := os.Stat(m.path); err == nil {
+			abs, _ := filepath.Abs(m.path)
+			sum := sha256.Sum256(fmt.Appendf(nil, "preview-v1\x00%s\x00%d\x00%d\x00%d", abs, st.Size(), st.ModTime().UnixNano(), m.length))
+			key = filepath.Join(cache, hex.EncodeToString(sum[:16]))
 		}
-		return png.Decode(bytes.NewReader(b))
 	}
+	var wg sync.WaitGroup
+	var picturesErr, soundErr error
 	if m.video {
-		count := min(20, max(1, int(m.length/500)))
-		sheet, err := read("-vf", fmt.Sprintf("fps=%d/%d:round=up,scale=160:90:force_original_aspect_ratio=increase,crop=160:90,tile=%dx1", count*1000, max(m.length, 1), count))
-		if err != nil {
-			return err
-		}
-		for i := range count {
-			frame := sheet.(interface {
-				SubImage(image.Rectangle) image.Image
-			}).SubImage(image.Rect(i*160, 0, (i+1)*160, 90))
-			m.frames = append(m.frames, ui.NewBitmap(frame))
-			m.images = append(m.images, frame)
-		}
+		wg.Go(func() {
+			var frames []image.Image
+			frames, picturesErr = contactFrames(ctx, ff, m.path, m.length, key, func(poster image.Image) {
+				bitmap := ui.NewBitmap(poster)
+				publish(func(t *studioAsset) {
+					if len(t.frames) == 0 {
+						t.frames, t.images = []*ui.Bitmap{bitmap}, []image.Image{poster}
+					}
+				})
+			})
+			if picturesErr == nil {
+				bitmaps := make([]*ui.Bitmap, len(frames))
+				for i, frame := range frames {
+					bitmaps[i] = ui.NewBitmap(frame)
+				}
+				publish(func(t *studioAsset) { t.frames, t.images = bitmaps, frames })
+			}
+		})
 	}
 	if m.audio {
-		wave, err := read("-filter_complex", "[0:a:0]aresample=4000,showwavespic=s=2048x96:colors=0x2fd1b0:scale=sqrt")
-		if err != nil {
-			return err
-		}
-		m.wave = ui.NewBitmap(wave)
+		wg.Go(func() {
+			var wave image.Image
+			if wave, soundErr = waveformPicture(ctx, ff, m.path, key); soundErr == nil {
+				bitmap := ui.NewBitmap(wave)
+				publish(func(t *studioAsset) { t.wave = bitmap })
+			}
+		})
 	}
-	return nil
+	wg.Wait()
+	return errors.Join(picturesErr, soundErr)
+}
+
+// contactFrames returns up to 20 frames spread over the source, one in the
+// middle of each span. A first process brings the poster frame in about
+// the time FFmpeg takes to start; a second seeks once per frame and
+// decodes key frames alone, so its time does not grow with the length.
+func contactFrames(ctx context.Context, ff, path string, length int64, key string, poster func(image.Image)) ([]image.Image, error) {
+	count := min(20, max(1, int(length/500)))
+	cached := ""
+	if key != "" {
+		cached = key + "-frames.png"
+		if sheet, err := readPNG(cached); err == nil {
+			if size := sheet.Bounds().Size(); size.X == previewWidth && size.Y >= previewHeight {
+				return sheetFrames(sheet, size.Y/previewHeight), nil
+			}
+		}
+	}
+	at := func(i int) []string {
+		t := time.Duration(length) * time.Millisecond * time.Duration(2*i+1) / time.Duration(2*count)
+		return []string{"-skip_frame", "nokey", "-noaccurate_seek", "-ss", ffSeconds(t), "-i", path}
+	}
+	frame := fmt.Sprintf("trim=end_frame=1,setpts=PTS-STARTPTS,scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,format=rgba", previewWidth, previewHeight, previewWidth, previewHeight)
+	size := previewWidth * previewHeight * 4
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		args := append(append([]string{"-nostdin", "-v", "error"}, at(0)...), "-map", "0:V:0", "-vf", frame, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1")
+		if raw, err := jobs.CommandContext(ctx, ff, args...).Output(); err == nil && len(raw) >= size && ctx.Err() == nil {
+			poster(&image.RGBA{Pix: raw[:size], Stride: previewWidth * 4, Rect: image.Rect(0, 0, previewWidth, previewHeight)})
+		}
+	}()
+	args := []string{"-nostdin", "-v", "error"}
+	var graph, joined strings.Builder
+	for i := range count {
+		args = append(args, at(i)...)
+		fmt.Fprintf(&graph, "[%d:V:0]%s[v%d];", i, frame, i)
+		fmt.Fprintf(&joined, "[v%d]", i)
+	}
+	fmt.Fprintf(&graph, "%sconcat=n=%d:v=1:a=0[out]", joined.String(), count)
+	args = append(args, "-filter_complex", graph.String(), "-map", "[out]", "-fps_mode", "passthrough", "-frames:v", strconv.Itoa(count), "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1")
+	raw, err := jobs.CommandContext(ctx, ff, args...).Output()
+	n := len(raw) / size
+	if n == 0 {
+		if err == nil {
+			err = errors.New(locales.StudioNoPreview())
+		}
+		return nil, err
+	}
+	// Frames stack in the sheet as they come out of the pipe.
+	sheet := &image.RGBA{Pix: raw[:n*size], Stride: previewWidth * 4, Rect: image.Rect(0, 0, previewWidth, n*previewHeight)}
+	if cached != "" {
+		writePNG(cached, sheet)
+	}
+	return sheetFrames(sheet, n), nil
+}
+
+// sheetFrames cuts a sheet of n stacked frames apart.
+func sheetFrames(sheet image.Image, n int) []image.Image {
+	cut := sheet.(interface {
+		SubImage(image.Rectangle) image.Image
+	})
+	frames := make([]image.Image, n)
+	for i := range n {
+		frames[i] = cut.SubImage(image.Rect(0, i*previewHeight, previewWidth, (i+1)*previewHeight))
+	}
+	return frames
+}
+
+// waveformPicture draws the first sound stream's envelope, from the cache
+// when it has it.
+func waveformPicture(ctx context.Context, ff, path, key string) (image.Image, error) {
+	cached := ""
+	if key != "" {
+		cached = key + "-wave.png"
+		if wave, err := readPNG(cached); err == nil {
+			return wave, nil
+		}
+	}
+	b, err := jobs.CommandContext(ctx, ff, "-nostdin", "-v", "error", "-i", path, "-filter_complex", "[0:a:0]aresample=4000,showwavespic=s=2048x96:colors=0x2fd1b0:scale=sqrt", "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-").Output()
+	if err != nil {
+		return nil, err
+	}
+	wave, err := png.Decode(bytes.NewReader(b))
+	if err == nil && cached != "" {
+		writeFile(cached, b)
+	}
+	return wave, err
+}
+
+func readPNG(path string) (image.Image, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return png.Decode(f)
+}
+
+// writePNG and writeFile keep a cache entry whole or absent. A preview only
+// saves time, so a failure to keep one is not reported.
+func writePNG(path string, img image.Image) {
+	var b bytes.Buffer
+	if png.Encode(&b, img) == nil {
+		writeFile(path, b.Bytes())
+	}
+}
+
+func writeFile(path string, data []byte) {
+	if os.MkdirAll(filepath.Dir(path), 0700) != nil {
+		return
+	}
+	tmp := path + ".tmp"
+	if os.WriteFile(tmp, data, 0600) != nil || os.Rename(tmp, path) != nil {
+		os.Remove(tmp)
+	}
 }
 
 func (p *productionState) source(i int) *studioAsset {

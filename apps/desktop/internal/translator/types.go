@@ -24,16 +24,27 @@ type Config struct {
 	// Disabling it leaves the sense-group workflow's own spacing intact.
 	AutoSpacing      bool
 	OptimizeTimeline bool
-	OnlyMissing      bool         // explicit continuation of an accepted partial track
-	MaxRequests      int          // requests a run may send, retries included
-	MaxOutputTokens  int          // the selected provider's advertised output cap; zero: unspecified
-	Concurrency      int          // requests at once; 2 when zero
-	BatchSize        int          // subtitles per translation request; 20 when zero
-	CacheDir         string       // validated results, for resuming; none when empty
-	CacheScope       string       // persisted task identity; fresh tasks must not reuse old answers
-	Client           *http.Client `json:"-"`
-	Observe          func(Event)  `json:"-"`
-	Resume           *ResumeState `json:"-"`
+	// Rebuild, with OptimizeTimeline, reads the source and rebuilds its
+	// timeline with another service and model; the translation then sends
+	// the rebuilt subtitles to Endpoint and Model. Nil: one model does all.
+	Rebuild         *Phase
+	OnlyMissing     bool         // explicit continuation of an accepted partial track
+	MaxRequests     int          // requests a run may send, retries included
+	MaxOutputTokens int          // the selected provider's advertised output cap; zero: unspecified
+	Concurrency     int          // requests at once; 2 when zero
+	BatchSize       int          // subtitles per translation request; 20 when zero
+	CacheDir        string       // validated results, for resuming; none when empty
+	CacheScope      string       // persisted task identity; fresh tasks must not reuse old answers
+	Client          *http.Client `json:"-"`
+	Observe         func(Event)  `json:"-"`
+	Resume          *ResumeState `json:"-"`
+}
+
+// Phase is the service and model of one phase of a run.
+type Phase struct {
+	Endpoint, API, Model string
+	Key                  string `json:"-"`
+	MaxOutputTokens      int    // the model's advertised output cap; zero: unspecified
 }
 
 // ResumeState keeps a frozen, validated segmentation and only completed texts.

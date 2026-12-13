@@ -110,10 +110,16 @@ type videoLane struct {
 	k, end int64 // the timeline frame read next, and the first past the clip
 }
 
-func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h int) *videoLane {
+// openVideoLane decodes a clip from timeline frame k at w×h, in the look:
+// the export's own colour matrix, which keeps the gaps' black black, so
+// recolouring each lane is recolouring the composed frame.
+func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h int, look string) *videoLane {
 	at := programTime(k)
 	vf := "fps=" + strconv.Itoa(programFPS) + ",scale=" + strconv.Itoa(w) + ":" + strconv.Itoa(h) + ":force_original_aspect_ratio=decrease,pad=" +
 		strconv.Itoa(w) + ":" + strconv.Itoa(h) + ":(ow-iw)/2:(oh-ih)/2,setsar=1,format=rgba"
+	if f := lookFilter(look); f != "" {
+		vf += "," + f
+	}
 	args := []string{"-v", "error", "-nostdin", "-ss", ffSeconds(cl.in + at - cl.start), "-i", cl.path, "-t", ffSeconds(cl.end() - at + time.Second/programFPS),
 		"-map", "0:V:0", "-an", "-sn", "-dn", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"}
 	return &videoLane{pipe: openPipe(ctx, ff, w*h*4, args), k: k, end: programIndexCeil(cl.end())}
@@ -157,7 +163,7 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 				if l != nil {
 					l.close()
 				}
-				l = openVideoLane(ctx, ff, clips[i], k, w, h)
+				l = openVideoLane(ctx, ff, clips[i], k, w, h, look)
 				lanes[i] = l
 			}
 			dst := scratch
@@ -171,8 +177,6 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 		}
 		if !shown {
 			copy(img.Pix, black.Pix)
-		} else {
-			applyLook(img, look)
 		}
 		for i, l := range lanes {
 			if l.k >= l.end {
@@ -182,7 +186,7 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 		}
 		for i, cl := range clips {
 			if ks := programIndexCeil(cl.start); cl.track < 2 && ks > k && ks <= k+programFPS && lanes[i] == nil {
-				lanes[i] = openVideoLane(ctx, ff, cl, ks, w, h)
+				lanes[i] = openVideoLane(ctx, ff, cl, ks, w, h, look)
 			}
 		}
 		select {

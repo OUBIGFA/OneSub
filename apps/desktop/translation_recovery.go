@@ -29,6 +29,7 @@ type translationTask struct {
 	Source          subtitle.Document `json:"source"`
 	Config          translator.Config `json:"config"`
 	CredentialScope string            `json:"credentialScope"`
+	RebuildScope    string            `json:"rebuildScope,omitempty"` // Config.Rebuild's key, when it has one
 	ProviderName    string            `json:"providerName"`
 	Target          string            `json:"target"`
 	Format          string            `json:"format"`

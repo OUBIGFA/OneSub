@@ -255,7 +255,7 @@ func (a *NativeApp) styleSelect(c *ui.Context) ui.Element {
 	for _, p := range a.translationProfiles {
 		options = append(options, option{p.ID, profileName(p)})
 	}
-	return idSelect(c, &a.settings.TranslationProfile, options).Disabled(!a.settings.OptimizeTimeline).Label(locales.TranslationStyle()).OnChange(func() {
+	return idSelect(c, &a.settings.TranslationProfile, options).Label(locales.TranslationStyle()).OnChange(func() {
 		a.profilesError = ""
 		a.saveSettings()
 	})
@@ -310,6 +310,14 @@ func (a *NativeApp) startTranslationConfigured(config translator.Config) {
 	}
 	prefs := a.settings
 	task := &translationTask{ProjectID: a.snapshot.Manifest.ID, ProjectPath: a.snapshot.Path, Revision: a.snapshot.Revision, Source: a.snapshot.Document, Config: config, CredentialScope: prefs.CredentialScope(), Target: a.translationFile(), Format: a.trackFormats()[0], SavedHash: a.savedHash, SavedPath: a.savedPath}
+	if config.OptimizeTimeline && !config.OnlyMissing {
+		phase, scope, err := prefs.RebuildPhase()
+		if err != nil {
+			a.showError(locales.ActionTranslate(), err.Error())
+			return
+		}
+		task.Config.Rebuild, task.RebuildScope = phase, scope
+	}
 	if p := prefs.Provider(); p != nil {
 		task.ProviderName = p.Name
 	}
@@ -360,6 +368,16 @@ func (a *NativeApp) executeTranslationTask(task *translationTask, live *translat
 	root, executable := a.skillTools()
 	config := task.Config
 	config.Key, config.Resume, config.Client = key, live.resume, client
+	if config.Resume != nil {
+		config.Rebuild = nil // the frozen units need no second rebuild
+	} else if config.Rebuild != nil {
+		rebuild := *config.Rebuild
+		if rebuild.Key, err = security.ReadKey(task.RebuildScope); err != nil {
+			a.showError(locales.ActionTranslate(), err.Error())
+			return
+		}
+		config.Rebuild = &rebuild
+	}
 	if err = a.rememberTranslationTask(task, live); err != nil {
 		a.showError(locales.ActionTranslate(), err.Error())
 		return

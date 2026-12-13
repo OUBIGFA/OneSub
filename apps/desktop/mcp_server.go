@@ -352,6 +352,16 @@ func (s mcpServer) translate(ctx context.Context, req *mcp.CallToolRequest, in t
 	if info := prefs.ModelInfo(); info != nil {
 		config.MaxOutputTokens = info.MaxOutputTokens
 	}
+	rebuild, rebuildScope, err := prefs.RebuildPhase()
+	if err != nil {
+		return nil, subtitleOut{}, err
+	}
+	if rebuild != nil {
+		if rebuild.Key, err = security.ReadKey(rebuildScope); err != nil {
+			return nil, subtitleOut{}, err
+		}
+		config.Rebuild = rebuild
+	}
 	// Progress names the stage and the subtitles translated, as the window
 	// shows them. MCP progress must only increase, and the stages count
 	// different things, so the value counts notifications and the message

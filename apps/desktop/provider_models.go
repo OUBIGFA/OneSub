@@ -139,6 +139,37 @@ func (a *NativeApp) addProvider() {
 }
 
 func (a *NativeApp) providerSelect(c *ui.Context) ui.Element {
+	options := a.providerOptions()
+	if len(options) == 0 {
+		options = append(options, option{"", locales.WorkflowNoService()})
+	}
+	id := a.settings.ActiveProvider
+	return idSelect(c, &id, options).Label(locales.TranslationProvider()).OnChange(func() { a.providerSelectionChanged(id) })
+}
+
+// rebuildModelOptions are the models kept for the rebuild provider, and the
+// chosen one even when it is no longer kept.
+func (a *NativeApp) rebuildModelOptions() []option {
+	options := []option{}
+	for _, p := range a.settings.Providers {
+		if p.ID != a.settings.RebuildProvider {
+			continue
+		}
+		for _, m := range p.Models {
+			options = append(options, option{m.ID, m.ID})
+		}
+		if p.ID == a.settings.ActiveProvider && a.settings.ProviderModel != "" && !p.KeepsModel(a.settings.ProviderModel) {
+			options = append(options, option{a.settings.ProviderModel, a.settings.ProviderModel})
+		}
+	}
+	if id := a.settings.RebuildModel; id != "" && !slices.ContainsFunc(options, func(o option) bool { return o.ID == id }) {
+		options = append(options, option{id, id})
+	}
+	return options
+}
+
+// providerOptions name the providers, numbered where two share a name.
+func (a *NativeApp) providerOptions() []option {
 	options := []option{}
 	counts := map[string]int{}
 	for _, p := range a.settings.Providers {
@@ -154,11 +185,7 @@ func (a *NativeApp) providerSelect(c *ui.Context) ui.Element {
 		}
 		options = append(options, option{p.ID, label})
 	}
-	if len(options) == 0 {
-		options = append(options, option{"", locales.WorkflowNoService()})
-	}
-	id := a.settings.ActiveProvider
-	return idSelect(c, &id, options).Label(locales.TranslationProvider()).OnChange(func() { a.providerSelectionChanged(id) })
+	return options
 }
 
 // Both surfaces share one editable Lobe field and its native dropdown.

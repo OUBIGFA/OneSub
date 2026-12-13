@@ -12,7 +12,7 @@ func (e *engine) emit(ev Event) {
 		return
 	}
 	ev.Stage, ev.Done, ev.Total = e.stageNow.Stage, e.stageNow.Done, e.stageNow.Total
-	ev.Requests, ev.Input, ev.Output = e.svc.usage()
+	ev.Requests, ev.Input, ev.Output = e.usage()
 	e.config.Observe(ev)
 }
 

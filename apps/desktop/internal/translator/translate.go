@@ -100,7 +100,8 @@ type translatePayload struct {
 
 type engine struct {
 	config        Config
-	svc           *service
+	svc           *service // translates
+	rebuildSvc    *service // reads the source and rebuilds its timeline: svc, or Config.Rebuild's
 	cache         cache
 	lang          language
 	profile       Profile
@@ -116,6 +117,16 @@ type engine struct {
 	pending  map[int]UnitText
 	flushed  time.Time
 	stageNow Event
+}
+
+// usage is the run's requests and tokens, both models' together.
+func (e *engine) usage() (requests, input, output int) {
+	requests, input, output = e.svc.usage()
+	if e.rebuildSvc != nil && e.rebuildSvc != e.svc {
+		r, i, o := e.rebuildSvc.usage()
+		requests, input, output = requests+r, input+i, output+o
+	}
+	return requests, input, output
 }
 
 func (e *engine) concurrency() int {
@@ -245,6 +256,19 @@ func Translate(ctx context.Context, config Config, document subtitle.Document) (
 	e.svc = newService(route(base, config.API), config.API, config.Model, config.Key, config.Client, config.MaxRequests)
 	e.svc.maxOutputTokens = config.MaxOutputTokens
 	e.svc.onRetry = e.retryNote
+	e.rebuildSvc = e.svc
+	rebuildBase := ""
+	if config.Rebuild != nil && !e.plain {
+		if rebuildBase, err = endpoint(config.Rebuild.Endpoint); err != nil {
+			return result, err
+		}
+		if strings.TrimSpace(config.Rebuild.Model) == "" {
+			return result, errors.New(locales.ErrTranslateModel())
+		}
+		e.rebuildSvc = newService(route(rebuildBase, config.Rebuild.API), config.Rebuild.API, config.Rebuild.Model, config.Rebuild.Key, config.Client, config.MaxRequests)
+		e.rebuildSvc.maxOutputTokens = config.Rebuild.MaxOutputTokens
+		e.rebuildSvc.onRetry = e.retryNote
+	}
 	e.report = Report{Skipped: []string{}, Warnings: []string{}, Rules: []RuleFile{langFile}}
 	e.cache.prune()
 	defer func() {
@@ -258,7 +282,7 @@ func Translate(ctx context.Context, config Config, document subtitle.Document) (
 			}
 		}
 		e.mu.Unlock()
-		result.Report.Requests, result.Report.InputTokens, result.Report.OutputTokens = e.svc.usage()
+		result.Report.Requests, result.Report.InputTokens, result.Report.OutputTokens = e.usage()
 	}()
 
 	doc := document
@@ -283,6 +307,10 @@ func Translate(ctx context.Context, config Config, document subtitle.Document) (
 		return result, errors.New(locales.ErrNothingToTranslate())
 	}
 	e.key = cacheKey(version, e.plain, base, config.API, config.Model, config.TargetLanguage, profile.SHA256, profile.References, config.Glossary, langFile.SHA256, e.markup)
+	if rebuildBase != "" {
+		// The rebuilt timeline, and so every later answer, is the rebuild model's.
+		e.key = cacheKey(e.key, "rebuild", rebuildBase, config.Rebuild.API, config.Rebuild.Model)
+	}
 	if config.CacheScope != "" {
 		// Keep legacy interrupted tasks readable; new task scopes isolate all
 		// cached phases, including analysis and timeline segmentation.
@@ -349,6 +377,15 @@ func Translate(ctx context.Context, config Config, document subtitle.Document) (
 			}
 		}
 		e.report.Rebuilt = e.report.TimelineChanges > 0
+	}
+	if e.rebuildSvc != e.svc && config.MaxRequests > 0 {
+		// The run's request limit covers both models: the translation gets
+		// what the reading and the rebuild left.
+		used, _, _ := e.rebuildSvc.usage()
+		if used >= config.MaxRequests {
+			return result, errors.New(locales.ErrRequestLimit())
+		}
+		e.svc.maxRequests = config.MaxRequests - used
 	}
 	result.Source = units
 	result.Document = units
@@ -525,7 +562,7 @@ func (e *engine) structured(ctx context.Context, phase, operation, input string,
 	}
 	r := request{system: system, messages: []message{{"user", input}}, schema: overviewSchema}
 	for attempt := 0; ; attempt++ {
-		got, err := e.svc.call(ctx, r, func(_, thinking string) {
+		got, err := e.rebuildSvc.call(ctx, r, func(_, thinking string) {
 			if thinking != "" {
 				e.update(-1, "", false, thinking)
 			}

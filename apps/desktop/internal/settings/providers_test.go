@@ -63,3 +63,34 @@ func TestProviderCatalogRefreshRemovesTheLastUnavailableModel(t *testing.T) {
 		t.Fatal("empty refreshed catalog retained the last model", s.Provider())
 	}
 }
+
+// A separate rebuild model is used only when timing is rebuilt; an
+// unfinished choice is reported, and each provider keeps its own key scope.
+func TestRebuildPhase(t *testing.T) {
+	s := Default()
+	s.Providers = []Provider{
+		{ID: "a", URL: "https://a.example/v1", API: translator.APIChatCompletions, Model: "fast"},
+		{ID: "b", URL: "https://b.example/v1", API: translator.APIResponses, Models: []translator.ModelInfo{{ID: "deep", MaxOutputTokens: 9000}}},
+	}
+	s.SelectProvider("a")
+	if phase, _, err := s.RebuildPhase(); phase != nil || err != nil {
+		t.Fatal("off by default", phase, err)
+	}
+	s.SplitRebuild, s.RebuildProvider = true, "b"
+	if _, _, err := s.RebuildPhase(); err == nil {
+		t.Fatal("a missing rebuild model is not reported")
+	}
+	s.RebuildModel = "deep"
+	phase, scope, err := s.RebuildPhase()
+	if err != nil || phase.Endpoint != "https://b.example/v1" || phase.API != translator.APIResponses || phase.Model != "deep" || phase.MaxOutputTokens != 9000 || scope != "provider:b:https://b.example/v1" || scope == s.CredentialScope() {
+		t.Fatal(phase, scope, err)
+	}
+	s.OptimizeTimeline = false
+	if phase, _, err := s.RebuildPhase(); phase != nil || err != nil {
+		t.Fatal("a rebuild model without a rebuild", phase, err)
+	}
+	s.OptimizeTimeline, s.RebuildProvider, s.ProviderURL = true, "a", "https://edited.example/v1"
+	if phase, scope, _ := s.RebuildPhase(); phase.Endpoint != s.ProviderURL || scope != s.CredentialScope() {
+		t.Fatal("the active provider's edited endpoint is not used", phase, scope)
+	}
+}

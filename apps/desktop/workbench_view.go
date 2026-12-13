@@ -196,8 +196,14 @@ func (a *NativeApp) view(c *ui.Context) {
 		if c.Shortcut(ui.Cmd, ui.KeyO) && !a.busy {
 			a.openWorkspaceFiles()
 		}
-		if a.studioPage != 3 && !c.FocusTakesText() && c.Shortcut(0, ui.KeySpace) {
+		// Space plays and pauses wherever the focus is, as in an editor: the
+		// window takes it without a focus, and the surface around the focus
+		// takes it before a focused button, tab or scroller does. Only text
+		// fields keep it.
+		if a.studioPage != 3 && !c.FocusTakesText() {
+			window, around := c.Shortcut(0, ui.KeySpace), surface.Shortcut(0, ui.KeySpace)
 			switch {
+			case !window && !around:
 			case a.showsProgram():
 				a.toggleProgram()
 			case a.production.monitorPlayer != nil:
@@ -588,7 +594,7 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 		}
 		counts = append(counts, label)
 	}
-	ui.Row(c).Height(em(c, statusBarSize)).Shrink(0).Padding(0, em(c, 14)).Gap(em(c, 12)).AlignItems(ui.Center).Background(look.chrome).FontSize(em(c, captionSize)).Label(locales.A11yStatusBar()).Children(func() {
+	ui.Row(c).Height(em(c, statusBarSize)).Shrink(0).Padding(0, em(c, 14)).Gap(em(c, 12)).AlignItems(ui.Center).Background(look.panel).FontSize(em(c, captionSize)).Label(locales.A11yStatusBar()).Children(func() {
 		// Reading warnings and operation results stay on the left. Track counts
 		// have a separate stable slot immediately before the output action.
 		readingHint := false

@@ -5,23 +5,54 @@ import (
 	"math"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 	"github.com/xingkaixin/mygo-native-ui/ui/waveform"
 )
 
-// programInput resolves the placed clips to their files, and the monitor
-// size: the export's frame, no larger than 960×540.
-func (p *productionState) programInput() ([]programClip, int, int) {
+// programInput resolves the placed clips to their files, and the size the
+// monitor composes at: the export's frame at the chosen preview resolution.
+func (p *productionState) programInput(preview string) ([]programClip, int, int) {
 	clips, w, h := p.programSources()
 	if n := p.node(p.sequence); n != nil {
 		w, h = sequenceFrame(n.Aspect, w, h)
 	}
-	scale := min(1, 960/float64(w), 540/float64(h))
-	return clips, max(2, int(float64(w)*scale)/2*2), max(2, int(float64(h)*scale)/2*2)
+	w, h = previewFrame(preview, w, h)
+	return clips, w, h
+}
+
+// Preview resolutions, as editors' playback resolution: the full frame, a
+// half or a quarter of it; auto is the full frame up to 1080p, as sharp as
+// the translation player on an HD screen without decoding 4K for it.
+const (
+	previewAuto    = ""
+	previewFull    = "full"
+	previewHalf    = "half"
+	previewQuarter = "quarter"
+)
+
+func previewResolutions() []option {
+	return []option{{previewAuto, locales.StudioPreviewAuto()}, {previewFull, locales.StudioPreviewFull()}, {previewHalf, locales.StudioPreviewHalf()}, {previewQuarter, locales.StudioPreviewQuarter()}}
+}
+
+// previewFrame is the even-sized frame the monitor composes a w×h frame at.
+func previewFrame(preview string, w, h int) (int, int) {
+	scale := 1.0
+	switch preview {
+	case previewFull:
+	case previewHalf:
+		scale = .5
+	case previewQuarter:
+		scale = .25
+	default:
+		scale = min(1, 1920/float64(max(w, h)), 1080/float64(min(w, h)))
+	}
+	return max(2, int(float64(w)*scale)/2*2), max(2, int(float64(h)*scale)/2*2)
 }
 
 // programSources resolves the placed media clips to their files, and V1's
@@ -58,7 +89,7 @@ func (a *NativeApp) syncProgram() {
 	if p.edit.Dragging() || a.ffmpeg == "" {
 		return
 	}
-	clips, w, h := p.programInput()
+	clips, w, h := p.programInput(a.settings.ProgramPreview)
 	if len(clips) == 0 {
 		p.closeProgram()
 		return
@@ -184,6 +215,17 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 			if !split && mode == 1 && p.monitorPlayer != nil {
 				elidedText(c, filepath.Base(p.monitorPath)).MinWidth(0).Shrink(1).Tooltip(p.monitorPath)
 			}
+			if program != nil && (split || mode == 0) {
+				// The choice names itself: "Auto" alone does not say what it sets.
+				if width >= em(c, 560) {
+					muted(c, locales.StudioPreviewQuality()).FontSize(em(c, captionSize)).SingleLine().Shrink(0).IgnoreInput(true)
+				}
+				idSelect(c, &a.settings.ProgramPreview, previewResolutions()).Width(em(c, 92)).Shrink(0).
+					Label(locales.StudioPreviewQuality()).Tooltip(locales.StudioPreviewQuality() + "\n" + locales.StudioPreviewHint()).OnChange(func() {
+					a.saveSettings()
+					a.syncProgram()
+				})
+			}
 			if program != nil && width >= em(c, 640) {
 				label := locales.StudioSplitView()
 				if p.splitMonitor {
@@ -203,21 +245,43 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 		switch {
 		case split:
 			// Source and timeline side by side, as an editor's two viewers:
-			// each with its own name, picture and transport.
-			half := (width - 1) / 2
-			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
+			// each with its own name, picture, transport and match frame.
+			// The line between them moves, and the share is remembered.
+			share := float32(a.settings.MonitorSplit * 100)
+			if share <= 0 || share >= 100 {
+				share = 50
+			}
+			sourceW := (width - 1) * share / 100
+			normal := c.Theme()
+			quiet := splitTheme(c, normal)
+			viewer := func(body func()) func() {
+				return func() { ui.Themed(c, normal).Fill().Background(ui.Transparent).Children(body) }
+			}
+			ui.Themed(c, &quiet).Grow(1).MinHeight(0).MinWidth(0).Background(ui.Transparent).Children(func() {
+				ui.SplitPercent(c, &share, viewer(func() {
 					source := ""
 					if p.monitorPath != "" {
 						source = filepath.Base(p.monitorPath)
+					} else if a.mediaPath != "" {
+						source = filepath.Base(a.mediaPath)
 					}
-					monitorCaption(c, locales.StudioSourceView(), source)
-					a.sourceSurface(c, half)
-				})
-				ui.Box(c).Width(1).Background(look.hairline).Shrink(0)
-				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
-					monitorCaption(c, locales.StudioProgram(), a.sequenceMeta())
-					a.programSurface(c, half, program)
+					monitorCaption(c, locales.StudioSourceView(), source, func() {
+						_, reason := p.playheadClip()
+						syncButton(c, locales.StudioSyncSource(), reason).OnClick(a.syncSourceToTimeline)
+					})
+					a.sourceSurface(c, sourceW)
+				}), viewer(func() {
+					monitorCaption(c, locales.StudioProgram(), a.sequenceMeta(), func() {
+						_, reason := a.sourcePlacement()
+						syncButton(c, locales.StudioSyncTimeline(), reason).OnClick(a.syncTimelineToSource)
+					})
+					a.programSurface(c, width-1-sourceW, program)
+				})).SplitReset(50).SplitLimits(ui.SplitLimits{FirstMin: em(c, 240), SecondMin: em(c, 240)}).Fill().OnChange(func() {
+					a.settings.MonitorSplit = float64(share) / 100
+					if share == 50 {
+						a.settings.MonitorSplit = 0
+					}
+					a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
 				})
 			})
 		case mode == 0:
@@ -228,12 +292,124 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 	}).Role(ui.RoleGroup).Label(locales.StudioMonitor())
 }
 
-// monitorCaption names one of two viewers, with what it shows.
-func monitorCaption(c *ui.Context, name, detail string) {
-	ui.Row(c).Height(em(c, 30)).Shrink(0).PaddingX(em(c, 14)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+// monitorCaption names one of two viewers, with what it shows and the
+// action that brings it to the other viewer's frame.
+func monitorCaption(c *ui.Context, name, detail string, action func()) {
+	ui.Row(c).Height(em(c, 34)).Shrink(0).Padding(0, em(c, 6), 0, em(c, 14)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, name).FontSize(em(c, captionSize)).FontWeight(600).SingleLine().Shrink(0)
-		elidedText(c, detail).FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted).MinWidth(0).Tooltip(detail)
+		elidedText(c, detail).FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted).MinWidth(0).Grow(1).Tooltip(detail)
+		action()
 	})
+}
+
+// syncButton is a viewer's match-frame action, unavailable with its reason.
+func syncButton(c *ui.Context, label, reason string) ui.Element {
+	b := toolIcon(c, label, "locate-fixed").Size(em(c, 28), em(c, 28)).Shrink(0).Disabled(reason != "")
+	if reason != "" {
+		b.Tooltip(label + "\n" + reason)
+	}
+	return b
+}
+
+// playheadClip is the placed clip the timeline shows at the playhead: the
+// top picture, else a sound, as an editor's match frame takes it. reason
+// says why there is none.
+func (p *productionState) playheadClip() (timeline.Clip, string) {
+	best := -1
+	for i, cl := range p.clips {
+		if cl.Input < 0 || cl.Track < laneMedia || p.source(cl.Input) == nil || p.playhead < cl.Start || p.playhead >= cl.End() {
+			continue
+		}
+		if best < 0 || cl.Track < p.clips[best].Track {
+			best = i
+		}
+	}
+	if best < 0 {
+		return timeline.Clip{}, locales.StudioSyncNoClip()
+	}
+	return p.clips[best], ""
+}
+
+// sourceFrame is the file and the time the source viewer shows: the chosen
+// asset, or the workbench's own player.
+func (a *NativeApp) sourceFrame() (string, time.Duration, bool) {
+	if m := a.production.monitorPlayer; m != nil {
+		return a.production.monitorPath, m.Position(), true
+	}
+	if a.mediaPath != "" && a.player != nil {
+		return a.mediaPath, a.player.Position(), true
+	}
+	return "", 0, false
+}
+
+// sourcePlacement is where the timeline shows the source viewer's frame:
+// in the clip of that file nearest the playhead. reason says why it does
+// not show it.
+func (a *NativeApp) sourcePlacement() (time.Duration, string) {
+	p := &a.production
+	path, at, ok := a.sourceFrame()
+	found, best := false, time.Duration(0)
+	for _, cl := range p.clips {
+		m := p.source(cl.Input)
+		if !ok || cl.Input < 0 || cl.Track < laneMedia || m == nil || !samePath(m.path, path) || at < cl.In || at >= cl.In+cl.Length {
+			continue
+		}
+		t := cl.Start + at - cl.In
+		if !found || (t-p.playhead).Abs() < (best-p.playhead).Abs() {
+			found, best = true, t
+		}
+	}
+	if !found {
+		return 0, locales.StudioSyncNotPlaced()
+	}
+	return best, ""
+}
+
+func samePath(a, b string) bool { return strings.EqualFold(filepath.Clean(a), filepath.Clean(b)) }
+
+// syncSourceToTimeline opens the source of the clip at the playhead in the
+// source viewer, at the same frame, paused (match frame).
+func (a *NativeApp) syncSourceToTimeline() {
+	p := &a.production
+	cl, reason := p.playheadClip()
+	if reason != "" {
+		return
+	}
+	id := p.node(p.sequence).Inputs[cl.Input]
+	m := p.assets[id]
+	at := cl.In + p.playhead - cl.Start
+	if p.program != nil {
+		p.program.Pause()
+	}
+	if p.monitorPlayer == nil || !samePath(p.monitorPath, m.path) {
+		a.showStudioMedia(id, m.path, m.info)
+	}
+	p.assetID = id
+	if v := p.monitorPlayer; v != nil {
+		v.Pause()
+		v.Seek(at)
+	} else {
+		a.pausePlayback()
+		a.seekPlayback(at.Seconds())
+	}
+}
+
+// syncTimelineToSource moves the playhead to where the timeline shows the
+// source viewer's frame, paused (reverse match frame).
+func (a *NativeApp) syncTimelineToSource() {
+	p := &a.production
+	t, reason := a.sourcePlacement()
+	if reason != "" || p.program == nil {
+		return
+	}
+	if v := p.monitorPlayer; v != nil {
+		v.Pause()
+	} else {
+		a.pausePlayback()
+	}
+	p.program.Pause()
+	a.seekProgram(t)
+	p.edit.Reveal(t)
 }
 
 // openSourceMonitor shows the chosen asset in the source viewer.

@@ -294,10 +294,37 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 	parameterGroup(c, locales.WorkflowAIService(), func() {
 		toolIcon(c, locales.WorkflowService(), "settings").OnClick(func() { a.reloadTranslationProfiles(); a.settingsOpen, a.settingsTab = true, 2 })
 	}, func() {
+		// The rebuild comes first, as it runs first; the translation model
+		// below then works on the rebuilt subtitles.
+		providerLabel, modelLabel := locales.TranslationProvider(), locales.TranslationModel()
+		preferenceSwitch(c, &a.settings.SplitRebuild, locales.TranslationSplitRebuild()).Tooltip(locales.TranslationSplitRebuildHint()).Disabled(a.busy).OnChange(func() {
+			if a.settings.SplitRebuild && a.settings.RebuildProvider == "" {
+				a.settings.RebuildProvider = a.settings.ActiveProvider
+			}
+			a.saveSettings()
+		})
+		if a.settings.SplitRebuild {
+			providerLabel, modelLabel = locales.TranslationTranslateProvider(), locales.TranslationTranslateModel()
+			parameterGrid(c, 190, 2, func() {
+				designField(c, locales.TranslationRebuildProvider(), func() ui.Element {
+					return idSelect(c, &a.settings.RebuildProvider, a.providerOptions(), locales.WorkflowNoService()).Label(locales.TranslationRebuildProvider()).Disabled(a.busy).OnChange(func() {
+						a.settings.RebuildModel = ""
+						a.saveSettings()
+					})
+				})
+			}, func() {
+				designField(c, locales.TranslationRebuildModel(), func() ui.Element {
+					return idSelect(c, &a.settings.RebuildModel, a.rebuildModelOptions(), locales.TranslationModelPlaceholder()).Label(locales.TranslationRebuildModel()).Disabled(a.busy).OnChange(a.saveSettings)
+				})
+			})
+			// The rebuild pair and the translation pair are two steps: the room
+			// between them is over twice the room inside each.
+			ui.Box(c).Height(em(c, fieldGap)).Shrink(0)
+		}
 		parameterGrid(c, 190, 2, func() {
-			designField(c, locales.TranslationProvider(), func() ui.Element { return a.providerSelect(c) })
+			designField(c, providerLabel, func() ui.Element { return a.providerSelect(c) })
 		}, func() {
-			designField(c, locales.TranslationModel(), func() ui.Element { return a.providerModelSelect(c) })
+			designField(c, modelLabel, func() ui.Element { return a.providerModelSelect(c) })
 		})
 		if strings.TrimSpace(a.settings.ProviderURL) == "" || strings.TrimSpace(a.settings.ProviderModel) == "" {
 			ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
@@ -317,7 +344,7 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 			})
 		}, func() {
 			designFieldError(c, locales.TranslationStyle(), a.profilesError, func() ui.Element {
-				return a.styleSelect(c).Disabled(a.busy || !a.settings.OptimizeTimeline)
+				return a.styleSelect(c).Disabled(a.busy)
 			})
 		})
 		folderField(c, a.settings.TranslationDir, locales.TranslationBesideSource(), a.busy, a.pickTranslationDir, func() { a.settings.TranslationDir = ""; a.saveSettings() })
@@ -347,7 +374,7 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 				preferenceSwitch(c, &a.settings.StripPunctuation, locales.WorkflowStripPunctuation()).OnChange(a.saveSettings)
 				ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
 					label := muted(c, locales.WorkflowKeepPunctuation()).FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
-					lobeTextInput(c, &a.settings.KeepPunctuation).Width(em(c, 96)).Shrink(0).Placeholder("?").LabelledBy(label).Disabled(!a.settings.StripPunctuation).OnChange(a.saveSettings)
+					lobeTextInput(c, &a.settings.KeepPunctuation).Width(em(c, 96)).Shrink(0).Placeholder("?").LabelledBy(label).OnChange(a.saveSettings)
 				})
 			})
 			preferenceSwitch(c, &a.settings.ReplacePeriods, locales.WorkflowReplacePeriods()).Tooltip(locales.WorkflowReplacePeriodsHint()).OnChange(a.saveSettings)

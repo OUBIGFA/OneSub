@@ -25,7 +25,7 @@ func TestLobeVisualAudit(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			pages := []string{
-				"workbench", "translate", "queue", "style-appearance", "style-layout",
+				"workbench", "translate", "translate-split", "queue", "style-appearance", "style-layout",
 				"studio-cut", "studio-cut-zoomout", "studio-cut-split", "studio-cut-titles", "studio-cut-styles", "studio-cut-captions", "studio-cut-audio", "studio-voice", "studio-voice-media", "studio-nodes", "studio-deliver",
 				"command-palette", "size-export",
 				"settings-0", "settings-1", "settings-2", "settings-3", "settings-4", "settings-5", "settings-6", "settings-7", "settings-8",
@@ -47,6 +47,9 @@ func TestLobeVisualAudit(t *testing.T) {
 						}
 					case "translate":
 						a.workflowTab = 1
+					case "translate-split":
+						a.workflowTab = 1
+						a.settings.SplitRebuild, a.settings.RebuildProvider = true, a.settings.ActiveProvider
 					case "queue":
 						a.recognitionMode = 1
 					case "studio-cut", "studio-cut-zoomout", "studio-cut-split", "studio-cut-titles", "studio-cut-styles", "studio-cut-captions", "studio-cut-audio", "studio-voice-media":

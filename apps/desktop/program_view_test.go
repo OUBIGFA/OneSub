@@ -108,6 +108,22 @@ func TestStudioProgramFollowsEdits(t *testing.T) {
 	if p.program.Playing() {
 		t.Fatal("Space does not pause the program")
 	}
+	// A button the pointer pressed keeps the focus. Space still plays and
+	// pauses, as in an editor, rather than pressing that button again.
+	if err := tt.Click(locales.StudioNextFrame()); err != nil {
+		t.Fatal(err)
+	}
+	stepped := p.program.Position()
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	if !p.program.Playing() {
+		t.Fatal("Space went to the focused button, not to playback", stepped, p.program.Position())
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	if p.program.Playing() {
+		t.Fatal("Space does not pause the program from a focused button")
+	}
 	a.studioPage = 4
 	tt.Frame()
 	captureRedesign(t, tt, "program-deliver")
@@ -117,4 +133,100 @@ func TestStudioProgramFollowsEdits(t *testing.T) {
 	a.studioPage = 2
 	tt.Frame()
 	captureRedesign(t, tt, "program-dub")
+}
+
+// Split viewers share the monitor at a remembered, draggable ratio, and each
+// brings itself to the other's frame: the source to the clip under the
+// playhead, and the playhead to where the timeline shows the source frame.
+func TestStudioSplitMonitorSyncsAndResizes(t *testing.T) {
+	ff, red, blue := programSources(t)
+	probe := os.Getenv("ONESUB_FFPROBE")
+	if probe == "" {
+		t.Skip("requires media tools")
+	}
+	a := nativeForTest(t)
+	a.ffmpeg, a.probe, a.mediaPath, a.duration, a.studioPage = ff, probe, red, 3, 1
+	a.initProduction()
+	p := &a.production
+	info := func(path string) media.Info {
+		v, err := media.Probe(context.Background(), probe, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	p.assets["video"] = nil
+	p.recordAsset("video", red, info(red))
+	targets := p.graph.Targets
+	p.add("media")
+	p.graph.Targets = targets
+	blueID := p.selected
+	p.node(blueID).Path = blue
+	p.recordAsset(blueID, blue, info(blue))
+	p.selectNode("cut")
+	tt := settled(a.view, 1600, 960)
+	defer p.closeProgram()
+	defer p.closeMonitor()
+	p.place(blueID, 0, 3*time.Second)
+	p.splitMonitor = true
+	tt.Frame()
+	a.seekProgram(3500 * time.Millisecond)
+	tt.Frame()
+	if err := tt.Click(locales.StudioSyncSource()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if p.monitorPlayer == nil || !samePath(p.monitorPath, blue) || p.assetID != blueID {
+		t.Fatal("the source viewer did not open the clip under the playhead", p.monitorPath)
+	}
+	for range 300 {
+		if p.monitorPlayer.Ready() && (p.monitorPlayer.Position()-500*time.Millisecond).Abs() < 60*time.Millisecond {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+		tt.Advance(10 * time.Millisecond)
+		tt.Frame()
+	}
+	if at := p.monitorPlayer.Position(); (at-500*time.Millisecond).Abs() >= 60*time.Millisecond {
+		t.Fatal("the source viewer is not at the playhead's frame", at)
+	}
+	a.seekProgram(0)
+	tt.Frame()
+	if err := tt.Click(locales.StudioSyncTimeline()); err != nil {
+		t.Fatal(err)
+	}
+	if (p.playhead - 3500*time.Millisecond).Abs() >= 60*time.Millisecond {
+		t.Fatal("the playhead did not move to the source frame", p.playhead)
+	}
+	// The source viewer's caption ends 6 DIPs after its sync button, at the
+	// line between the viewers.
+	button, _ := tt.Find(locales.StudioSyncSource())
+	divider := button.X + button.W + 6.5
+	y := button.Y + 200
+	tt.Press(divider, y)
+	tt.Move(divider-60, y)
+	tt.Move(divider-120, y)
+	tt.Release(divider-120, y)
+	tt.Frame()
+	if s := a.settings.MonitorSplit; s <= 0.3 || s >= 0.5 {
+		t.Fatal("dragging the divider did not keep a narrower source viewer", s)
+	}
+}
+
+func TestPreviewFrame(t *testing.T) {
+	for _, x := range []struct {
+		preview      string
+		w, h, ww, wh int
+	}{
+		{previewAuto, 3840, 2160, 1920, 1080},
+		{previewAuto, 1280, 720, 1280, 720},
+		{previewAuto, 2160, 3840, 1080, 1920},
+		{previewFull, 3840, 2160, 3840, 2160},
+		{previewHalf, 1920, 1080, 960, 540},
+		{previewQuarter, 1920, 1080, 480, 270},
+	} {
+		if w, h := previewFrame(x.preview, x.w, x.h); w != x.ww || h != x.wh {
+			t.Errorf("%q %dx%d: %dx%d", x.preview, x.w, x.h, w, h)
+		}
+	}
 }
