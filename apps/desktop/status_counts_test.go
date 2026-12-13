@@ -169,7 +169,7 @@ func uiTextMeasureForCount(t *testing.T, label string, scale float32) (float32, 
 	var w, h float32
 	tt := ui.NewTester(func(c *ui.Context) {
 		theme := *c.Theme()
-		theme.FontSize = 15 * scale
+		theme.FontSize = bodySize * scale
 		c.SetTheme(&theme)
 		w, h = c.MeasureText(0, ui.Span{Text: label, Size: em(c, captionSize)})
 	}, 1000, 100)

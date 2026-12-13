@@ -42,19 +42,21 @@ func TestStudioPanelResize(t *testing.T) {
 			tt.Release(x+dx, y+dy)
 			tt.Advance(time.Second)
 		}
+		// Panes meet at a 1 DIP hairline; press the centre of that divider,
+		// inside MyGo's native resize handle, rather than a retired gutter.
 		r := center()
-		drag(r.X-4, r.Y+r.H/2, 48, 0)
+		drag(r.X-0.5, r.Y+r.H/2, 48, 0)
 		if center().X < r.X+40 {
 			t.Fatal("left divider", page, r, center())
 		}
 		r = center()
-		drag(r.X+r.W+4, r.Y+r.H/2, -48, 0)
+		drag(r.X+r.W+0.5, r.Y+r.H/2, -48, 0)
 		if center().W > r.W-40 {
 			t.Fatal("right divider", page, r, center())
 		}
 		if page <= 2 {
 			r = center()
-			drag(r.X+r.W/2, r.Y+r.H+4, 0, -46)
+			drag(r.X+r.W/2, r.Y+r.H+0.5, 0, -46)
 			if center().H > r.H-40 {
 				t.Fatal("bottom divider", page, r, center())
 			}

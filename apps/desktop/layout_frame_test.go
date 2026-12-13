@@ -40,7 +40,9 @@ func TestWorkspaceTabsStayCentered(t *testing.T) {
 							tabs = append(tabs, node.Bounds)
 						}
 					}
-					if len(tabs) != len(labels) || tabs[2].X*2+tabs[2].W != float32(width) || tabs[2].H < 44 {
+					// The short-screen bar is 36 DIP with 4 DIP padding above and
+					// below, so each tab keeps at least a 28 DIP pointer target.
+					if len(tabs) != len(labels) || tabs[2].X*2+tabs[2].W != float32(width) || tabs[2].H < 28 {
 						t.Fatalf("expected five centered workspace tabs: %v", tabs)
 					}
 					r := tabs[page]
