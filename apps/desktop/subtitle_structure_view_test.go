@@ -312,8 +312,8 @@ func TestSubtitleListMenuPlacementAndKeyboard(t *testing.T) {
 			tt := settled(a.view, 900, 640)
 			menu, ok := tt.Find(locales.SubtitleActionsMenu())
 			list, found := tt.Find(locales.A11ySubtitleList())
-			if !ok || !found || menu.X < list.X+list.W-subtitleNavigationRailSize || menu.X+menu.W > list.X+list.W || menu.Y < list.Y || menu.Y+menu.H > list.Y+list.H {
-				t.Fatal("structure menu is not inside the subtitle navigation rail", language, menu, list)
+			if !ok || !found || menu.X < list.X+list.W || menu.X > list.X+list.W+subtitleNavigationRailSize || menu.Y < list.Y || menu.Y+menu.H > list.Y+list.H {
+				t.Fatal("structure menu is not in the rail beside the subtitle list", language, menu, list)
 			}
 			tabs, _ := tt.Find(locales.A11ySubtitleTabs())
 			toolbar, _ := tt.Find(locales.A11ySubtitleActions())

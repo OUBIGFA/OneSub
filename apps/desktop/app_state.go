@@ -50,6 +50,7 @@ type NativeApp struct {
 	updates                              appUpdates
 	errorText, status                    string
 	errorScope                           string         // the operation whose error is currently displayed
+	errorFromTask                        bool           // errorText is a finished task's failure
 	mediaGeneration                      uint64         // rejects out-of-order media load commands
 	playerError                          string         // last native playback error
 	playerCodec                          *playbackCodec // a confirmed missing system decoder

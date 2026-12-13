@@ -114,7 +114,7 @@ def prepare_kit(name):
 def prepare():
     source = ROOT / ".local/gomodcache" / MODULE
     patches = [ROOT / "third_party/patches/mygo" / name for name in
-               ("windows-native.patch", "ui-interaction.patch", "ui-layout.patch", "ui-row-click.patch", "ui-sidebar.patch", "ui-table-elements.patch", "installer-license.patch", "atlas-local.patch")]
+               ("windows-native.patch", "ui-interaction.patch", "ui-layout.patch", "ui-row-click.patch", "ui-sidebar.patch", "ui-table-elements.patch", "installer-license.patch", "atlas-local.patch", "ui-table-gutter.patch")]
     relative = ".local/mygo-menu-source-" + MODULE.rsplit("@", 1)[1]
     output = ROOT / relative
     for name, expected in BASE_HASHES.items():

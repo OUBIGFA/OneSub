@@ -108,10 +108,10 @@ func TestRetranslationSelectionKeepsSecondaryTextReadable(t *testing.T) {
 				label string
 				color ui.Color
 			}{
-				{"00:00:00.000 – 00:00:04.000", mutedInk},
+				{"00:00:00.000", mutedInk},
 				{r.rows[0].status(), accentInk},
 				{locales.TabSource(), mutedInk},
-				{locales.RetranslateCandidate(), accentInk},
+				{locales.RetranslateCandidate(), mutedInk},
 				{locales.RetranslateExisting(), mutedInk},
 				{"原有人工译文", mutedInk},
 			}

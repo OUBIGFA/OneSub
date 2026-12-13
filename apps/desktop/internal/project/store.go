@@ -650,3 +650,67 @@ func (s *Store) Close() error {
 	}
 	return lockErr
 }
+
+// SaveAs writes a consistent copy of the project to a new .onesub folder
+// under its own identity and name: the subtitle tracks, their history,
+// the studio workflow and the original files. The open project stays as
+// it is; the caller opens the copy to continue in it.
+func (s *Store) SaveAs(path, name string) (err error) {
+	path, err = localPath(path)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(filepath.Ext(path), ".onesub") {
+		return errors.New(locales.ErrProjectExtension())
+	}
+	if err = os.Mkdir(path, 0700); err != nil {
+		return apperr.Wrap(locales.ErrProjectExists(err.Error()), err)
+	}
+	defer func() {
+		// Only the folder made here is removed, never an existing project.
+		if err != nil {
+			os.RemoveAll(path)
+		}
+	}()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err = os.Mkdir(filepath.Join(path, "originals"), 0700); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(filepath.Join(s.path, "originals"))
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || strings.HasPrefix(entry.Name(), "before-") || strings.HasPrefix(entry.Name(), "project-v") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(s.path, "originals", entry.Name()))
+		if err != nil {
+			return err
+		}
+		if err = os.WriteFile(filepath.Join(path, "originals", entry.Name()), raw, 0600); err != nil {
+			return err
+		}
+	}
+	if _, err = s.db.Exec("VACUUM INTO ?", filepath.Join(path, "project.sqlite")); err != nil {
+		return err
+	}
+	m := s.manifest
+	m.ID, m.Name, m.Schema = uuid.NewString(), name, schemaVersion
+	raw, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(path, "project.json"), raw, 0600)
+}
+
+// ReadManifest reads a project's identity without opening or locking it.
+func ReadManifest(path string) (Manifest, error) {
+	var m Manifest
+	raw, err := os.ReadFile(filepath.Join(path, "project.json"))
+	if err == nil {
+		err = json.Unmarshal(raw, &m)
+	}
+	return m, err
+}

@@ -69,19 +69,6 @@ func studioScroll(c *ui.Context, body func()) {
 	})
 }
 
-func (a *NativeApp) productionCommands(c *ui.Context) {
-	ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
-		for _, b := range []struct {
-			action, label, img string
-			project            bool
-		}{
-			{"load", locales.StudioLoad(), "folder-open", true}, {"save", locales.StudioSave(), "save", true}, {"import", locales.StudioImport(), "arrow-down-to-line", false}, {"export", locales.StudioExport(), "arrow-up-to-line", false},
-		} {
-			toolIcon(c, b.label, b.img).Size(em(c, 30), em(c, 30)).Disabled(a.busy || b.project && a.store == nil).OnClick(func() { a.workflowFile(b.action) })
-		}
-	})
-}
-
 func (a *NativeApp) productionAction(c *ui.Context) {
 	p := &a.production
 	ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
@@ -109,8 +96,8 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 	page := a.studioPage
 	prefs := &a.settings.StudioPanes[page-1]
 	side := max(em(c, 256), min(em(c, 352), w*.22))
-	leftDefault := [...]float32{0, min(w*.24, em(c, 392)), max(em(c, 420), w*.52), min(w*.17, em(c, 232)), max(side, min(w*.26, em(c, 400)))}[page]
-	leftMin := em(c, [...]float32{0, 224, 380, 180, 260}[page])
+	leftDefault := [...]float32{0, min(w*.24, em(c, 392)), max(em(c, 420), min(w*.42, em(c, 640))), min(w*.17, em(c, 232)), max(side, min(w*.26, em(c, 400)))}[page]
+	leftMin := em(c, [...]float32{0, 224, 320, 180, 260}[page])
 	middleMin, rightMin := em(c, 320), em(c, 256)
 	hideLibrary := page == 3 && w < em(c, 1200)
 	if hideLibrary {
@@ -128,6 +115,8 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 	}
 	left := size(prefs.Left, leftDefault, w, leftMin, inner-middleMin-rightMin)
 	if page == 2 {
+		// The dubbing page has two columns: the monitor with the voice
+		// settings under it, and the script, typed into, on the right.
 		left = size(prefs.Left, leftDefault, w, leftMin, inner-em(c, 360))
 	}
 	if hideLibrary {
@@ -146,20 +135,28 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 		bottomDefault = em(c, 260)
 	}
 	if page == 2 {
-		bottomMin, bottomDefault = em(c, 92), em(c, 140)
+		bottomMin, bottomDefault = em(c, 104), em(c, 140)
 		if h < em(c, 760) {
-			bottomDefault = em(c, 100)
+			bottomDefault = em(c, 112)
 		}
 		a.prepareWave()
 	}
 	bottom := size(prefs.Bottom, bottomDefault, height, bottomMin, height-gap-em(c, 208))
 	leftPane := func() {
+		if page == 2 {
+			monitorDefault := min(left*9/16+em(c, headerSize+96), height*.58)
+			if p.voiceMonitor <= 0 {
+				p.voiceMonitor = monitorDefault
+			}
+			studioSplit(c, true, false, &p.voiceMonitor, gap, monitorDefault, ui.SplitLimits{FirstMin: em(c, 200), SecondMin: em(c, 180)}, func() { a.monitor(c, look, left) }, func() {
+				studioPane(c, look, func() { inspectorScroll(c, func() { a.voiceInspector(c) }) })
+			}, nil)
+			return
+		}
 		studioPane(c, look, func() {
 			switch page {
 			case 1:
-				a.mediaBin(c, look)
-			case 2:
-				a.dialogueView(c, look)
+				a.editLibrary(c, look)
 			case 3:
 				a.nodeLibrary(c)
 			case 4:
@@ -172,9 +169,12 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 		if page == 2 {
 			width = inner - left
 		}
-		if page == 3 {
+		switch page {
+		case 2:
+			studioPane(c, look, func() { a.dialogueView(c, look) })
+		case 3:
 			studioPane(c, look, func() { a.graphView(c, width, height-em(c, headerSize)) })
-		} else {
+		default:
 			a.monitor(c, look, width)
 		}
 	}
@@ -188,7 +188,9 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 						elidedText(c, cl.Name).FontWeight(600).Grow(1).MinWidth(0).Tooltip(cl.Name)
 						metaPill(c, trackLabel(cl.Track), pillAccent)
 					} else {
-						studioHeading(c, locales.StudioSequence(), "clapperboard")
+						// The format is in the title bar; the header names the project.
+						name := a.projectName()
+						elidedText(c, name).FontWeight(600).Grow(1).MinWidth(0).Tooltip(name)
 					}
 				})
 				inspectorScroll(c, func() { a.clipInspector(c) })
@@ -231,12 +233,7 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 	}
 	main := func() {
 		if page == 2 {
-			// The monitor sits over the voice settings, beside the script.
-			monitorDefault := min((inner-left)*9/16+em(c, headerSize+96), height*.5)
-			if p.voiceMonitor <= 0 {
-				p.voiceMonitor = monitorDefault
-			}
-			studioSplit(c, true, false, &p.voiceMonitor, gap, monitorDefault, ui.SplitLimits{FirstMin: em(c, 200), SecondMin: em(c, 200)}, center, inspector, nil)
+			center()
 			return
 		}
 		studioSplit(c, false, true, &right, gap, side, ui.SplitLimits{FirstMin: middleMin, SecondMin: rightMin}, center, inspector, func() {
@@ -257,7 +254,9 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 		})
 	}
 	ui.Column(c.Key(page)).Grow(1).MinHeight(0).Padding(outer).Children(func() {
-		if page != 1 && (page != 2 || len(p.peaks) == 0) {
+		// The dubbing page's audio strip is a fixed part of the page: it says
+		// what is missing instead of appearing once a waveform exists.
+		if page != 1 && page != 2 {
 			top()
 			return
 		}
@@ -351,6 +350,7 @@ func (a *NativeApp) showStudioMedia(id, path string, info media.Info) {
 		a.showError("monitor", locales.ErrPlayer(err.Error()))
 		return
 	}
+	a.clearError("monitor")
 	player.SetVolume(a.audibleVolume()/100, a.settings.Muted)
 	p.monitorPlayer, p.monitorID, p.monitorPath = player, id, path
 }
@@ -424,7 +424,7 @@ func (a *NativeApp) deliveryTargets(c *ui.Context, look studio) {
 		metaPill(c, fmt.Sprintf("%d / %d", chosen, len(outputs)), pillAccent)
 	})
 	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(em(c, 4), em(c, 8), em(c, 8), em(c, 8)).Gap(em(c, 4)).Children(func() {
+		ui.Column(c).Padding(em(c, 4), scrollbarLane(c), em(c, 8), em(c, 8)).Gap(em(c, 4)).Children(func() {
 			for _, n := range outputs {
 				checked := slices.Contains(p.graph.Targets, n.ID)
 				path := p.files[n.ID]
@@ -442,7 +442,7 @@ func (a *NativeApp) deliveryTargets(c *ui.Context, look studio) {
 				row.Children(func() {
 					glyph, tint := kindGlyph(n.Kind, look)
 					ui.Box(c).Size(em(c, 30), em(c, 30)).Radius(em(c, 8)).Center().Background(tint.Alpha(0.18)).Shrink(0).Children(func() {
-						icon(c, glyph).TextColor(tint.Mix(t.Text, 0.25))
+						icon(c, glyph).Size(em(c, 16), em(c, 16)).TextColor(kindInk(tint, t))
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 2)).Children(func() {
 						ui.Text(c, kindLabel(n.Kind)).FontWeight(600).SingleLine().MinWidth(0)
@@ -646,7 +646,7 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 		}
 		return line.Text
 	}
-	ui.Column(c).Grow(1).MinHeight(0).Padding(em(c, 4), em(c, 8), em(c, 8), em(c, 8)).Children(func() {
+	ui.Column(c).Grow(1).MinHeight(0).Padding(em(c, 4), 0, em(c, 8), em(c, 8)).Children(func() {
 		ui.List(c, &p.dialogue, len(lines), func(i int) {
 			line := lines[i]
 			chosen := p.line == i
@@ -675,7 +675,7 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 			row.Children(func() {
 				ui.Row(c).Gap(em(c, 10)).AlignItems(ui.Center).MinHeight(em(c, 22)).Children(func() {
 					ui.Text(c, fmt.Sprintf("%02d", i+1)).Font("monospace").FontFeatures("tnum").FontSize(em(c, captionSize)).FontWeight(600).TextColor(t.TextMuted)
-					rowMuted(c, timeline.Clock(time.Duration(line.StartMs)*time.Millisecond)+"  –  "+timeline.Clock(time.Duration(line.EndMs)*time.Millisecond), chosen).Font("monospace").FontFeatures("tnum").FontSize(em(c, captionSize))
+					rowFaint(c, timeline.Clock(time.Duration(line.StartMs)*time.Millisecond)+"  –  "+timeline.Clock(time.Duration(line.EndMs)*time.Millisecond), chosen).Font("monospace").FontFeatures("tnum").FontSize(em(c, captionSize))
 					if speaker != "" {
 						metaPill(c, speaker, pillViolet)
 					}
@@ -739,7 +739,7 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 					})
 				})
 			})
-		}).Grow(1).MinHeight(0)
+		}).Grow(1).MinHeight(0).Padding(0, scrollbarLane(c), 0, 0)
 	})
 }
 
@@ -1046,7 +1046,7 @@ func (a *NativeApp) nodeLibrary(c *ui.Context) {
 	// The library uses the canvas's kind tints, so a node reads the same in
 	// both places; groups are separated by room, not rules.
 	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(em(c, 4), em(c, 8), em(c, 12), em(c, 8)).Gap(em(c, 14)).Children(func() {
+		ui.Column(c).Padding(em(c, 4), scrollbarLane(c), em(c, 12), em(c, 8)).Gap(em(c, 14)).Children(func() {
 			for _, group := range [][]string{
 				{"media", "subtitles"},
 				{"transcribe", "translate", "project"},
@@ -1064,8 +1064,8 @@ func (a *NativeApp) nodeLibrary(c *ui.Context) {
 							item.Background(t.SurfaceHover)
 						}
 						item.Children(func() {
-							ui.Box(c).Size(em(c, 26), em(c, 26)).Radius(em(c, 7)).Center().Background(tint.Alpha(0.18)).Shrink(0).Children(func() {
-								icon(c, glyph).Size(em(c, 14), em(c, 14)).TextColor(tint.Mix(t.Text, 0.25))
+							ui.Box(c).Size(em(c, 28), em(c, 28)).Radius(em(c, 7)).Center().Background(tint.Alpha(0.22)).Shrink(0).Children(func() {
+								icon(c, glyph).Size(em(c, 16), em(c, 16)).TextColor(kindInk(tint, t))
 							})
 							ui.Text(c, kindLabel(kind)).SingleLine().MinWidth(0)
 						})
@@ -1096,10 +1096,23 @@ func (a *NativeApp) graphView(c *ui.Context, w, h float32) {
 			x2 = max(x2, n.X+p.canvas.Width)
 			y2 = max(y2, n.Y+92+24*float32(len(n.Inputs)))
 		}
-		fit := max(.25, min(1.5, (w-48)/(x2-x), (h-48)/(y2-y)))
-		// Match the native rasterizer's pixel grid at the initial zoom.
+		fit := max(.25, min(1, (w-48)/(x2-x), (h-48)/(y2-y)))
+		// Nodes are drawn at 100% and scaled, so any other zoom resamples
+		// their text and icons. Open at 100% whenever most of the graph
+		// fits; a larger graph opens fitted and stays legible when zoomed in.
 		z := float32(math.Floor(float64(fit)*16) / 16)
-		p.canvas.SetView(float32(int((w-(x+x2)*z)/2)), float32(int((h-(y+y2)*z)/2)), z)
+		if fit >= .7 {
+			z = 1
+		}
+		// Centre the graph; one larger than the canvas starts at its top left.
+		panX, panY := (w-(x+x2)*z)/2, (h-(y+y2)*z)/2
+		if (x2-x)*z > w-48 {
+			panX = 24 - x*z
+		}
+		if (y2-y)*z > h-48 {
+			panY = 24 - y*z
+		}
+		p.canvas.SetView(float32(int(panX)), float32(int(panY)), z)
 		p.fitted = true
 	}
 	look := studioColors(c)
@@ -1139,8 +1152,9 @@ func (a *NativeApp) graphView(c *ui.Context, w, h float32) {
 			return
 		}
 		glyph, tint := kindGlyph(p.graph.Nodes[i].Kind, look)
-		ui.Box(c).Size(22, 22).Radius(6).Center().Background(tint.Alpha(0.18)).Shrink(0).Children(func() {
-			ui.Icon(c, icons[glyph]).Size(13, 13).TextColor(tint.Mix(t.Text, 0.25))
+		// 16 DIP keeps the 24-unit icons' 1.5 strokes on whole pixels.
+		ui.Box(c).Size(24, 24).Radius(6).Center().Background(tint.Alpha(0.22)).Shrink(0).Children(func() {
+			ui.Icon(c, icons[glyph]).Size(16, 16).TextColor(kindInk(tint, t))
 		})
 	}
 	prev := slices.Clone(g.Links)
@@ -1189,6 +1203,15 @@ func kindGlyph(kind string, look studio) (string, ui.Color) {
 		return "file-down", look.trackSteel
 	}
 	return "clapperboard", look.trackViolet
+}
+
+// kindInk is a node kind's icon colour: its tint lifted toward the text, so
+// the icon reads at full contrast on its tinted plate in both appearances.
+func kindInk(tint ui.Color, t *ui.Theme) ui.Color {
+	if t.Dark {
+		return tint.Mix(ui.Hex("#FFFFFF"), 0.5)
+	}
+	return tint.Mix(t.Text, 0.15)
 }
 
 // floatingBar is a small control bar floating over a canvas.

@@ -165,13 +165,6 @@ func (a *NativeApp) comfySettings(c *ui.Context) {
 	v := &f.draft
 	busy := a.busy || f.cancel != nil
 	clear := func() { f.err, f.message = nil, "" }
-	ui.Row(c).AlignItems(ui.Center).Gap(em(c, 24)).Children(func() {
-		designHeading(c, "ComfyUI", headingSize, 2)
-		lobeTabs(c, &f.mode, locales.ComfyLocal(), locales.ComfyServer()).Disabled(busy).OnChange(func() {
-			v.Mode = []string{"local", "server"}[f.mode]
-			clear()
-		})
-	})
 	field := func(label string, value *string, folder bool) {
 		ui.Row(c.Key(label)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, label).Width(em(c, 148)).Shrink(0)
@@ -195,23 +188,56 @@ func (a *NativeApp) comfySettings(c *ui.Context) {
 			}
 		})
 	}
-	settingsSurface(c, func() {
-		if f.mode == 0 {
-			field(locales.ComfyDir(), &v.Dir, true)
-			field("main.py", &v.Main, false)
-			field("Python", &v.Python, false)
-		} else {
-			field(locales.ComfyAddress(), &v.URL, false)
-		}
-		separator(c)
-		ui.Text(c, locales.ComfyReuse()).FontWeight(600)
-		if f.mode == 0 {
-			field(locales.ComfyModels(), &v.Models, true)
-			field(locales.ComfyNodes(), &v.Nodes, true)
-			muted(c, locales.ComfyTrust()).Wrap()
-		}
-		field(locales.ComfyTemplates(), &v.Templates, true)
-	}).Gap(em(c, 8)).MinHeight(em(c, 352))
+	// The sidebar names the page. The groups follow the setup in order:
+	// how ComfyUI runs, where it is, then what it may reuse.
+	settingsPage(c, func() {
+		// How ComfyUI runs decides which fields follow, so the choice heads
+		// the group of those fields.
+		ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(locales.ComfyLocation()).Gap(em(c, 8)).Children(func() {
+			ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Children(func() {
+				designHeading(c, locales.ComfyLocation(), headingSize, 2).Grow(1).MinWidth(0)
+				// Both options keep their whole label in either language.
+				widest := float32(0)
+				for _, label := range []string{locales.ComfyLocal(), locales.ComfyServer()} {
+					w, _ := c.MeasureText(0, ui.Span{Text: label})
+					widest = max(widest, w)
+				}
+				segmentedFill(c, &f.mode, locales.ComfyLocal(), locales.ComfyServer()).Label(locales.ComfyRunMode()).Width(2 * (widest + em(c, 36))).Shrink(0).Disabled(busy).OnChange(func() {
+					v.Mode = []string{"local", "server"}[f.mode]
+					clear()
+				})
+			})
+			settingsSurface(c, func() {
+				if f.mode == 0 {
+					field(locales.ComfyDir(), &v.Dir, true)
+					field("main.py", &v.Main, false)
+					field("Python", &v.Python, false)
+				} else {
+					field(locales.ComfyAddress(), &v.URL, false)
+				}
+			}).Gap(em(c, 8)).MinHeight(em(c, 140))
+		})
+		ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(locales.ComfyReuse()).Gap(em(c, 8)).Children(func() {
+			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+				designHeading(c, locales.ComfyReuse(), headingSize, 2)
+				if f.mode == 0 {
+					infoHint(c, locales.ComfyTrust())
+				}
+			})
+			settingsSurface(c, func() {
+				if f.mode == 0 {
+					field(locales.ComfyModels(), &v.Models, true)
+					field(locales.ComfyNodes(), &v.Nodes, true)
+				}
+				field(locales.ComfyTemplates(), &v.Templates, true)
+			}).Gap(em(c, 8)).MinHeight(em(c, 140))
+		})
+		a.comfyActions(c, v, busy, clear)
+	})
+}
+
+func (a *NativeApp) comfyActions(c *ui.Context, v *comfyInstallation, busy bool, clear func()) {
+	f := &a.comfy
 	ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
 		status := f.message
 		if status == "" {

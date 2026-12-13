@@ -52,7 +52,11 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	if studioMedia.dir != "" {
+		os.RemoveAll(studioMedia.dir)
+	}
+	os.Exit(code)
 }
 
 // inLocale runs fn with the messages in another language.

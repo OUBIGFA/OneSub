@@ -44,6 +44,11 @@ type flowNode struct {
 	Voices   map[string]string `json:"voices,omitempty" jsonschema:"dub: voice overrides keyed by one-based subtitle number"`
 	Roles    map[string]string `json:"roles,omitempty" jsonschema:"dub: voice per speaker ID"`
 	Speakers map[string]string `json:"speakers,omitempty" jsonschema:"dub: speaker ID per one-based source line"`
+	Titles   []sequenceTitle   `json:"titles,omitempty" jsonschema:"sequence: text titles drawn over the picture"`
+	Captions *sequenceCaptions `json:"captions,omitempty" jsonschema:"sequence: subtitles that follow the V1 cut and are drawn over the picture"`
+	Aspect   string            `json:"aspect,omitempty" jsonschema:"sequence: frame 16:9, 9:16, 1:1 or 4:3; empty follows V1"`
+	FPS      int               `json:"fps,omitempty" jsonschema:"sequence: frame rate 24, 25, 30 or 60; default 30"`
+	Look     string            `json:"look,omitempty" jsonschema:"sequence: color style film, golden, coast, faded or mono; empty keeps the source"`
 }
 
 type workflowInput struct {
@@ -81,6 +86,11 @@ func (in workflowInput) validateDraft() error {
 		}
 		if n.Kind == "sequence" && len(n.Clips) > 0 {
 			if err := validateSequence(n.Clips, strings.Repeat("M", len(n.Inputs))); err != nil {
+				return err
+			}
+		}
+		if n.Kind == "sequence" {
+			if err := n.validateSequenceSettings(); err != nil {
 				return err
 			}
 		}
@@ -150,6 +160,9 @@ func (n flowNode) validate(ports string) (string, error) {
 	switch n.Kind {
 	case "sequence":
 		if strings.Trim(mediaPorts, "MA") == "" {
+			if err := n.validateSequenceSettings(); err != nil {
+				return "", err
+			}
 			return "E", validateSequence(n.Clips, mediaPorts)
 		}
 	case "media", "subtitles":

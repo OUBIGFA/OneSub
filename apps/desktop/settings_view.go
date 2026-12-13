@@ -26,15 +26,16 @@ func settingsGroup(c *ui.Context, title string, content func()) {
 	})
 }
 
-// settingsSoleGroup is a page's only group: the page title already names
-// it, so it shows no heading of its own.
+// settingsSoleGroup is a page's only group: the sidebar already names it,
+// so it shows no heading of its own.
 func settingsSoleGroup(c *ui.Context, title string, content func()) {
 	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, 16)).Children(content)
 }
 
 // settingsPage stacks a page's groups in one readable column.
 func settingsPage(c *ui.Context, groups func()) {
-	ui.Column(c).MinWidth(0).MaxWidth(em(c, 820)).Gap(em(c, groupGap)).Children(groups)
+	// A short line keeps each label within reach of its control.
+	ui.Column(c).MinWidth(0).MaxWidth(em(c, 680)).Gap(em(c, groupGap)).Children(groups)
 }
 
 // settingsSwitchRow is a boolean preference as the last row of a group: its
@@ -130,12 +131,13 @@ func (a *NativeApp) settingsView(c *ui.Context) {
 			})
 			separator(c)
 			ui.Column(c).Grow(1).MinWidth(0).Background(look.panel).Children(func() {
-				ui.Row(c).Padding(em(c, 18), em(c, 14), em(c, 4), em(c, 28)).AlignItems(ui.Center).Shrink(0).Children(func() {
-					ui.Text(c, labels[a.settingsTab]).FontSize(em(c, titleSize)).FontWeight(600).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+				// The sidebar's chosen item names the page. The content does not
+				// repeat it as a title; only the close button shares the top row.
+				ui.Row(c).Padding(em(c, 14), em(c, 14), 0, em(c, 28)).Justify(ui.End).AlignItems(ui.Center).Shrink(0).Children(func() {
 					dialogCloseButton(c, func() { a.settingsOpen = false })
 				})
 				ui.Scroll(c.Key(a.settingsTab)).Grow(1).MinHeight(0).Children(func() {
-					ui.Column(c).MinWidth(0).Padding(em(c, 18), em(c, 28), em(c, 24), em(c, 28)).Gap(em(c, sectionGap)).Label(locales.A11ySettingsContent()).Children(func() {
+					ui.Column(c).MinWidth(0).Padding(em(c, 4), em(c, 28), em(c, 24), em(c, 28)).Gap(em(c, sectionGap)).Label(locales.A11ySettingsContent()).Children(func() {
 						a.settingsContent(c, a.settingsTab)
 					})
 				})
@@ -708,7 +710,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 					metaPill(c, locales.ModelDownloadedCount(downloadedTotal, totalCount), headerTone)
 				})
 				ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-					ui.Column(c).Padding(0, em(c, 8), em(c, 8), em(c, 8)).Gap(em(c, 16)).Children(func() {
+					ui.Column(c).Padding(0, scrollbarLane(c), em(c, 8), em(c, 8)).Gap(em(c, 16)).Children(func() {
 						for _, g := range groups {
 							groupDownloaded := 0
 							for _, candidate := range g.Models {
@@ -884,7 +886,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 					})
 					ui.Column(c).Shrink(1).MinHeight(0).Background(look.well).Radius(em(c, 8)).Clip().Children(func() {
 						ui.Scroll(c).Shrink(1).MinHeight(0).Children(func() {
-							ui.Column(c).Padding(em(c, 2), em(c, 12)).Children(func() {
+							ui.Column(c).Padding(em(c, 2), scrollbarLane(c), em(c, 2), em(c, 12)).Children(func() {
 								for i, file := range model.Files {
 									if i > 0 {
 										ui.Divider(c).Background(look.hairline)

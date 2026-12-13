@@ -33,13 +33,16 @@ type PendingProcessing struct {
 }
 
 type Settings struct {
-	Diarize      bool    `json:"diarize"`
-	SpeakerCount float64 `json:"speakerCount"`
-	ShowSpeakers bool    `json:"showSpeakers"`
-	Version      int     `json:"version"`
-	UILanguage   string  `json:"uiLanguage"` // "" follows the system
-	Appearance   string  `json:"appearance"` // "dark", "light" or "system"
-	CloseToTray  bool    `json:"closeToTray"`
+	// RecentProjects are projects saved or opened outside the data folder,
+	// newest first, for the project menu.
+	RecentProjects []string `json:"recentProjects,omitempty"`
+	Diarize        bool     `json:"diarize"`
+	SpeakerCount   float64  `json:"speakerCount"`
+	ShowSpeakers   bool     `json:"showSpeakers"`
+	Version        int      `json:"version"`
+	UILanguage     string   `json:"uiLanguage"` // "" follows the system
+	Appearance     string   `json:"appearance"` // "dark", "light" or "system"
+	CloseToTray    bool     `json:"closeToTray"`
 	// AutoUpdate defaults on for new and older settings. An explicit false
 	// survives loading; updates never replace the user's data directory.
 	AutoUpdate   bool              `json:"autoUpdate"`
@@ -124,7 +127,10 @@ type Settings struct {
 	TopHeight      float64 `json:"topHeight"`
 	EditorWidth    float64 `json:"editorWidth"`
 	SubtitleHeight float64 `json:"subtitleHeight"`
-	StudioPanes    [4]struct {
+	// ModelListHeight is the translation model list's height the user
+	// dragged, in DIPs; 0 fills the settings page.
+	ModelListHeight float64 `json:"modelListHeight,omitempty"`
+	StudioPanes     [4]struct {
 		Left   float32 `json:"left"`
 		Right  float32 `json:"right"`
 		Bottom float32 `json:"bottom"`

@@ -142,6 +142,20 @@ func (a *NativeApp) findReplaceView(c *ui.Context) {
 	f := &a.findReplace
 	submitted := false
 	fixedDialog(c, &f.open, locales.FindReplace(), 640, 0, func() {
+		// Where to look is the first decision, so it leads the form as a
+		// labelled field. The original track has one text; its field shows
+		// that value in the same place instead of a stray tag.
+		designField(c, locales.FindScope(), func() ui.Element {
+			if a.subtitleTab == 0 {
+				only := locales.TabOriginal()
+				return lobeSelect(c, &only, []string{only}).Label(locales.FindScope()).Disabled(true)
+			}
+			track := locales.TabTranslation()
+			if f.source {
+				track = locales.TabSource()
+			}
+			return lobeSelect(c, &track, []string{locales.TabSource(), locales.TabTranslation()}).Label(locales.FindScope()).Disabled(a.busy).OnChange(func() { f.source = track == locales.TabSource(); f.current = nil })
+		})
 		designField(c, locales.FindText(), func() ui.Element {
 			input := lobeTextInput(c, &f.find).Label(locales.FindText()).AutoFocus().Disabled(a.busy).OnChange(func() { f.current = nil })
 			submitted = input.Submitted()
@@ -150,22 +164,7 @@ func (a *NativeApp) findReplaceView(c *ui.Context) {
 		designField(c, locales.ReplaceWith(), func() ui.Element {
 			return lobeTextInput(c, &f.replacement).Label(locales.ReplaceWith()).Disabled(a.busy)
 		})
-		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Children(func() {
-			inlineSwitch(c, &f.matchCase, locales.FindMatchCase()).Disabled(a.busy).OnChange(func() { f.current = nil })
-			ui.Spacer(c)
-			stableVariants(c, a.subtitleTab, func() {
-				ui.Row(c).Justify(ui.End).Children(func() {
-					metaPill(c, locales.TabOriginal(), pillNeutral)
-				})
-			}, func() {
-				track := locales.TabTranslation()
-				if f.source {
-					track = locales.TabSource()
-				}
-				scopeOptions := []string{locales.TabSource(), locales.TabTranslation()}
-				lobeSelect(c, &track, scopeOptions).Label(locales.FindScope()).Width(stableSelectWidth(c, scopeOptions, em(c, 140))).Disabled(a.busy).OnChange(func() { f.source = track == locales.TabSource(); f.current = nil })
-			})
-		})
+		inlineSwitch(c, &f.matchCase, locales.FindMatchCase()).Disabled(a.busy).OnChange(func() { f.current = nil })
 		matches := a.findMatches()
 		text := locales.FindCount(len(matches))
 		if f.current != nil {

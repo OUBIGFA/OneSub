@@ -457,31 +457,63 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 		return
 	}
 	stale := a.retranslationStale(r)
-	// The frozen batch remains one internally scrolling list. Each row keeps
-	// the source, candidate and old translation together beside its actions.
+	// The dialog reads as its two steps: generate new translations for the
+	// checked cues, then compare each with the current one and use it or
+	// keep the current. One row shows the source, the current and the new
+	// text side by side, with only the action that fits the row's state.
 	fixedDialog(c, &r.open, locales.RetranslateTitle(), 1600, 1000, func() {
+		t := c.Theme()
+		look := studioColors(c)
+		noService := r.config.Model == "" || r.config.Endpoint == ""
 		ui.Column(c).Fill().MinHeight(0).Gap(em(c, 16)).Children(func() {
-			ui.Row(c).Gap(em(c, 12)).Wrap().AlignItems(ui.Center).Shrink(0).Children(func() {
-				if r.config.Model == "" || r.config.Endpoint == "" {
-					metaPill(c, locales.WorkflowNoService(), pillWarning).Tooltip(locales.RetranslateScope())
-				} else {
-					serviceTip := r.provider + " · " + r.config.Model + " · " + r.config.TargetLanguage + "\n" + r.config.Endpoint + "\n" + locales.RetranslateScope()
-					metaPillStrip(c,
-						specPill{Text: r.provider, Tooltip: serviceTip, Tone: pillNeutral},
-						specPill{Text: r.config.Model, Tooltip: serviceTip, Tone: pillNeutral},
-						specPill{Text: r.config.TargetLanguage, Tooltip: serviceTip, Tone: pillNeutral},
-					)
+			ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Shrink(0).Children(func() {
+				step := 1
+				if r.hasResults() {
+					step = 2
+				}
+				for i, title := range []string{locales.RetranslateStepGenerate(), locales.RetranslateStepReview()} {
+					if i > 0 {
+						icon(c, "chevron-right").Size(em(c, 14), em(c, 14)).TextColor(t.TextMuted)
+					}
+					ui.Row(c.Key(i)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+						stepBadge(c, i+1)
+						label := ui.Text(c, title).SingleLine()
+						if i+1 == step {
+							label.FontWeight(600)
+						} else {
+							label.TextColor(t.TextMuted)
+						}
+					})
 				}
 				ui.Spacer(c)
 				if r.progress != "" {
 					metaPill(c, r.progress, pillAccent)
 				}
+				if noService {
+					// Nothing can run without a service: say so where the
+					// work starts, with the way to fix it beside it.
+					ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+						icon(c, "triangle-alert").Size(em(c, 16), em(c, 16)).TextColor(t.Warning)
+						ui.Text(c, locales.WorkflowNoService()).TextColor(t.Warning).SingleLine()
+						lobeButton(c, locales.RetranslateOpenSettings()).OnClick(func() {
+							r.open = false
+							a.settingsTab, a.settingsOpen = 2, true
+						})
+					})
+				} else {
+					serviceTip := r.config.Endpoint + "\n" + locales.RetranslateScope()
+					metaPillStrip(c,
+						specPill{Text: r.provider, Tooltip: serviceTip, Tone: pillNeutral},
+						specPill{Text: r.config.Model, Tooltip: serviceTip, Tone: pillNeutral},
+						specPill{Text: r.config.TargetLanguage, Tooltip: serviceTip, Tone: pillAccent},
+					)
+				}
 			})
 			var rows []int
-			ui.Row(c).Wrap().Gap(em(c, fieldGap)).AlignItems(ui.Center).Children(func() {
-				lobeSearchField(c, &r.query, func() { r.list.ScrollTo(0, ui.Start) }, func(frame ui.Element) { frame.Grow(1).Basis(em(c, 240)).MinWidth(0) }).Label(locales.RetranslateSearch()).Placeholder(locales.RetranslateSearch())
+			ui.Row(c).Gap(em(c, fieldGap)).AlignItems(ui.Center).Shrink(0).Children(func() {
+				lobeSearchField(c, &r.query, func() { r.list.ScrollTo(0, ui.Start) }, func(frame ui.Element) { frame.Grow(1).MinWidth(0) }).Label(locales.RetranslateSearch()).Placeholder(locales.RetranslateSearch())
 				rows = r.filteredRows()
-				metaPill(c, locales.RetranslateVisible(len(rows), len(r.rows)), pillNeutral).Tooltip(locales.RetranslateFilterScope())
+				muted(c, locales.RetranslateVisible(len(rows), len(r.rows))).FontSize(em(c, captionSize)).FontFeatures("tnum").Tooltip(locales.RetranslateFilterScope()).Shrink(0)
 				ui.Toolbar(c, func() {
 					toolIcon(c, locales.ListTop(), "arrow-up-to-line").Disabled(len(rows) == 0).OnClick(func() { r.list.ScrollTo(0, ui.Start) })
 					toolIcon(c, locales.ListBottom(), "arrow-down-to-line").Disabled(len(rows) == 0).OnClick(r.list.ScrollToEnd)
@@ -489,111 +521,94 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 			})
 			selected := slices.Index(rows, r.selected)
 			r.list.Selected = &selected
-			r.list.KeepAccent = true // Keep the existing comparison tint while editing elsewhere.
+			r.list.KeepAccent = true
 			r.list.Key = func(i int) any { return r.rows[rows[i]].cue.ID }
 			r.list.OnRowClick = func(i int, _ bool) {
 				if i >= 0 && i < len(rows) {
 					r.selected, selected = rows[i], i
 				}
 			}
-			ui.Column(c).Grow(1).Basis(0).MinHeight(0).Gap(em(c, 8)).Label(locales.RetranslateCompare()).Children(func() {
-				normal := c.Theme()
-				highContrast := c.Preferences().HighContrast
-				listTheme := *normal
-				if !highContrast {
-					listTheme.Accent = studioColors(c).rowSelected
-					listTheme.AccentText = normal.Text
+			// The same tracks size the header and every row, so each text
+			// column lines up from top to bottom. The rows end before the
+			// scroll bar's lane.
+			lane := scrollbarLane(c)
+			tracks := []ui.Track{ui.Fixed(em(c, 92)), ui.Fr(1), ui.Fr(1), ui.Fr(1), ui.Fixed(em(c, 188))}
+			ui.Grid(c).ColumnTracks(tracks...).GapX(em(c, 20)).Padding(0, em(c, 14)+lane, 0, em(c, 14)).Shrink(0).Children(func() {
+				for _, title := range []string{"#", locales.TabSource(), locales.RetranslateExisting(), locales.RetranslateCandidate(), ""} {
+					ui.Text(c, title).FontSize(em(c, captionSize)).FontWeight(600).TextColor(t.TextMuted).SingleLine()
 				}
-				secondary := func(value string, chosen bool) ui.Element {
-					if highContrast {
-						return rowMuted(c, value, chosen)
-					}
-					return muted(c, value)
+			})
+			ui.Column(c).Grow(1).Basis(0).MinHeight(0).Label(locales.RetranslateCompare()).Children(func() {
+				listTheme := *t
+				if !c.Preferences().HighContrast {
+					listTheme.Accent = look.rowSelected
+					listTheme.AccentText = t.Text
 				}
-				ui.Column(c).Grow(1).MinHeight(0).Background(modalInsetSurface(c)).Radius(em(c, 10)).Padding(em(c, 6)).Clip().Children(func() {
-					var list ui.Element
-					ui.Themed(c, &listTheme).Grow(1).MinWidth(0).MinHeight(0).Background(ui.Transparent).Children(func() {
-						list = ui.List(c, &r.list, len(rows), func(i int) {
-							chosen := i == selected
-							index := rows[i]
-							row := &r.rows[index]
-							rowBox := ui.Column(c).Padding(em(c, fieldGap), em(c, panelPad))
-							rowBox.Children(func() {
-								ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Start).Children(func() {
-									ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, controlGap)).Children(func() {
-										ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
-											ui.Themed(c, normal).Background(ui.Transparent).Children(func() {
-												metaPill(c, fmt.Sprintf("# %d", row.cue.Position+1), pillNeutral)
-											})
-											secondary(stamp(float64(row.cue.StartMs)/1000)+" – "+stamp(float64(row.cue.EndMs)/1000), chosen).FontFeatures("tnum").FontSize(em(c, captionSize)).NoWrap().Shrink(0)
-											ui.Spacer(c)
-											if st := row.status(); st != "" {
-												stTone := pillNeutral
-												switch {
-												case row.applied || (row.result != nil && row.result.valid && !row.ignored && (!row.cue.Translated || row.result.text != row.cue.Text)):
-													stTone = pillAccent
-												case row.result != nil && !row.result.valid:
-													stTone = pillDanger
-												}
-												ui.Themed(c, normal).Background(ui.Transparent).Children(func() {
-													metaPill(c, st, stTone)
-												})
-											}
-										})
-										ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Start).Children(func() {
-											ui.Themed(c, normal).Background(ui.Transparent).Shrink(0).Children(func() {
-												metaPill(c, locales.TabSource(), pillNeutral)
-											})
-											ui.Text(c, subtitle.SourceText(row.cue)).FontSize(em(c, bodySize)).LineHeight(1.5).Grow(1).MinWidth(0)
-										})
-										if row.result != nil && row.result.text != "" {
-											ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Start).Children(func() {
-												ui.Themed(c, normal).Background(ui.Transparent).Shrink(0).Children(func() {
-													metaPill(c, locales.RetranslateCandidate(), pillAccent)
-												})
-												ui.Text(c, row.result.text).Selectable().FontSize(em(c, subtitleSize)).LineHeight(1.5).Grow(1).MinWidth(0)
-											})
+				var list ui.Element
+				ui.Themed(c, &listTheme).Grow(1).MinWidth(0).MinHeight(0).Background(ui.Transparent).Children(func() {
+					list = ui.List(c, &r.list, len(rows), func(i int) {
+						chosen := i == selected
+						index := rows[i]
+						row := &r.rows[index]
+						ui.Themed(c, t).Background(ui.Transparent).Children(func() {
+							ui.Grid(c).ColumnTracks(tracks...).GapX(em(c, 20)).Padding(em(c, 12), em(c, 14)).AlignItems(ui.Start).Children(func() {
+								ui.Column(c).Gap(em(c, 2)).Children(func() {
+									ui.Text(c, fmt.Sprint(row.cue.Position+1)).Font("monospace").FontFeatures("tnum").FontSize(em(c, captionSize)).FontWeight(600).TextColor(t.TextMuted)
+									rowFaint(c, stamp(float64(row.cue.StartMs)/1000), chosen).Font("monospace").FontFeatures("tnum").FontSize(em(c, captionSize)).NoWrap()
+								})
+								ui.Text(c, subtitle.SourceText(row.cue)).FontSize(em(c, bodySize)).LineHeight(1.5).MinWidth(0)
+								if existing := cueDisplayText(row.cue, 1); existing != "" {
+									muted(c, existing).Selectable().FontSize(em(c, bodySize)).LineHeight(1.5).MinWidth(0)
+								} else {
+									rowFaint(c, locales.RetranslateNoExisting(), chosen).FontSize(em(c, captionSize))
+								}
+								ui.Column(c).Gap(em(c, 6)).MinWidth(0).Children(func() {
+									if row.result != nil && row.result.text != "" {
+										text := ui.Text(c, row.result.text).Selectable().FontSize(em(c, bodySize)).LineHeight(1.5).MinWidth(0)
+										if row.ignored {
+											text.TextColor(t.TextMuted)
 										}
-										ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Start).Children(func() {
-											ui.Themed(c, normal).Background(ui.Transparent).Shrink(0).Children(func() {
-												metaPill(c, locales.RetranslateExisting(), pillNeutral)
-											})
-											existing := cueDisplayText(row.cue, 1)
-											if existing != "" {
-												secondary(existing, chosen).Selectable().FontSize(em(c, bodySize)).LineHeight(1.45).Grow(1).MinWidth(0)
-											} else {
-												secondary(locales.RetranslateNoExisting(), chosen).FontSize(em(c, captionSize))
-											}
+									} else {
+										rowFaint(c, locales.RetranslatePending(), chosen).FontSize(em(c, captionSize))
+									}
+									if st := row.status(); st != "" {
+										tone := pillNeutral
+										switch {
+										case row.applied:
+											tone = pillSuccess
+										case row.result != nil && !row.result.valid:
+											tone = pillDanger
+										case row.result != nil && !row.ignored && (!row.cue.Translated || row.result.text != row.cue.Text):
+											tone = pillAccent
+										}
+										metaPill(c, st, tone)
+									}
+								})
+								ui.Row(c).Gap(em(c, 8)).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+									switch {
+									case row.applied:
+									case row.ignored:
+										lobeQuietButton(c, locales.RetranslateUnignore()).Disabled(a.busy || stale).OnClick(func() { a.toggleRetranslationIgnore(index) })
+									case len(r.replacementEditsFor(index)) > 0:
+										lobeQuietButton(c, locales.RetranslateIgnore()).Disabled(a.busy || stale).OnClick(func() { a.toggleRetranslationIgnore(index) })
+										lobeButton(c, locales.RetranslateApplyOne()).Disabled(a.busy || stale).OnClick(func() {
+											r.selected = index
+											a.acceptRetranslation(true)
 										})
-									})
-									ui.Themed(c, normal).Shrink(0).Background(ui.Transparent).Children(func() {
-										ui.Column(c).Gap(em(c, 8)).AlignItems(ui.Stretch).Children(func() {
-											lobeButton(c, locales.RetranslateOne()).Disabled(a.busy || stale).OnClick(func() {
-												r.selected = index
-												a.startRetranslation(true)
-											})
-											lobeButton(c, locales.RetranslateApplyOne()).Disabled(a.busy || stale || len(r.replacementEditsFor(index)) == 0).OnClick(func() {
-												r.selected = index
-												a.acceptRetranslation(true)
-											})
-											ignore := locales.RetranslateIgnore()
-											if row.ignored {
-												ignore = locales.RetranslateUnignore()
-											}
-											ignoreButton := lobeQuietButton(c, ignore).Disabled(a.busy || stale || row.result == nil || !row.result.valid || row.applied).OnClick(func() { a.toggleRetranslationIgnore(index) })
-											if chosen && highContrast {
-												ignoreButton.TextColor(normal.AccentText)
-											}
+									default:
+										lobeButton(c, locales.RetranslateOne()).Disabled(a.busy || stale || noService).OnClick(func() {
+											r.selected = index
+											a.startRetranslation(true)
 										})
-									})
+									}
 								})
 							})
-						}).Grow(1).MinHeight(0).Gap(0).Dividers(1, studioColors(c).hairline).Label(locales.RetranslateList())
-					})
-					if list.Changed() && selected >= 0 && selected < len(rows) {
-						r.selected = rows[selected]
-					}
+						})
+					}).Grow(1).MinHeight(0).Gap(em(c, 2)).Padding(0, lane, 0, 0).Label(locales.RetranslateList())
 				})
+				if list.Changed() && selected >= 0 && selected < len(rows) {
+					r.selected = rows[selected]
+				}
 			})
 			note := ""
 			if r.selected >= 0 && r.selected < len(r.rows) {
@@ -608,19 +623,15 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 				note = locales.RetranslateStale()
 			}
 			if note != "" {
-				// Reuse the diagnostic reader so new messages open at the start,
-				// retain padding, and remain selectable without moving the actions.
 				ui.Column(c).Height(em(c, 64)).Shrink(0).Padding(em(c, 12)).Background(modalInsetSurface(c)).Radius(em(c, 8)).Children(func() {
-					// The outer padding stays clear even while the text scrolls.
-					status := reviewReadOnlyText(c, locales.RetranslateChecks(), note).Padding(0).FontSize(em(c, captionSize)).LineHeight(1.45).TextColor(c.Theme().TextMuted)
+					status := reviewReadOnlyText(c, locales.RetranslateChecks(), note).Padding(0).FontSize(em(c, captionSize)).LineHeight(1.45).TextColor(t.TextMuted)
 					if stale || r.errorText != "" {
-						status.TextColor(c.Theme().Danger)
+						status.TextColor(t.Danger)
 					}
 				})
 			}
 		})
 	}, func() {
-		ui.Spacer(c)
 		if r.running {
 			lobeButton(c, locales.ActionCancel()).OnClick(func() {
 				if a.cancel != nil {
@@ -632,8 +643,9 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 			if r.hasResults() {
 				label = locales.RetranslateRetry()
 			}
-			lobeButton(c, label).Tooltip(locales.RetranslateScope()).Disabled(a.busy || stale).OnClick(func() { a.startRetranslation(false) })
+			lobeButton(c, label).Tooltip(locales.RetranslateScope()).Disabled(a.busy || stale || r.config.Model == "" || r.config.Endpoint == "").OnClick(func() { a.startRetranslation(false) })
 		}
+		ui.Spacer(c)
 		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.RetranslateApply()), a.busy || len(r.replacementEdits(false)) == 0 || stale).OnClick(func() { a.acceptRetranslation(false) })
 	})
 }

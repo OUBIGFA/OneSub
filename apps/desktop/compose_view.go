@@ -162,7 +162,7 @@ func (a *NativeApp) outputDestination(c *ui.Context) {
 	dialogSection(c, locales.RecognitionDirectory(), action, func() {
 		pathRow(c, a.settings.OutputDir, locales.RecognitionBesideMedia(), a.busy, false, a.pickComposeDir, func() { a.settings.OutputDir = ""; a.saveSettings() })
 		if action == nil {
-			preferenceSwitch(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings)
+			inlineSwitch(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings)
 		}
 	})
 }

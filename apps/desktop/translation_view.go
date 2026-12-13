@@ -388,7 +388,7 @@ func (a *NativeApp) executeTranslationTask(task *translationTask, live *translat
 	}
 	a.translationLive = live
 	a.translationTask = task
-	live.stopped, live.model = "", config.Model
+	live.stopped, live.retry, live.model = "", "", config.Model
 	live.started = time.Now()
 	a.changeSubtitleTab(1)
 	a.translationRunning = true

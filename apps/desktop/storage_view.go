@@ -71,7 +71,8 @@ func (a *NativeApp) storageSettingsView(c *ui.Context) {
 	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(locales.SettingsStorage()).Gap(em(c, 12)).Children(func() {
 		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
-				designHeading(c, locales.SettingsStorage(), headingSize, 2)
+				// The sidebar names the page; the group says what it lists.
+				designHeading(c, locales.StorageLocalData(), headingSize, 2)
 				infoHint(c, locales.StoragePreserved()+"\n"+locales.StorageProjectProtection()+"\n"+locales.StorageRecycleNote())
 			})
 			lobeButton(c, locales.StorageRefresh()).Disabled(a.storageUnavailable()).OnClick(a.refreshStorage)

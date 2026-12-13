@@ -23,6 +23,7 @@ func (a *NativeApp) runTimed(module taskModule, continuing bool, label string, w
 	}
 	a.busy = true
 	a.clearError(label)
+	a.clearTaskError()
 	a.status = label
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
@@ -86,6 +87,7 @@ func (a *NativeApp) finishTask(label string, apply func(), err error) {
 			a.routePrompt = missing
 		}
 		a.showError(label, err.Error())
+		a.errorFromTask = true
 		a.status = locales.StatusFailed()
 	}
 	if a.quitAfterTask {

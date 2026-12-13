@@ -135,14 +135,16 @@ func (a *NativeApp) exportView(c *ui.Context) {
 		}
 		dialogSection(c, locales.OutputTrackGroup(), nil, func() {
 			a.outputTrackFields(c)
-			preferenceSwitch(c, &a.settings.SubtitleOutput.ShowSpeakers, locales.SpeakerShow()).OnChange(func() { a.saveSettings(); a.previewPending = true })
+			inlineSwitch(c, &a.settings.SubtitleOutput.ShowSpeakers, locales.SpeakerShow()).OnChange(func() { a.saveSettings(); a.previewPending = true })
 		})
 		var formatAction func()
 		if formatTip != "" {
 			formatAction = func() { infoHint(c, formatTip) }
 		}
 		dialogSection(c, locales.ExportFileOptions(), formatAction, func() {
-			ui.Grid(c).ColumnTracks(ui.Fr(3), ui.Fr(2)).GapX(em(c, 20)).Children(func() {
+			// A segmented track and a select differ in height and shape, so
+			// they stack instead of sharing a row that cannot align.
+			ui.Column(c).Gap(em(c, fieldGap)).Children(func() {
 				designField(c, locales.ExportFormat(), func() ui.Element {
 					formats := []string{"srt", "vtt", "ass"}
 					if a.snapshot != nil && a.snapshot.Document.Format == "ssa" {

@@ -48,6 +48,9 @@ func (l *translationLive) apply(ev translator.Event) {
 		}
 		l.resume = &r
 	}
+	// Any sign of progress means the service answers again: a retry note
+	// from an earlier failed request no longer describes the run.
+	progressed := ev.Stage != l.stage || ev.Done > l.done || len(ev.Updates) > 0 || ev.Thinking != ""
 	if ev.Stage != "" && ev.Stage != l.stage {
 		l.thinking = ""
 		l.started = time.Now()
@@ -70,7 +73,7 @@ func (l *translationLive) apply(ev translator.Event) {
 	}
 	if ev.Retry != "" {
 		l.retry = ev.Retry
-	} else if len(ev.Updates) > 0 {
+	} else if progressed {
 		l.retry = ""
 	}
 }
@@ -563,7 +566,7 @@ func (a *NativeApp) translationStreamingTable(c *ui.Context, width float32, l *t
 		row = rows[row]
 		cue := l.units[row]
 		cell := func(value string) ui.Element {
-			return rowMuted(c, value, chosen).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+			return rowFaint(c, value, chosen).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
 		}
 		switch col {
 		case 0:

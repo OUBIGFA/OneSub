@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 )
 
 type canvasPoint struct {
@@ -79,11 +81,12 @@ func sequenceSpans(clips []sequenceClip) []flowSpan {
 
 // Video and sound are independent tracks. Gaps are black or silent, never
 // filled by extending the preceding clip or reviving the source soundtrack.
-func (s mcpServer) sequenceArgs(ctx context.Context, dir string, paths []string, clips []sequenceClip) ([]string, int64, error) {
-	return s.sequenceOutput(ctx, dir, paths, clips, false)
+func (s mcpServer) sequenceArgs(ctx context.Context, dir string, paths []string, n flowNode) ([]string, int64, error) {
+	return s.sequenceOutput(ctx, dir, paths, n, false)
 }
 
-func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []string, clips []sequenceClip, preview bool) ([]string, int64, error) {
+func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []string, n flowNode, preview bool) ([]string, int64, error) {
+	clips := n.Clips
 	var args []string
 	var width, height int
 	var duration int64
@@ -118,12 +121,14 @@ func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []strin
 			return nil, 0, fmt.Errorf("clip %d has no audio", i+1)
 		}
 	}
+	width, height = sequenceFrame(n.Aspect, width, height)
 	if preview && max(width, height) > 960 {
 		long := max(width, height)
 		width, height = max(2, width*480/long*2), max(2, height*480/long*2)
 	}
+	fps := sequenceFPS(n.FPS)
 	var f, mix strings.Builder
-	fmt.Fprintf(&f, "color=black:s=%dx%d:r=30:d=%s[base];\n", width, height, seconds(duration))
+	fmt.Fprintf(&f, "color=black:s=%dx%d:r=%d:d=%s[base];\n", width, height, fps, seconds(duration))
 	video := "base"
 	for _, track := range []int{1, 0} {
 		for i, c := range clips {
@@ -134,6 +139,28 @@ func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []strin
 			fmt.Fprintf(&f, "[%s][shot%d]overlay=eof_action=pass:repeatlast=0:enable='gte(t,%s)*lt(t,%s)'[v%d];\n", video, i, seconds(c.Start), seconds(c.Start+c.Length), i)
 			video = fmt.Sprintf("v%d", i)
 		}
+	}
+	// The look, then the titles and captions, finish the picture in the
+	// same order as the monitor draws them.
+	if filter := lookFilter(n.Look); filter != "" {
+		fmt.Fprintf(&f, "[%s]%s[look];\n", video, filter)
+		video = "look"
+	}
+	captions, err := s.sequenceCaptionCues(ctx, n)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(n.Titles) > 0 || len(captions) > 0 {
+		style := defaultCaptionStyle()
+		if n.Captions != nil && n.Captions.Style != nil {
+			style = *n.Captions.Style
+		}
+		ass := filepath.Join(dir, "overlay.ass")
+		if err := os.WriteFile(ass, []byte(timelineASS(n.Titles, captions, style, width, height)), 0600); err != nil {
+			return nil, 0, err
+		}
+		fmt.Fprintf(&f, "[%s]ass=filename=%s[text];\n", video, filterPath(ass))
+		video = "text"
 	}
 	fmt.Fprintf(&f, "anullsrc=r=48000:cl=stereo:d=%s[bed];\n", seconds(duration))
 	count := 1
@@ -154,5 +181,110 @@ func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []strin
 	if err := os.WriteFile(path, []byte(f.String()), 0600); err != nil {
 		return nil, 0, err
 	}
-	return append(args, "-/filter_complex", path, "-map", "["+video+"]", "-map", "[sound]", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac"), duration, nil
+	return append(args, "-/filter_complex", path, "-map", "["+video+"]", "-map", "[sound]", "-r", fmt.Sprint(fps), "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac"), duration, nil
+}
+
+// sequenceTitle is a text title on the title track, drawn over the picture
+// with one of the title presets.
+type sequenceTitle struct {
+	Text   string `json:"text"`
+	Preset string `json:"preset,omitempty" jsonschema:"title preset: standard, headline, lower or accent"`
+	Start  int64  `json:"start_ms"`
+	Length int64  `json:"length_ms"`
+}
+
+// sequenceCaptions are subtitles on the source clock of one input, moved
+// with that input's V1 clips, so a cut keeps every line on its words.
+type sequenceCaptions struct {
+	Path   string        `json:"path,omitempty" jsonschema:"absolute subtitle file; the desktop fills it from the workbench when generating"`
+	Source int           `json:"source" jsonschema:"zero-based input index whose clock the subtitles follow"`
+	Style  *styles.Style `json:"style,omitempty"`
+}
+
+var sequenceAspects = []string{"16:9", "9:16", "1:1", "4:3"}
+var sequenceRates = []int{24, 25, 30, 60}
+
+func (n flowNode) validateSequenceSettings() error {
+	if n.Aspect != "" && !slices.Contains(sequenceAspects, n.Aspect) {
+		return errors.New("invalid sequence aspect")
+	}
+	if n.FPS != 0 && !slices.Contains(sequenceRates, n.FPS) {
+		return errors.New("invalid sequence frame rate")
+	}
+	if n.Look != "" && lookFilter(n.Look) == "" {
+		return errors.New("invalid sequence look")
+	}
+	if len(n.Titles) > 512 {
+		return errors.New("too many titles")
+	}
+	for i, t := range n.Titles {
+		if strings.TrimSpace(t.Text) == "" || len(t.Text) > 2000 || t.Start < 0 || t.Length <= 0 || max(t.Start, t.Length) > 1<<40 || t.Preset != "" && titlePresetIndex(t.Preset) < 0 {
+			return fmt.Errorf("invalid title %d", i+1)
+		}
+	}
+	if c := n.Captions; c != nil && (c.Source < 0 || c.Source >= max(1, len(n.Inputs)) || c.Path != "" && !filepath.IsAbs(c.Path)) {
+		return errors.New("invalid sequence captions")
+	}
+	return nil
+}
+
+// sequenceFrame is the output frame of an aspect: the standard HD frame of
+// that shape, or the V1 source's own size when the aspect follows it.
+func sequenceFrame(aspect string, w, h int) (int, int) {
+	switch aspect {
+	case "16:9":
+		return 1920, 1080
+	case "9:16":
+		return 1080, 1920
+	case "1:1":
+		return 1080, 1080
+	case "4:3":
+		return 1440, 1080
+	}
+	return w, h
+}
+
+func sequenceFPS(fps int) int {
+	if fps == 0 {
+		return 30
+	}
+	return fps
+}
+
+// sequenceCaptionCues reads the captions and moves them with the V1 clips
+// of their input: lines under removed footage go, the rest shift with it.
+func (s mcpServer) sequenceCaptionCues(ctx context.Context, n flowNode) ([]subtitle.Cue, error) {
+	c := n.Captions
+	if c == nil || c.Path == "" {
+		return nil, nil
+	}
+	doc, _, err := s.readDocument(ctx, c.Path)
+	if err != nil {
+		return nil, err
+	}
+	return captionCues(doc.Cues, n.Clips, c.Source), nil
+}
+
+// captionCues projects cues on input source's clock through the V1 cut.
+func captionCues(cues []subtitle.Cue, clips []sequenceClip, source int) []subtitle.Cue {
+	spans := sequenceSpans(clips)
+	for i := range spans {
+		switch spans[i].Source {
+		case source:
+			spans[i].Source = 0
+		case -1:
+		default:
+			// Footage of another input keeps its room on the clock without
+			// borrowing this input's lines.
+			spans[i] = flowSpan{Source: -1, End: spans[i].End - spans[i].Start}
+		}
+	}
+	return projectedLines(cues, spans)
+}
+
+// filterPath quotes a file for an FFmpeg filter option, whose colons and
+// backslashes are separators.
+func filterPath(path string) string {
+	p := strings.NewReplacer(`\`, "/", ":", `\:`, "'", `\'`).Replace(path)
+	return "'" + p + "'"
 }

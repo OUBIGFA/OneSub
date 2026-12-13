@@ -306,10 +306,10 @@ func (a *NativeApp) textSection(c *ui.Context, style *styles.Style) {
 	}, func() {
 		designField(c, locales.StyleEmphasis(), func() ui.Element {
 			return ui.ToggleGroup(c, func() {
-				lobeToggle(c, &style.Bold, "").Grow(1).Basis(0).Label(locales.StyleBold()).Tooltip(locales.StyleBold()).Children(func() { icon(c, "bold") })
-				lobeToggle(c, &style.Italic, "").Grow(1).Basis(0).Label(locales.StyleItalic()).Tooltip(locales.StyleItalic()).Children(func() { icon(c, "italic") })
-				lobeToggle(c, &style.Underline, "").Grow(1).Basis(0).Label(locales.StyleUnderline()).Tooltip(locales.StyleUnderline()).Children(func() { icon(c, "underline") })
-			}).Label(locales.StyleEmphasis())
+				lobeToggle(c, &style.Bold, "").Grow(1).Basis(0).MinWidth(0).Height(em(c, 32)).Label(locales.StyleBold()).Tooltip(locales.StyleBold()).Children(func() { icon(c, "bold") })
+				lobeToggle(c, &style.Italic, "").Grow(1).Basis(0).MinWidth(0).Height(em(c, 32)).Label(locales.StyleItalic()).Tooltip(locales.StyleItalic()).Children(func() { icon(c, "italic") })
+				lobeToggle(c, &style.Underline, "").Grow(1).Basis(0).MinWidth(0).Height(em(c, 32)).Label(locales.StyleUnderline()).Tooltip(locales.StyleUnderline()).Children(func() { icon(c, "underline") })
+			}).Label(locales.StyleEmphasis()).FillWidth().MinWidth(0).Height(em(c, 36)).Padding(em(c, 2))
 		})
 	})
 }
@@ -379,11 +379,11 @@ func (a *NativeApp) layoutSection(c *ui.Context, style *styles.Style) {
 			for i, name := range []string{"align-left", "align-center", "align-right"} {
 				on := column == i
 				label := []string{locales.AlignLeft(), locales.AlignCenterH(), locales.AlignRight()}[i]
-				if lobeToggle(c, &on, "").Grow(1).Basis(0).Label(label).Tooltip(label).Children(func() { icon(c, name) }).Changed() {
+				if lobeToggle(c, &on, "").Grow(1).Basis(0).MinWidth(0).Height(em(c, 32)).Label(label).Tooltip(label).Children(func() { icon(c, name) }).Changed() {
 					column = i
 				}
 			}
-		}).Label(locales.StyleAlign())
+		}).Label(locales.StyleAlign()).FillWidth().MinWidth(0).Height(em(c, 36)).Padding(em(c, 2))
 	})
 	style.Alignment = row*3 + column + 1
 	parameterGrid(c, 160, 3, func() {

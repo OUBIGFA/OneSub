@@ -82,6 +82,7 @@ func (a *NativeApp) speakerChange(change func() (int64, error)) {
 		a.showError("speakers", err.Error())
 		return
 	}
+	a.clearError("speakers")
 	a.setSnapshot(state)
 	a.loadDraft()
 }
@@ -162,7 +163,7 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 					}
 					ui.Text(c, subtitle.SourceText(cue)).SingleLine().MinWidth(0).Grow(1).Tooltip(subtitle.SourceText(cue))
 				})
-			}).Height(em(c, 110)).MinHeight(em(c, 110)).Label(locales.SpeakerTitle())
+			}).Height(em(c, 110)).MinHeight(em(c, 110)).Padding(0, scrollbarLane(c), 0, 0).Label(locales.SpeakerTitle())
 		})
 		options := []option{{"", locales.SpeakerUnknown()}}
 		var state *subtitle.SpeakerState
@@ -225,7 +226,13 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 }
 
 func (a *NativeApp) speakerSettings(c *ui.Context, manualAnalysis bool) {
-	preferenceSwitch(c, &a.settings.Diarize, locales.SpeakerAnnotate()).Disabled(a.busy).OnChange(a.saveSettings)
+	// In the speakers dialog the row is wide: the switch leads its label.
+	// In the narrow side panel the label and switch share a short row.
+	if manualAnalysis {
+		inlineSwitch(c, &a.settings.Diarize, locales.SpeakerAnnotate()).Disabled(a.busy).OnChange(a.saveSettings)
+	} else {
+		preferenceSwitch(c, &a.settings.Diarize, locales.SpeakerAnnotate()).Disabled(a.busy).OnChange(a.saveSettings)
+	}
 	if !manualAnalysis && !a.settings.Diarize {
 		return
 	}

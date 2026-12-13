@@ -328,90 +328,103 @@ func (a *NativeApp) providerModelsView(c *ui.Context) {
 	models := slices.DeleteFunc(items, func(info translator.ModelInfo) bool {
 		return !strings.Contains(strings.ToLower(info.ID), strings.ToLower(strings.TrimSpace(a.modelQuery)))
 	})
-	// The shared settings layout gives the catalog its remaining height.
-	// A minimum reading area keeps the form usable at the smallest window;
-	// fetching or filtering models cannot change the size of any settings page.
-	ui.Column(c).Height(em(c, 120)).Grow(1).Shrink(0).Background(studioColors(c).well).Radius(em(c, 8)).Clip().Label(locales.A11yModelCatalog()).Children(func() {
-		if len(models) == 0 {
-			label := locales.TranslationModelsEmpty()
-			if a.modelQuery != "" {
-				label = locales.TranslationModelsNoMatch()
+	// A provider lists dozens of models. The list fills the settings page
+	// under the fixed rows, computed from the window in this frame, and its
+	// grip lets the user drag it taller or shorter; that height is kept.
+	// Fetching or filtering models never changes the page's size.
+	_, vh := c.Size()
+	dialogHeight := min(max(vh*0.8, em(c, 560)), em(c, 960), vh-em(c, 48))
+	fill := max(em(c, 200), dialogHeight-em(c, 340))
+	height := float32(a.settings.ModelListHeight)
+	if height <= 0 {
+		height = fill
+	}
+	resizableArea(c, &height, em(c, 160), func() {
+		a.settings.ModelListHeight = float64(height)
+		a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+	}, func() {
+		ui.Column(c).Fill().Background(studioColors(c).well).Radius(em(c, 8)).Clip().Label(locales.A11yModelCatalog()).Children(func() {
+			if len(models) == 0 {
+				label := locales.TranslationModelsEmpty()
+				if a.modelQuery != "" {
+					label = locales.TranslationModelsNoMatch()
+				}
+				ui.Column(c).Fill().Center().Padding(em(c, 16)).Children(func() { muted(c, label).TextAlign(ui.Center) })
+				return
 			}
-			ui.Column(c).Fill().Center().Padding(em(c, 16)).Children(func() { muted(c, label).TextAlign(ui.Center) })
-			return
-		}
-		measure := func(labels ...string) float32 {
-			width := float32(0)
-			for _, label := range labels {
-				w, _ := c.MeasureText(0, ui.Span{Text: label})
-				width = max(width, w)
+			measure := func(labels ...string) float32 {
+				width := float32(0)
+				for _, label := range labels {
+					w, _ := c.MeasureText(0, ui.Span{Text: label})
+					width = max(width, w)
+				}
+				return width + em(c, 24)
 			}
-			return width + em(c, 24)
-		}
-		statusWidth := measure(locales.TranslationModelInUse(), locales.TranslationUseModel(), locales.TranslationModelUnused())
-		testWidth := measure(locales.TranslationTestModel(), locales.TranslationModelTesting(), locales.TranslationModelTestPassed(), locales.TranslationModelTestFailed())
-		a.modelList.Key = func(i int) any { return models[i].ID }
-		a.modelList.Label = func(i int) string { return models[i].ID }
-		ui.Table(c, &a.modelList, []ui.TableColumn{
-			{Title: locales.TranslationKeep(), Width: measure(locales.TranslationKeep()), Fixed: true, Align: ui.Center},
-			{Title: locales.TranslationModel(), MinWidth: em(c, 80), Fixed: true},
-			{Title: locales.TranslationModelState(), Width: max(statusWidth+em(c, 24), measure(locales.TranslationModelInUse(), locales.TranslationModelState())), Fixed: true, Align: ui.Center},
-			{Title: locales.TranslationModelConnection(), Width: max(testWidth+em(c, 24), measure(locales.TranslationModelConnection())), Fixed: true, Align: ui.Center},
-			// MyGo scrollbars overlay their content. A native empty column
-			// reserves a stable gutter in both the header and every row.
-			{ID: "scrollbar-gutter", Width: em(c, 20), Fixed: true},
-		}, len(models), func(i, col int) {
-			info := models[i]
-			switch col {
-			case 0:
-				kept := p.KeepsModel(info.ID)
-				lobeCheckbox(c, &kept, "").Label(locales.TranslationKeepModel(info.ID)).Tooltip(locales.TranslationKeepModel(info.ID)).
-					Disabled(a.settings.ProviderModel == info.ID).OnChange(func() {
-					if kept {
-						a.keepProviderModel(info.ID)
-					} else {
-						a.dropProviderModel(info.ID)
+			statusWidth := measure(locales.TranslationModelInUse(), locales.TranslationUseModel(), locales.TranslationModelUnused())
+			testWidth := measure(locales.TranslationTestModel(), locales.TranslationModelTesting(), locales.TranslationModelTestPassed(), locales.TranslationModelTestFailed())
+			a.modelList.Key = func(i int) any { return models[i].ID }
+			a.modelList.Label = func(i int) string { return models[i].ID }
+			ui.Table(c, &a.modelList, []ui.TableColumn{
+				{Title: locales.TranslationKeep(), Width: measure(locales.TranslationKeep()), Fixed: true, Align: ui.Center},
+				{Title: locales.TranslationModel(), MinWidth: em(c, 80), Fixed: true},
+				{Title: locales.TranslationModelState(), Width: max(statusWidth+em(c, 24), measure(locales.TranslationModelInUse(), locales.TranslationModelState())), Fixed: true, Align: ui.Center},
+				{Title: locales.TranslationModelConnection(), Width: max(testWidth+em(c, 24), measure(locales.TranslationModelConnection())), Fixed: true, Align: ui.Center},
+				// MyGo scrollbars overlay their content. A native empty column
+				// reserves a stable gutter in both the header and every row.
+				{ID: "scrollbar-gutter", Width: em(c, 20), Fixed: true},
+			}, len(models), func(i, col int) {
+				info := models[i]
+				switch col {
+				case 0:
+					kept := p.KeepsModel(info.ID)
+					lobeCheckbox(c, &kept, "").Label(locales.TranslationKeepModel(info.ID)).Tooltip(locales.TranslationKeepModel(info.ID)).
+						Disabled(a.settings.ProviderModel == info.ID).OnChange(func() {
+						if kept {
+							a.keepProviderModel(info.ID)
+						} else {
+							a.dropProviderModel(info.ID)
+						}
+					})
+				case 1:
+					label := elidedText(c, info.ID)
+					if input, output, window := providerModelLimits(&info); input > 0 || output > 0 || window > 0 {
+						label.Tooltip(info.ID + "\n" + locales.TranslationModelLimits(strconv.Itoa(input), strconv.Itoa(output), strconv.Itoa(window)))
 					}
-				})
-			case 1:
-				label := elidedText(c, info.ID)
-				if input, output, window := providerModelLimits(&info); input > 0 || output > 0 || window > 0 {
-					label.Tooltip(info.ID + "\n" + locales.TranslationModelLimits(strconv.Itoa(input), strconv.Itoa(output), strconv.Itoa(window)))
-				}
-				if !p.KeepsModel(info.ID) {
-					label.TextColor(c.Theme().TextMuted)
-				}
-			case 2:
-				label := locales.TranslationUseModel()
-				if a.settings.ProviderModel == info.ID {
-					label = locales.TranslationModelInUse()
-				} else if !p.KeepsModel(info.ID) {
-					label = locales.TranslationModelUnused()
-				}
-				// Every state uses the same native button geometry, including
-				// the current model; only unused models are disabled/muted.
-				lobeButton(c, label).Width(statusWidth).Shrink(0).Padding(em(c, 2), em(c, 8)).Disabled(!p.KeepsModel(info.ID)).
-					Label(locales.TranslationUseModelNamed(info.ID)).OnClick(func() { a.useProviderModel(info.ID) })
-			case 3:
-				check := a.modelChecks[info.ID]
-				label, detail := locales.TranslationTestModel(), locales.TranslationTestModelHint()
-				if check != nil {
-					switch {
-					case check.running:
-						label = locales.TranslationModelTesting()
-					case check.err != "":
-						label, detail = locales.TranslationModelTestFailed(), check.err
-					default:
-						label, detail = locales.TranslationModelTestPassed(), locales.TranslationModelTestLatency(int(check.elapsed.Milliseconds()))
+					if !p.KeepsModel(info.ID) {
+						label.TextColor(c.Theme().TextMuted)
+					}
+				case 2:
+					label := locales.TranslationUseModel()
+					if a.settings.ProviderModel == info.ID {
+						label = locales.TranslationModelInUse()
+					} else if !p.KeepsModel(info.ID) {
+						label = locales.TranslationModelUnused()
+					}
+					// Every state uses the same native button geometry, including
+					// the current model; only unused models are disabled/muted.
+					lobeButton(c, label).Width(statusWidth).Shrink(0).Padding(em(c, 2), em(c, 8)).Disabled(!p.KeepsModel(info.ID)).
+						Label(locales.TranslationUseModelNamed(info.ID)).OnClick(func() { a.useProviderModel(info.ID) })
+				case 3:
+					check := a.modelChecks[info.ID]
+					label, detail := locales.TranslationTestModel(), locales.TranslationTestModelHint()
+					if check != nil {
+						switch {
+						case check.running:
+							label = locales.TranslationModelTesting()
+						case check.err != "":
+							label, detail = locales.TranslationModelTestFailed(), check.err
+						default:
+							label, detail = locales.TranslationModelTestPassed(), locales.TranslationModelTestLatency(int(check.elapsed.Milliseconds()))
+						}
+					}
+					button := lobeButton(c, label).Width(testWidth).Shrink(0).Padding(em(c, 2), em(c, 8)).
+						Disabled(a.modelsLoading || a.settings.ProviderURL == "" || check != nil && check.running).
+						Label(locales.TranslationTestModelNamed(info.ID)).Tooltip(detail).OnClick(func() { a.testProviderModel(info.ID) })
+					if check != nil && check.err != "" {
+						button.TextColor(c.Theme().Danger)
 					}
 				}
-				button := lobeButton(c, label).Width(testWidth).Shrink(0).Padding(em(c, 2), em(c, 8)).
-					Disabled(a.modelsLoading || a.settings.ProviderURL == "" || check != nil && check.running).
-					Label(locales.TranslationTestModelNamed(info.ID)).Tooltip(detail).OnClick(func() { a.testProviderModel(info.ID) })
-				if check != nil && check.err != "" {
-					button.TextColor(c.Theme().Danger)
-				}
-			}
-		}).Fill().Label(locales.TranslationModels())
+			}).Fill().Label(locales.TranslationModels())
+		})
 	})
 }

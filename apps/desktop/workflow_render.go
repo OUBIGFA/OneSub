@@ -86,7 +86,7 @@ func (s mcpServer) renderNode(ctx context.Context, n flowNode, paths []string, b
 	switch n.Kind {
 	case "sequence":
 		ext = ".mp4"
-		args, duration, err = s.sequenceArgs(ctx, dir, paths, n.Clips)
+		args, duration, err = s.sequenceArgs(ctx, dir, paths, n)
 		n.Spans = sequenceSpans(n.Clips)
 	case "story":
 		// Divide narration time equally among the supplied shots. Missing

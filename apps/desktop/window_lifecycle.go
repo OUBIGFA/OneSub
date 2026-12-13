@@ -31,6 +31,10 @@ func (a *NativeApp) requestExit() {
 	if a.guardUnsaved(a.requestExit) {
 		return
 	}
+	if err := a.flushWorkflow(); err != nil {
+		a.showError("project-save", err.Error())
+		return
+	}
 	if a.store != nil {
 		if err := a.store.Close(); err != nil {
 			a.showError("project", err.Error())

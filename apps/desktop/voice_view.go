@@ -150,17 +150,30 @@ func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
 		duration, label = p.monitorPlayer.Duration().Seconds(), filepath.Base(p.monitorPath)
 		pos = p.monitorPlayer.Position().Seconds()
 	}
-	if duration <= 0 {
-		return
+	ready := duration > 0 && len(p.peaks) > 0
+	if ready {
+		p.wave.Playhead = max(0, min(1, pos/duration))
 	}
-	p.wave.Playhead = max(0, min(1, pos/duration))
 	ui.Column(c).Fill().Padding(em(c, 10), em(c, 14)).Gap(em(c, 6)).Background(look.panel).Children(func() {
 		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
 			studioHeading(c, label, "audio-lines")
-			ui.Text(c, stamp(pos)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").FontWeight(600).TextColor(navigationInk(c.Theme()))
-			ui.Box(c).Grow(1)
-			muted(c, stamp(duration)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum")
+			if ready {
+				ui.Text(c, stamp(pos)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").FontWeight(600).TextColor(navigationInk(c.Theme()))
+				ui.Box(c).Grow(1)
+				muted(c, stamp(duration)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum")
+			}
 		})
+		if !ready {
+			// Same place, same size: what is missing, said in the middle.
+			text := locales.StudioNoAudioTrack()
+			if duration > 0 {
+				text = locales.StudioReadingAudio()
+			}
+			ui.Column(c).Grow(1).MinHeight(0).Center().Children(func() {
+				muted(c, text).FontSize(em(c, captionSize)).TextAlign(ui.Center)
+			})
+			return
+		}
 		if waveform.View(c, &p.wave, p.peaks).Grow(1).MinHeight(0).FillWidth().Label(label).Changed() {
 			at := p.wave.Playhead * duration
 			if a.showsProgram() {

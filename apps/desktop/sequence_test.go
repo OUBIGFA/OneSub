@@ -6,6 +6,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,27 +44,33 @@ func TestStudioPanelResize(t *testing.T) {
 			tt.Release(x+dx, y+dy)
 			tt.Advance(time.Second)
 		}
-		// Panes meet at a 1 DIP hairline; press the centre of that divider,
-		// inside MyGo's native resize handle, rather than a retired gutter.
+		// Panes meet at a groove; press the centre of that divider, inside
+		// MyGo's native resize handle.
 		r := center()
-		drag(r.X-panelGap/2, r.Y+r.H/2, 48, 0)
-		if center().X < r.X+40 {
-			t.Fatal("left divider", page, r, center())
-		}
-		// The voice desk stacks the monitor over its settings at the right
-		// edge; every other workspace has a right inspector divider.
-		r = center()
 		if page == 2 {
-			if r.X+r.W < 1600-1 {
-				t.Fatal("voice monitor does not reach the right edge", r)
+			// The dubbing page's monitor is its left pane, with the voice
+			// settings under it; the script fills the right.
+			drag(r.X+r.W+panelGap/2, r.Y+r.H/2, 48, 0)
+			if center().W < r.W+40 {
+				t.Fatal("left divider", page, r, center())
+			}
+			r = center()
+			drag(r.X+r.W/2, r.Y+r.H+panelGap/2, 0, -46)
+			if center().H > r.H-40 {
+				t.Fatal("monitor and voice divider", page, r, center())
 			}
 		} else {
+			drag(r.X-panelGap/2, r.Y+r.H/2, 48, 0)
+			if center().X < r.X+40 {
+				t.Fatal("left divider", page, r, center())
+			}
+			r = center()
 			drag(r.X+r.W+panelGap/2, r.Y+r.H/2, -48, 0)
 			if center().W > r.W-40 {
 				t.Fatal("right divider", page, r, center())
 			}
 		}
-		if page <= 2 {
+		if page == 1 {
 			r = center()
 			drag(r.X+r.W/2, r.Y+r.H+panelGap/2, 0, -46)
 			if center().H > r.H-40 {
@@ -149,12 +156,12 @@ func TestStudioPackedTrackDrag(t *testing.T) {
 	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 12, 1
 	tt := settled(a.view, 1400, 880)
 	p := &a.production
-	p.clips = p.speechCut([]subtitle.Cue{{StartMs: 0, EndMs: 3000}, {StartMs: 5000, EndMs: 8000}})
+	p.clips = p.cutTo(speechSpans([]subtitle.Cue{{StartMs: 0, EndMs: 3000}, {StartMs: 5000, EndMs: 8000}}))
 	p.commitSequence()
 	tt.Frame()
 	r, _ := tt.Find("Playhead")
 	for i := range 2 {
-		x, y := r.X+100, r.Y+r.H+56*float32(i+1)+26
+		x, y := r.X+100, laneMiddle(r, p, laneMedia+1+i)
 		tt.Press(x, y)
 		tt.Move(x+250, y)
 		tt.Release(x+250, y)
@@ -182,8 +189,9 @@ func TestStudioMediaDrag(t *testing.T) {
 	p.updateClipSources()
 	tt.Frame()
 	r, _ := tt.Find("Playhead")
-	for i, dy := range []float32{-56, 56} {
-		x, y := r.X+150, r.Y+r.H+56*float32(i+1)+38
+	lane := p.edit.LaneHeight
+	for i, dy := range []float32{-lane, lane} {
+		x, y := r.X+150, laneMiddle(r, p, laneMedia+1+i)
 		tt.Press(x, y)
 		tt.Move(x+40, y+dy/2)
 		tt.Move(x+90, y+dy)
@@ -256,7 +264,7 @@ func TestStudioEditingGestures(t *testing.T) {
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		tt.Frame()
 		p := &a.production
-		rough := p.speechCut([]subtitle.Cue{{StartMs: 1000, EndMs: 3000}, {StartMs: 2000, EndMs: 4000}, {StartMs: 6000, EndMs: 9000}})
+		rough := p.cutTo(speechSpans([]subtitle.Cue{{StartMs: 1000, EndMs: 3000}, {StartMs: 2000, EndMs: 4000}, {StartMs: 6000, EndMs: 9000}}))
 		if len(rough) != 4 || rough[2].Start.Milliseconds() != 3000 || rough[3].In.Milliseconds() != 6000 {
 			t.Fatalf("cut lost A/V sync: %+v", rough)
 		}
@@ -276,7 +284,7 @@ func TestStudioEditingGestures(t *testing.T) {
 		}
 		r := find("Playhead")
 		tt.ClickAt(r.X+320, r.Y+5)
-		tt.ClickAt(r.X+140, r.Y+r.H+80)
+		tt.ClickAt(r.X+140, laneMiddle(r, p, laneMedia+1))
 		if err := tt.Click(locales.StudioSplit()); err != nil {
 			t.Fatal(err)
 		}
@@ -284,11 +292,11 @@ func TestStudioEditingGestures(t *testing.T) {
 		if len(n.Clips) != 3 || n.Clips[1].In == 0 || n.Clips[1].In != n.Clips[0].Length {
 			t.Fatalf("split lost source offsets: %+v", n.Clips)
 		}
-		drag(r.X+150, r.Y+r.H+82, 0, -56)
+		drag(r.X+150, laneMiddle(r, p, laneMedia+1), 0, -p.edit.LaneHeight)
 		if n.Clips[0].Track != 0 {
 			t.Fatalf("cross-track move: %+v", n.Clips)
 		}
-		drag(r.X+4, r.Y+r.H+25, 55, 0)
+		drag(r.X+4, laneMiddle(r, p, laneMedia), 55, 0)
 		if n.Clips[0].In <= 0 {
 			t.Fatal("trim did not advance in point")
 		}
@@ -408,4 +416,69 @@ func TestStudioSequence(t *testing.T) {
 	if _, err := in.plan(); err == nil {
 		t.Fatal("accepted overlapping clips")
 	}
+}
+
+// The timeline's format, look, titles and captions reach the file: a 9:16
+// frame at 24 fps, a red source turned grey, and the overlay script burned
+// by FFmpeg's ass filter from a scratch path with a drive colon.
+func TestStudioSequenceFormat(t *testing.T) {
+	ff := os.Getenv("ONESUB_FFMPEG")
+	if ff == "" || os.Getenv("ONESUB_SUBTITLE_WORKER") == "" {
+		t.Skip("requires media tools")
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "original.mp4")
+	ctx := context.Background()
+	if b, err := jobs.CommandContext(ctx, ff, "-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:d=2", "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "libx264", "-c:a", "aac", src).CombinedOutput(); err != nil {
+		t.Fatal(err, string(b))
+	}
+	sub := filepath.Join(dir, "captions.srt")
+	if err := os.WriteFile(sub, []byte("1\n00:00:00,000 --> 00:00:01,800\nHello\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s := mcpServer{tools: toolset{ffmpeg: ff, dataRoot: dir}}
+	s.tools.worker.Scratch = dir
+	s.tools.worker.Executable = os.Getenv("ONESUB_SUBTITLE_WORKER")
+	n := flowNode{ID: "seq", Kind: "sequence", Inputs: []string{"src"}, Aspect: "9:16", FPS: 24, Look: "mono",
+		Clips:    []sequenceClip{{Track: 1, Length: 2000}, {Track: 2, Length: 2000}},
+		Titles:   []sequenceTitle{{Text: "Opening", Preset: "headline", Start: 0, Length: 1500}},
+		Captions: &sequenceCaptions{Path: sub}}
+	in := workflowInput{Nodes: []flowNode{{ID: "src", Kind: "media", Path: src}, n}, Targets: []string{"seq"}, OutputDir: dir, Execute: true}
+	_, out, err := s.runWorkflow(ctx, nil, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := media.Probe(ctx, s.probePath(), out.Files["seq"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range info.Streams {
+		if st.CodecType == "video" && (st.Width != 1080 || st.Height != 1920) {
+			t.Fatalf("frame %dx%d, want 1080x1920", st.Width, st.Height)
+		}
+	}
+	b, err := jobs.CommandContext(ctx, ff, "-v", "error", "-ss", "1.0", "-i", out.Files["seq"], "-frames:v", "1", "-vf", "crop=8:8:536:956,scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-").Output()
+	if err != nil || len(b) != 3 || b[0] < 40 || absDiff(b[0], b[1]) > 12 || absDiff(b[0], b[2]) > 12 {
+		t.Fatalf("mono look missing at the centre: %v %v", b, err)
+	}
+	rate, err := jobs.CommandContext(ctx, s.probePath(), "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "csv=p=0", out.Files["seq"]).Output()
+	if err != nil || strings.TrimSpace(string(rate)) != "24/1" {
+		t.Fatalf("frame rate %q %v", rate, err)
+	}
+	ass := timelineASS(n.Titles, []subtitle.Cue{{StartMs: 0, EndMs: 1800, Text: "Hello"}}, defaultCaptionStyle(), 1080, 1920)
+	if !strings.Contains(ass, "PlayResX: 162") || !strings.Contains(ass, "Title-headline,,0,0,0,,Opening") || !strings.Contains(ass, ",Caption,,0,0,0,,Hello") {
+		t.Fatal(ass)
+	}
+}
+
+func absDiff(a, b byte) int {
+	if a > b {
+		return int(a - b)
+	}
+	return int(b - a)
+}
+
+// laneMiddle is the vertical middle of a timeline lane below the ruler.
+func laneMiddle(ruler ui.Rect, p *productionState, lane int) float32 {
+	return ruler.Y + ruler.H + p.edit.LaneHeight*float32(lane) + p.edit.LaneHeight/2
 }

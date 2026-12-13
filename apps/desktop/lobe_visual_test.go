@@ -1,17 +1,22 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/importing"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
-	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 )
 
 // Audit the production pages, not a gallery reproducing their widgets. Light
@@ -21,7 +26,7 @@ func TestLobeVisualAudit(t *testing.T) {
 		inLocale(t, language, func() {
 			pages := []string{
 				"workbench", "translate", "queue", "style-appearance", "style-layout",
-				"studio-cut", "studio-cut-zoomout", "studio-voice", "studio-nodes", "studio-deliver",
+				"studio-cut", "studio-cut-zoomout", "studio-cut-split", "studio-cut-titles", "studio-cut-styles", "studio-cut-captions", "studio-cut-audio", "studio-voice", "studio-voice-media", "studio-nodes", "studio-deliver",
 				"command-palette", "size-export",
 				"settings-0", "settings-1", "settings-2", "settings-3", "settings-4", "settings-5", "settings-6", "settings-7", "settings-8",
 				"provider-connection", "compress", "audio", "compose", "export", "insert", "candidates", "model", "speakers", "find-replace", "review", "retranslation",
@@ -33,23 +38,7 @@ func TestLobeVisualAudit(t *testing.T) {
 					case "workbench", "studio-voice":
 						// A subtitle-only document exercises the filename, both text
 						// tracks, the selection and an empty monitor in the same frame.
-						a.snapshot.Manifest.SubtitlePath = "Morning walk.srt"
-						a.snapshot.SourceDocument = subtitle.Document{Format: "srt"}
-						a.snapshot.Document = subtitle.Document{Format: "srt"}
-						for i, line := range [][2]string{
-							{"We left just before sunrise.", "我们在日出前出发。"},
-							{"The street was still quiet.", "街道还很安静。"},
-							{"At the corner, a bakery had opened.", "转角的面包店已经开门了。"},
-							{"We stopped for coffee.", "我们停下来喝了杯咖啡。"},
-							{"Then we walked to the river.", "然后步行去了河边。"},
-						} {
-							cue := subtitle.Cue{ID: fmt.Sprint(i + 1), Position: i, StartMs: int64(i) * 3200, EndMs: int64(i+1) * 3200, Text: line[0]}
-							a.snapshot.SourceDocument.Cues = append(a.snapshot.SourceDocument.Cues, cue)
-							cue.OriginalText, cue.TranslationSource, cue.Text, cue.Translated = line[0], line[0], line[1], true
-							a.snapshot.Document.Cues = append(a.snapshot.Document.Cues, cue)
-						}
-						a.subtitleTab, a.selected = 1, 2
-						a.loadDraft()
+						morningWalk(a)
 						if page == "studio-voice" {
 							// The voice desk edits the selected line in place.
 							a.studioPage = 2
@@ -60,24 +49,9 @@ func TestLobeVisualAudit(t *testing.T) {
 						a.workflowTab = 1
 					case "queue":
 						a.recognitionMode = 1
-					case "studio-cut", "studio-cut-zoomout":
-						a.studioPage = 1
-						a.initProduction()
-						a.production.sequence = "seq-1"
-						a.production.graph.Nodes = append(a.production.graph.Nodes, flowNode{ID: "seq-1", Kind: "sequence"})
-						a.production.clips = []timeline.Clip{
-							{Input: 0, Name: "opening.mp4", Track: 1, Start: 0, Length: 6 * time.Second, Source: 6 * time.Second, Gain: 1},
-							{Input: 0, Name: "opening.mp4", Track: 2, Start: 0, Length: 6 * time.Second, Source: 6 * time.Second, Gain: 1},
-							{Input: 1, Name: "cafe.mp4", Track: 1, Start: 6 * time.Second, Length: 5 * time.Second, Source: 5 * time.Second, Gain: 1},
-							{Input: 2, Name: "title-overlay.mov", Track: 0, Start: 2 * time.Second, Length: 4 * time.Second, Source: 4 * time.Second, Gain: 1},
-							{Input: 3, Name: "voiceover.wav", Track: 3, Start: 1 * time.Second, Length: 7 * time.Second, Source: 7 * time.Second, Gain: 1},
-						}
-						a.production.playhead = 4200 * time.Millisecond
-						a.production.edit.Select(0)
-						if page == "studio-cut-zoomout" {
-							a.production.edit.Fit(1200, 11*time.Second)
-							a.production.edit.ZoomBy(0.15, a.production.playhead)
-						}
+					case "studio-cut", "studio-cut-zoomout", "studio-cut-split", "studio-cut-titles", "studio-cut-styles", "studio-cut-captions", "studio-cut-audio", "studio-voice-media":
+						morningWalk(a)
+						studioMediaFixture(t, a, page)
 					case "studio-nodes":
 						a.studioPage = 3
 						a.initProduction()
@@ -210,4 +184,140 @@ func checkSettingsLabelsLeftAligned(t *testing.T, tt *ui.Tester) {
 			t.Errorf("settings labels not left aligned: %s at %g, want %g", label, r.X, left)
 		}
 	}
+}
+
+// morningWalk is a five-line bilingual document with its second line
+// selected, the subtitles the studio pages and the workbench share.
+func morningWalk(a *NativeApp) {
+	a.snapshot.Manifest.SubtitlePath = "Morning walk.srt"
+	a.snapshot.SourceDocument = subtitle.Document{Format: "srt"}
+	a.snapshot.Document = subtitle.Document{Format: "srt"}
+	for i, line := range [][2]string{
+		{"We left just before sunrise.", "我们在日出前出发。"},
+		{"The street was still quiet.", "街道还很安静。"},
+		{"At the corner, a bakery had opened.", "转角的面包店已经开门了。"},
+		{"We stopped for coffee.", "我们停下来喝了杯咖啡。"},
+		{"Then we walked to the river.", "然后步行去了河边。"},
+	} {
+		cue := subtitle.Cue{ID: fmt.Sprint(i + 1), Position: i, StartMs: int64(i) * 2600, EndMs: int64(i+1)*2600 - 100, Text: line[0]}
+		a.snapshot.SourceDocument.Cues = append(a.snapshot.SourceDocument.Cues, cue)
+		cue.OriginalText, cue.TranslationSource, cue.Text, cue.Translated = line[0], line[0], line[1], true
+		a.snapshot.Document.Cues = append(a.snapshot.Document.Cues, cue)
+	}
+	a.subtitleTab, a.selected = 1, 2
+	a.loadDraft()
+}
+
+// studioMediaFixture opens the studio on real media made by FFmpeg: the
+// workbench's video with its subtitles, a second shot, an overlay and
+// music, decoded to real contact frames and waveforms.
+func studioMediaFixture(t *testing.T, a *NativeApp, page string) {
+	t.Helper()
+	ff, probe := os.Getenv("ONESUB_FFMPEG"), os.Getenv("ONESUB_FFPROBE")
+	if ff == "" || probe == "" {
+		t.Skip("requires media tools")
+	}
+	ctx := context.Background()
+	studioMedia.once.Do(func() { studioMedia.paths, studioMedia.err = makeStudioMedia(ctx, ff) })
+	if studioMedia.err != nil {
+		t.Fatal(studioMedia.err)
+	}
+	opening, cafe, broll, music := studioMedia.paths[0], studioMedia.paths[1], studioMedia.paths[2], studioMedia.paths[3]
+	// Decoders still read the files while a page is open; stop them with it.
+	t.Cleanup(func() {
+		a.production.closeProgram()
+		a.production.closeMonitor()
+		a.production.closeOverlay()
+	})
+	a.ffmpeg, a.probe = ff, probe
+	a.mediaPath, a.duration = opening, 14
+	a.studioPage = 1
+	if strings.HasPrefix(page, "studio-voice") {
+		a.studioPage = 2
+	}
+	a.initProduction()
+	p := &a.production
+	n := p.node("cut")
+	p.sequence = n.ID
+	p.restoreTimeline(n)
+	info := func(path string) media.Info {
+		i, err := media.Probe(ctx, probe, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return i
+	}
+	p.recordAsset("video", opening, info(opening))
+	p.playhead = 14 * time.Second
+	p.place(a.studioAsset(cafe, info(cafe)), 0, p.playhead)
+	p.playhead = 2 * time.Second
+	p.place(a.studioAsset(broll, info(broll)), 1, p.playhead)
+	p.place(a.studioAsset(music, info(music)), 2, 0)
+	for _, m := range p.assets {
+		if err := m.load(ctx, ff, probe); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.updateClipSources()
+	n = p.node("cut")
+	p.playhead = 3200 * time.Millisecond
+	a.addTitle(1)
+	p.titles[0].Text = "Morning walk"
+	p.commitSequence()
+	p.edit.Select(-1)
+	switch page {
+	case "studio-cut-split":
+		p.splitMonitor = true
+		p.edit.Select(1)
+		p.assetID = p.graph.Nodes[len(p.graph.Nodes)-3].ID
+		a.openSourceMonitor()
+	case "studio-cut-titles":
+		p.libraryTab = 2
+		p.edit.Select(len(p.clips) - 1)
+	case "studio-cut-captions":
+		p.libraryTab = 3
+	case "studio-cut-audio":
+		p.libraryTab = 1
+	case "studio-cut-styles":
+		p.libraryTab = 4
+		n.Look = "film"
+	case "studio-cut-zoomout":
+		p.edit.Fit(1200, 19*time.Second)
+		p.edit.ZoomBy(0.15, p.playhead)
+	}
+}
+
+// studioMedia is made once per test process and removed after the run,
+// as the timeline's decoders may still hold a file when a page closes.
+var studioMedia struct {
+	once  sync.Once
+	dir   string
+	paths []string
+	err   error
+}
+
+func makeStudioMedia(ctx context.Context, ff string) ([]string, error) {
+	dir, err := os.MkdirTemp("", "onesub-studio-media-")
+	if err != nil {
+		return nil, err
+	}
+	studioMedia.dir = dir
+	var paths []string
+	for _, m := range []struct {
+		name string
+		args []string
+	}{
+		{"Morning walk.mp4", []string{"-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=14", "-f", "lavfi", "-i", "sine=frequency=330:duration=14", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"}},
+		{"cafe.mp4", []string{"-f", "lavfi", "-i", "smptehdbars=size=640x360:rate=30:duration=5", "-f", "lavfi", "-i", "sine=frequency=550:duration=5", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"}},
+		{"river.mp4", []string{"-f", "lavfi", "-i", "mandelbrot=size=640x360:rate=30,trim=duration=4", "-c:v", "libx264", "-pix_fmt", "yuv420p"}},
+		{"theme.wav", []string{"-f", "lavfi", "-i", "sine=frequency=220:duration=10,volume=0.6"}},
+	} {
+		path := filepath.Join(dir, m.name)
+		args := append(append([]string{"-v", "error", "-y"}, m.args...), path)
+		if b, err := jobs.CommandContext(ctx, ff, args...).CombinedOutput(); err != nil {
+			return nil, fmt.Errorf("%v: %s", err, b)
+		}
+		paths = append(paths, path)
+	}
+	return paths, nil
 }

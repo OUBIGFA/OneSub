@@ -10,7 +10,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 )
 
 func (a *NativeApp) translationWorkspace(c *ui.Context, look studio) {
@@ -101,8 +100,10 @@ func (a *NativeApp) view(c *ui.Context) {
 		} else {
 			a.productionView(c, look)
 		}
-		a.statusBar(c, look)
+		// The workspace switcher sits above the status line, which stays the
+		// window's bottom edge as in an editor.
 		a.workspaceBar(c, look)
+		a.statusBar(c, look)
 	})
 	if paths := surface.DroppedFiles(); len(paths) > 0 {
 		if a.studioPage == 1 && a.store != nil {
@@ -149,6 +150,7 @@ func (a *NativeApp) view(c *ui.Context) {
 			c.After(a.prefsSaveDue.Sub(c.Now()))
 		}
 	}
+	a.autosaveWorkflow(c)
 	// Edits reach the project after a pause in typing, never in the middle of
 	// an input-method composition.
 	if a.editPending && !a.composing && !a.editDue.IsZero() {
@@ -181,7 +183,7 @@ func (a *NativeApp) view(c *ui.Context) {
 			a.openCommandPalette()
 		}
 		if c.Shortcut(ui.Cmd, ui.KeyS) && !a.busy && a.store != nil {
-			a.workflowFile("save")
+			a.saveProject(true)
 		}
 		if a.studioPage == 1 && !a.busy {
 			if c.Shortcut(ui.Cmd, ui.KeyZ) {
@@ -208,6 +210,12 @@ func (a *NativeApp) view(c *ui.Context) {
 		return
 	}
 	if !a.playerFullscreen && !a.anyModalOpen() {
+		if c.Shortcut(ui.Cmd|ui.Alt, ui.KeyS) && !a.busy && a.store != nil {
+			a.saveProject(true)
+		}
+		if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyO) && !a.busy {
+			a.openProjectDialog()
+		}
 		if c.Shortcut(ui.Cmd, ui.KeyK) || c.Shortcut(ui.Cmd|ui.Shift, ui.KeyP) {
 			a.openCommandPalette()
 		}
@@ -392,6 +400,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			}
 			iconButton(c, add, "folder-open").MinHeight(em(c, 30)).Height(em(c, 30)).Padding(0, em(c, 10)).Disabled(a.busy).
 				Tooltip(actionTooltip(tooltipWithShortcut(add, "Ctrl+O"), busyHint, a.busy)).OnClick(a.openWorkspaceFiles)
+			lobeMenuButton(c, locales.ProjectMenu(), "folder", true, a.projectCommands).Tooltip(locales.ProjectMenu())
 			toolIcon(c, locales.ActionClearWorkbench(), "eraser").Size(em(c, 30), em(c, 30)).Disabled(a.busy || a.snapshot == nil).
 				Tooltip(actionTooltip(locales.ActionClearWorkbench(), clearReason, a.busy || a.snapshot == nil)).OnClick(a.requestClear)
 		})
@@ -410,7 +419,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 		}
 		metaText := ""
 		if a.studioPage == 1 && len(a.production.clips) > 0 {
-			metaText = fmt.Sprintf("%s  ·  %s %d", timeline.Clock(a.production.end()), locales.StudioClip(), len(a.production.clips))
+			metaText = a.sequenceMeta()
 		} else if hasMedia && a.duration > 0 {
 			original, _ := a.subtitleCounts()
 			if original > 0 {
@@ -435,9 +444,6 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 				ui.Text(c, metaText).Font("monospace").FontFeatures("tnum").FontSize(em(c, 11)).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1)
 			}
 		})
-		if a.studioPage != 0 {
-			a.productionCommands(c)
-		}
 		ui.Row(c).AlignItems(ui.Center).Gap(em(c, 4)).Shrink(0).Children(func() {
 			exportReason := locales.HintNeedsSubtitles()
 			mediaReason := locales.HintNeedsMedia()

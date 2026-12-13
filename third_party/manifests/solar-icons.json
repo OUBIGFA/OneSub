@@ -77,6 +77,12 @@
       "bytes": 678
     },
     {
+      "path": "apps/desktop/icons/columns-2.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/settings/Linear/columns-2.svg",
+      "sha256": "475c0033990f61e012e49c81a77863ecc152d8741d53d9b4855b11d46bc6c810",
+      "bytes": 527
+    },
+    {
       "path": "apps/desktop/icons/copy-check.svg",
       "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/ui/Linear/copy-check.svg",
       "sha256": "6989f7364cf9901942f8e8bfc53af3ec5cf84e537c6027f1a4840cee10a9ce36",
@@ -227,6 +233,18 @@
       "bytes": 667
     },
     {
+      "path": "apps/desktop/icons/music.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/video/Linear/music-note-2.svg",
+      "sha256": "ba293f684684333d82feb9dc0e92d146abde2f402f32693c2176adfe17b8fd2a",
+      "bytes": 373
+    },
+    {
+      "path": "apps/desktop/icons/palette.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/tools/Linear/palette.svg",
+      "sha256": "b7d5ad76b0f3f59e2e4968b41c26b3e8fb5d414f597483f2e9817f932b1a0d65",
+      "bytes": 1501
+    },
+    {
       "path": "apps/desktop/icons/pause.svg",
       "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/video/Linear/pause.svg",
       "sha256": "4623dd6deab797527156aa6291c0794da0187a4a6a8878921062c27a72ef8b25",
@@ -329,6 +347,12 @@
       "bytes": 916
     },
     {
+      "path": "apps/desktop/icons/soundwave.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/video/Linear/soundwave.svg",
+      "sha256": "7fbd9bcef9adfb9fb3847f5f700efcd61e029ff13115af2dbb01bf12f19c7157",
+      "bytes": 506
+    },
+    {
       "path": "apps/desktop/icons/subtitles.svg",
       "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/ui/Linear/subtitles.svg",
       "sha256": "c516c42ba7c3b8419c84a3352f7d32334e85e311f1981bccda41293cad277eb7",
@@ -351,6 +375,12 @@
       "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/ui/Linear/danger-triangle.svg",
       "sha256": "b8e1581a7c1611086cf9343d92bbb549e8c5e1c2215f2201682b225d6ee5b330",
       "bytes": 647
+    },
+    {
+      "path": "apps/desktop/icons/type.svg",
+      "source": "https://raw.githubusercontent.com/saoudi-h/solar-icons/ab241e1bf578dcfe45b0197aee59bd9a08b5fe68/packages/core/svgs/text-formatting/Linear/text-square.svg",
+      "sha256": "ec54d7dea357a20146566b4c59747b8fff828e765809a222e2005a79dbdda9cf",
+      "bytes": 711
     },
     {
       "path": "apps/desktop/icons/underline.svg",

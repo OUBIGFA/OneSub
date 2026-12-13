@@ -1,0 +1,32 @@
+diff --git a/ui/list.go b/ui/list.go
+--- a/ui/list.go
++++ b/ui/list.go
+@@ -260,6 +260,12 @@ type ListState struct {
+ 	// title and the sort arrow, as a mark, and it may give the cell a
+ 	// tooltip or a card of its own. col is as HeaderMenu's.
+ 	HeaderCell func(cell Element, col int)
++	// RowGutter, RowPadY and RowGap keep a Table's rows clear of what is
++	// around them: RowGutter reserves the scroll bar its own lane at the
++	// right, so a chosen or hovered row's block never lies under it;
++	// RowPadY spaces the first and last rows from the header divider and
++	// the end; RowGap separates rows, so each block touches no other.
++	RowGutter, RowPadY, RowGap float32
+ 	// CellElement decorates each complete data cell, including its padding.
+ 	// Component kits can attach ContextMenuBase without replacing the table's
+ 	// selection, virtualization, column sizing or keyboard behavior.
+diff --git a/ui/table.go b/ui/table.go
+--- a/ui/table.go
++++ b/ui/table.go
+@@ -476,6 +476,12 @@ func table(c *context, s *ListState, columns []TableColumn, n int, cell func(row
+ 		list.rowMinW = least
+ 		// The table's Scrollbars and KeepScrollbars are its rows'.
+ 		list.barsFrom = refTo(table)
++		if s.RowGutter > 0 || s.RowPadY > 0 {
++			list.Padding(s.RowPadY, s.RowGutter, s.RowPadY, 0)
++		}
++		if s.RowGap > 0 {
++			list.Gap(s.RowGap)
++		}
+ 		head.followX = refTo(list)
+ 		buildList(c, list, table, s, n, func(i int) {
+ 			row := coreRow(c).MinHeight(tableRow).AlignItems(Stretch)

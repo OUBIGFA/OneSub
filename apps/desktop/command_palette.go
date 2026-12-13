@@ -520,7 +520,7 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 						ui.Text(c, formatPaletteHotkey(cmd.Hotkey)).Font("monospace").FontSize(em(c, 12)).TextColor(t.TextMuted.Alpha(0.75)).NoWrap().Shrink(0)
 					}
 				}).OnClick(func() { a.runPaletteCommand(cmd) })
-			}).Fill().Label(locales.CommandPaletteTitle())
+			}).Fill().Padding(0, scrollbarLane(c), 0, 0).Label(locales.CommandPaletteTitle())
 		})
 		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Shrink(0).Children(func() {
 			muted(c, "↑↓ "+locales.CommandPaletteNavigateHint()).FontSize(em(c, captionSize)).TextColor(t.TextMuted.Alpha(0.8))

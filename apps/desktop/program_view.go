@@ -16,15 +16,27 @@ import (
 // programInput resolves the placed clips to their files, and the monitor
 // size: the export's frame, no larger than 960×540.
 func (p *productionState) programInput() ([]programClip, int, int) {
+	clips, w, h := p.programSources()
+	if n := p.node(p.sequence); n != nil {
+		w, h = sequenceFrame(n.Aspect, w, h)
+	}
+	scale := min(1, 960/float64(w), 540/float64(h))
+	return clips, max(2, int(float64(w)*scale)/2*2), max(2, int(float64(h)*scale)/2*2)
+}
+
+// programSources resolves the placed media clips to their files, and V1's
+// frame size.
+func (p *productionState) programSources() ([]programClip, int, int) {
 	var clips []programClip
 	var w, h int
 	for _, c := range p.clips {
+		track := c.Track - laneMedia
 		m := p.source(c.Input)
-		if m == nil || m.path == "" || m.length <= 0 || !m.canPlace(c.Track) {
+		if c.Input < 0 || m == nil || m.path == "" || m.length <= 0 || !m.canPlace(track) {
 			continue
 		}
-		clips = append(clips, programClip{path: m.path, track: c.Track, start: c.Start, in: c.In, length: c.Length, gain: c.Gain})
-		if c.Track < 2 && (w == 0 || c.Track == 1) {
+		clips = append(clips, programClip{path: m.path, track: track, start: c.Start, in: c.In, length: c.Length, gain: c.Gain})
+		if track < 2 && (w == 0 || track == 1) {
 			for _, s := range m.info.Streams {
 				if s.CodecType == "video" && s.Disposition.AttachedPic == 0 && s.Width > 0 && s.Height > 0 {
 					w, h = s.Width, s.Height
@@ -36,8 +48,7 @@ func (p *productionState) programInput() ([]programClip, int, int) {
 	if w == 0 {
 		w, h = 1280, 720
 	}
-	scale := min(1, 960/float64(w), 540/float64(h))
-	return clips, max(2, int(float64(w)*scale)/2*2), max(2, int(float64(h)*scale)/2*2)
+	return clips, w, h
 }
 
 // syncProgram rebuilds the monitor whenever the edit changes, keeping the
@@ -52,7 +63,11 @@ func (a *NativeApp) syncProgram() {
 		p.closeProgram()
 		return
 	}
-	if p.program != nil && p.program.same(clips, w, h) {
+	look := ""
+	if n := p.node(p.sequence); n != nil {
+		look = n.Look
+	}
+	if p.program != nil && p.program.same(clips, w, h, look) {
 		p.program.SetVolume(a.audibleVolume()/100, a.settings.Muted)
 		return
 	}
@@ -62,6 +77,8 @@ func (a *NativeApp) syncProgram() {
 	}
 	old, playing := p.program, false
 	p.program = newProgramMonitor(a.ffmpeg, clips, w, h, wake)
+	p.program.look = look
+	_, p.program.sourceW, p.program.sourceH = p.programSources()
 	if old != nil {
 		playing = old.Playing()
 		p.program.adopt(old)
@@ -142,9 +159,13 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 	if program == nil {
 		mode = 1
 	}
+	split := program != nil && p.splitMonitor && width >= em(c, 640)
 	studioPane(c, look, func() {
 		ui.Row(c).Height(em(c, headerSize)).Shrink(0).PaddingX(em(c, 14)).AlignItems(ui.Center).Gap(em(c, 12)).InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
-			if program != nil {
+			switch {
+			case split:
+				studioHeading(c, locales.StudioMonitor(), "eye")
+			case program != nil:
 				before := p.monitorMode
 				lobeTabs(c, &p.monitorMode, locales.StudioProgram(), locales.StudioSourceView()).Label(locales.StudioMonitor())
 				if p.monitorMode != before {
@@ -153,49 +174,116 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 						a.pausePlayback()
 					} else {
 						program.Pause()
-						if m := p.assets[p.assetID]; p.monitorPlayer == nil && m != nil && m.length > 0 {
-							a.showStudioMedia(p.assetID, m.path, m.info)
-						}
+						a.openSourceMonitor()
 					}
 				}
-			} else {
+			default:
 				studioHeading(c, locales.StudioSourceView(), "eye")
 			}
 			ui.Box(c).Grow(1)
-			if mode == 1 && p.monitorPlayer != nil {
+			if !split && mode == 1 && p.monitorPlayer != nil {
 				elidedText(c, filepath.Base(p.monitorPath)).MinWidth(0).Shrink(1).Tooltip(p.monitorPath)
+			}
+			if program != nil && width >= em(c, 640) {
+				label := locales.StudioSplitView()
+				if p.splitMonitor {
+					label = locales.StudioSingleView()
+				}
+				b := toolIcon(c, label, "columns-2").OnClick(func() {
+					p.splitMonitor = !p.splitMonitor
+					if p.splitMonitor {
+						a.openSourceMonitor()
+					}
+				})
+				if p.splitMonitor {
+					b.Background(look.selected).TextColor(navigationInk(c.Theme()))
+				}
 			}
 		})
 		switch {
+		case split:
+			// Source and timeline side by side, as an editor's two viewers:
+			// each with its own name, picture and transport.
+			half := (width - 1) / 2
+			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
+					source := ""
+					if p.monitorPath != "" {
+						source = filepath.Base(p.monitorPath)
+					}
+					monitorCaption(c, locales.StudioSourceView(), source)
+					a.sourceSurface(c, half)
+				})
+				ui.Box(c).Width(1).Background(look.hairline).Shrink(0)
+				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
+					monitorCaption(c, locales.StudioProgram(), a.sequenceMeta())
+					a.programSurface(c, half, program)
+				})
+			})
 		case mode == 0:
-			bitmap := program.Present(c)
-			surface := ui.Column(c).Grow(1).MinHeight(0).Background(ui.RGB(0, 0, 0)).Center().Clip().Role(ui.RoleImage).Label(locales.StudioProgram()).Children(func() {
-				ui.Image(c, bitmap).Fill().Fit(ui.Contain)
-			})
-			if surface.Clicked() {
-				a.toggleProgram()
-			}
-			a.monitorTransport(c, width, program.Playing(), program.Position(), program.Duration(), false, a.toggleProgram, a.seekProgram)
-		case p.monitorPlayer != nil:
-			m := p.monitorPlayer
-			ui.Column(c).Grow(1).MinHeight(0).Background(ui.RGB(0, 0, 0)).Center().Children(func() {
-				if m.video != nil {
-					ui.Video(c, m.video).Fill().Fit(ui.Contain)
-				} else {
-					icon(c, "audio-lines").Size(em(c, 36), em(c, 36)).TextColor(ui.RGB(230, 230, 230))
-				}
-			})
-			if err := m.Err(); err != nil {
-				ui.Text(c, err.Error()).TextColor(c.Theme().Danger).PaddingX(em(c, 16))
-			}
-			a.monitorTransport(c, width, m.Playing(), m.Position(), m.Duration(), !m.Ready(), p.toggleMonitor, m.Seek)
-			if !m.Ready() || m.Playing() {
-				c.After(33 * time.Millisecond)
-			}
+			a.programSurface(c, width, program)
 		default:
-			ui.Column(c).Grow(1).MinHeight(0).Children(func() { a.playerViewAtWidth(c, width) })
+			a.sourceSurface(c, width)
 		}
 	}).Role(ui.RoleGroup).Label(locales.StudioMonitor())
+}
+
+// monitorCaption names one of two viewers, with what it shows.
+func monitorCaption(c *ui.Context, name, detail string) {
+	ui.Row(c).Height(em(c, 30)).Shrink(0).PaddingX(em(c, 14)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, name).FontSize(em(c, captionSize)).FontWeight(600).SingleLine().Shrink(0)
+		elidedText(c, detail).FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted).MinWidth(0).Tooltip(detail)
+	})
+}
+
+// openSourceMonitor shows the chosen asset in the source viewer.
+func (a *NativeApp) openSourceMonitor() {
+	p := &a.production
+	if m := p.assets[p.assetID]; p.monitorPlayer == nil && m != nil && m.length > 0 {
+		a.showStudioMedia(p.assetID, m.path, m.info)
+	}
+}
+
+// programSurface is the timeline viewer: the composed frame, with its
+// titles and captions drawn over it by the export's own script.
+func (a *NativeApp) programSurface(c *ui.Context, width float32, program *programMonitor) {
+	bitmap := program.Present(c)
+	overlay := a.overlayFrame(program.w, program.h, program.Position())
+	surface := ui.Box(c).Grow(1).MinHeight(0).Background(ui.RGB(0, 0, 0)).Clip().Role(ui.RoleImage).Label(locales.StudioProgram()).Children(func() {
+		ui.Image(c, bitmap).Absolute().Left(0).Top(0).Right(0).Bottom(0).Fit(ui.Contain)
+		if overlay != nil {
+			ui.Image(c, overlay).Absolute().Left(0).Top(0).Right(0).Bottom(0).Fit(ui.Contain).IgnoreInput(true)
+		}
+	})
+	if surface.Clicked() {
+		a.toggleProgram()
+	}
+	a.monitorTransport(c, width, program.Playing(), program.Position(), program.Duration(), false, a.toggleProgram, a.seekProgram)
+}
+
+// sourceSurface is the source viewer: the chosen asset, or the workbench's
+// own player until one is chosen.
+func (a *NativeApp) sourceSurface(c *ui.Context, width float32) {
+	p := &a.production
+	m := p.monitorPlayer
+	if m == nil {
+		ui.Column(c).Grow(1).MinHeight(0).Children(func() { a.playerViewAtWidth(c, width) })
+		return
+	}
+	ui.Column(c).Grow(1).MinHeight(0).Background(ui.RGB(0, 0, 0)).Center().Children(func() {
+		if m.video != nil {
+			ui.Video(c, m.video).Fill().Fit(ui.Contain)
+		} else {
+			icon(c, "audio-lines").Size(em(c, 36), em(c, 36)).TextColor(ui.RGB(230, 230, 230))
+		}
+	})
+	if err := m.Err(); err != nil {
+		ui.Text(c, err.Error()).TextColor(c.Theme().Danger).PaddingX(em(c, 16))
+	}
+	a.monitorTransport(c, width, m.Playing(), m.Position(), m.Duration(), !m.Ready(), p.toggleMonitor, m.Seek)
+	if !m.Ready() || m.Playing() {
+		c.After(33 * time.Millisecond)
+	}
 }
 
 // monitorTransport is an editor's transport: the scrub bar, then frame
@@ -209,7 +297,7 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 		lobeSlider(c, &at, 0, max(.001, length.Seconds())).FillWidth().Label(locales.PlayerPosition()).Disabled(disabled).OnChange(func() { seek(time.Duration(at * float64(time.Second))) })
 		ui.Grid(c).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			clock := stamp(pos.Seconds())
-			if width >= em(c, 560) {
+			if width >= em(c, 700) {
 				ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).MinWidth(0).JustifySelf(ui.Start).Children(func() {
 					ui.Text(c, clock).Font("monospace").FontSize(em(c, 20)).FontFeatures("tnum").FontWeight(700).TextColor(t.Text).NoWrap()
 					ui.Text(c, "/").Font("monospace").FontSize(em(c, captionSize)).TextColor(t.TextMuted.Alpha(0.75)).NoWrap()
@@ -219,7 +307,12 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 				ui.Text(c, clock).Font("monospace").FontSize(em(c, 15)).FontFeatures("tnum").FontWeight(600).TextColor(t.Text).NoWrap().MinWidth(0).JustifySelf(ui.Start)
 			}
 			ui.Toolbar(c, func() {
-				toolIcon(c, locales.PlayerStart(), "skip-back").Tooltip(tooltipWithShortcut(locales.PlayerStart(), "Home")).Disabled(disabled).OnClick(func() { seek(0) })
+				// A narrow viewer keeps the frame steps and play; the ends move
+				// with Home and End.
+				narrow := width < em(c, 420)
+				if !narrow {
+					toolIcon(c, locales.PlayerStart(), "skip-back").Tooltip(tooltipWithShortcut(locales.PlayerStart(), "Home")).Disabled(disabled).OnClick(func() { seek(0) })
+				}
 				toolIcon(c, locales.StudioPreviousFrame(), "chevron-left").Tooltip(tooltipWithShortcut(locales.StudioPreviousFrame(), "←")).Disabled(disabled).OnClick(func() { seek(max(0, pos-frame)) })
 				label, glyph := locales.PlayerPlay(), "play"
 				if playing {
@@ -238,7 +331,9 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 					playBtn.Background(bg).Border(0, ui.Transparent).TextColor(ink)
 				}
 				toolIcon(c, locales.StudioNextFrame(), "chevron-right").Tooltip(tooltipWithShortcut(locales.StudioNextFrame(), "→")).Disabled(disabled).OnClick(func() { seek(min(length, pos+frame)) })
-				toolIcon(c, locales.PlayerEnd(), "skip-forward").Tooltip(tooltipWithShortcut(locales.PlayerEnd(), "End")).Disabled(disabled).OnClick(func() { seek(length) })
+				if !narrow {
+					toolIcon(c, locales.PlayerEnd(), "skip-forward").Tooltip(tooltipWithShortcut(locales.PlayerEnd(), "End")).Disabled(disabled).OnClick(func() { seek(length) })
+				}
 			}).Gap(em(c, 2)).Padding(0).AlignItems(ui.Center).JustifySelf(ui.Center)
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).JustifySelf(ui.End).Children(func() {
 				label, glyph := locales.PlayerMute(), "volume-2"

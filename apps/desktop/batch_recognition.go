@@ -93,7 +93,7 @@ func (a *NativeApp) batchRecognitionView(c *ui.Context) {
 						}
 					})
 				})
-			}).Fill().Dividers(1, c.Theme().Border).Label(locales.A11yBatchList())
+			}).Fill().Padding(0, scrollbarLane(c), 0, 0).Dividers(1, c.Theme().Border).Label(locales.A11yBatchList())
 		})
 		if paths := area.DroppedFiles(); len(paths) > 0 && !a.busy {
 			a.queueBatchFiles(paths)

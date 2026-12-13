@@ -263,7 +263,8 @@ func TestRetranslationDialogLayoutAndReopen(t *testing.T) {
 						}
 						tt.Move(0, 0) // Do not carry the Close button's hover into the new modal.
 						firstFrameSettled(t, tt, "reopen", a.reopenRetranslation)
-						insideRedesign(t, tt, locales.RetranslateTitle(), locales.RetranslateOne(), locales.RetranslateApplyOne(), locales.RetranslateCandidate())
+						// The row with a result offers its use; the header names the column.
+						insideRedesign(t, tt, locales.RetranslateTitle(), locales.RetranslateApplyOne(), locales.RetranslateCandidate())
 						compact := settled(a.view, int(900*scale), int(640*scale))
 						compact.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						compact.SetDark(dark)

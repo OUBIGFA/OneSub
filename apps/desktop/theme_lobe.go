@@ -105,6 +105,8 @@ func surfaceColors(t *ui.Theme, highContrast bool) studio {
 		trackSteel:  ui.Hex("#2B66CC"),
 		trackTeal:   ui.Hex("#128071"),
 		trackAmber:  ui.Hex("#B8701A"),
+		trackRose:   ui.Hex("#B4456D"),
+		trackSlate:  ui.Hex("#5A6476"),
 	}
 	if t.Dark {
 		look.chrome, look.panel = ui.Hex("#060607"), ui.Hex("#161618")
@@ -121,6 +123,8 @@ func surfaceColors(t *ui.Theme, highContrast bool) studio {
 		look.trackSteel = ui.Hex("#285EC4")
 		look.trackTeal = ui.Hex("#127B6E")
 		look.trackAmber = ui.Hex("#A66521")
+		look.trackRose = ui.Hex("#9E3D61")
+		look.trackSlate = ui.Hex("#495265")
 	}
 	if highContrast {
 		look.chrome, look.panel, look.well, look.hairline = t.Background, t.Background, t.Background, t.Border

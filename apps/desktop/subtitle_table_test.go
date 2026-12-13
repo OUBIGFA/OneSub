@@ -44,13 +44,14 @@ func TestSubtitleNavigationCapsuleSeparatesSelectedRow(t *testing.T) {
 			if pixel != (color.RGBA{panel.R, panel.G, panel.B, 255}) {
 				t.Fatal("navigation group has no continuous theme-colored capsule", dark, pixel, panel)
 			}
-			// The selected row stops at the list's inset, then the panel.
-			edge := tt.Image().RGBAAt(588, int(y))
+			// The selected row ends before the scroll bar's lane, which ends
+			// before the rail: neither the bar nor a button lies on the row.
+			edge := tt.Image().RGBAAt(int(top.X)-24, int(y))
 			if edge != (color.RGBA{rowSelected.R, rowSelected.G, rowSelected.B, 255}) {
-				t.Fatal("capsule replaced the selected row outside its bounds", edge, rowSelected)
+				t.Fatal("selected row is missing left of the scroll lane", edge, rowSelected)
 			}
-			if outside := tt.Image().RGBAAt(597, int(y)); outside != (color.RGBA{panel.R, panel.G, panel.B, 255}) {
-				t.Fatal("selected row touches the panel edge", outside, panel)
+			if lane := tt.Image().RGBAAt(int(top.X)-4, int(y)); lane != (color.RGBA{panel.R, panel.G, panel.B, 255}) {
+				t.Fatal("selected row reaches the scroll lane or the rail", lane, panel)
 			}
 		}
 		captureRedesign(t, tt, fmt.Sprintf("subtitle-navigation-capsule-dark%t", dark))
@@ -74,14 +75,17 @@ func TestSubtitleLocateAndActionsShareBottomNavigationRail(t *testing.T) {
 				bottom, _ := tt.Find(locales.ListBottom())
 				actions, actionsFound := tt.Find(locales.SubtitleActionsMenu())
 				gap := top.Y - (locate.Y + locate.H)
-				if !found || locate.X != top.X || locate.W != top.W || top.X != bottom.X || locate.Y < table.Y ||
-					math.Abs(float64(gap-locate.H)) > 1 || bottom.Y+bottom.H > table.Y+table.H+1 {
-					t.Fatal("locate must sit one button-height above the fixed return buttons", locate, top, bottom, table)
+				// Locate, the return pair and the actions are groups of one rail
+				// beside the list, spaced by one group gap and bottom aligned.
+				groupGap := 8 * scale
+				if !found || locate.X != top.X || locate.W != top.W || top.X != bottom.X || locate.X < table.X+table.W || locate.Y < table.Y ||
+					math.Abs(float64(gap-groupGap)) > 1 || bottom.Y+bottom.H > table.Y+table.H+1 {
+					t.Fatal("locate must sit one group gap above the return buttons", locate, top, bottom, table)
 				}
 				if !actionsFound || actions.X != bottom.X || actions.W != bottom.W ||
-					math.Abs(float64(actions.Y-bottom.Y-bottom.H-actions.H)) > 1 ||
-					math.Abs(float64(table.Y+table.H-actions.Y-actions.H-actions.H/4)) > 1 {
-					t.Fatal("actions must sit at the rail bottom, one button-height below the return buttons", actions, bottom, table)
+					math.Abs(float64(actions.Y-bottom.Y-bottom.H-groupGap)) > 1 ||
+					math.Abs(float64(table.Y+table.H-actions.Y-actions.H-4*scale)) > 1 {
+					t.Fatal("actions must sit at the rail bottom, one group gap below the return buttons", actions, bottom, table)
 				}
 			}
 			// Return buttons have no search result, but Locate can still clear
@@ -128,12 +132,16 @@ func TestSubtitleSelectionReachesRightEdge(t *testing.T) {
 					if edge.R == accent.R && edge.G == accent.G && edge.B == accent.B {
 						t.Fatal("selected row must not draw a left accent bar", edge, accent)
 					}
-					// The chosen row is an inset block: tinted inside the
-					// list's side inset, the background outside it.
+					// The chosen row is an inset block: tinted from the list's
+					// left inset to its scroll lane, the background beyond.
 					inset := int(8 * scale)
-					left, right := pixels.RGBAAt(inset+int(3*scale), y), pixels.RGBAAt(pixels.Bounds().Max.X-inset-int(3*scale), y)
+					top, _ := tt.Find(locales.ListTop())
+					left, right := pixels.RGBAAt(inset+int(3*scale), y), pixels.RGBAAt(int(top.X)-int(24*scale), y)
 					if left != right {
-						t.Fatal("selected background stops before the list's inset", left, right)
+						t.Fatal("selected background stops before the scroll lane", left, right)
+					}
+					if lane := pixels.RGBAAt(int(top.X)-int(3*scale), y); lane == left {
+						t.Fatal("selected background runs under the scroll bar or the rail", lane)
 					}
 					if left.R != rowSelected.R || left.G != rowSelected.G || left.B != rowSelected.B {
 						t.Fatal("unfocused subtitle selection lost its studio row tint", left, rowSelected)

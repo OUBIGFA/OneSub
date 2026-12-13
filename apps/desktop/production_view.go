@@ -13,6 +13,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitlerender"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -32,7 +33,20 @@ type productionState struct {
 	playhead               time.Duration
 	sequence               string
 	assets                 map[string]*studioAsset
-	undo, redo             [][]sequenceClip
+	undo, redo             []sequenceEdit
+	titles                 []sequenceTitle
+	libraryTab             int
+	splitMonitor           bool
+	overlay                *subtitlerender.Renderer
+	overlayScript          string
+	overlayBitmap          *ui.Bitmap
+	overlayAt              int64
+	lookThumbs             map[string]*ui.Bitmap
+	lookThumbKey           string
+	voiceMonitor           float32   // the dubbing page's monitor height above the voice settings
+	savedGraph             string    // the graph as last written to the project
+	workflowCheck          time.Time // when the graph is next compared with savedGraph
+	workflowWake           bool      // a check is scheduled after the current wait
 	files                  map[string]string
 	line                   int
 	voiceNode              string
@@ -55,7 +69,6 @@ type productionState struct {
 	audition               *nativePlayer
 	lines                  []subtitle.Cue
 	linesNode              string
-	voiceMonitor           float32
 }
 
 var nodeKinds = []string{"media", "subtitles", "transcribe", "translate", "edit", "autocut", "project", "speak", "dub", "mix", "soundtrack", "compose", "story", "overlay", "sequence"}
@@ -119,7 +132,7 @@ func (a *NativeApp) initProduction() {
 	p.graph.Nodes = []flowNode{
 		{ID: "video", Kind: "media", Path: a.mediaPath, Position: &canvasPoint{0, 0}},
 		{ID: "lines", Kind: "subtitles", Position: &canvasPoint{268, 216}},
-		{ID: "cut", Kind: "sequence", Inputs: []string{"video"}, Position: &canvasPoint{268, 0}},
+		{ID: "cut", Kind: "sequence", Inputs: []string{"video"}, Captions: &sequenceCaptions{}, Position: &canvasPoint{268, 0}},
 		{ID: "dub", Kind: "dub", Model: a.speechModels.preferred, Inputs: []string{"lines"}, Position: &canvasPoint{550, 216}},
 		{ID: "film", Kind: "soundtrack", Inputs: []string{"cut", "dub"}, Position: &canvasPoint{824, 0}},
 		{ID: "script", Kind: "speak", Model: a.speechModels.preferred, Position: &canvasPoint{0, 216}},
@@ -327,8 +340,44 @@ func (a *NativeApp) executeProduction(execute bool) {
 			}
 		}
 	}
+	// The timeline's captions are the workbench's output subtitles in the
+	// style the workbench shows them, frozen like the subtitle track.
+	var captionText []subtitle.Cue
+	style := a.currentStyle
+	for i := range in.Nodes {
+		n := &in.Nodes[i]
+		if n.Kind != "sequence" || n.Captions == nil {
+			continue
+		}
+		captions := *n.Captions
+		captions.Source, captions.Style = max(0, a.captionSource(p.node(n.ID))), &style
+		n.Captions = &captions
+		if a.snapshot != nil && captionText == nil {
+			captionText = a.captionDocument().Cues
+		}
+	}
 	s := mcpServer{tools: a.toolset(), settings: filepath.Join(a.dataRoot, "settings.json")}
 	a.run(locales.StudioRun(), func(ctx context.Context) (func(), error) {
+		if len(captionText) > 0 {
+			dir, err := os.MkdirTemp(s.tools.worker.Scratch, "captions-")
+			if err != nil {
+				return nil, err
+			}
+			defer os.RemoveAll(dir)
+			path := filepath.Join(dir, "captions.srt")
+			if err = projectLines(path, captionText, []flowSpan{{End: 1 << 62}}); err != nil {
+				return nil, err
+			}
+			for i := range in.Nodes {
+				if c := in.Nodes[i].Captions; c != nil {
+					c.Path = path
+				}
+			}
+		} else {
+			for i := range in.Nodes {
+				in.Nodes[i].Captions = nil
+			}
+		}
 		// Freeze only the active text, never save the user's subtitle file.
 		if len(doc.Cues) > 0 {
 			dir, err := os.MkdirTemp(s.tools.worker.Scratch, "track-")

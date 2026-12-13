@@ -214,7 +214,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 			}
 			// Selected metadata uses the same readable accent text as the body.
 			cell := func(value string) ui.Element {
-				return rowMuted(c, value, chosen).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+				return rowFaint(c, value, chosen).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
 			}
 			switch {
 			case col == 0:

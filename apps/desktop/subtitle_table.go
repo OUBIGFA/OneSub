@@ -25,9 +25,8 @@ func subtitleSelectionColumn(c *ui.Context) ui.TableColumn {
 	return ui.TableColumn{ID: "selection", Width: width, MinWidth: width, Fixed: true}
 }
 
-// The navigation gutter belongs to the native table, so its header divider
-// and selected-row background reach the pane edge. Fixed buttons occupy only
-// that empty column and leave the native scrollbar accessible at the edge.
+// The navigation rail sits beside the native table; the table keeps the
+// scroll bar a lane of its own, so no control or row block overlaps it.
 func subtitleTable(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count int, cell func(int, int), onNavigate func(toEnd bool), cellMenu ...func(row int, target ui.Element)) ui.Element {
 	return subtitleTableWithGuide(c, state, columns, count, cell, onNavigate, nil, nil, nil, 0, cellMenu...)
 }
@@ -54,13 +53,14 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 			header.Justify(ui.Center)
 		}
 	}
-	railWidth := em(c, subtitleNavigationRailSize)
-	columns = append(columns, ui.TableColumn{ID: "navigation-gutter", Width: railWidth, MinWidth: railWidth, Fixed: true})
 	// Use a clean soft-tinted active row surface without a side accent bar.
 	state.KeepAccent = true
-	// A chosen row is a rounded block inset from the pane's edges, never a
-	// band touching them.
+	// A chosen row is a rounded block inset from everything around it: the
+	// pane's edge, the header divider, the neighbouring rows and the scroll
+	// bar, which keeps a lane of its own between the rows and the rail.
 	state.RoundRows = true
+	state.RowGutter = scrollbarLane(c)
+	state.RowPadY, state.RowGap = em(c, 4), em(c, 2)
 	state.SelectionColor = look.rowSelected
 	state.SelectionTextColor = normal.Text
 	state.CellElement = func(target ui.Element, row, col int) {
@@ -69,41 +69,32 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 		}
 	}
 	var table ui.Element
-	ui.Column(c).Grow(1).MinHeight(0).PaddingX(em(c, 8)).Children(func() {
-		table = ui.Table(c, state, columns, count, func(row, col int) {
-			if col < contentColumns {
-				cell(row, col)
-			}
-		}).Grow(1).MinWidth(0)
-		if guide != nil {
-			guide.view(c, width)
-		}
-		const buttonSize, edgeGap, bottomInset = 32, 8, 8
-		if count == 0 && emptyState != nil {
-			ui.Column(c).Absolute().Top(em(c, 36)).Bottom(0).Left(0).Right(railWidth).
-				Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() { emptyState(c) })
-		}
-		actionsHeight := float32(0)
-		if actions != nil {
-			actionsHeight = 2 * buttonSize // The menu and one button-height of separation.
-		}
-		// Anchor each group to the same bottom edge. A short viewport clips
-		// the upper controls instead of pushing the actions menu below the list.
-		ui.Column(c).Absolute().Top(0).Bottom(0).Right(em(c, 8)).Width(railWidth).
-			ClipY().KeepFocus().PassThrough().Children(func() {
-			// One continuous backing matches the list at rest and separates all
-			// rail actions from a selected row, including the gaps between them.
-			if locate != nil || actions != nil {
-				capsuleHeight := 2*buttonSize + edgeGap + actionsHeight
-				if locate != nil {
-					capsuleHeight += 2 * buttonSize
+	// The navigation rail is a column of its own beside the list, never a
+	// layer over its rows or its scroll bar.
+	ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).PaddingLeft(em(c, 8)).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
+			table = ui.Table(c, state, columns, count, func(row, col int) {
+				if col < contentColumns {
+					cell(row, col)
 				}
-				ui.Box(c).Absolute().Right(em(c, 4)).Bottom(em(c, bottomInset-4)).
-					Width(em(c, buttonSize+8)).Height(em(c, capsuleHeight+8)).
-					Radius(em(c, 8)).Background(look.panel).Border(1, look.hairline).IgnoreInput(true)
+			}).Grow(1).MinWidth(0)
+			if guide != nil {
+				guide.view(c, width)
 			}
-			ui.Column(c).Absolute().Right(em(c, 8)).Bottom(em(c, bottomInset+actionsHeight)).
-				Width(em(c, buttonSize)).Gap(em(c, edgeGap)).PassThrough().Children(func() {
+			if count == 0 && emptyState != nil {
+				ui.Column(c).Absolute().Top(em(c, 36)).Bottom(0).Left(0).Right(0).
+					Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() { emptyState(c) })
+			}
+		})
+		// The rail holds its buttons and a 2 DIP margin each side; groups are
+		// spaced by one button gap, so a short list still shows every group.
+		const buttonSize, groupGap = 32, 8
+		ui.Column(c).Width(em(c, buttonSize+4)).Shrink(0).MinHeight(0).ClipY().Justify(ui.End).AlignItems(ui.Center).
+			Padding(em(c, 4), 0, em(c, 4), 0).Gap(em(c, groupGap)).KeepFocus().Children(func() {
+			if locate != nil {
+				ui.Column(c).Width(em(c, buttonSize)).Children(func() { locate(c) })
+			}
+			ui.Column(c).Width(em(c, buttonSize)).Gap(em(c, 8)).Children(func() {
 				toolIcon(c, locales.ListTop(), "arrow-up-to-line").Disabled(count == 0).OnClick(func() {
 					onNavigate(false)
 					state.ScrollToEdgeAnimated(false, subtitleNavigationAnimation)
@@ -115,14 +106,15 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 				})
 			})
 			if actions != nil {
-				ui.Column(c).Absolute().Right(em(c, 8)).Bottom(em(c, bottomInset)).
-					Width(em(c, buttonSize)).PassThrough().Children(func() { actions(c) })
-			}
-			if locate != nil {
-				ui.Column(c).Absolute().Right(em(c, 8)).Bottom(em(c, bottomInset+edgeGap+3*buttonSize+actionsHeight)).
-					Width(em(c, buttonSize)).PassThrough().Children(func() { locate(c) })
+				ui.Column(c).Width(em(c, buttonSize)).Children(func() { actions(c) })
 			}
 		})
 	})
 	return table
+}
+
+// scrollbarLane is the width a scroll container reserves for its bar: the
+// bar's track and a gap, so the bar never lies over a row, a block or text.
+func scrollbarLane(c *ui.Context) float32 {
+	return c.Theme().ScrollbarStyle.Resolve(c.Theme()).TrackWidth + em(c, 2)
 }

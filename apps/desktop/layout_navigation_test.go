@@ -384,9 +384,10 @@ func TestSubtitleNavigationButtonsAtBottomAndStayFixed(t *testing.T) {
 						before := make([]ui.Rect, len(labels))
 						for i, label := range labels {
 							r, ok := tt.Find(label)
-							if !ok || r.W < 32*scale-1 || r.H < 32*scale-1 || r.X < list.X+list.W-subtitleNavigationRailSize*scale || r.X+r.W > float32(width)*scale-6*scale || r.Y < list.Y || r.Y+r.H > list.Y+list.H {
+							// The rail is beside the list, never over its rows or scroll bar.
+							if !ok || r.W < 32*scale-1 || r.H < 32*scale-1 || r.X < list.X+list.W || r.X+r.W > float32(width)*scale-2*scale || r.Y < list.Y || r.Y+r.H > list.Y+list.H {
 								captureRedesign(t, tt, fmt.Sprintf("navigation-clipped-%s-%d-%g", language, width, scale))
-								t.Fatal("floating button outside list or too small", label, r, list)
+								t.Fatal("navigation button not in the rail beside the list or too small", label, r, list)
 							}
 							before[i] = r
 						}
@@ -394,11 +395,9 @@ func TestSubtitleNavigationButtonsAtBottomAndStayFixed(t *testing.T) {
 							t.Fatal("floating buttons are not a vertical group", before)
 						}
 						// The menu closes the rail, separated from the return pair
-						// by one button-height. The whole group stays fixed while scrolling.
+						// by one group gap. The whole group stays fixed while scrolling.
 						actions, _ := tt.Find(locales.SubtitleActionsMenu())
-						groupHeight := actions.Y + actions.H - before[0].Y
-						inset := min(8*scale, max(0, list.H-groupHeight))
-						if math.Abs(float64(list.Y+list.H-actions.Y-actions.H-inset)) > 1 || math.Abs(float64(actions.Y-before[1].Y-before[1].H-32*scale)) > 1 {
+						if math.Abs(float64(list.Y+list.H-actions.Y-actions.H-4*scale)) > 1 || math.Abs(float64(actions.Y-before[1].Y-before[1].H-8*scale)) > 1 {
 							t.Fatal("navigation rail does not reserve the bottom menu and its gap", before, actions, list)
 						}
 						if err := tt.Click(labels[1]); err != nil {
@@ -419,7 +418,7 @@ func TestSubtitleNavigationButtonsAtBottomAndStayFixed(t *testing.T) {
 						list, _ = tt.Find(locales.A11ySubtitleList())
 						top, _ := tt.Find(labels[0])
 						bottom, _ := tt.Find(labels[1])
-						if math.Abs(float64(list.Y+list.H-bottom.Y-bottom.H-(8+2*32)*scale)) > 1 {
+						if math.Abs(float64(list.Y+list.H-bottom.Y-bottom.H-(4+8+32)*scale)) > 1 {
 							t.Fatal("floating buttons did not follow the bottom after resizing", top, bottom, list)
 						}
 					})
@@ -441,8 +440,8 @@ func TestTranslationProgressNavigation(t *testing.T) {
 	list, _ := tt.Find(locales.TranslationLive())
 	top, _ := tt.Find(locales.ListTop())
 	bottom, _ := tt.Find(locales.ListBottom())
-	if math.Abs(float64(list.Y+list.H-bottom.Y-bottom.H-bottom.H*2.25)) > 1 {
-		t.Fatal("live translation navigation is not inset from the list bottom", top, bottom, list)
+	if bottom.X < list.X+list.W || bottom.Y+bottom.H > list.Y+list.H || top.Y+top.H > bottom.Y {
+		t.Fatal("live translation navigation is not in the rail beside the list", top, bottom, list)
 	}
 	if err := tt.Click("返回顶部"); err != nil {
 		t.Fatal(err)

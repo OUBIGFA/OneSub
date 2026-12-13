@@ -164,6 +164,9 @@ func (a *NativeApp) showImportResult(loaded importing.Loaded) {
 // replaceProject switches the workbench to another project. The subtitle
 // file it came from is the saved baseline of the source track.
 func (a *NativeApp) replaceProject(next *project.Store, state project.Snapshot, path string) {
+	if err := a.flushWorkflow(); err != nil {
+		a.showError("project-save", err.Error())
+	}
 	a.setPlayerFullscreen(false)
 	if a.store != nil {
 		a.store.Close()

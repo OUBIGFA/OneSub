@@ -126,7 +126,7 @@ type programPicture struct {
 
 // renderProgram composes frames from k until the sequence ends or ctx
 // stops. A source that ends early shows black, never the last frame.
-func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int, k, last int64, free <-chan *image.RGBA, frames chan<- programPicture, first func()) {
+func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int, look string, k, last int64, free <-chan *image.RGBA, frames chan<- programPicture, first func()) {
 	lanes := map[int]*videoLane{}
 	defer func() {
 		for _, l := range lanes {
@@ -171,6 +171,8 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 		}
 		if !shown {
 			copy(img.Pix, black.Pix)
+		} else {
+			applyLook(img, look)
 		}
 		for i, l := range lanes {
 			if l.k >= l.end {
@@ -306,23 +308,26 @@ func (d *programAudio) Close() error {
 
 // programMonitor is the UI side: call its methods on the main thread.
 type programMonitor struct {
-	clips   []programClip
-	w, h    int
-	length  time.Duration
-	audio   *audio.Player
-	bitmap  *ui.Bitmap
-	ff      string
-	wake    func()
-	free    chan *image.RGBA
-	frames  chan programPicture
-	stop    context.CancelFunc
-	next    *programPicture
-	current *image.RGBA
-	shownAt time.Duration
-	waiting bool          // the first frame after a seek is not shown yet
-	pending time.Duration // a picture seek not started yet, or -1
-	volume  float64
-	started time.Time
+	clips []programClip
+	w, h  int
+	look  string
+	// sourceW and sourceH are V1's frame, before the timeline's aspect.
+	sourceW, sourceH int
+	length           time.Duration
+	audio            *audio.Player
+	bitmap           *ui.Bitmap
+	ff               string
+	wake             func()
+	free             chan *image.RGBA
+	frames           chan programPicture
+	stop             context.CancelFunc
+	next             *programPicture
+	current          *image.RGBA
+	shownAt          time.Duration
+	waiting          bool          // the first frame after a seek is not shown yet
+	pending          time.Duration // a picture seek not started yet, or -1
+	volume           float64
+	started          time.Time
 }
 
 func newProgramMonitor(ff string, clips []programClip, w, h int, wake func()) *programMonitor {
@@ -392,7 +397,7 @@ func (m *programMonitor) startPicture(at time.Duration, now time.Time) {
 	frames := make(chan programPicture, 4)
 	m.stop, m.frames, m.next, m.waiting, m.started = cancel, frames, nil, true, now
 	last := max(programIndexCeil(m.length), programIndex(at)+1)
-	go renderProgram(ctx, m.ff, m.clips, m.w, m.h, programIndex(at), last, m.free, frames, m.wake)
+	go renderProgram(ctx, m.ff, m.clips, m.w, m.h, m.look, programIndex(at), last, m.free, frames, m.wake)
 }
 
 func (m *programMonitor) stopPicture() {
@@ -464,6 +469,6 @@ func (m *programMonitor) Close() {
 	m.audio.Close()
 }
 
-func (m *programMonitor) same(clips []programClip, w, h int) bool {
-	return m.w == w && m.h == h && slices.Equal(m.clips, clips)
+func (m *programMonitor) same(clips []programClip, w, h int, look string) bool {
+	return m.w == w && m.h == h && m.look == look && slices.Equal(m.clips, clips)
 }

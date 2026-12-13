@@ -43,6 +43,7 @@ type studio struct {
 	chrome, panel, stage, lane, well, hairline, selected, rowSelected ui.Color
 	warningSoft, dangerSoft, successSoft, violet                      ui.Color
 	trackViolet, trackSteel, trackTeal, trackAmber                    ui.Color
+	trackRose, trackSlate                                             ui.Color
 }
 
 // Switch foregrounds and surfaces atomically. Lobe's color transitions would
@@ -613,6 +614,20 @@ func rowMuted(c *ui.Context, text string, chosen bool) ui.Element {
 	return ui.Text(c, text).TextColor(color)
 }
 
+// rowFaint is a row's reference metadata (numbers, times): one step below
+// muted, so it never competes with the row's own text, chosen or not.
+func rowFaint(c *ui.Context, text string, chosen bool) ui.Element {
+	t := c.Theme()
+	color := t.TextMuted.Alpha(0.7)
+	if chosen {
+		color = t.TextMuted
+	}
+	if c.Preferences().HighContrast {
+		color = t.TextMuted
+	}
+	return ui.Text(c, text).TextColor(color)
+}
+
 // Within a panel, headings and tool groups retain their normal native rule.
 func separator(c *ui.Context) ui.Element {
 	return ui.Divider(c).Background(studioColors(c).hairline)
@@ -638,10 +653,8 @@ func panelSplit(c *ui.Context, vertical bool, share *float32, first, second, cha
 	normal := c.Theme()
 	quiet := splitTheme(c, normal)
 	split := ui.SplitPercent
-	glyph := icons["grip-vertical"]
 	if vertical {
 		split = ui.SplitVerticalPercent
-		glyph = icons["grip-horizontal"]
 	}
 	var firstPane, secondPane ui.Element
 	pane := func(dst *ui.Element, content func()) func() {
@@ -650,28 +663,20 @@ func panelSplit(c *ui.Context, vertical bool, share *float32, first, second, cha
 		}
 	}
 	return ui.Themed(c, &quiet).MinHeight(0).MinWidth(0).Background(ui.Transparent).Children(func() {
-		s := split(c, share, pane(&firstPane, first), pane(&secondPane, second)).SplitGap(panelGap).Fill().OnChange(changed)
-		if s.Hovered() && !firstPane.Hovered() && !secondPane.Hovered() {
-			indicator := splitGripBox(c, normal, glyph)
-			if vertical {
-				indicator.TopPercent(*share).LeftPercent(50).TranslatePercent(-50, -50)
-			} else {
-				indicator.LeftPercent(*share).TopPercent(50).TranslatePercent(-50, -50)
-			}
-		}
+		// The groove itself is the handle: the resize cursor shows it, with
+		// no grip icon drawn over the panels.
+		split(c, share, pane(&firstPane, first), pane(&secondPane, second)).SplitGap(panelGap).Fill().OnChange(changed)
 	})
 }
 
-// studioSplit applies the exact same seamless 1px hairline + centered-grip-on-hover
-// splitter presentation as panelSplit to fixed-pixel studio workspaces.
+// studioSplit applies the same groove splitter as panelSplit to fixed-pixel
+// studio workspaces.
 func studioSplit(c *ui.Context, vertical, secondSide bool, size *float32, gap, reset float32, limits ui.SplitLimits, first, second, changed func()) ui.Element {
 	normal := c.Theme()
 	quiet := splitTheme(c, normal)
 	split := ui.Split
-	glyph := icons["grip-vertical"]
 	if vertical {
 		split = ui.SplitVertical
-		glyph = icons["grip-horizontal"]
 	}
 	var firstPane, secondPane ui.Element
 	pane := func(dst *ui.Element, content func()) func() {
@@ -685,34 +690,6 @@ func studioSplit(c *ui.Context, vertical, secondSide bool, size *float32, gap, r
 			s.SplitSecond()
 		}
 		s.SplitGap(gap).SplitReset(reset).SplitLimits(limits).Fill().OnChange(changed)
-		if s.Hovered() && !firstPane.Hovered() && !secondPane.Hovered() {
-			indicator := splitGripBox(c, normal, glyph)
-			center := *size + gap/2
-			half := em(c, 8)
-			if vertical {
-				if secondSide {
-					indicator.Bottom(center-half).LeftPercent(50).TranslatePercent(-50, 0)
-				} else {
-					indicator.Top(center-half).LeftPercent(50).TranslatePercent(-50, 0)
-				}
-			} else {
-				if secondSide {
-					indicator.Right(center-half).TopPercent(50).TranslatePercent(0, -50)
-				} else {
-					indicator.Left(center-half).TopPercent(50).TranslatePercent(0, -50)
-				}
-			}
-		}
-	})
-}
-
-func splitGripBox(c *ui.Context, normal *ui.Theme, glyph *ui.SVG) ui.Element {
-	gripColor := normal.Scrollbar
-	if c.Preferences().HighContrast {
-		gripColor = normal.TextMuted
-	}
-	return ui.Box(c).Absolute().IgnoreInput(true).Center().Size(em(c, 16), em(c, 16)).Children(func() {
-		ui.Icon(c, glyph).Size(em(c, 16), em(c, 16)).TextColor(gripColor)
 	})
 }
 
@@ -873,5 +850,38 @@ func parameterGrid(c *ui.Context, minimum float32, maximum int, cells ...func())
 		for _, cell := range cells {
 			ui.Column(c).Grow(1).BasisPercent(share).MinWidth(em(c, minimum)).Children(cell)
 		}
+	})
+}
+
+// resizableArea is a list or panel of a height the user drags with the
+// grip under it, as a resizable table in a settings page: long content
+// gets room instead of a fixed small box. changed is called as the
+// height changes, to keep it.
+func resizableArea(c *ui.Context, height *float32, minimum float32, changed func(), body func()) {
+	*height = max(minimum, *height)
+	ui.Column(c).Shrink(0).Gap(0).Children(func() {
+		ui.Column(c).Height(*height).Shrink(0).MinHeight(0).Children(body)
+		// The edge is the handle, as the panels' grooves: the resize cursor
+		// and a hairline while hovered, no grip icon.
+		grip := ui.Box(c).FillWidth().Height(em(c, 10)).Center().Cursor(ui.CursorResizeNS).Label(locales.A11yResizeList()).Focusable()
+		line := ui.Transparent
+		if grip.Hovered() || grip.Pressed() {
+			line = c.Theme().TextMuted.Alpha(0.5)
+		}
+		if _, dy, ok := grip.Dragged(); ok && dy != 0 {
+			*height = max(minimum, *height+dy)
+			changed()
+		}
+		switch {
+		case grip.Shortcut(0, ui.KeyDown):
+			*height += em(c, 24)
+			changed()
+		case grip.Shortcut(0, ui.KeyUp):
+			*height = max(minimum, *height-em(c, 24))
+			changed()
+		}
+		grip.Children(func() {
+			ui.Box(c).FillWidth().Height(1).Background(line)
+		})
 	})
 }

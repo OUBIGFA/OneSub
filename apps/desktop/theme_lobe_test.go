@@ -47,7 +47,8 @@ func TestWorkbenchHidesOnlyDividersBetweenPanels(t *testing.T) {
 			t.Fatal("the internal editor divider disappeared", dark, rule)
 		}
 		// At rest, all four boundaries between the five main panels are the
-		// same dark gutter. Hovering any boundary reveals a centered grip icon.
+		// same dark gutter. Hovering a boundary shows the resize cursor only:
+		// no grip icon is drawn over the groove.
 		_ = canvas
 		paneCenterY := (player.Y + style.Y + style.H) / 2
 		gaps := []struct {
@@ -90,14 +91,15 @@ func TestWorkbenchHidesOnlyDividersBetweenPanels(t *testing.T) {
 		for i, g := range gaps {
 			tt.Move(g.hoverX, g.hoverY)
 			tt.Frame()
-			if !hasGrip(g.centerX, g.centerY, g.vertical) {
-				t.Fatalf("dark=%t %s did not show grip icon on hover at (%.1f, %.1f) center (%.1f, %.1f)", dark, g.name, g.hoverX, g.hoverY, g.centerX, g.centerY)
-			}
-			for j, other := range gaps {
-				if j != i && hasGrip(other.centerX, other.centerY, other.vertical) {
-					t.Fatalf("dark=%t hovering %s also showed grip icon on %s", dark, g.name, other.name)
+			// The splitter may show a uniform hover line along the groove;
+			// a grip icon would make its centre differ from the rest of it.
+			img := tt.Image()
+			for _, other := range gaps {
+				if img.RGBAAt(int(other.centerX), int(other.centerY)) != img.RGBAAt(int(other.offCenterX), int(other.offY)) {
+					t.Fatalf("dark=%t hovering %s drew a grip icon on %s", dark, g.name, other.name)
 				}
 			}
+			_, _ = i, hasGrip
 		}
 		tt.Move(player.X+18, player.Y+18)
 		tt.Frame()

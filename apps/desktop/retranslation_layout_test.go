@@ -75,10 +75,11 @@ func TestRetranslationLargeBatchUsesWorkingHeight(t *testing.T) {
 						tt := settled(a.retranslationView, int(float32(size[0])*scale), int(float32(size[1])*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						firstFrameSettled(t, tt, "large-batch", func() { r.open = true })
-						if tt.HasText(locales.RetranslatePending()) {
-							t.Fatal("missing candidate must stay empty")
+						// A row without a result says so in its new-translation column.
+						if !tt.HasText(locales.RetranslatePending()) {
+							t.Fatal("missing candidate does not say it is not generated")
 						}
-						insideRedesign(t, tt, locales.RetranslateTitle(), locales.RetranslateList(), locales.RetranslateSearch(), locales.RetranslateCompare(), locales.RetranslateOne(), locales.RetranslateApplyOne())
+						insideRedesign(t, tt, locales.RetranslateTitle(), locales.RetranslateList(), locales.RetranslateSearch(), locales.RetranslateCompare(), locales.RetranslateOne())
 						list, _ := tt.Find(locales.RetranslateList())
 						compare, _ := tt.Find(locales.RetranslateCompare())
 						if list.W < compare.W*.9 || list.H < compare.H*.7 {
