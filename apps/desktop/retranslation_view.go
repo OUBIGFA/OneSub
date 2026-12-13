@@ -518,9 +518,6 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 							index := rows[i]
 							row := &r.rows[index]
 							rowBox := ui.Column(c).Padding(em(c, fieldGap), em(c, panelPad))
-							if chosen {
-								rowBox.InsetShadow(em(c, 2), 0, 0, 0, normal.Accent)
-							}
 							rowBox.Children(func() {
 								ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Start).Children(func() {
 									ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, controlGap)).Children(func() {
@@ -623,7 +620,6 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 			}
 		})
 	}, func() {
-		lobeButton(c, locales.ActionClose()).Tooltip(locales.RetranslateCloseHint()).OnClick(func() { r.open = false })
 		ui.Spacer(c)
 		if r.running {
 			lobeButton(c, locales.ActionCancel()).OnClick(func() {

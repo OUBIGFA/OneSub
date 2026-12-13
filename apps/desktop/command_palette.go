@@ -7,8 +7,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	lobeDisplay "github.com/lobehub/lobe-mygo/pkg/display"
-	lobeTheme "github.com/lobehub/lobe-mygo/pkg/theme"
 )
 
 type commandPaletteState struct {
@@ -448,6 +446,7 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 	stepDelta := 0
 	runSelected := false
 	fixedDialog(c, &a.palette.open, locales.CommandPaletteTitle(), 580, 460, func() {
+		ui.Column(c).Fill().Padding(em(c, 16), em(c, formInset)).Gap(em(c, 12)).Children(func() {
 		search := lobeSearchField(c, &a.palette.query, func() {
 			a.palette.selected = 0
 			a.palette.list.StopScroll()
@@ -463,7 +462,7 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 			}
 		}
 
-		ui.Column(c).Grow(1).MinHeight(0).Background(look.well).Border(1, look.hairline).Radius(em(c, 8)).Clip().Children(func() {
+		ui.Column(c).Grow(1).MinHeight(0).Background(look.well).Border(1, look.hairline).Radius(em(c, 8)).Padding(em(c, 4)).Clip().Children(func() {
 			if len(filtered) == 0 {
 				ui.Column(c).Fill().Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() {
 					ui.Icon(c, icons["text-search"]).Size(em(c, 28), em(c, 28)).TextColor(t.TextMuted)
@@ -481,11 +480,11 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 				cmd := filtered[i]
 				selected := i == a.palette.selected
 				row := ui.ButtonBase(c.Key(cmd.ID)).Label(cmd.Label).Disabled(cmd.Disabled).
-					FillWidth().Padding(em(c, 8), em(c, 12)).Gap(em(c, 10)).AlignItems(ui.Center).
+					FillWidth().Padding(em(c, 8), em(c, 10)).Gap(em(c, 10)).Radius(em(c, 6)).AlignItems(ui.Center).
 					Cursor(ui.CursorPointer)
 				switch {
 				case selected:
-					row.Background(look.rowSelected).InsetShadow(em(c, 2), 0, 0, 0, t.Accent)
+					row.Background(look.rowSelected)
 				case row.Hovered() && !cmd.Disabled:
 					row.Background(t.SurfaceHover)
 				default:
@@ -500,7 +499,7 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 					if cmd.Disabled {
 						ic.TextColor(t.TextMuted)
 					} else if selected {
-						ic.TextColor(t.Accent)
+						ic.TextColor(navigationInk(t))
 					} else {
 						ic.TextColor(t.TextMuted)
 					}
@@ -518,30 +517,18 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 						muted(c, meta).FontSize(em(c, captionSize)).SingleLine()
 					})
 					if cmd.Hotkey != "" {
-						lobeDisplay.Hotkey(c, cmd.Hotkey, lobeDisplay.HotkeyProps{
-							Variant: lobeDisplay.HotkeyOutlined,
-							Size:    lobeTheme.Small,
-						})
+						ui.Text(c, formatPaletteHotkey(cmd.Hotkey)).Font("monospace").FontSize(em(c, 12)).TextColor(t.TextMuted.Alpha(0.75)).NoWrap().Shrink(0)
 					}
 				}).OnClick(func() { a.runPaletteCommand(cmd) })
-			}).Fill().Dividers(1, look.hairline).Label(locales.CommandPaletteTitle())
+			}).Fill().Label(locales.CommandPaletteTitle())
 		})
-	}, func() {
-		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
-			lobeDisplay.Hotkey(c, "up+down", lobeDisplay.HotkeyProps{Variant: lobeDisplay.HotkeyOutlined, Size: lobeTheme.Small})
-			muted(c, locales.CommandPaletteNavigateHint()).FontSize(em(c, captionSize))
+		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Shrink(0).Children(func() {
+			muted(c, "↑↓ "+locales.CommandPaletteNavigateHint()).FontSize(em(c, captionSize)).TextColor(t.TextMuted.Alpha(0.8))
+			muted(c, "Enter "+locales.CommandPaletteRunHint()).FontSize(em(c, captionSize)).TextColor(t.TextMuted.Alpha(0.8))
+			muted(c, "Esc "+locales.CommandPaletteCloseHint()).FontSize(em(c, captionSize)).TextColor(t.TextMuted.Alpha(0.8))
 		})
-		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
-			lobeDisplay.Hotkey(c, "enter", lobeDisplay.HotkeyProps{Variant: lobeDisplay.HotkeyOutlined, Size: lobeTheme.Small})
-			muted(c, locales.CommandPaletteRunHint()).FontSize(em(c, captionSize))
 		})
-		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
-			lobeDisplay.Hotkey(c, "escape", lobeDisplay.HotkeyProps{Variant: lobeDisplay.HotkeyOutlined, Size: lobeTheme.Small})
-			muted(c, locales.CommandPaletteCloseHint()).FontSize(em(c, captionSize))
-		})
-		ui.Spacer(c)
-		lobeButton(c, locales.ActionClose()).OnClick(func() { a.palette.open = false })
-	})
+	}, nil)
 
 	if !a.palette.open || len(filtered) == 0 {
 		return
@@ -554,4 +541,24 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 			a.runPaletteCommand(filtered[a.palette.selected])
 		}
 	}
+}
+
+func formatPaletteHotkey(spec string) string {
+	parts := strings.Split(spec, "+")
+	for i, part := range parts {
+		if len(part) == 0 {
+			continue
+		}
+		switch strings.ToLower(part) {
+		case "mod":
+			parts[i] = "Ctrl"
+		case "shift":
+			parts[i] = "Shift"
+		case "alt":
+			parts[i] = "Alt"
+		default:
+			parts[i] = strings.ToUpper(part[:1]) + part[1:]
+		}
+	}
+	return strings.Join(parts, "+")
 }

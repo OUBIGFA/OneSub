@@ -21,6 +21,7 @@
     "pkg/action/button.go": "0c38f5040b1c7c3277a791c3962998c2df4d75aab48900d699ce162c804a36d1",
     "pkg/action/segmented.go": "83bcc87f2d55ce8a6bd26fee0de9c234905cc3f46e77b3c497023e6cf734d492",
     "pkg/choice/checkbox.go": "0604ba2747fd098a148a0dd83e278a2c0278d1c6f6dff39177135ded3a93b90f",
+    "pkg/choice/slider.go": "c36047c0589f8cceb462567d834b5604045e1c833d2760ca4770541246a5da3e",
     "pkg/feedback/modal.go": "d3ed105a5ab9e1e9695718df3fefe25ad854a2dcef0bf135e3fafa07f0312b70",
     "pkg/feedback/progress.go": "0ad60e3710cffcc5c5fdc645684375d89ae99d046b2ce568e66d6db870691ace",
     "pkg/field/autocomplete.go": "08a3b39c850dd1a7e30d821b7cfa8f8681144996fd6e7bfd8c542fde52623585",

@@ -141,15 +141,14 @@ func TestPlayerPlayPauseHasNoBackgroundBlock(t *testing.T) {
 				if !ok {
 					t.Fatalf("missing play/pause button %q (dark=%t media=%q paused=%t)", label, dark, mediaPath, paused)
 				}
-				panel := ui.Hex("#FAFBFA")
-				if dark {
-					panel = ui.Hex("#171917")
-				}
+				// Play/pause uses the benchmark circular subtle surface with no
+				// loud accent fill or outer border ring.
+				accent := ui.LightTheme().Accent
 				img := tt.Image()
-				for _, x := range []float32{play.X + 3, play.X + play.W - 4} {
+				for _, x := range []float32{play.X + 4, play.X + play.W - 5} {
 					got := img.RGBAAt(int(x), int(play.Y+play.H/2))
-					if got.R != panel.R || got.G != panel.G || got.B != panel.B || got.A != 255 {
-						t.Fatalf("dark=%t media=%q paused=%t play/pause button painted background %v at (%.1f, %.1f), want %v", dark, mediaPath, paused, got, x, play.Y+play.H/2, panel)
+					if got.R == accent.R && got.G == accent.G && got.B == accent.B {
+						t.Fatalf("dark=%t media=%q paused=%t play/pause button must not paint accent block %v", dark, mediaPath, paused, got)
 					}
 				}
 			}

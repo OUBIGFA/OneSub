@@ -21,7 +21,7 @@ func TestLobeVisualAudit(t *testing.T) {
 		inLocale(t, language, func() {
 			pages := []string{
 				"workbench", "translate", "queue", "style-appearance", "style-layout",
-				"studio-cut", "studio-voice", "studio-nodes", "studio-deliver",
+				"studio-cut", "studio-cut-zoomout", "studio-voice", "studio-nodes", "studio-deliver",
 				"command-palette", "size-export",
 				"settings-0", "settings-1", "settings-2", "settings-3", "settings-4", "settings-5", "settings-6", "settings-7", "settings-8",
 				"provider-connection", "compress", "audio", "compose", "export", "insert", "candidates", "model", "speakers", "find-replace", "review", "retranslation",
@@ -54,7 +54,7 @@ func TestLobeVisualAudit(t *testing.T) {
 						a.workflowTab = 1
 					case "queue":
 						a.recognitionMode = 1
-					case "studio-cut":
+					case "studio-cut", "studio-cut-zoomout":
 						a.studioPage = 1
 						a.initProduction()
 						a.production.sequence = "seq-1"
@@ -68,6 +68,10 @@ func TestLobeVisualAudit(t *testing.T) {
 						}
 						a.production.playhead = 4200 * time.Millisecond
 						a.production.edit.Select(0)
+						if page == "studio-cut-zoomout" {
+							a.production.edit.Fit(1200, 11*time.Second)
+							a.production.edit.ZoomBy(0.15, a.production.playhead)
+						}
 					case "studio-voice":
 						a.studioPage = 2
 						a.initProduction()

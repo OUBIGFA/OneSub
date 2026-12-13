@@ -177,7 +177,6 @@ func (a *NativeApp) findReplaceView(c *ui.Context) {
 			infoHint(c, locales.FindLiteralHint())
 		})
 	}, func() {
-		lobeButton(c, locales.ActionClose()).OnClick(func() { f.open = false })
 		ui.Spacer(c)
 		disabled := a.busy || len(a.findMatches()) == 0
 		lobeButton(c, locales.FindNext()).Disabled(disabled).OnClick(a.findNextText)

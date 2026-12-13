@@ -154,7 +154,7 @@ func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
 		return
 	}
 	p.wave.Playhead = max(0, min(1, pos/duration))
-	ui.Column(c).Fill().Padding(em(c, 12), em(c, 16)).Gap(em(c, 8)).Radius(em(c, 8)).Background(look.panel).Children(func() {
+	ui.Column(c).Fill().Padding(em(c, 10), em(c, 14)).Gap(em(c, 6)).Background(look.panel).Children(func() {
 		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
 			studioHeading(c, label, "audio-lines")
 			ui.Text(c, stamp(pos)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").FontWeight(600).TextColor(navigationInk(c.Theme()))

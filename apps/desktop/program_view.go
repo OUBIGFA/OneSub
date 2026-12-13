@@ -143,7 +143,7 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 		mode = 1
 	}
 	studioPane(c, look, func() {
-		ui.Row(c).Height(em(c, 48)).Shrink(0).PaddingX(em(c, 16)).AlignItems(ui.Center).Gap(em(c, 12)).Children(func() {
+		ui.Row(c).Height(em(c, headerSize)).Shrink(0).PaddingX(em(c, 14)).AlignItems(ui.Center).Gap(em(c, 12)).InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
 			if program != nil {
 				before := p.monitorMode
 				lobeTabs(c, &p.monitorMode, locales.StudioProgram(), locales.StudioSourceView()).Label(locales.StudioMonitor())
@@ -202,19 +202,21 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 // steps around play, with the timecode at the side.
 func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool, pos, length time.Duration, disabled bool, toggle func(), seek func(time.Duration)) {
 	frame := time.Second / programFPS
-	ui.Column(c).Shrink(0).Padding(em(c, 8), em(c, 16), em(c, 12), em(c, 16)).Gap(em(c, 4)).Label(locales.A11yPlayerControls()).Children(func() {
+	look := studioColors(c)
+	t := c.Theme()
+	ui.Column(c).Shrink(0).Padding(em(c, 8), em(c, 16), em(c, 10), em(c, 16)).Gap(em(c, 6)).Background(look.panel).InsetShadow(0, 1, 0, 0, look.hairline).Label(locales.A11yPlayerControls()).Children(func() {
 		at := pos.Seconds()
 		lobeSlider(c, &at, 0, max(.001, length.Seconds())).FillWidth().Label(locales.PlayerPosition()).Disabled(disabled).OnChange(func() { seek(time.Duration(at * float64(time.Second))) })
 		ui.Grid(c).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			clock := stamp(pos.Seconds())
 			if width >= em(c, 560) {
 				ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).MinWidth(0).JustifySelf(ui.Start).Children(func() {
-					ui.Text(c, clock).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").FontWeight(600).TextColor(navigationInk(c.Theme())).NoWrap()
-					ui.Text(c, "/").Font("monospace").FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted).NoWrap()
-					ui.Text(c, stamp(length.Seconds())).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(c.Theme().TextMuted).NoWrap()
+					ui.Text(c, clock).Font("monospace").FontSize(em(c, 16)).FontFeatures("tnum").FontWeight(600).TextColor(t.Text).NoWrap()
+					ui.Text(c, "/").Font("monospace").FontSize(em(c, captionSize)).TextColor(t.TextMuted.Alpha(0.75)).NoWrap()
+					ui.Text(c, stamp(length.Seconds())).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.85)).NoWrap()
 				})
 			} else {
-				ui.Text(c, clock).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").FontWeight(600).TextColor(navigationInk(c.Theme())).NoWrap().MinWidth(0).JustifySelf(ui.Start)
+				ui.Text(c, clock).Font("monospace").FontSize(em(c, 15)).FontFeatures("tnum").FontWeight(600).TextColor(t.Text).NoWrap().MinWidth(0).JustifySelf(ui.Start)
 			}
 			ui.Toolbar(c, func() {
 				toolIcon(c, locales.PlayerStart(), "skip-back").Tooltip(tooltipWithShortcut(locales.PlayerStart(), "Home")).Disabled(disabled).OnClick(func() { seek(0) })
@@ -223,10 +225,21 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 				if playing {
 					label, glyph = locales.PlayerPause(), "pause"
 				}
-				toolIcon(c, label, glyph).Size(em(c, 40), em(c, 40)).Radius(em(c, 20)).Tooltip(tooltipWithShortcut(label, "Space")).Disabled(disabled).OnClick(toggle)
+				playBtn := toolIcon(c, label, glyph).Size(em(c, 36), em(c, 36)).Radius(em(c, 18)).Tooltip(tooltipWithShortcut(label, "Space")).Disabled(disabled).OnClick(toggle)
+				if !c.Preferences().HighContrast {
+					bg := t.SurfaceHover
+					ink := t.Text
+					if disabled {
+						bg = t.Surface
+						ink = t.TextMuted
+					} else if playBtn.Hovered() {
+						bg = t.SurfacePressed
+					}
+					playBtn.Background(bg).Border(0, ui.Transparent).TextColor(ink)
+				}
 				toolIcon(c, locales.StudioNextFrame(), "chevron-right").Tooltip(tooltipWithShortcut(locales.StudioNextFrame(), "→")).Disabled(disabled).OnClick(func() { seek(min(length, pos+frame)) })
 				toolIcon(c, locales.PlayerEnd(), "skip-forward").Tooltip(tooltipWithShortcut(locales.PlayerEnd(), "End")).Disabled(disabled).OnClick(func() { seek(length) })
-			}).Gap(0).Padding(0).AlignItems(ui.Center).JustifySelf(ui.Center)
+			}).Gap(em(c, 2)).Padding(0).AlignItems(ui.Center).JustifySelf(ui.Center)
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).JustifySelf(ui.End).Children(func() {
 				label, glyph := locales.PlayerMute(), "volume-2"
 				if a.settings.Muted || a.settings.Volume == 0 {

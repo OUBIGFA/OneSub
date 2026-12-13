@@ -57,7 +57,6 @@ func (a *NativeApp) translationView(c *ui.Context) {
 		if candidate := a.translationCandidate; candidate != nil {
 			metaPill(c, locales.ReviewSummary(candidate.Result.Report.Translated, candidate.Result.Report.TimelineChanges), pillNeutral)
 		}
-		lobeButton(c, locales.ActionClose()).OnClick(func() { a.translationReview = false })
 	})
 }
 

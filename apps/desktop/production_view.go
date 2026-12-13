@@ -170,15 +170,6 @@ func (a *NativeApp) studioPath(c *ui.Context, path *string, folder bool) {
 
 func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 	p := &a.production
-	ui.Row(c).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, kindLabel(n.Kind)).FontWeight(600).Grow(1)
-		lobeQuietButton(c, locales.StudioRemove()).Disabled(a.busy || len(opts) < 2 || slices.ContainsFunc(p.graph.Nodes, func(other flowNode) bool { return slices.Contains(other.Inputs, n.ID) })).OnClick(func() {
-			id := n.ID
-			p.graph.Nodes = slices.DeleteFunc(p.graph.Nodes, func(x flowNode) bool { return x.ID == id })
-			p.selectNode(p.graph.Nodes[0].ID)
-			p.graph.Targets = []string{p.selected}
-		})
-	})
 	switch n.Kind {
 	case "sequence":
 		muted(c, fmt.Sprintf("%s   %d", locales.StudioClip(), len(n.Clips)))

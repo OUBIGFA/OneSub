@@ -31,14 +31,13 @@ type translationCandidate struct {
 // selection, and connection details for setup. Neither is squeezed beside the
 // other. The fixed settings shell remains unchanged when switching views.
 func (a *NativeApp) translationSettingsView(c *ui.Context) {
-	look := studioColors(c)
-	ui.Column(c).Fill().Gap(em(c, 12)).Children(func() {
-		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Background(look.panel).Border(1, look.hairline).
-			Radius(em(c, 10)).Padding(em(c, 12), em(c, 16)).Children(func() {
+	ui.Column(c).Fill().Gap(em(c, 16)).Children(func() {
+		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
 			a.providerSelect(c).Grow(1).MinWidth(0)
 			lobeButton(c, locales.TranslationAddProvider()).OnClick(func() { a.addProvider(); a.providerSettingsTab = 1 })
 			lobeQuietButton(c, locales.TranslationDeleteProvider()).Disabled(a.settings.Provider() == nil).OnClick(func() { a.providerDelete = true })
 		})
+		separator(c)
 		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Children(func() {
 			lobeTabs(c, &a.providerSettingsTab, locales.TranslationModels(), locales.TranslationService()).OnChange(a.commitProviderModelInput)
 			ui.Spacer(c)
@@ -58,8 +57,7 @@ func (a *NativeApp) translationSettingsView(c *ui.Context) {
 			metaPill(c, notice, tone).Tooltip(a.modelsError)
 		})
 		// Both subpages determine the shared settings size before painting.
-		ui.Grid(c).Columns(1).Grow(1).Background(look.panel).Border(1, look.hairline).
-			Radius(em(c, 10)).Padding(em(c, 16), em(c, 20)).Children(func() {
+		ui.Grid(c).Columns(1).Grow(1).Children(func() {
 			for tab := 0; tab < 2; tab++ {
 				page := ui.Column(c.Key(tab)).ColumnStart(1).RowStart(1)
 				if tab != a.providerSettingsTab {

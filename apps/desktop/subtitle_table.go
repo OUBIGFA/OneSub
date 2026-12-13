@@ -56,21 +56,11 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 	}
 	railWidth := em(c, subtitleNavigationRailSize)
 	columns = append(columns, ui.TableColumn{ID: "navigation-gutter", Width: railWidth, MinWidth: railWidth, Fixed: true})
-	// Use GoCut's soft tinted active row surface with a 2 DIP left accent bar
-	// instead of a blinding full-width solid selection fill.
+	// Use a clean soft-tinted active row surface without a side accent bar.
 	state.KeepAccent = true
 	state.SelectionColor = look.rowSelected
 	state.SelectionTextColor = normal.Text
-	accentEdge := em(c, 2)
-	accentColor := normal.Accent
-	selectedRow := -1
-	if state.Selected != nil {
-		selectedRow = *state.Selected
-	}
 	state.CellElement = func(target ui.Element, row, col int) {
-		if row == selectedRow && col == 0 {
-			target.InsetShadow(accentEdge, 0, 0, 0, accentColor)
-		}
 		if len(cellMenu) > 0 {
 			cellMenu[0](row, target)
 		}

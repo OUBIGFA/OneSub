@@ -120,11 +120,11 @@ func TestSubtitleSelectionReachesRightEdge(t *testing.T) {
 					}
 					y := int(row.Y + row.H/2)
 					pixels := tt.Image()
-					accentBar := pixels.RGBAAt(1, y)
-					if accentBar.R != accent.R || accentBar.G != accent.G || accentBar.B != accent.B {
-						t.Fatal("selected row lost its 2 DIP left accent bar", accentBar, accent)
+					edge := pixels.RGBAAt(1, y)
+					if edge.R == accent.R && edge.G == accent.G && edge.B == accent.B {
+						t.Fatal("selected row must not draw a left accent bar", edge, accent)
 					}
-					left, right := pixels.RGBAAt(int(4*scale), y), pixels.RGBAAt(pixels.Bounds().Max.X-2, y)
+					left, right := pixels.RGBAAt(1, y), pixels.RGBAAt(pixels.Bounds().Max.X-2, y)
 					if left != right {
 						t.Fatal("selected background stops before the right edge", left, right)
 					}

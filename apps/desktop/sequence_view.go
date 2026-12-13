@@ -161,6 +161,16 @@ func (p *productionState) end() time.Duration {
 	return end
 }
 
+func timelineViewport(c *ui.Context, w float32) float32 {
+	t := *c.Theme()
+	t.Spacing = em(c, 4)
+	if _, h := c.Size(); h < em(c, 760) {
+		t.Spacing = em(c, 3)
+	}
+	nameW := max(t.Space(24), t.FontSize*6.5)
+	return max(1, w-nameW-2)
+}
+
 // prepareTimeline loads the sources and the edited sequence. Only the edit
 // page adds a sequence to a graph that has none.
 func (a *NativeApp) prepareTimeline(w float32, create bool) {
@@ -381,12 +391,13 @@ type binItem struct{ id string }
 func (a *NativeApp) mediaBin(c *ui.Context, look studio) {
 	p := &a.production
 	width, _ := c.Size()
-	ui.Row(c).Height(em(c, 48)).Shrink(0).PaddingX(em(c, 16)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Height(em(c, headerSize)).Shrink(0).PaddingX(em(c, 14)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 		studioHeading(c, locales.StudioMedia(), "file-video")
 		metaPill(c, strconv.Itoa(len(p.assets)), pillNeutral)
 		ui.Box(c).Grow(1)
 		toolIcon(c, locales.StudioImportMedia(), "folder-open").Disabled(a.busy).OnClick(a.importAssets)
 	})
+	separator(c).Height(1).Shrink(0)
 	var ids []string
 	for _, n := range p.graph.Nodes {
 		if p.assets[n.ID] != nil {
@@ -425,11 +436,15 @@ func (a *NativeApp) binCard(c *ui.Context, look studio, id string, m *studioAsse
 	card := ui.Column(c).Gap(em(c, 6)).Padding(em(c, 6)).Radius(em(c, 6)).MinWidth(0).Role(ui.RoleButton).Label(name).Focusable().Cursor(ui.CursorPointer).Drag(binItem{id})
 	switch {
 	case id == p.assetID:
-		card.Background(look.rowSelected).Border(1, c.Theme().Accent)
+		ring := ui.Hex("#FFFFFF")
+		if !c.Theme().Dark {
+			ring = c.Theme().Accent
+		}
+		card.Background(look.rowSelected).Border(2, ring)
 	case card.Hovered():
-		card.Background(c.Theme().SurfaceHover).Border(1, look.hairline)
+		card.Background(c.Theme().SurfaceHover).Border(2, look.hairline)
 	default:
-		card.Border(1, ui.Transparent)
+		card.Border(2, ui.Transparent)
 	}
 	if card.DoubleClicked() {
 		p.assetID = id
@@ -454,8 +469,8 @@ func (a *NativeApp) binCard(c *ui.Context, look studio, id string, m *studioAsse
 				ui.Column(c).Fill().Center().Children(func() { icon(c, "file-video").TextColor(ui.RGB(160, 164, 176)) })
 			}
 			if m.length > 0 {
-				ui.Text(c, timeline.Clock(time.Duration(m.length)*time.Millisecond)).Font("monospace").FontSize(em(c, 11)).FontFeatures("tnum").TextColor(ui.Hex("#ECEFE6")).
-					Background(ui.Hex("#080908").Alpha(.82)).Padding(em(c, 2), em(c, 6)).Radius(em(c, 4)).Absolute().Right(em(c, 6)).Bottom(em(c, 6))
+				ui.Text(c, timeline.Clock(time.Duration(m.length)*time.Millisecond)).Font("monospace").FontSize(em(c, 11)).FontFeatures("tnum").TextColor(ui.Hex("#F0F2F5")).
+					Background(ui.Hex("#0B0D12").Alpha(.82)).Padding(em(c, 2), em(c, 6)).Radius(em(c, 4)).Absolute().Right(em(c, 6)).Bottom(em(c, 6))
 			}
 		})
 		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).MinWidth(0).Children(func() {
@@ -523,10 +538,6 @@ func (a *NativeApp) clipInspector(c *ui.Context) {
 	p := &a.production
 	if i, ok := p.edit.Chosen(); ok && i < len(p.clips) {
 		cl := &p.clips[i]
-		ui.Column(c).Gap(em(c, 8)).Children(func() {
-			metaPill(c, trackLabel(cl.Track), pillAccent).AlignSelf(ui.Start)
-			elidedText(c, cl.Name).FontWeight(600).Tooltip(cl.Name)
-		})
 		inspectorSection(c, locales.StudioSequence())
 		inspectorRow(c, locales.StudioSourceTime(), timeline.Clock(cl.Start))
 		inspectorRow(c, locales.StudioTimelineOut(), timeline.Clock(cl.End()))
@@ -574,29 +585,55 @@ func (a *NativeApp) clipInspector(c *ui.Context) {
 
 func (p *productionState) strip(c *ui.Context, cl timeline.Clip, w, h float32) {
 	m := p.source(cl.Input)
-	ui.Column(c).Fill().PassThrough().Clip().Children(func() {
-		if w > 40 {
-			ui.Row(c).Padding(em(c, 4), em(c, 5)).Shrink(0).Children(func() {
-				ui.Text(c, cl.Name+" · "+timeline.Clock(cl.Length)).Font("monospace").FontSize(em(c, 11)).FontFeatures("tnum").
-					TextColor(ui.Hex("#ECEFE6")).Background(ui.Hex("#080908").Alpha(0.82)).
-					Padding(em(c, 2), em(c, 5)).Radius(em(c, 3)).SingleLine()
-			})
-		}
-		if m == nil || cl.Source <= 0 {
-			return
-		}
-		if cl.Track < 2 && len(m.frames) > 0 {
+	box := ui.Box(c).Fill().PassThrough().Clip()
+	hasFrames := m != nil && cl.Source > 0 && cl.Track < 2 && len(m.frames) > 0
+	hasWave := m != nil && cl.Source > 0 && cl.Track >= 2 && m.wave != nil
+	if !hasFrames && !hasWave {
+		track := cl.Track
+		seed := float64(cl.Input*31+int(cl.Start.Milliseconds()/200)+len(cl.Name)*7)
+		box.Draw(func(pt *ui.Painter, r ui.Rect) {
+			if track < 2 {
+				step := max(float32(36), r.H*1.35)
+				for fx := r.X + step; fx < r.X+r.W-4; fx += step {
+					pt.Line(fx, r.Y+1, fx, r.Y+r.H-1, 1, ui.RGB(0, 0, 0).Alpha(0.24))
+				}
+				pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 6, W: r.W, H: 6}, ui.RGB(0, 0, 0).Alpha(0.18), 0)
+			} else {
+				barW := float32(3)
+				gap := float32(2)
+				baseY := r.Y + r.H - 3
+				maxH := max(float32(6), r.H*0.52)
+				for bx := r.X + 4; bx < r.X+r.W-4; bx += barW + gap {
+					phase := seed + float64(bx-r.X)*0.11
+					amp := 0.28 + 0.72*math.Abs(math.Sin(phase)*0.65+math.Cos(phase*2.3)*0.35)
+					bh := max(float32(3), float32(amp)*maxH)
+					pt.Fill(ui.Rect{X: bx, Y: baseY - bh, W: barW, H: bh}, ui.RGB(255, 255, 255).Alpha(0.32), 1)
+				}
+			}
+		})
+	}
+	box.Children(func() {
+		if hasFrames {
 			num := max(1, min(128, int(math.Ceil(float64(w/(h*1.1))))))
-			ui.Row(c).Grow(1).Children(func() {
+			ui.Row(c).Fill().Children(func() {
 				for k := range num {
 					at := cl.In + cl.Length*time.Duration(2*k+1)/time.Duration(2*num)
 					idx := min(len(m.frames)-1, int(float64(at)/float64(cl.Source)*float64(len(m.frames))))
 					ui.Image(c.Key(k), m.frames[idx]).Width(w / float32(num)).HeightPercent(100).Fit(ui.Cover)
 				}
 			})
-		} else if cl.Track >= 2 && m.wave != nil {
-			ui.Box(c).Grow(1).Clip().Children(func() {
+		} else if hasWave {
+			ui.Box(c).Fill().Clip().Children(func() {
 				ui.Image(c, m.wave).Absolute().Left(-w * float32(cl.In) / float32(cl.Length)).Width(w * float32(cl.Source) / float32(cl.Length)).HeightPercent(100).Fit(ui.FillBox)
+			})
+		}
+		if w > 40 {
+			ui.Row(c).Absolute().Top(em(c, 3)).Left(em(c, 7)).Right(em(c, 7)).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, cl.Name).FontSize(em(c, 11)).FontWeight(600).TextColor(ui.Hex("#FFFFFF")).SingleLine().MinWidth(0).Grow(1)
+				if w >= em(c, 120) {
+					ui.Text(c, timeline.Clock(cl.Length)).Font("monospace").FontSize(em(c, 10)).FontFeatures("tnum").
+						TextColor(ui.RGB(255, 255, 255).Alpha(0.75)).SingleLine().Shrink(0)
+				}
 			})
 		}
 	})
@@ -660,7 +697,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		labels[i] = trackLabel(i)
 	}
 	p.edit.ZoomLabel = locales.StudioZoom()
-	p.edit.LaneHeight = max(em(c, 28), (height-em(c, 68)-t.Space(11))/4)
+	p.edit.LaneHeight = max(em(c, 30), (height-em(c, 58)-t.Space(11))/4)
 	p.edit.ResolveOverlap = insertTimelineClip
 	p.edit.TargetTrack = func(from, to int) int {
 		if from < 2 {
@@ -669,7 +706,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		return max(2, to)
 	}
 	p.edit.ZoomHint = locales.StudioZoomHint()
-	p.edit.Viewport = max(1, w-em(c, 160))
+	p.edit.Viewport = timelineViewport(c, w)
 	if !a.anyModalOpen() && !p.edit.Dragging() {
 		switch {
 		case c.Shortcut(ui.Cmd, ui.KeyEqual), c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEqual):
@@ -700,7 +737,8 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		toolIcon(c, locales.StudioRemove(), "trash-2").Tooltip(tooltipWithShortcut(locales.StudioRemove(), "Delete")).Disabled(!ok).OnClick(func() { p.clips = slices.Delete(p.clips, i, i+1); p.edit.Select(-1) })
 		toolIcon(c, locales.StudioFit(), "maximize").Tooltip(tooltipWithShortcut(locales.StudioFit(), "Ctrl+0")).OnClick(func() { p.edit.Fit(p.edit.Viewport, p.end()) })
 		if w >= em(c, 1200) {
-			muted(c, "/  "+timeline.Clock(p.end())).FontFeatures("tnum")
+			separator(c).Width(1).Height(em(c, 16))
+			muted(c, timeline.Clock(p.end())).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum")
 		}
 	}
 	if program != nil && program.Playing() {
@@ -708,7 +746,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		p.edit.Reveal(p.playhead)
 	}
 	before := p.playhead
-	pane := ui.Themed(c, &t).Fill().Background(look.panel).Padding(em(c, 8), em(c, 12)).Radius(em(c, 8)).Children(func() {
+	pane := ui.Themed(c, &t).Fill().Background(look.panel).Children(func() {
 		timeline.View(c, &p.edit, labels, &p.clips, &p.playhead).WidthPercent(100)
 	})
 	if v, ok := ui.Drop[binItem](pane); ok && !a.busy {

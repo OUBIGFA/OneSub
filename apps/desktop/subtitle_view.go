@@ -451,14 +451,14 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 		fixedTiming := readonly || a.snapshot.Document.Format == "ass" || a.snapshot.Document.Format == "ssa"
 		// On short screens the cue text must be reachable even if the time
 		// fields wrap. Keep timing controls in an inner scroll, not offscreen.
-		short := height < em(c, 240)
+		short := height < em(c, 190)
 		var body ui.Element
 		if short {
 			body = ui.Scroll(c)
 		} else {
 			body = ui.Column(c)
 		}
-		body.Grow(1).MinHeight(0).Padding(em(c, 8), em(c, 16), em(c, 12), em(c, 16)).Gap(em(c, 8)).Children(func() {
+		body.Grow(1).MinHeight(0).Padding(em(c, 6), em(c, 14), em(c, 10), em(c, 14)).Gap(em(c, 6)).Children(func() {
 			textField := func() ui.Element {
 				return lobeTextArea(c.Key(cue.ID), &a.draft).Grow(1).MinHeight(em(c, editSize*1.5+16)).Padding(em(c, 10), em(c, 12)).Radius(em(c, 8)).FontSize(em(c, editSize)).LineHeight(1.5).Background(studioColors(c).well).ReadOnly(readonly).Label(locales.A11yCueText())
 			}

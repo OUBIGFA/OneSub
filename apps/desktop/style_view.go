@@ -69,7 +69,7 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 				muted(c, locales.StyleLoading()).TextAlign(ui.Center)
 			})
 		default:
-			leftBg := studioColors(c).chrome
+			leftBg := studioColors(c).panel
 			if c.Preferences().HighContrast {
 				leftBg = c.Theme().Background
 			}
@@ -97,7 +97,7 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 				})
 			}, func() {
 				ui.Scroll(c).Fill().Background(studioColors(c).panel).TrackScroll(&a.styleScroll).Children(func() {
-					ui.Column(c).Padding(em(c, 8), em(c, 16)).Gap(em(c, 8)).Children(func() {
+					ui.Column(c).Padding(em(c, 6), em(c, 16)).Gap(em(c, 6)).Children(func() {
 						if ass {
 							muted(c, locales.StyleKeepAss())
 							return
@@ -107,7 +107,7 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 						segmentedFill(c, &a.styleTab, locales.StyleText(), locales.StyleAppearance(), locales.StyleLayout()).Label(locales.StyleProperties()).OnChange(func() { a.styleScroll.Y = 0 })
 						// The selected native tab already groups these properties cleanly
 						// with whitespace and alignment, without nested cards.
-						ui.Column(c).Gap(em(c, 8)).Children(func() { a.styleControls(c, a.editedLayer()) })
+						ui.Column(c).Gap(em(c, 6)).Children(func() { a.styleControls(c, a.editedLayer()) })
 					})
 				})
 			}).Grow(1).OnChange(func() {

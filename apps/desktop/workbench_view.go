@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"path/filepath"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 )
 
 func (a *NativeApp) translationWorkspace(c *ui.Context, look studio) {
@@ -18,7 +20,7 @@ func (a *NativeApp) translationWorkspace(c *ui.Context, look studio) {
 	// can choose its compact controls without measuring an earlier layout.
 	insets := em(c, 2*workbenchInset)
 	subtitleWidth := ((width-1)*(100-x)/100-1)*editor/100 - insets
-	paneHeight := height - em(c, toolbarSize+32) - workspaceBarHeight(c) - 3
+	paneHeight := height - em(c, toolbarSize+statusBarSize) - workspaceBarHeight(c) - 3
 	// Three independent columns: preview/style, subtitles/editor, workflow.
 	// Native splitters retain pointer, keyboard and same-frame layout.
 	panelSplit(c, false, &x, func() {
@@ -85,7 +87,7 @@ func (a *NativeApp) view(c *ui.Context) {
 			a.initProduction()
 			if a.studioPage != 3 {
 				w, _ := c.Size()
-				a.prepareTimeline(w-em(c, 160), a.studioPage == 1)
+				a.prepareTimeline(timelineViewport(c, w), a.studioPage == 1)
 				a.syncProgram()
 			}
 			if a.studioPage == 2 {
@@ -99,7 +101,7 @@ func (a *NativeApp) view(c *ui.Context) {
 		} else {
 			a.productionView(c, look)
 		}
-		ui.Box(c).Height(1).Shrink(0)
+		separator(c).Height(1).Shrink(0)
 		a.statusBar(c, look)
 		a.workspaceBar(c, look)
 	})
@@ -288,7 +290,7 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 	toolbar := em(c, toolbarSize)
 	// Two horizontal rules and the split's own one-DIP line are not part
 	// of either pane. Include them instead of leaving a phantom scrollbar.
-	height -= toolbar + em(c, 32) + workspaceBarHeight(c) + 3
+	height -= toolbar + em(c, statusBarSize) + workspaceBarHeight(c) + 3
 	keep := func(percent *float32, room, first, second float32) {
 		// Nested percentage conversion can lose a fraction of a pixel at
 		// an exact minimum. Keep the bound instead of reverting to the ratio.
@@ -367,10 +369,10 @@ func (a *NativeApp) openWorkspaceFiles() {
 func (a *NativeApp) topBar(c *ui.Context, look studio) {
 	width, _ := c.Size()
 	command := func(label, name string) ui.Element {
-		if width < em(c, 1100) {
-			return toolIcon(c, label, name).Size(em(c, 36), em(c, 36))
+		if width < em(c, 1180) {
+			return toolIcon(c, label, name).Size(em(c, 32), em(c, 32))
 		}
-		btn := quietIconButton(c, label, name).MinHeight(em(c, 36))
+		btn := quietIconButton(c, label, name).MinHeight(em(c, 30)).Padding(em(c, 4), em(c, 10))
 		if !btn.Hovered() {
 			btn.TextColor(c.Theme().TextMuted)
 		}
@@ -378,7 +380,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 	}
 	hasMedia := a.snapshot != nil && a.snapshot.Manifest.MediaPath != ""
 	hasCues := a.snapshot != nil && len(a.snapshot.Document.Cues) > 0
-	ui.Row(c).Height(em(c, toolbarSize)).Shrink(0).AlignItems(ui.Center).Gap(em(c, 12)).Padding(0, em(c, 20)).Background(look.panel).Label(locales.A11yToolbar()).Children(func() {
+	ui.Row(c).Height(em(c, toolbarSize)).Shrink(0).AlignItems(ui.Center).Gap(em(c, 10)).Padding(0, em(c, 14)).Background(look.panel).Label(locales.A11yToolbar()).Children(func() {
 		busyHint := locales.HintBusy()
 		clearReason := locales.HintNoWorkbench()
 		if a.busy {
@@ -389,31 +391,49 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			if a.studioPage == 1 && a.store != nil {
 				add = locales.StudioImportMedia()
 			}
-			iconButton(c, add, "folder-open").MinHeight(em(c, 36)).Disabled(a.busy).
+			iconButton(c, add, "folder-open").MinHeight(em(c, 30)).Height(em(c, 30)).Padding(0, em(c, 10)).Disabled(a.busy).
 				Tooltip(actionTooltip(tooltipWithShortcut(add, "Ctrl+O"), busyHint, a.busy)).OnClick(a.openWorkspaceFiles)
-			toolIcon(c, locales.ActionClearWorkbench(), "eraser").Size(em(c, 36), em(c, 36)).Disabled(a.busy || a.snapshot == nil).
+			toolIcon(c, locales.ActionClearWorkbench(), "eraser").Size(em(c, 30), em(c, 30)).Disabled(a.busy || a.snapshot == nil).
 				Tooltip(actionTooltip(locales.ActionClearWorkbench(), clearReason, a.busy || a.snapshot == nil)).OnClick(a.requestClear)
 		})
-		path, docIcon := "", "scroll-text"
+		path := ""
 		if a.snapshot != nil {
 			path = a.snapshot.Manifest.MediaPath
-			if path != "" {
-				docIcon = "file-video"
-			} else {
+			if path == "" {
 				path = a.snapshot.Manifest.SubtitlePath
 			}
 		}
-		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			if path != "" {
-				ui.Row(c).Gap(em(c, controlGap)).AlignItems(ui.Center).MinWidth(0).Shrink(1).
-					Padding(em(c, 5), em(c, 12)).Radius(em(c, 6)).Background(look.well).Border(1, look.hairline).Children(func() {
-					icon(c, docIcon).TextColor(c.Theme().TextMuted).Shrink(0)
-					elidedText(c, filepath.Base(path)).FontSize(em(c, captionSize)).MinWidth(0).Shrink(1).FontWeight(500).Tooltip(path)
-					if hasMedia && width >= em(c, 960) {
-						ui.Box(c).Width(1).Height(em(c, 12)).Background(look.hairline).Shrink(0)
-						ui.Text(c, stamp(a.position)).Font("monospace").FontFeatures("tnum").FontSize(em(c, captionSize)).FontWeight(600).TextColor(navigationInk(c.Theme())).NoWrap().Shrink(0)
-					}
-				})
+		titleText := "OneSub"
+		titleTip := ""
+		if path != "" {
+			titleText = filepath.Base(path)
+			titleTip = path
+		}
+		metaText := ""
+		if a.studioPage == 1 && len(a.production.clips) > 0 {
+			metaText = fmt.Sprintf("%s  ·  %s %d", timeline.Clock(a.production.end()), locales.StudioClip(), len(a.production.clips))
+		} else if hasMedia && a.duration > 0 {
+			original, _ := a.subtitleCounts()
+			if original > 0 {
+				metaText = fmt.Sprintf("%s  ·  %s", stamp(a.duration), locales.StatusOriginalCount(original))
+			} else {
+				metaText = stamp(a.duration)
+			}
+		} else if hasCues {
+			original, translated := a.subtitleCounts()
+			if translated > 0 {
+				metaText = locales.StatusOriginalCount(original) + "  ·  " + locales.StatusTranslationCount(translated)
+			} else {
+				metaText = locales.StatusOriginalCount(original)
+			}
+		}
+		ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Justify(ui.Center).Gap(em(c, 1)).Children(func() {
+			title := elidedText(c, titleText).FontSize(em(c, 13.5)).FontWeight(600).MinWidth(0).Shrink(1)
+			if titleTip != "" {
+				title.Tooltip(titleTip)
+			}
+			if metaText != "" && width >= em(c, 820) {
+				ui.Text(c, metaText).Font("monospace").FontFeatures("tnum").FontSize(em(c, 11)).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1)
 			}
 		})
 		if a.studioPage != 0 {
@@ -425,36 +445,41 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			if a.busy {
 				exportReason, mediaReason = locales.HintBusy(), locales.HintBusy()
 			}
-			if width >= em(c, 1240) {
-				cmdBtn := ui.ButtonBase(c).Height(em(c, 32)).Padding(0, em(c, 10)).Gap(em(c, 8)).
-					Radius(em(c, 6)).Background(look.well).Border(1, c.Theme().Border).
-					AlignItems(ui.Center).Cursor(ui.CursorPointer).Shrink(0).
-					Label(locales.CommandPaletteTitle()).Tooltip(tooltipWithShortcut(locales.CommandPaletteTitle(), "Ctrl+K")).
+			if a.studioPage == 0 {
+				command(locales.MenuExportSubtitles(), "file-down").Disabled(a.busy || !hasCues).
+					Tooltip(actionTooltip(tooltipWithShortcut(locales.MenuExportSubtitles(), "Ctrl+E"), exportReason, a.busy || !hasCues)).OnClick(a.requestExport)
+				command(locales.ActionCompress(), "file-video").Disabled(a.busy || !hasMedia).
+					Tooltip(actionTooltip(locales.ActionCompress(), mediaReason, a.busy || !hasMedia)).OnClick(func() { a.compressOpen = true })
+				command(locales.SizeExportTitle(), "file-down").Disabled(a.busy || !hasMedia).
+					Tooltip(actionTooltip(locales.SizeExportTitle(), mediaReason, a.busy || !hasMedia)).OnClick(func() { a.sizeExportOpen = true })
+			}
+			if width >= em(c, 1080) {
+				label := locales.CommandPaletteTitle()
+				labelW, _ := c.MeasureText(0, ui.Span{Text: label, Size: em(c, captionSize)})
+				hotkeyW, _ := c.MeasureText(0, ui.Span{Text: "Ctrl+K", Font: "monospace", Size: em(c, 11)})
+				barW := max(em(c, 168), min(em(c, 228), labelW+hotkeyW+em(c, 58)))
+				searchTrigger := ui.ButtonBase(c).Label(label).
+					Height(em(c, 30)).Width(barW).Padding(0, em(c, 10)).Gap(em(c, 8)).
+					Radius(em(c, 8)).Background(look.well).Border(1, look.hairline).
+					AlignItems(ui.Center).Cursor(ui.CursorPointer).
+					Tooltip(tooltipWithShortcut(label, "Ctrl+K")).
 					OnClick(a.openCommandPalette)
-				if cmdBtn.Hovered() {
-					cmdBtn.Background(c.Theme().SurfaceHover)
+				if searchTrigger.Hovered() {
+					searchTrigger.Background(c.Theme().SurfaceHover)
 				}
-				cmdBtn.Children(func() {
-					icon(c, "text-search").TextColor(c.Theme().TextMuted).Shrink(0)
-					kbdChip(c, "Ctrl+K")
+				searchTrigger.Children(func() {
+					icon(c, "text-search").Size(em(c, 14), em(c, 14)).TextColor(c.Theme().TextMuted.Alpha(0.72)).Shrink(0)
+					ui.Text(c, label).FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted.Alpha(0.86)).SingleLine().Grow(1).MinWidth(0)
+					ui.Text(c, "Ctrl+K").Font("monospace").FontSize(em(c, 11)).TextColor(c.Theme().TextMuted.Alpha(0.45)).NoWrap().Shrink(0)
 				})
 			} else {
-				toolIcon(c, locales.CommandPaletteTitle(), "text-search").Size(em(c, 36), em(c, 36)).
+				toolIcon(c, locales.CommandPaletteTitle(), "text-search").Size(em(c, 30), em(c, 30)).
 					Tooltip(tooltipWithShortcut(locales.CommandPaletteTitle(), "Ctrl+K")).OnClick(a.openCommandPalette)
 			}
-			toolIcon(c, locales.ActionSettings(), "settings").Size(em(c, 36), em(c, 36)).
+			toolIcon(c, locales.ActionSettings(), "settings").Size(em(c, 30), em(c, 30)).
 				Tooltip(tooltipWithShortcut(locales.ActionSettings(), "Ctrl+,")).OnClick(func() { a.reloadTranslationProfiles(); a.settingsOpen = true })
-			if a.studioPage != 0 {
-				return
-			}
-			command(locales.MenuExportSubtitles(), "file-down").Disabled(a.busy || !hasCues).
-				Tooltip(actionTooltip(tooltipWithShortcut(locales.MenuExportSubtitles(), "Ctrl+E"), exportReason, a.busy || !hasCues)).OnClick(a.requestExport)
-			command(locales.ActionCompress(), "file-video").Disabled(a.busy || !hasMedia).
-				Tooltip(actionTooltip(locales.ActionCompress(), mediaReason, a.busy || !hasMedia)).OnClick(func() { a.compressOpen = true })
-			command(locales.SizeExportTitle(), "file-down").Disabled(a.busy || !hasMedia).
-				Tooltip(actionTooltip(locales.SizeExportTitle(), mediaReason, a.busy || !hasMedia)).OnClick(func() { a.sizeExportOpen = true })
 		})
-		separator(c).Height(em(c, 20)).AlignSelf(ui.Center).Shrink(0)
+		separator(c).Height(em(c, 18)).AlignSelf(ui.Center).Shrink(0)
 		if a.studioPage != 0 {
 			a.productionAction(c)
 			return
@@ -469,21 +494,24 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			if a.busy {
 				composeReason = locales.HintBusy()
 			}
-			stylePrimaryDisabled(c, primaryIconButton(c, label, "clapperboard").MinHeight(em(c, 36)), disabled).
+			stylePrimaryDisabled(c, primaryPillButton(c, label, "clapperboard"), disabled).
 				Tooltip(actionTooltip(label, composeReason, disabled)).OnClick(run)
 		})
 	})
 }
 
 // Both split sizing and the toolbar use this height in the first frame.
-const toolbarSize = 56
+const (
+	toolbarSize   = 48
+	statusBarSize = 24
+)
 
 func workspaceBarHeight(c *ui.Context) float32 {
 	_, h := c.Size()
 	if h < em(c, 760) {
-		return em(c, 44)
+		return em(c, 36)
 	}
-	return em(c, 56)
+	return em(c, 38)
 }
 
 // Keep the workspace switcher independent of the variable-width task receipts.
@@ -497,29 +525,26 @@ func (a *NativeApp) workspaceBar(c *ui.Context, look studio) {
 		{locales.StudioNodes(), "route"},
 		{locales.StudioDeliver(), "file-down"},
 	}
-	width := min(em(c, 112), w/float32(len(items)))
-	ui.Row(c).FillWidth().Height(height).Shrink(0).Justify(ui.Center).Background(look.panel).InsetShadow(0, 1, 0, 0, look.hairline).Children(func() {
+	tabPadY := em(c, 4)
+	tabGap := em(c, 4)
+	width := min(em(c, 96), (w-em(c, 16)-tabGap*float32(len(items)-1))/float32(len(items)))
+	ui.Row(c).FillWidth().Height(height).Shrink(0).Padding(tabPadY, em(c, 8)).Justify(ui.Center).AlignItems(ui.Center).Background(look.panel).InsetShadow(0, 1, 0, 0, look.hairline).Children(func() {
 		tabs := ui.TabsBase(c, &a.studioPage, len(items))
-		tabs.List.Label(locales.StudioWorkspace()).Children(func() {
+		tabs.List.Gap(tabGap).AlignItems(ui.Center).Label(locales.StudioWorkspace()).Children(func() {
 			for i, item := range items {
-				tab := tabs.Tab(i).Label(item.label).Size(width, height).Center().Cursor(ui.CursorPointer)
-				if height >= em(c, 56) || width < em(c, 100) {
-					tab.Column().Gap(em(c, 4))
-				} else {
-					tab.Gap(em(c, 8))
-				}
+				tab := tabs.Tab(i).Label(item.label).Size(width, height-2*tabPadY).Radius(em(c, 6)).Center().Gap(em(c, 6)).Cursor(ui.CursorPointer)
 				ink := c.Theme().TextMuted
 				weight := 500
 				if i == a.studioPage {
 					ink = navigationInk(c.Theme())
 					weight = 600
-					tab.Background(look.selected).InsetShadow(0, em(c, 2), 0, 0, c.Theme().Accent)
+					tab.Background(look.selected)
 				} else if tab.Hovered() {
 					ink = c.Theme().Text
 					tab.Background(c.Theme().SurfaceHover)
 				}
 				tab.Children(func() {
-					icon(c, item.glyph).Size(em(c, 20), em(c, 20)).TextColor(ink)
+					icon(c, item.glyph).Size(em(c, 15), em(c, 15)).TextColor(ink)
 					ui.Text(c, item.label).FontSize(em(c, captionSize)).FontWeight(weight).TextColor(ink).SingleLine()
 				})
 			}
@@ -558,9 +583,7 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 		}
 		counts = append(counts, label)
 	}
-	// The 24-DIP actions fit inside the 32-DIP bar with four DIP above/below.
-	// Keep the same inset for icon-only and labelled actions at every text scale.
-	ui.Row(c).Height(em(c, 32)).Shrink(0).Padding(em(c, 4), em(c, 16)).Gap(em(c, 12)).AlignItems(ui.Center).Background(look.chrome).FontSize(em(c, captionSize)).Label(locales.A11yStatusBar()).Children(func() {
+	ui.Row(c).Height(em(c, statusBarSize)).Shrink(0).Padding(0, em(c, 14)).Gap(em(c, 12)).AlignItems(ui.Center).Background(look.chrome).FontSize(em(c, captionSize)).Label(locales.A11yStatusBar()).Children(func() {
 		// Reading warnings and operation results stay on the left. Track counts
 		// have a separate stable slot immediately before the output action.
 		readingHint := false

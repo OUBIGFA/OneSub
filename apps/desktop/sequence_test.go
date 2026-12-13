@@ -122,6 +122,14 @@ func TestStudioTimelineZoom(t *testing.T) {
 	if span() != initial {
 		t.Fatal("zoom out did not restore scale")
 	}
+	// Zooming far out must keep the ruler filling the full viewport width.
+	for range 6 {
+		tt.Key(ui.Cmd, ui.KeyMinus)
+	}
+	if zoomedOut := ruler(); zoomedOut.W < r.W-1 {
+		t.Fatalf("zoomed-out ruler left blank space on the right: got %.1f, want >= %.1f", zoomedOut.W, r.W)
+	}
+	tt.Key(ui.Cmd, ui.Key0)
 	captureRedesign(t, tt, "timeline")
 }
 

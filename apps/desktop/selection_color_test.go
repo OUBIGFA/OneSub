@@ -13,9 +13,9 @@ import (
 // confirm each column paints clear contrast against the row background.
 func assertSelectedText(t *testing.T, tt *ui.Tester, dark bool, labels ...string) {
 	t.Helper()
-	rowBg := ui.Hex("#E6EEE0")
+	rowBg := ui.Hex("#EAF2FF")
 	if dark {
-		rowBg = ui.Hex("#22281C")
+		rowBg = ui.Hex("#1C2940")
 	}
 	for _, label := range labels {
 		r, ok := tt.Find(label)

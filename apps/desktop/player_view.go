@@ -84,16 +84,18 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 		return
 	}
 	disabled := !a.playbackAvailable()
-	ui.Column(c).Padding(em(c, 12), em(c, 20)).Gap(em(c, controlGap)).Shrink(0).Background(studioColors(c).panel).Label(locales.A11yPlayerControls()).Children(func() {
-		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-			posColor := c.Theme().TextMuted
+	look := studioColors(c)
+	t := c.Theme()
+	ui.Column(c).Padding(em(c, 8), em(c, 16), em(c, 10), em(c, 16)).Gap(em(c, 6)).Shrink(0).Background(look.panel).InsetShadow(0, 1, 0, 0, look.hairline).Label(locales.A11yPlayerControls()).Children(func() {
+		ui.Row(c).Gap(em(c, 10)).AlignItems(ui.Center).Children(func() {
+			posColor := t.TextMuted
 			if a.playbackAvailable() {
-				posColor = navigationInk(c.Theme())
+				posColor = t.Text
 			}
-			ui.Text(c, stamp(a.position)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").FontWeight(500).TextColor(posColor).NoWrap().Shrink(0)
+			ui.Text(c, stamp(a.position)).Font("monospace").FontSize(em(c, 14)).FontFeatures("tnum").FontWeight(600).TextColor(posColor).NoWrap().Shrink(0)
 			value := a.position
 			lobeSlider(c, &value, 0, math.Max(a.duration, .001)).Grow(1).MinWidth(0).Label(locales.PlayerPosition()).Disabled(disabled).OnChange(func() { a.seekPlayback(value) })
-			ui.Text(c, stamp(a.duration)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(c.Theme().TextMuted).NoWrap().Shrink(0)
+			ui.Text(c, stamp(a.duration)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.85)).NoWrap().Shrink(0)
 		})
 		compact := width < em(c, 640)
 		commands := ui.Grid(c).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Gap(em(c, 8)).AlignItems(ui.Center)
@@ -109,11 +111,22 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 				if !a.paused {
 					label, name = locales.PlayerPause(), "pause"
 				}
-				toolIcon(c, label, name).Size(em(c, 40), em(c, 40)).Radius(em(c, 20)).Tooltip(locales.PlayerSpaceShortcut()).Disabled(disabled).OnClick(a.togglePlayback)
+				playBtn := toolIcon(c, label, name).Size(em(c, 36), em(c, 36)).Radius(em(c, 18)).Tooltip(locales.PlayerSpaceShortcut()).Disabled(disabled).OnClick(a.togglePlayback)
+				if !c.Preferences().HighContrast {
+					bg := t.SurfaceHover
+					ink := t.Text
+					if disabled {
+						bg = t.Surface
+						ink = t.TextMuted
+					} else if playBtn.Hovered() {
+						bg = t.SurfacePressed
+					}
+					playBtn.Background(bg).Border(0, ui.Transparent).TextColor(ink)
+				}
 				toolIcon(c, locales.PlayerNextCue(), "chevron-right").Tooltip(tooltipWithShortcut(locales.PlayerNextCue(), "Alt+↓")).Disabled(a.adjacentPlayerCue(1) < 0).OnClick(func() { a.stepPlayerCue(1) })
 				toolIcon(c, locales.PlayerForward(), "fast-forward").Tooltip(tooltipWithShortcut(locales.PlayerForward(), "Alt+→")).Disabled(disabled).OnClick(func() { a.seekBy(15) })
 				toolIcon(c, locales.PlayerEnd(), "skip-forward").Disabled(disabled || a.duration <= 0).OnClick(a.seekEnd)
-			}).Gap(0).Padding(0).AlignItems(ui.Center).JustifySelf(ui.Center).ColumnStart(2).RowStart(1)
+			}).Gap(em(c, 2)).Padding(0).AlignItems(ui.Center).JustifySelf(ui.Center).ColumnStart(2).RowStart(1)
 			sideRow, audioColumn := 1, 3
 			if compact {
 				transport.ColumnStart(1).ColumnSpan(2)
@@ -189,18 +202,18 @@ func (a *NativeApp) playerOverlay(c *ui.Context) {
 	}
 	if a.mediaPath == "" {
 		layer.Gap(em(c, 10)).Padding(em(c, 12)).Children(func() {
-			monitorInk := ui.Hex("#939A8D")
+			monitorInk := ui.Hex("#8C8C96")
 			if c.Preferences().HighContrast {
 				monitorInk = c.Theme().TextMuted
 			}
 			ui.Icon(c, icons["file-video"]).Size(em(c, 28), em(c, 28)).TextColor(monitorInk)
-			button := iconButton(c, locales.PlayerAddVideo(), "folder-open").MinHeight(em(c, 38)).Padding(em(c, 8), em(c, 18)).Radius(em(c, 6)).Disabled(a.busy).OnClick(a.pickFiles)
+			button := iconButton(c, locales.PlayerAddVideo(), "folder-open").MinHeight(em(c, 34)).Padding(em(c, 6), em(c, 16)).Radius(em(c, 8)).Disabled(a.busy).OnClick(a.pickFiles)
 			if !c.Preferences().HighContrast {
-				bg, border := ui.Hex("#1D201B"), ui.Hex("#2D332A")
+				bg, border := ui.Hex("#1C1C22"), ui.Hex("#2C2C34")
 				if button.Hovered() && !a.busy {
-					bg, border = ui.Hex("#262B23"), ui.Hex("#3C4438")
+					bg, border = ui.Hex("#26262E"), ui.Hex("#3C3C48")
 				}
-				button.Background(bg).Border(1, border).TextColor(ui.Hex("#ECEFE6"))
+				button.Background(bg).Border(1, border).TextColor(ui.Hex("#F4F4F6"))
 			}
 			hint := locales.PlayerDropHint()
 			if dragOver {

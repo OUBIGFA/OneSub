@@ -246,10 +246,8 @@ func TestOneClickActionStaysAboveWorkflowTabs(t *testing.T) {
 							}
 						}
 						primaryPixels, inkPixels := 0, 0
-						accent, wantInk := ui.Hex("#2D5E0F"), ui.Hex("#FFFFFF")
-						if dark {
-							accent, wantInk = ui.Hex("#D4FF3F"), ui.Hex("#131A00")
-						}
+						blue := ui.LightTheme()
+						accent, wantInk := blue.Accent, blue.AccentText
 						image := tt.Image()
 						for y := int(button.Y); y < int(button.Y+button.H); y++ {
 							for x := int(button.X); x < int(button.X+button.W); x++ {

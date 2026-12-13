@@ -12,12 +12,13 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
+	lobeFeedback "github.com/lobehub/lobe-mygo/pkg/feedback"
 	lobeNav "github.com/lobehub/lobe-mygo/pkg/nav"
 )
 
 // Settings group a level-2 heading cleanly above an elevated panel surface.
 func settingsGroup(c *ui.Context, title string, content func()) {
-	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, 12)).Children(func() {
+	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Gap(em(c, 8)).Children(func() {
 		designHeading(c, title, headingSize, 2)
 		content()
 	})
@@ -34,18 +35,21 @@ func settingsRowLast(c *ui.Context, label string, control func() ui.Element) {
 }
 
 func settingsRowItem(c *ui.Context, label string, divided bool, control func() ui.Element) {
-	ui.Field(c, label, func() { control().Width(em(c, 220)) }).Row().Justify(ui.SpaceBetween).
-		AlignItems(ui.Center).Gap(em(c, 16)).Padding(em(c, 8), 0).MinHeight(em(c, 48))
+	ui.Field(c, label, func() { control().Width(em(c, 200)) }).Row().Justify(ui.SpaceBetween).
+		AlignItems(ui.Center).Gap(em(c, 14)).Padding(em(c, 6), 0).MinHeight(em(c, 40))
 	if divided {
-		separator(c)
+		ui.Divider(c).Background(studioColors(c).hairline.Alpha(0.72))
 	}
 }
 
-// Settings use one sidebar layout. The active form has explicit native grid
-// columns, so opening it never waits for previous-frame bounds to settle.
+// Settings use one unified surface split cleanly by a single vertical hairline
+// into sidebar navigation and active content, with a lightweight top-right ×
+// close trigger instead of multi-block card stacks.
 func (a *NativeApp) settingsView(c *ui.Context) {
 	wasOpen := a.settingsOpen
-	_, height := c.Size()
+	vw, vh := c.Size()
+	look := studioColors(c)
+	t := c.Theme()
 	// Pages keep their numbers; models by language (5) follows recognition.
 	labels := []string{locales.SettingsGeneral(), locales.SettingsRecognition(), locales.SettingsTranslation(), locales.SettingsTranslationRules(), locales.SettingsMcp(), locales.SettingsLanguageRoutes(), locales.SettingsAbout(), locales.SettingsStorage()}
 	// One distinct icon per category, so the sidebar can be scanned by shape.
@@ -53,10 +57,20 @@ func (a *NativeApp) settingsView(c *ui.Context) {
 	labels = append(labels, "ComfyUI")
 	pageIcons = append(pageIcons, "settings")
 	order := []int{0, 1, 5, 2, 3, comfyTab, 4, 7, 6}
-	fixedDialog(c, &a.settingsOpen, locales.SettingsTitle(), 1280, 0, func() {
-		// A viewport-relative floor gives sparse pages the same generous
-		// reading area; larger forms still determine the natural height.
-		ui.Row(c).MinHeight(height * .8).Gap(0).AlignItems(ui.Stretch).Children(func() {
+	dialogWidth := min(em(c, 980), vw-em(c, 48))
+	dialogHeight := min(em(c, 576), vh-em(c, 48))
+	lobeFeedback.Modal(c, &a.settingsOpen, lobeFeedback.ModalProps{Width: dialogWidth, NoFooter: true, Instant: true, Panel: func(panel ui.Element) {
+		shell := panel.Row().Width(dialogWidth).MaxWidth(dialogWidth).Height(dialogHeight).Radius(em(c, 12)).
+			Background(look.panel).Border(1, t.Border).AlignItems(ui.Stretch).Label(locales.SettingsTitle())
+		shell.NoShadow()
+		if !c.Preferences().HighContrast {
+			alpha := float32(0.16)
+			if t.Dark {
+				alpha = 0.56
+			}
+			shell.Shadow(0, em(c, 18), em(c, 48), 0, ui.RGB(0, 0, 0).Alpha(alpha))
+		}
+		shell.Children(func() {
 			selected := 0
 			tabs := make([]lobeNav.TabItem, len(order))
 			for i, tab := range order {
@@ -70,32 +84,35 @@ func (a *NativeApp) settingsView(c *ui.Context) {
 				w, _ := c.MeasureText(0, ui.Span{Text: label})
 				navigationWidth = max(navigationWidth, w)
 			}
-			// The sidebar meets the header and divider edge to edge. The modal
-			// clips its outer corners; a second radius would leave gaps inside.
-			lobeNav.Tabs(c, &selected, lobeNav.TabsProps{Items: tabs, Vertical: true, Variant: lobeNav.TabsRounded}, nil).
-				Width(max(em(c, 200), navigationWidth+em(c, 88))).Padding(em(c, 20), em(c, 12)).Radius(0).Background(studioColors(c).panel).
-				Label(locales.A11ySettingsTabs()).OnChange(func() {
-				a.settingsTab = order[selected]
-				if a.settingsTab == 7 {
-					a.refreshStorage()
-				}
+			sidebarW := max(em(c, 196), navigationWidth+em(c, 72))
+			ui.Column(c).Width(sidebarW).Shrink(0).Background(look.panel).Children(func() {
+				ui.Row(c).Padding(em(c, 18), em(c, 18), em(c, 12), em(c, 18)).AlignItems(ui.Center).Shrink(0).Children(func() {
+					dialogTitle(c, locales.SettingsTitle())
+				})
+				lobeNav.Tabs(c, &selected, lobeNav.TabsProps{Items: tabs, Vertical: true, Variant: lobeNav.TabsRounded}, nil).
+					FillWidth().Padding(em(c, 2), em(c, 10), em(c, 16), em(c, 10)).Radius(0).Background(ui.Transparent).
+					Label(locales.A11ySettingsTabs()).OnChange(func() {
+					a.settingsTab = order[selected]
+					if a.settingsTab == 7 {
+						a.refreshStorage()
+					}
+				})
 			})
 			separator(c)
-			// All pages occupy one native grid cell over the chrome canvas so
-			// elevated settings surfaces establish clear two-tone hierarchy.
-			ui.Grid(c).Columns(1).Grow(1).MinWidth(0).Background(studioColors(c).chrome).Padding(em(c, 20), em(c, 24)).Children(func() {
-				for _, tab := range order {
-					page := ui.Column(c.Key(tab)).ColumnStart(1).RowStart(1).MinWidth(0).Gap(em(c, sectionGap))
-					if tab != a.settingsTab {
-						page.Invisible()
-					} else {
-						page.Label(locales.A11ySettingsContent())
-					}
-					page.Children(func() { a.settingsContent(c, tab) })
-				}
+			ui.Column(c).Grow(1).MinWidth(0).Background(look.panel).Children(func() {
+				ui.Row(c).Padding(em(c, 14), em(c, 16), em(c, 10), em(c, 28)).AlignItems(ui.Center).Shrink(0).Children(func() {
+					ui.Text(c, labels[a.settingsTab]).FontSize(em(c, 15)).FontWeight(600).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+					dialogCloseButton(c, func() { a.settingsOpen = false })
+				})
+				separator(c)
+				ui.Scroll(c.Key(a.settingsTab)).Grow(1).MinHeight(0).Children(func() {
+					ui.Column(c).MinWidth(0).Padding(em(c, 18), em(c, 28), em(c, 24), em(c, 28)).Gap(em(c, sectionGap)).Label(locales.A11ySettingsContent()).Children(func() {
+						a.settingsContent(c, a.settingsTab)
+					})
+				})
 			})
 		})
-	}, nil)
+	}}, nil)
 	if wasOpen && !a.settingsOpen {
 		if a.comfy.cancel != nil {
 			a.comfy.cancel()
@@ -121,7 +138,7 @@ func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 	switch tab {
 	case 0:
 		ui.Column(c).MinWidth(0).Gap(em(c, 20)).Children(func() {
-			parameterGrid(c, 448, 2, func() {
+			parameterGrid(c, 320, 2, func() {
 				settingsGroup(c, locales.SettingsInterface(), func() {
 					behavior := "exit"
 					if a.settings.CloseToTray {
@@ -163,6 +180,7 @@ func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 					})
 				})
 			})
+			separator(c)
 			a.networkProxySettingsView(c)
 		})
 	case 1:
@@ -211,6 +229,7 @@ func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 				settingsSurface(c, func() {
 					a.recognitionModelField(c, locales.ModelKindLid(), "lid", &lid)
 				})
+				separator(c)
 				settingsSurface(c, func() {
 					cells := []func(){}
 					for _, group := range models.RouteGroups {
@@ -702,7 +721,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 										FillWidth().AlignItems(ui.Center).Gap(em(c, 8)).Padding(em(c, 8), em(c, 12)).
 										Radius(em(c, 6)).Cursor(ui.CursorPointer)
 									if selected {
-										row.Background(look.rowSelected).InsetShadow(em(c, 2), 0, 0, 0, t.Accent)
+										row.Background(look.rowSelected)
 									} else if row.Hovered() {
 										row.Background(t.SurfaceHover)
 									}
@@ -884,7 +903,6 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 		lobeButton(c, locales.ModelDelete()).TextColor(t.Danger).Disabled(a.busy || modelActive || assetErr != nil || len(assets) == 0).OnClick(func() { a.modelRecycle = model.ID })
 		lobeButton(c, locales.ModelVerify()).Disabled(a.busy || modelActive).OnClick(func() { a.verifyModel(model) })
 		ui.Spacer(c)
-		lobeButton(c, locales.ActionClose()).OnClick(func() { a.modelOpen = false })
 		downloadWidth, _ := c.MeasureText(0, ui.Span{Text: locales.ModelDownload()})
 		readyWidth, _ := c.MeasureText(0, ui.Span{Text: locales.ModelDownloaded()})
 		cancelWidth, _ := c.MeasureText(0, ui.Span{Text: locales.ModelCancelDownload()})

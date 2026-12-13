@@ -77,7 +77,7 @@ diff --git a/pkg/action/button.go b/pkg/action/button.go
 diff --git a/pkg/action/segmented.go b/pkg/action/segmented.go
 --- a/pkg/action/segmented.go
 +++ b/pkg/action/segmented.go
-@@ -31,15 +31,18 @@ var segmentPress = ui.Animation{Duration: 120 * time.Millisecond, Ease: motion.E
+@@ -31,12 +31,12 @@ var segmentPress = ui.Animation{Duration: 120 * time.Millisecond, Ease: motion.E
  
  func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps) ui.Element {
  	tk := theme.TokensOf(c)
@@ -93,13 +93,7 @@ diff --git a/pkg/action/segmented.go b/pkg/action/segmented.go
  	}
  
  	indicator := tk.BgElevated
-+	if p.Variant != SegmentedOutlined && tk.Dark {
-+		indicator = theme.Mix(tk.FillTertiary, tk.Text, 0.13)
-+	}
- 	parts := ui.SegmentedBase(c, selected, len(options))
- 	track := parts.Track.Padding(3).Gap(4).Radius(tk.BorderRadiusLG)
- 	if p.Variant == SegmentedOutlined {
-@@ -52,12 +55,14 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
+@@ -52,12 +52,14 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
  		track.AlignSelf(ui.Stretch)
  	}
  
@@ -117,17 +111,15 @@ diff --git a/pkg/action/segmented.go b/pkg/action/segmented.go
  			if p.Block {
  				seg.Grow(1).Basis(0)
  			}
-@@ -72,8 +77,8 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
+@@ -72,7 +74,7 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
  			seg.TextColor(text).AnimatePose(pose, segmentPress)
  			seg.Children(func() {
  				if i == *selected {
 -					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).
--						Radius(tk.BorderRadius).Background(indicator).ZIndex(-1).Transition(slide)
 +					ui.Box(c).IgnoreInput(true).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-+						Radius(tk.BorderRadius).Background(indicator).Border(1, theme.Mix(tk.Border, tk.Text, 0.10)).ZIndex(-1).Transition(slide)
+ 						Radius(tk.BorderRadius).Background(indicator).ZIndex(-1).Transition(slide)
  				}
  				ui.Text(c, option).SingleLine()
- 			})
 diff --git a/pkg/choice/checkbox.go b/pkg/choice/checkbox.go
 --- a/pkg/choice/checkbox.go
 +++ b/pkg/choice/checkbox.go
@@ -150,6 +142,69 @@ diff --git a/pkg/choice/checkbox.go b/pkg/choice/checkbox.go
  		box.Children(func() {
  			switch state {
  			case ui.CheckOn:
+diff --git a/pkg/choice/slider.go b/pkg/choice/slider.go
+--- a/pkg/choice/slider.go
++++ b/pkg/choice/slider.go
+@@ -18,10 +18,7 @@ type SliderProps struct {
+ 	Disabled bool
+ }
+ 
+-const (
+-	thumbW = 8
+-	thumbH = 16
+-)
++const thumbD = 12
+ 
+ var thumbRing = ui.Animation{Duration: 150 * time.Millisecond, Ease: motion.EaseOut}
+ 
+@@ -33,7 +30,7 @@ func Slider(c *ui.Context, value *float64, p SliderProps) ui.Element {
+ 	if lo == 0 && hi == 0 {
+ 		hi = 100
+ 	}
+-	s := ui.SliderBase(c, value, lo, hi).Height(20).PaddingX(thumbW / 2).FillWidth().Cursor(ui.CursorPointer)
++	s := ui.SliderBase(c, value, lo, hi).Height(18).PaddingX(thumbD / 2).FillWidth().Cursor(ui.CursorPointer)
+ 	if p.Step > 0 {
+ 		s.Step(p.Step)
+ 	}
+@@ -53,21 +50,28 @@ func Slider(c *ui.Context, value *float64, p SliderProps) ui.Element {
+ 	if hi > lo {
+ 		frac = float32(math.Min(math.Max((*value-lo)/(hi-lo), 0), 1))
+ 	}
+-	track, ringColor, gap := tk.FillSecondary, tk.PrimaryBorder, tk.BgContainer
++	track, ringColor := tk.FillSecondary, tk.PrimaryBorder
++	knob := ui.Hex("#FFFFFF")
++	knobOutline := ui.RGB(0, 0, 0).Alpha(0.28)
++	if !tk.Dark {
++		knobOutline = tk.Border
++	}
++	if p.Disabled {
++		knob = tk.TextQuaternary
++	}
+ 	s.Draw(func(pt *ui.Painter, r ui.Rect) {
+-		x0, w := r.X+thumbW/2, r.W-thumbW
++		x0, w := r.X+thumbD/2, r.W-thumbD
+ 		cy := r.Y + r.H/2
+ 		x := x0 + w*frac
+-		pt.Fill(ui.Rect{X: x0, Y: cy - 2, W: w, H: 4}, track, 2)
+-		pt.Fill(ui.Rect{X: x0, Y: cy - 2, W: x - x0, H: 4}, fill, 2)
+-		thumb := ui.Rect{X: x - thumbW/2, Y: cy - thumbH/2, W: thumbW, H: thumbH}
++		pt.Fill(ui.Rect{X: x0, Y: cy - 1.5, W: w, H: 3}, track, 1.5)
++		pt.Fill(ui.Rect{X: x0, Y: cy - 1.5, W: x - x0, H: 3}, fill, 1.5)
++		thumb := ui.Rect{X: x - thumbD/2, Y: cy - thumbD/2, W: thumbD, H: thumbD}
+ 		if ring > 0 {
+-			o := 2 * ring
+-			pt.Fill(ui.Rect{X: thumb.X - o, Y: thumb.Y - o, W: thumb.W + 2*o, H: thumb.H + 2*o}, ringColor, thumbW/2+o)
+-		} else {
+-			pt.Fill(ui.Rect{X: thumb.X - 1, Y: thumb.Y - 1, W: thumb.W + 2, H: thumb.H + 2}, gap, thumbW/2+1)
++			o := 2.5 * ring
++			pt.Fill(ui.Rect{X: thumb.X - o, Y: thumb.Y - o, W: thumb.W + 2*o, H: thumb.H + 2*o}, ringColor, thumbD/2+o)
+ 		}
+-		pt.Fill(thumb, fill, thumbW/2)
++		pt.Fill(ui.Rect{X: thumb.X - 1, Y: thumb.Y - 1, W: thumb.W + 2, H: thumb.H + 2}, knobOutline, thumbD/2+1)
++		pt.Fill(thumb, knob, thumbD/2)
+ 	})
+ 	return s
+ }
 diff --git a/pkg/feedback/modal.go b/pkg/feedback/modal.go
 --- a/pkg/feedback/modal.go
 +++ b/pkg/feedback/modal.go
@@ -617,7 +672,7 @@ diff --git a/pkg/form/group.go b/pkg/form/group.go
 diff --git a/pkg/nav/tabs.go b/pkg/nav/tabs.go
 --- a/pkg/nav/tabs.go
 +++ b/pkg/nav/tabs.go
-@@ -49,32 +49,39 @@ var (
+@@ -49,37 +49,41 @@ var (
  // the content of tab i; nil shows the tabs alone.
  func Tabs(c *ui.Context, selected *int, p TabsProps, panel func(i int)) ui.Element {
  	tk := theme.TokensOf(c)
@@ -656,15 +711,19 @@ diff --git a/pkg/nav/tabs.go b/pkg/nav/tabs.go
  		switch p.Variant {
  		case TabsRounded:
 -			list.Padding(3).Gap(4).Radius(tk.BorderRadiusLG).Background(tk.BgLayout)
-+			trackBg := tk.FillTertiary
-+			if p.Vertical {
-+				trackBg = tk.BgLayout
-+			}
-+			list.Padding(3).Gap(4).Radius(tk.BorderRadiusLG).Background(trackBg)
  			if p.Vertical {
- 				list.AlignSelf(ui.Stretch)
+-				list.AlignSelf(ui.Stretch)
++				list.Padding(0).Gap(3).Background(ui.Transparent).AlignSelf(ui.Stretch)
++			} else {
++				list.Padding(3).Gap(4).Radius(tk.BorderRadiusLG).Background(tk.FillTertiary)
  			}
-@@ -90,24 +97,31 @@ func Tabs(c *ui.Context, selected *int, p TabsProps, panel func(i int)) ui.Eleme
+ 		case TabsSquare:
+-			list.Gap(16)
++			list.Gap(18)
+ 			if p.Vertical {
+ 				list.InsetShadow(-1, 0, 0, 0, tk.BorderSecondary)
+ 			} else {
+@@ -90,24 +94,38 @@ func Tabs(c *ui.Context, selected *int, p TabsProps, panel func(i int)) ui.Eleme
  			for i, it := range p.Items {
  				tab := tabs.Tab(i).Disabled(it.Disabled).Gap(6).AlignItems(ui.Center).Justify(ui.Center).
  					FontSize(fontSize).FontWeight(500).Shrink(0).Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Ease: motion.EaseOut, Colors: true})
@@ -690,17 +749,24 @@ diff --git a/pkg/nav/tabs.go b/pkg/nav/tabs.go
  					fg = tk.Text
 +					tab.FontWeight(600)
 +					if p.Variant == TabsRounded {
-+						fg = tk.Primary
++						if tk.Dark {
++							fg = theme.Mix(tk.Primary, tk.Text, 0.48)
++						} else {
++							fg = tk.Primary
++						}
 +					}
  					tab.Cursor(ui.CursorPointer)
 -				case i == *selected:
 -					fg = tk.Primary
 +				case tab.Hovered():
 +					fg = tk.Text
++					if p.Vertical && p.Variant == TabsRounded {
++						tab.Background(tk.FillSecondary)
++					}
  					tab.Cursor(ui.CursorPointer)
  				default:
  					tab.Cursor(ui.CursorPointer)
-@@ -138,6 +152,11 @@ func Tabs(c *ui.Context, selected *int, p TabsProps, panel func(i int)) ui.Eleme
+@@ -138,6 +156,11 @@ func Tabs(c *ui.Context, selected *int, p TabsProps, panel func(i int)) ui.Eleme
  			body.Children(func() { panel(*selected) })
  		}
  	})
@@ -712,19 +778,26 @@ diff --git a/pkg/nav/tabs.go b/pkg/nav/tabs.go
  	return root
  }
  
-@@ -154,7 +173,12 @@ func tabIndicator(c *ui.Context, tk *theme.Tokens, v TabsVariant, vertical bool,
+@@ -145,7 +168,11 @@ func tabIndicator(c *ui.Context, tk *theme.Tokens, v TabsVariant, vertical bool,
+ 	ind := ui.Box(c).Absolute().ZIndex(-1).IgnoreInput(true).Transition(slide)
+ 	switch v {
+ 	case TabsSquare:
+-		ind.Background(tk.Primary)
++		bar := tk.Text
++		if !tk.Dark {
++			bar = tk.Primary
++		}
++		ind.Background(bar)
+ 		if vertical {
+ 			ind.Top(0).Bottom(0).Right(0).Width(2)
+ 		} else {
+@@ -154,7 +181,6 @@ func tabIndicator(c *ui.Context, tk *theme.Tokens, v TabsVariant, vertical bool,
  	case TabsPoint:
  		ind.Size(5, 5).Radius(2.5).Background(tk.Primary).Bottom(6).LeftPercent(50).Margin(0, 0, 0, -2.5)
  	default:
 -		ind.Top(0).Left(0).Right(0).Bottom(0).Radius(tk.BorderRadius).Background(tk.BgElevated)
 -		tk.Elevate(ind, theme.BoxShadowTertiary)
-+		color := tk.PrimaryBg
-+		ind.Top(0).Left(0).Right(0).Bottom(0).Radius(tk.BorderRadius).Background(color)
-+		if vertical {
-+			ind.InsetShadow(2, 0, 0, 0, tk.Primary)
-+		} else {
-+			ind.Border(1, tk.PrimaryBorder)
-+		}
++		ind.Top(0).Left(0).Right(0).Bottom(0).Radius(tk.BorderRadius).Background(tk.PrimaryBg)
  	}
  }
 diff --git a/pkg/overlay/dropdown.go b/pkg/overlay/dropdown.go
@@ -849,7 +922,7 @@ diff --git a/pkg/overlay/tooltip.go b/pkg/overlay/tooltip.go
 +			tk.Elevate(tip, theme.BoxShadowTertiary)
 +		} else {
 +			// Match native hints on the light workbench without an outer shadow.
-+			tip.Background(ui.Hex("#171917")).TextColor(ui.Hex("#FFFFFF"))
++			tip.Background(ui.Hex("#181A20")).TextColor(ui.Hex("#FFFFFF"))
 +		}
  		tip.Children(func() {
  			ui.Row(c.Key(text)).Gap(6).Transition(tipContentTransition).Children(func() {
@@ -857,7 +930,7 @@ diff --git a/pkg/overlay/tooltip.go b/pkg/overlay/tooltip.go
 diff --git a/pkg/theme/apply.go b/pkg/theme/apply.go
 --- a/pkg/theme/apply.go
 +++ b/pkg/theme/apply.go
-@@ -70,10 +70,34 @@ func Apply(c *ui.Context) { defaults.Apply(c) }
+@@ -70,10 +70,39 @@ func Apply(c *ui.Context) { defaults.Apply(c) }
  // take: those of the Config that made it, or Lobe UI's light or dark tokens
  // for any other theme.
  func TokensOf(c *ui.Context) *Tokens {
@@ -871,25 +944,30 @@ diff --git a/pkg/theme/apply.go b/pkg/theme/apply.go
 +		tk = &copy
  	}
 -	return defaults.Tokens(th.Dark)
-+	// Map OneSub's Studio Precision theme onto Lobe tokens so inputs, menus,
++	// Map OneSub's neutral studio theme onto Lobe tokens so inputs, menus,
 +	// buttons, tabs and modals share one cohesive dark/light surface system.
 +	native := c.Theme()
 +	tk.BgLayout = native.Background
 +	if native.Dark {
-+		tk.BgContainer = ui.Hex("#121412")
-+		tk.BgElevated = ui.Hex("#1D201B")
-+		tk.BgSpotlight = ui.Hex("#22261F")
++		tk.BgContainer = ui.Hex("#17171B")
++		tk.BgElevated = ui.Hex("#2C2C33")
++		tk.BgSpotlight = ui.Hex("#232329")
 +	} else {
 +		tk.BgContainer = ui.Hex("#FFFFFF")
 +		tk.BgElevated = ui.Hex("#FFFFFF")
-+		tk.BgSpotlight = ui.Hex("#171917")
++		tk.BgSpotlight = ui.Hex("#18181B")
 +	}
 +	tk.FillTertiary, tk.FillSecondary, tk.Fill = native.Surface, native.SurfaceHover, native.SurfacePressed
 +	tk.Border, tk.BorderSecondary = native.Border, native.Border
 +	tk.Text, tk.TextSecondary, tk.TextDescription, tk.TextTertiary = native.Text, native.TextMuted, native.TextMuted, native.TextMuted
-+	tk.TextPlaceholder = native.TextMuted.Alpha(0.75)
++	tk.TextPlaceholder = native.TextMuted.Alpha(0.68)
 +	tk.Primary, tk.PrimaryHover, tk.PrimaryActive, tk.PrimaryForeground = native.Accent, native.AccentHover, native.AccentPressed, native.AccentText
-+	tk.PrimaryBg, tk.PrimaryBorder = native.Accent.Alpha(0.12), native.Accent.Alpha(0.36)
++	if native.Dark {
++		tk.PrimaryBg = native.Accent.Alpha(0.16)
++	} else {
++		tk.PrimaryBg = native.Accent.Alpha(0.10)
++	}
++	tk.PrimaryBorder = native.Accent.Alpha(0.32)
 +	tk.Error, tk.Warning, tk.Success = native.Danger, native.Warning, native.Success
 +	tk.BorderRadius = native.Radius
 +	tk.BorderRadiusSM = max(4, native.Radius-2)

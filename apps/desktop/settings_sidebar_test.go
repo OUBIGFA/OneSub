@@ -33,17 +33,31 @@ func TestSettingsSidebarKeepsAccentAcrossBlankClicks(t *testing.T) {
 									if a.settingsTab != tab || !a.settingsOpen {
 										t.Fatal("a blank click changed the settings category", tab, a.settingsTab)
 									}
-									nav, _ := tt.Find(locales.A11ySettingsTabs())
-									chosen, _ := tt.Find(labels[tab])
-									// Sample the crisp 2 DIP left accent bar of the selected settings item
-									// inside the sidebar's 12 DIP horizontal padding.
-									pixel := tt.Image().RGBAAt(int(nav.X+12*scale+1), int(chosen.Y+chosen.H/2))
-									accent := ui.Hex("#2D5E0F")
-									if dark {
-										accent = ui.Hex("#D4FF3F")
+									var chosen ui.Rect
+									found := false
+									for _, node := range tt.AccessAll() {
+										if node.Role == ui.RoleTab && node.Name == labels[tab] {
+											chosen, found = node.Bounds, true
+											break
+										}
 									}
-									if pixel.R != accent.R || pixel.G != accent.G || pixel.B != accent.B {
-										t.Fatal("selected settings item lost its accent", tab, dark, pixel, nav, chosen)
+									if !found {
+										t.Fatal("missing settings tab role", labels[tab])
+									}
+									// Selected settings item uses a clean soft blue pill fill with no
+									// left accent vertical stripe.
+									pill := tt.Image().RGBAAt(int(chosen.X+chosen.W-8*scale), int(chosen.Y+chosen.H/2))
+									edge := tt.Image().RGBAAt(int(chosen.X+1), int(chosen.Y+chosen.H/2))
+									accent := ui.LightTheme().Accent
+									panel := ui.Hex("#FFFFFF")
+									if dark {
+										panel = ui.Hex("#121215")
+									}
+									if pill.R == panel.R && pill.G == panel.G && pill.B == panel.B || pill.B <= pill.R {
+										t.Fatal("selected settings item lost its blue pill tint", tab, dark, pill, chosen)
+									}
+									if edge.R == accent.R && edge.G == accent.G && edge.B == accent.B {
+										t.Fatal("selected settings item must not draw a left accent stripe", tab, dark, edge, chosen)
 									}
 								}
 								check()
