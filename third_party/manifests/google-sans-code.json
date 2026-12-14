@@ -1,18 +1,73 @@
 {
-  "name": "Google Sans Code",
-  "repository": "https://github.com/googlefonts/googlesans-code",
-  "spdx": "OFL-1.1",
-  "license": "third_party/licenses/google-sans-code.txt",
-  "usage": "Interface and fixed-width figures; embedded in the executable and registered for the OneSub process only, never installed into system font folders",
-  "modifications": "none; static Regular, Medium, SemiBold and Bold faces of the Proportional and fixed-width families, renamed on disk only",
-  "files": [
-    {"path": "apps/desktop/fonts/GoogleSansCode-Proportional-Regular.ttf", "sha256": "a6f957efc4fedf08a002a91cc832325917aff40282c1f19939e076bc77ce92a9", "bytes": 99556},
-    {"path": "apps/desktop/fonts/GoogleSansCode-Proportional-Medium.ttf", "sha256": "42ed1625fc573a44aac68710a7cf425cea09d56813ec2403faafed7ce06f373a", "bytes": 99500},
-    {"path": "apps/desktop/fonts/GoogleSansCode-Proportional-SemiBold.ttf", "sha256": "516e0f8a9a886c773f7b300763bd1f28aef18b074b0fd46e251bfc7661324544", "bytes": 99872},
-    {"path": "apps/desktop/fonts/GoogleSansCode-Proportional-Bold.ttf", "sha256": "fbd8dfd547b85571278ba824ce6dbefe318bba78d91aca8f81b02b8d4949b4c4", "bytes": 100104},
-    {"path": "apps/desktop/fonts/GoogleSansCode-Mono-Regular.ttf", "sha256": "cad6b1598275b60dfbbe80e9d8296ab5cec72cb2ec53d8f6f031e280f85355a9", "bytes": 99180},
-    {"path": "apps/desktop/fonts/GoogleSansCode-Mono-Medium.ttf", "sha256": "4ada510e97edad5659d1e0641942b174b37640ed64b6db676316156b19a6e115", "bytes": 99148},
-    {"path": "apps/desktop/fonts/GoogleSansCode-Mono-SemiBold.ttf", "sha256": "1f7156b1cfd584e77defad3f9a333e2414c618e112307f1f9398ef1ef946f297", "bytes": 99480},
-    {"path": "apps/desktop/fonts/GoogleSansCode-Mono-Bold.ttf", "sha256": "04d973a5bcb36c443a1237a5768e25b211a2fc6b2aa76cf03590dc09f715cea8", "bytes": 99680}
-  ]
+    "name":  "Google Sans and Google Sans Code",
+    "repository":  "https://github.com/googlefonts/googlesans-code",
+    "spdx":  "OFL-1.1",
+    "license":  [
+                    "third_party/licenses/google-sans.txt",
+                    "third_party/licenses/google-sans-code.txt"
+                ],
+    "usage":  "Interface letters (Google Sans, Latin subset), digits (Google Sans Code, digits 0-9 subset) and fixed-width figures (Google Sans Code); embedded in the executable and registered for the OneSub process only, never installed into system font folders",
+    "modifications":  "GoogleSans-Latin-*: Basic Latin, Latin-1, Latin Extended-A/B, general punctuation, euro, trademark, arrows, minus; hinting removed; GoogleSansCode-Digits-*: U+0030-0039 only; GoogleSansCode-Mono-*: unmodified; made with fontTools subset from the static Regular, Medium, SemiBold and Bold faces",
+    "files":  [
+                  {
+                      "path":  "apps/desktop/fonts/GoogleSansCode-Digits-Bold.ttf",
+                      "sha256":  "e38b9e32bcb7251cc7202b03aac8fc995bab9f4a8e3419681946fa09e1b6310c",
+                      "bytes":  3792
+                  },
+                  {
+                      "path":  "apps/desktop/fonts/GoogleSansCode-Digits-Medium.ttf",
+                      "sha256":  "09714efebc8d4e0177350a2e0b30d8c1109465b1a2efe89d4da601b2109cfb86",
+                      "bytes":  3728
+                  },
+                  {
+                      "path":  "apps/desktop/fonts/GoogleSansCode-Digits-Regular.ttf",
+                      "sha256":  "c40c3a5d271e29a584495a0970613d938417739973a8c378dce2e433affab911",
+                      "bytes":  3792
+                  },
+                  {
+                      "path":  "apps/desktop/fonts/GoogleSansCode-Digits-SemiBold.ttf",
+                      "sha256":  "eacea8b69df89b344d3413cae61ed32286959e1ea54c4a8a7f8bea09ec583db2",
+                      "bytes":  3740
+                  },
+                  {
+                      "path":  "apps/desktop/fonts/GoogleSansCode-Mono-Bold.ttf",
+                      "sha256":  "04d973a5bcb36c443a1237a5768e25b211a2fc6b2aa76cf03590dc09f715cea8",
+                      "bytes":  99680
+                  },
+                  {
+                      "path":  "apps/desktop/fonts/GoogleSansCode-Mono-Medium.ttf",
+                      "sha256":  "4ada510e97edad5659d1e0641942b174b37640ed64b6db676316156b19a6e115",
+                      "bytes":  99148
+                  },
+                  {
+                      "path":  "apps/desktop/fonts/GoogleSansCode-Mono-Regular.ttf",
+                      "sha256":  "cad6b1598275b60dfbbe80e9d8296ab5cec72cb2ec53d8f6f031e280f85355a9",
+                      "bytes":  99180
+                  },
+                  {
+                      "path":  "apps/desktop/fonts/GoogleSansCode-Mono-SemiBold.ttf",
+                      "sha256":  "1f7156b1cfd584e77defad3f9a333e2414c618e112307f1f9398ef1ef946f297",
+                      "bytes":  99480
+                  },
+                  {
+                      "path":  "apps/desktop/fonts/GoogleSans-Latin-Bold.ttf",
+                      "sha256":  "a91a6669d302afbe37694feb1b1ff7df0f187b220386ced01b22074b471994f3",
+                      "bytes":  91616
+                  },
+                  {
+                      "path":  "apps/desktop/fonts/GoogleSans-Latin-Medium.ttf",
+                      "sha256":  "e5ef6d90d279ad9641da29277bc95658c33598fcefe2ad054ed50a8310c6ff22",
+                      "bytes":  91848
+                  },
+                  {
+                      "path":  "apps/desktop/fonts/GoogleSans-Latin-Regular.ttf",
+                      "sha256":  "df49394f261a1f34d8c1efbe9a8dfe294a17e5a47c188247c0f7304ad7f03131",
+                      "bytes":  91672
+                  },
+                  {
+                      "path":  "apps/desktop/fonts/GoogleSans-Latin-SemiBold.ttf",
+                      "sha256":  "2d1f1877334470e74dc7bd082107df1d45ce84143cfe116b44745093be04d9b6",
+                      "bytes":  91752
+                  }
+              ]
 }
