@@ -190,9 +190,9 @@ func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
 				elidedText(c, label).FontWeight(600).Tooltip(label)
 			})
 			if ready {
-				ui.Text(c, stamp(pos)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").FontWeight(600).TextColor(navigationInk(c.Theme()))
+				ui.Text(c, stamp(pos)).Font(monoFont).FontSize(em(c, captionSize)).FontFeatures("tnum").FontWeight(600).TextColor(navigationInk(c.Theme()))
 				ui.Box(c).Grow(1)
-				muted(c, stamp(duration)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum")
+				muted(c, stamp(duration)).Font(monoFont).FontSize(em(c, captionSize)).FontFeatures("tnum")
 			}
 		})
 		if !a.settings.WaveExpanded {

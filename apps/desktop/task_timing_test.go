@@ -42,8 +42,9 @@ func TestStatusBarShowsUsedModuleTimes(t *testing.T) {
 			t.Fatal("module time was clipped outside the status bar", label, r, bar)
 		}
 	}
-	if receipt, _ := tt.Find(labels[0]); receipt.Y+receipt.H/2 < bar.Y+bar.H/2-1 || receipt.Y+receipt.H/2 > bar.Y+bar.H/2+1 {
-		t.Fatal("module times are not on the status bar's single row", receipt, bar)
+	tabs, _ := tt.Find(locales.StudioWorkspace())
+	if receipt, _ := tt.Find(labels[0]); receipt.X+receipt.W > tabs.X {
+		t.Fatal("module time overlaps the workspace tabs", receipt, tabs)
 	}
 }
 
@@ -115,6 +116,7 @@ func TestModuleTimesFitBothLanguagesAtEveryScale(t *testing.T) {
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						tt.Frame()
 						bar, _ := tt.Find(locales.A11yStatusBar())
+						tabs, _ := tt.Find(locales.StudioWorkspace())
 						for module := timingRecognition; module < timingCount; module++ {
 							value := "123 小时 7 分 36 秒"
 							if language == "en" {
@@ -135,8 +137,8 @@ func TestModuleTimesFitBothLanguagesAtEveryScale(t *testing.T) {
 							if r.W+1 < measured {
 								t.Fatal("module time was shrunk or ellipsized", label, r, measured)
 							}
-							if delta := r.Y + r.H/2 - bar.Y - bar.H/2; delta < -1 || delta > 1 {
-								t.Fatal("module time left the status bar's single row", label, r, bar)
+							if r.X < tabs.X+tabs.W && r.X+r.W > tabs.X {
+								t.Fatal("module time overlaps the workspace tabs", label, r, tabs)
 							}
 						}
 						before := bar
@@ -151,7 +153,7 @@ func TestModuleTimesFitBothLanguagesAtEveryScale(t *testing.T) {
 	}
 }
 
-func TestUsedModuleTimesAndCountsShareOneFooterRow(t *testing.T) {
+func TestUsedModuleTimesAndCountsFlankWorkspaceTabs(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			a := nativeForTest(t)
@@ -162,6 +164,7 @@ func TestUsedModuleTimesAndCountsShareOneFooterRow(t *testing.T) {
 			}
 			tt := settled(a.view, minimumWindowWidth, 800)
 			bar, _ := tt.Find(locales.A11yStatusBar())
+			tabs, _ := tt.Find(locales.StudioWorkspace())
 			labels := []string{locales.StatusOriginalCount(20000), locales.StatusOptimizedCount(12345), locales.StatusOwnerOutput() + locales.ResultOpenFolder()}
 			value := "9 分 21 秒"
 			if language == "en" {
@@ -172,12 +175,20 @@ func TestUsedModuleTimesAndCountsShareOneFooterRow(t *testing.T) {
 					labels = append(labels, moduleLabel(module)+" "+value)
 				}
 			}
+			occupied := []ui.Rect{tabs}
 			for _, label := range labels {
 				r, exists := tt.Find(label)
-				if !exists || r.X < bar.X || r.X+r.W > bar.X+bar.W+1 || r.Y+r.H/2 < bar.Y+bar.H/2-1 || r.Y+r.H/2 > bar.Y+bar.H/2+1 {
-					t.Fatal("timing, count or output left the single footer row", label, r, bar)
+				if !exists || r.X < bar.X || r.X+r.W > bar.X+bar.W+1 || r.Y < bar.Y || r.Y+r.H > bar.Y+bar.H+1 {
+					t.Fatal("timing, count or output left the footer", label, r, bar)
 				}
+				for _, other := range occupied {
+					if r.X < other.X+other.W-1 && r.X+r.W > other.X+1 && r.Y < other.Y+other.H-1 && r.Y+r.H > other.Y+1 {
+						t.Fatal("footer items overlap", label, r, other)
+					}
+				}
+				occupied = append(occupied, r)
 			}
+			captureRedesign(t, tt, "footer-"+language)
 		})
 	}
 }

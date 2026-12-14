@@ -44,6 +44,10 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
+	if err := registerFonts(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	i18n.SetLocaleFunc(func() string { return testLocale })
 	if len(os.Args) == 3 && os.Args[1] == modelRecycleTestArgument {
 		if err := runModelRecycleTestChild(os.Args[2]); err != nil {

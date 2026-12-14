@@ -4,12 +4,15 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	lobeAction "github.com/lobehub/lobe-mygo/pkg/action"
+	lobeTheme "github.com/lobehub/lobe-mygo/pkg/theme"
 )
 
 func (a *NativeApp) translationWorkspace(c *ui.Context, look studio) {
@@ -82,14 +85,19 @@ func (a *NativeApp) view(c *ui.Context) {
 			a.playerView(c)
 			return
 		}
-		a.topBar(c, look)
-		ui.Box(c).Height(panelGap).Shrink(0)
-		if a.studioPage == 0 {
-			a.translationWorkspace(c, look)
-		} else {
-			a.productionView(c, look)
-		}
+		// Reserve the body first, but process workspace selection before
+		// building the title, actions and panes for this frame.
+		body := ui.Column(c).Grow(1).MinHeight(0)
 		a.statusBar(c, look)
+		body.Children(func() {
+			a.topBar(c, look)
+			ui.Box(c).Height(panelGap).Shrink(0)
+			if a.studioPage == 0 {
+				a.translationWorkspace(c, look)
+			} else {
+				a.productionView(c, look)
+			}
+		})
 	})
 	if paths := surface.DroppedFiles(); len(paths) > 0 {
 		if a.studioPage == 1 && a.store != nil {
@@ -316,7 +324,9 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 	if a.playerCodec != nil {
 		playerFloor = em(c, 324) + insets
 	}
-	listMinimum := min(em(c, 356)+insets, max(em(c, 160)+insets, width-2*panelGap-playerFloor-workflowMinimum))
+	// Leave 96 DIP of readable text after the paired monospaced timecodes,
+	// number, selection gutter, scrollbar and navigation rail.
+	listMinimum := min(em(c, 368)+insets, max(em(c, 160)+insets, width-2*panelGap-playerFloor-workflowMinimum))
 	otherMinimum := listMinimum + workflowMinimum + panelGap
 	playerMinimum := min(em(c, 700)+insets, max(playerFloor, width-panelGap-otherMinimum))
 	keep(&player, width-panelGap, playerMinimum, otherMinimum)
@@ -371,7 +381,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 	// the workspace changes the number of actions on the right.
 	compact := width < em(c, 1280)
 	wide := width >= em(c, 1680)
-	side := em(c, 572)
+	side := em(c, 520)
 	if compact {
 		side = em(c, 354)
 	} else if wide {
@@ -379,8 +389,6 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 		if width >= em(c, 1920) {
 			side = em(c, 860)
 		}
-	} else if width >= em(c, 1500) {
-		side = em(c, 640)
 	}
 	command := func(label, name string) ui.Element {
 		if !wide {
@@ -401,9 +409,6 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			clearReason = busyHint
 		}
 		ui.Row(c).Width(side).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
-			a.workspaceBar(c, look, compact)
-			// Tabs update immediately. Prepare the newly selected desk before
-			// its title, actions and panes read the same frame's state.
 			if a.studioPage != 0 {
 				a.initProduction()
 				if a.studioPage != 3 {
@@ -414,7 +419,6 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 					a.prepareDialogue()
 				}
 			}
-			ui.Box(c).Width(em(c, 8))
 			add := locales.ActionAddFiles()
 			if a.studioPage == 1 && a.store != nil {
 				add = locales.StudioImportMedia()
@@ -461,7 +465,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 				elidedText(c, filepath.Base(path)).FillWidth().TextAlign(ui.Center).FontSize(em(c, 13.5)).FontWeight(600).Tooltip(path)
 			}
 			if metaText != "" && width >= em(c, 820) {
-				ui.Text(c, metaText).FillWidth().MinWidth(0).TextAlign(ui.Center).Font("monospace").FontFeatures("tnum").FontSize(em(c, 11)).TextColor(c.Theme().TextMuted).SingleLine().Tooltip(metaText)
+				ui.Text(c, metaText).FillWidth().MinWidth(0).TextAlign(ui.Center).Font(monoFont).FontFeatures("tnum").FontSize(em(c, 11)).TextColor(c.Theme().TextMuted).SingleLine().Tooltip(metaText)
 			}
 		})
 		ui.Row(c).Width(side).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Gap(em(c, 10)).Children(func() {
@@ -482,7 +486,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 				if !compact && (!wide || width >= em(c, 1920)) && !a.composeInBackground {
 					label := locales.CommandPaletteTitle()
 					labelW, _ := c.MeasureText(0, ui.Span{Text: label, Size: em(c, captionSize)})
-					hotkeyW, _ := c.MeasureText(0, ui.Span{Text: "Ctrl+K", Font: "monospace", Size: em(c, 11)})
+					hotkeyW, _ := c.MeasureText(0, ui.Span{Text: "Ctrl+K", Font: monoFont, Size: em(c, 11)})
 					barW := max(em(c, 168), min(em(c, 228), labelW+hotkeyW+em(c, 58)))
 					searchTrigger := ui.ButtonBase(c).Label(label).
 						Height(em(c, 30)).Width(barW).Padding(0, em(c, 10)).Gap(em(c, 8)).
@@ -496,7 +500,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 					searchTrigger.Children(func() {
 						icon(c, "text-search").Size(em(c, 14), em(c, 14)).TextColor(c.Theme().TextMuted.Alpha(0.72)).Shrink(0)
 						ui.Text(c, label).FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted.Alpha(0.86)).SingleLine().Grow(1).MinWidth(0)
-						ui.Text(c, "Ctrl+K").Font("monospace").FontSize(em(c, 11)).TextColor(c.Theme().TextMuted.Alpha(0.45)).NoWrap().Shrink(0)
+						ui.Text(c, "Ctrl+K").Font(monoFont).FontSize(em(c, 11)).TextColor(c.Theme().TextMuted.Alpha(0.45)).NoWrap().Shrink(0)
 					})
 				} else {
 					toolIcon(c, locales.CommandPaletteTitle(), "text-search").Size(em(c, 30), em(c, 30)).
@@ -529,57 +533,37 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 
 // Both split sizing and the toolbar use this height in the first frame.
 const (
-	toolbarSize   = 48
-	statusBarSize = 24
+	toolbarSize   = 54
+	statusBarSize = 44
 )
 
-func (a *NativeApp) workspaceBar(c *ui.Context, look studio, compact bool) {
-	items := [...]struct{ label, glyph string }{
-		{locales.StudioTranslate(), "languages"},
-		{locales.StudioCut(), "clapperboard"},
-		{locales.StudioVoice(), "audio-lines"},
-		{locales.StudioNodes(), "route"},
-		{locales.StudioDeliver(), "file-down"},
+func (a *NativeApp) workspaceBar(c *ui.Context) {
+	labels := []string{locales.StudioTranslate(), locales.StudioCut(), locales.StudioVoice(), locales.StudioNodes(), locales.StudioDeliver()}
+	props := lobeAction.SegmentedProps{
+		Size:  lobeTheme.Small,
+		Icons: []*ui.SVG{icons["languages"], icons["clapperboard"], icons["audio-lines"], icons["route"], icons["file-down"]},
 	}
-	tabs := ui.TabsBase(c, &a.studioPage, len(items))
-	tabs.List.Gap(em(c, 4)).Shrink(0).AlignItems(ui.Center).Label(locales.StudioWorkspace()).Children(func() {
-		for i, item := range items {
-			tab := tabs.Tab(i).Label(item.label).Height(em(c, 36)).MinWidth(em(c, 40)).PaddingX(em(c, 8)).Radius(em(c, 6)).Center().Gap(em(c, 6)).Cursor(ui.CursorPointer)
-			if compact {
-				tab.Tooltip(item.label)
-			}
-			ink := c.Theme().TextMuted
-			weight := 500
-			if i == a.studioPage {
-				ink = navigationInk(c.Theme())
-				weight = 600
-				tab.Background(look.selected)
-			} else if tab.Hovered() {
-				ink = c.Theme().Text
-				tab.Background(c.Theme().SurfaceHover)
-			}
-			tab.Children(func() {
-				icon(c, item.glyph).Size(em(c, 16), em(c, 16)).TextColor(ink)
-				if !compact {
-					ui.Text(c, item.label).FontSize(em(c, captionSize)).FontWeight(weight).TextColor(ink).SingleLine()
-				}
-			})
-		}
-	}).OnChange(func() {
-		a.production.closeMonitor()
-		if a.production.program != nil {
-			a.production.program.Pause()
-		}
-		a.production.linesNode = ""
-		if a.studioPage == 3 {
-			a.pausePlayback()
-		} else if a.studioPage == 4 {
-			a.previewTargets(a.production.graph.Targets)
-		}
-		if !a.commitEdit(true) {
-			a.studioPage = 0
-		}
+	theme := *c.Theme()
+	theme.FontSize = em(c, captionSize)
+	ui.Themed(c, &theme).Background(ui.Transparent).Shrink(0).Children(func() {
+		lobeAction.Segmented(c, &a.studioPage, labels, props).Label(locales.StudioWorkspace()).OnChange(a.workspaceChanged)
 	})
+}
+
+func (a *NativeApp) workspaceChanged() {
+	a.production.closeMonitor()
+	if a.production.program != nil {
+		a.production.program.Pause()
+	}
+	a.production.linesNode = ""
+	if a.studioPage == 3 {
+		a.pausePlayback()
+	} else if a.studioPage == 4 {
+		a.previewTargets(a.production.graph.Targets)
+	}
+	if !a.commitEdit(true) {
+		a.studioPage = 0
+	}
 }
 
 // Keep the failure reason visible until its operation clears or replaces it.
@@ -587,6 +571,56 @@ func (a *NativeApp) workspaceBar(c *ui.Context, look studio, compact bool) {
 func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 	width, _ := c.Size()
 	compact := width < em(c, 680) || a.lastOutput != "" && width < em(c, 1600)
+	ui.Row(c).Height(em(c, statusBarSize)).Shrink(0).Padding(0, em(c, 14)).Gap(em(c, 12)).AlignItems(ui.Center).Background(look.panel).FontSize(em(c, captionSize)).Label(locales.A11yStatusBar()).Children(func() {
+		left := ui.Column(c).Grow(1).Basis(0).MinWidth(0)
+		a.workspaceBar(c)
+		left.Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() { a.statusMessages(c, compact) })
+			if a.studioPage == 0 {
+				a.moduleTimesView(c, timingRecognition, timingTranslation)
+			}
+		})
+		ui.Column(c).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.End).Children(func() {
+			a.statusActions(c, compact, width)
+			if a.studioPage == 0 {
+				a.moduleTimesView(c, timingMedia, timingCompose)
+			}
+		})
+	})
+}
+
+func (a *NativeApp) statusMessages(c *ui.Context, compact bool) {
+	readingHint := false
+	if !a.showsTranslationProgress() {
+		if load := a.cueReading(a.selected); load.Problem() {
+			label, detail := a.readingLabel(a.activeDocument().Cues[a.selected], load)
+			ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
+				icon(c, "triangle-alert").TextColor(c.Theme().Danger).Label(locales.A11yWarningIcon()).Tooltip(locales.StatusOwnerSubtitle() + detail)
+				if !compact {
+					muted(c, locales.StatusOwnerSubtitle()+label).TextColor(c.Theme().Danger).SingleLine().Shrink(0).Tooltip(locales.StatusOwnerSubtitle() + detail)
+				}
+			})
+			readingHint = true
+		}
+	}
+	if readingHint && (a.errorText != "" || a.status != "") {
+		separator(c).Height(em(c, 16)).AlignSelf(ui.Center)
+	}
+	if a.errorText == "" && a.status == "" {
+		return
+	}
+	message, ink := locales.StatusOwnerStatus()+a.status, c.Theme().TextMuted
+	if a.errorText != "" {
+		message, ink = locales.StatusOwnerError()+a.errorText, c.Theme().Danger
+		icon(c, "triangle-alert").TextColor(ink).Label(locales.A11yWarningIcon()).Tooltip(message)
+	}
+	label := ui.Text(c, message).SingleLine().TextColor(ink).Grow(1).MinWidth(0)
+	if label.Truncated() || strings.ContainsAny(message, "\r\n") {
+		label.Tooltip(message)
+	}
+}
+
+func (a *NativeApp) statusActions(c *ui.Context, compact bool, width float32) {
 	original, optimized := a.subtitleCounts()
 	counts := []string{}
 	if original > 0 {
@@ -599,51 +633,13 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 		}
 		counts = append(counts, label)
 	}
-	ui.Row(c).Height(em(c, statusBarSize)).Shrink(0).Padding(0, em(c, 14)).Gap(em(c, 12)).AlignItems(ui.Center).Background(look.panel).FontSize(em(c, captionSize)).Label(locales.A11yStatusBar()).Children(func() {
-		// Reading warnings and operation results stay on the left. Track counts
-		// have a separate stable slot immediately before the output action.
-		readingHint := false
-		if !a.showsTranslationProgress() {
-			if load := a.cueReading(a.selected); load.Problem() {
-				label, detail := a.readingLabel(a.activeDocument().Cues[a.selected], load)
-				ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
-					icon(c, "triangle-alert").TextColor(c.Theme().Danger).Label(locales.A11yWarningIcon()).Tooltip(locales.StatusOwnerSubtitle() + detail)
-					if !compact {
-						muted(c, locales.StatusOwnerSubtitle()+label).TextColor(c.Theme().Danger).SingleLine().Shrink(0).Tooltip(locales.StatusOwnerSubtitle() + detail)
-					}
-				})
-				readingHint = true
-			}
-		}
-
-		hasStatus := a.errorText != "" || a.status != ""
-		if hasStatus {
-			if readingHint {
-				separator(c).Height(em(c, 16)).AlignSelf(ui.Center)
-			}
-			if a.errorText != "" {
-				ui.Row(c).Grow(1).MinWidth(0).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
-					icon(c, "triangle-alert").TextColor(c.Theme().Danger).Label(locales.A11yWarningIcon())
-					elidedText(c, locales.StatusOwnerError()+a.errorText).TextColor(c.Theme().Danger).Grow(1)
-				})
-			} else {
-				elidedText(c, locales.StatusOwnerStatus()+a.status).TextColor(c.Theme().TextMuted).Grow(1)
-			}
-		} else {
-			ui.Text(c, "").Grow(1)
-		}
-		if a.studioPage == 0 {
-			a.moduleTimesView(c)
-		}
-
+	ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 		activeDownloads := a.activeModelDownloads()
 		hasDownloads := len(activeDownloads) > 0
 		backgroundCompose := a.busy && a.composeRunning && a.composeInBackground && !a.compressRunning && !a.audioExtractRunning
 		canCancel := a.busy && a.cancel != nil && !a.choosingFile && (!a.composeRunning || a.composeInBackground) && !a.recognitionRunning && !a.translationRunning && !backgroundCompose
 		canOpenOutput := a.lastOutput != "" && !a.busy
-		if (readingHint || hasStatus) && (hasDownloads || backgroundCompose || canCancel || canOpenOutput || len(counts) > 0) {
-			separator(c).Height(em(c, 16)).AlignSelf(ui.Center)
-		}
+		compact = compact || hasDownloads && width < em(c, 1920)
 		if hasDownloads {
 			var sumDone, sumTotal int64
 			for _, dl := range activeDownloads {
@@ -658,12 +654,15 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 			if len(activeDownloads) == 1 {
 				label = locales.StatusModelDownloadSingle(activeDownloads[0].label)
 			}
-			dlBtn := ui.ButtonBase(c).MinHeight(em(c, 24)).Height(em(c, 24)).Padding(0, em(c, 8)).Radius(em(c, 6)).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Background(look.panel).Border(1, c.Theme().Border).Cursor(ui.CursorPointer).Label(label).Tooltip(label).OnClick(a.openActiveModelDownload)
+			dlBtn := ui.ButtonBase(c).MinHeight(em(c, 24)).Height(em(c, 24)).Padding(0, em(c, 8)).Radius(em(c, 6)).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Background(studioColors(c).panel).Border(1, c.Theme().Border).Cursor(ui.CursorPointer).Label(label).Tooltip(label).OnClick(a.openActiveModelDownload)
 			if dlBtn.Hovered() {
 				dlBtn.Background(c.Theme().SurfaceHover)
 			}
 			dlBtn.Children(func() {
 				icon(c, "download").TextColor(c.Theme().Accent).Shrink(0)
+				if compact && len(counts) > 0 && (backgroundCompose || canCancel || canOpenOutput) {
+					return
+				}
 				if !compact {
 					elidedText(c, label).FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted).MaxWidth(em(c, 160)).Shrink(0)
 				}
@@ -681,7 +680,11 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 			// fractions retain the native indeterminate bar during preparation/checks.
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
 				muted(c, locales.StatusOwnerTask()).SingleLine().Shrink(0)
-				lobeProgress(c, a.composeProgress.Fraction).Width(em(c, 120)).Shrink(0).Label(locales.A11yComposeProgress()).Tooltip(composeStageLabel(a.composeProgress.Stage))
+				progressWidth := float32(120)
+				if len(counts) > 1 && width < em(c, 1600) {
+					progressWidth = 64
+				}
+				lobeProgress(c, a.composeProgress.Fraction).Width(em(c, progressWidth)).Shrink(0).Label(locales.A11yComposeProgress()).Tooltip(composeStageLabel(a.composeProgress.Stage))
 				if a.composeProgress.Fraction >= 0 {
 					muted(c, locales.Percent(100*a.composeProgress.Fraction)).SingleLine().FontFeatures("tnum").Shrink(0)
 				}

@@ -476,12 +476,12 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 			clock := stamp(pos.Seconds())
 			if width >= em(c, 700) {
 				ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).MinWidth(0).JustifySelf(ui.Start).Children(func() {
-					ui.Text(c, clock).Font("monospace").FontSize(em(c, 20)).FontFeatures("tnum").FontWeight(700).TextColor(t.Text).NoWrap()
-					ui.Text(c, "/").Font("monospace").FontSize(em(c, captionSize)).TextColor(t.TextMuted.Alpha(0.75)).NoWrap()
-					ui.Text(c, stamp(length.Seconds())).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.85)).NoWrap()
+					ui.Text(c, clock).Font(monoFont).FontSize(em(c, 20)).FontFeatures("tnum").FontWeight(700).TextColor(t.Text).NoWrap()
+					ui.Text(c, "/").Font(monoFont).FontSize(em(c, captionSize)).TextColor(t.TextMuted.Alpha(0.75)).NoWrap()
+					ui.Text(c, stamp(length.Seconds())).Font(monoFont).FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.85)).NoWrap()
 				})
 			} else {
-				ui.Text(c, clock).Font("monospace").FontSize(em(c, 15)).FontFeatures("tnum").FontWeight(600).TextColor(t.Text).NoWrap().MinWidth(0).JustifySelf(ui.Start)
+				ui.Text(c, clock).Font(monoFont).FontSize(em(c, 15)).FontFeatures("tnum").FontWeight(600).TextColor(t.Text).NoWrap().MinWidth(0).JustifySelf(ui.Start)
 			}
 			ui.Toolbar(c, func() {
 				// A narrow viewer keeps the frame steps and play; the ends move

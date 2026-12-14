@@ -77,7 +77,16 @@ diff --git a/pkg/action/button.go b/pkg/action/button.go
 diff --git a/pkg/action/segmented.go b/pkg/action/segmented.go
 --- a/pkg/action/segmented.go
 +++ b/pkg/action/segmented.go
-@@ -31,12 +31,12 @@ var segmentPress = ui.Animation{Duration: 120 * time.Millisecond, Ease: motion.E
+@@ -23,6 +23,8 @@ type SegmentedProps struct {
+ 	Size theme.Size
+ 	// Block stretches the track across its parent and shares the width between the items.
+ 	Block bool
++	// Icons optionally precede their corresponding labels.
++	Icons []*ui.SVG
+ }
+ 
+ type segmentedMatch struct{ selected *int }
+@@ -31,12 +33,12 @@ var segmentPress = ui.Animation{Duration: 120 * time.Millisecond, Ease: motion.E
  
  func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps) ui.Element {
  	tk := theme.TokensOf(c)
@@ -93,7 +102,7 @@ diff --git a/pkg/action/segmented.go b/pkg/action/segmented.go
  	}
  
  	indicator := tk.BgElevated
-@@ -52,12 +52,14 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
+@@ -52,12 +54,14 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
  		track.AlignSelf(ui.Stretch)
  	}
  
@@ -111,7 +120,7 @@ diff --git a/pkg/action/segmented.go b/pkg/action/segmented.go
  			if p.Block {
  				seg.Grow(1).Basis(0)
  			}
-@@ -72,7 +74,7 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
+@@ -72,7 +76,11 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
  			seg.TextColor(text).AnimatePose(pose, segmentPress)
  			seg.Children(func() {
  				if i == *selected {
@@ -119,6 +128,10 @@ diff --git a/pkg/action/segmented.go b/pkg/action/segmented.go
 +					ui.Box(c).IgnoreInput(true).Absolute().Top(0).Left(0).Right(0).Bottom(0).
  						Radius(tk.BorderRadius).Background(indicator).ZIndex(-1).Transition(slide)
  				}
++				if i < len(p.Icons) && p.Icons[i] != nil {
++					seg.Gap(6)
++					ui.Icon(c, p.Icons[i]).Size(tk.FontSize+2, tk.FontSize+2).Shrink(0)
++				}
  				ui.Text(c, option).SingleLine()
 diff --git a/pkg/choice/checkbox.go b/pkg/choice/checkbox.go
 --- a/pkg/choice/checkbox.go

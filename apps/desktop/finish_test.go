@@ -63,6 +63,40 @@ func TestRecognitionShowsItsStage(t *testing.T) {
 	}
 }
 
+func TestStatusBarHoverShowsFullTruncatedMessage(t *testing.T) {
+	for _, failure := range []bool{false, true} {
+		a := nativeForTest(t)
+		for _, message := range []string{"Ready", strings.Repeat("Processing subtitle track ", 5) + "end", "File unavailable\nCheck the output folder"} {
+			value := locales.StatusOwnerStatus() + message
+			if failure {
+				a.errorText = message
+				value = locales.StatusOwnerError() + message
+			} else {
+				a.status = message
+			}
+			tt := settled(a.view, minimumWindowWidth, 640)
+			r, ok := tt.Find(value)
+			if !ok {
+				t.Fatal("missing status message", value)
+			}
+			tt.Move(r.X+10, r.Y+r.H/2)
+			tt.Advance(time.Second)
+			copies := 0
+			for _, text := range tt.Texts() {
+				if text == value {
+					copies++
+				}
+			}
+			if copies != 1 && message == "Ready" || copies != 2 && message != "Ready" {
+				t.Errorf("hover failure=%t: %d copies of %q", failure, copies, value)
+			}
+			if failure && len(message) > 100 {
+				captureRedesign(t, tt, "footer-hover")
+			}
+		}
+	}
+}
+
 // Every worker failure keeps its actual reason visible until the operation
 // is retried or resolved; elapsed time and unrelated successes cannot hide it.
 func TestTaskFailuresKeepReasonInStatusBar(t *testing.T) {

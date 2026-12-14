@@ -213,7 +213,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				start, end = a.start, a.end
 			}
 			cell := func(value string) ui.Element {
-				return rowFaint(c, value, chosen).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+				return subtitleMetadata(c, value, chosen).Font(monoFont).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
 			}
 			timestamp := func(seconds float64) {
 				cell(stamp(seconds)).FontWeight(subtitleTimeWeight)
@@ -250,14 +250,14 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 			default:
 				ui.Column(c).Gap(em(c, 4)).Padding(em(c, 12), em(c, 4)).Children(func() {
 					if label := speakerText(cue, a.activeDocument().Speakers); label != "" {
-						rowMuted(c, label, chosen).FontSize(em(c, captionSize)).SingleLine().Tooltip(label)
+						subtitleSecondary(c, label, chosen).FontSize(em(c, captionSize)).SingleLine().Tooltip(label)
 					}
 					if a.subtitleTab == 1 {
 						source := cueDisplayText(cue, 0)
 						if index == a.selected && a.editPending && a.editRebuiltSource {
 							source = a.draft
 						}
-						rowMuted(c, source, chosen).FontSize(em(c, captionSize)).LineHeight(1.5)
+						subtitleSecondary(c, source, chosen).FontSize(em(c, captionSize)).LineHeight(1.5)
 					}
 					ui.Text(c, text).FontSize(em(c, subtitleSize)).LineHeight(1.5)
 					a.subtitleProblemDetail(c, index, chosen)
@@ -406,7 +406,9 @@ func timeColumn(c *ui.Context, title string, maximum ...int64) ui.TableColumn {
 	for _, value := range maximum {
 		longest = max(longest, value)
 	}
-	width, _ := c.MeasureText(0, ui.Span{Text: stamp(float64(longest) / 1000), Features: "tnum"})
+	width, _ := c.MeasureText(0, ui.Span{
+		Text: stamp(float64(longest) / 1000), Font: monoFont, Size: em(c, captionSize), Weight: subtitleTimeWeight, Features: "tnum",
+	})
 	width += 2*c.Theme().Space(2.5) + 4
 	return ui.TableColumn{Title: title, Width: width, MinWidth: width}
 }

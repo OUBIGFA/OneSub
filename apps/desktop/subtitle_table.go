@@ -44,7 +44,6 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 	}
 	contentColumns := len(columns)
 	normal := c.Theme()
-	look := studioColors(c)
 	// Header alignment is independent of body cells; retain their existing
 	// reading alignment and center only the list's non-subtitle headings.
 	state.HeaderCell = func(header ui.Element, col int) {
@@ -53,7 +52,7 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 			header.Justify(ui.Center)
 		}
 	}
-	// Use a clean soft-tinted active row surface without a side accent bar.
+	// Keep native blue and white even while the editor has focus.
 	state.KeepAccent = true
 	// A chosen row is a rounded block inset from everything around it: the
 	// pane's edge, the header divider, the neighbouring rows and the scroll
@@ -61,8 +60,6 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 	state.RoundRows = true
 	state.RowGutter = scrollbarLane(c)
 	state.RowPadY, state.RowGap = em(c, 4), em(c, 2)
-	state.SelectionColor = look.rowSelected
-	state.SelectionTextColor = normal.Text
 	state.CellElement = func(target ui.Element, row, col int) {
 		if len(cellMenu) > 0 {
 			cellMenu[0](row, target)
@@ -111,6 +108,21 @@ func subtitleTableWithEmpty(c *ui.Context, state *ui.ListState, columns []ui.Tab
 		})
 	})
 	return table
+}
+
+// Selected secondary cells inherit the table's white foreground.
+func subtitleSecondary(c *ui.Context, text string, chosen bool) ui.Element {
+	if chosen {
+		return ui.Text(c, text)
+	}
+	return muted(c, text)
+}
+
+func subtitleMetadata(c *ui.Context, text string, chosen bool) ui.Element {
+	if chosen {
+		return ui.Text(c, text)
+	}
+	return rowFaint(c, text, false)
 }
 
 // scrollbarLane is the width a scroll container reserves for its bar: the

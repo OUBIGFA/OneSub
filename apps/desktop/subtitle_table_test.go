@@ -20,7 +20,7 @@ func TestSubtitleNavigationCapsuleSeparatesSelectedRow(t *testing.T) {
 		var panel, rowSelected ui.Color
 		tt := settled(func(c *ui.Context) {
 			look := applyStudioTheme(c)
-			panel, rowSelected = look.panel, look.rowSelected
+			panel, rowSelected = look.panel, c.Theme().Accent
 			ui.Column(c).Fill().Background(panel).Children(func() {
 				subtitleTableWithGuide(c, &a.list, []ui.TableColumn{{Title: "Subtitle"}}, 1, func(int, int) {
 					ui.Text(c, "Selected subtitle").Height(800)
@@ -106,10 +106,10 @@ func TestSubtitleSelectionReachesRightEdge(t *testing.T) {
 				nativeForTest(t)
 				selected := 0
 				state := ui.ListState{Selected: &selected}
-				var accent, rowSelected ui.Color
+				var accent ui.Color
 				tt := ui.NewTester(func(c *ui.Context) {
-					theme, look := studioTheme(c.Theme(), false)
-					accent, rowSelected = theme.Accent, look.rowSelected
+					theme, _ := studioTheme(c.Theme(), false)
+					accent = theme.Accent
 					c.SetTheme(&theme)
 					ui.Column(c).Fill().Children(func() {
 						subtitleTable(c, &state, []ui.TableColumn{{Title: "Subtitle"}}, 3, func(row, col int) {
@@ -143,12 +143,10 @@ func TestSubtitleSelectionReachesRightEdge(t *testing.T) {
 					if lane := pixels.RGBAAt(int(top.X)-int(3*scale), y); lane == left {
 						t.Fatal("selected background runs under the scroll bar or the rail", lane)
 					}
-					if left.R != rowSelected.R || left.G != rowSelected.G || left.B != rowSelected.B {
-						t.Fatal("unfocused subtitle selection lost its studio row tint", left, rowSelected)
+					if left.R != accent.R || left.G != accent.G || left.B != accent.B {
+						t.Fatal("unfocused subtitle selection lost its blue background", left, accent)
 					}
-					if outer := pixels.RGBAAt(1, y); outer.R == rowSelected.R && outer.G == rowSelected.G && outer.B == rowSelected.B {
-						t.Fatal("selected row touches the pane edge", outer)
-					}
+					assertSelectedText(t, tt, dark, fmt.Sprintf("Row %d", index))
 				}
 				captureRedesign(t, tt, fmt.Sprintf("selection-edge-dark%t-%g", dark, scale))
 			})

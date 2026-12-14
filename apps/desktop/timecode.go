@@ -103,11 +103,11 @@ func timecodeField(c *ui.Context, label string, value *float64, step float64, di
 					// Measure the exact text style and own the field's padding. Kit
 					// defaults must not consume the final milliseconds after migration.
 					fontSize, padding := em(c, captionSize+1), em(c, 8)
-					width, _ := c.MeasureText(0, ui.Span{Text: stamp(*value), Font: "monospace", Size: fontSize, Features: "tnum"})
+					width, _ := c.MeasureText(0, ui.Span{Text: stamp(*value), Font: monoFont, Size: fontSize, Features: "tnum"})
 					width = float32(math.Ceil(float64(width + 2*padding + 4)))
 					input = ui.TextInputBase(c, &draft.text).Width(width).MinWidth(width).Shrink(0).
 						MinHeight(em(c, 28)).Padding(em(c, 4), padding).Background(ui.Transparent).Border(0, ui.Transparent).
-						FocusRing(false).Font("monospace").FontSize(fontSize).FontFeatures("tnum").TextColor(t.Text).NoWrap().
+						FocusRing(false).Font(monoFont).FontSize(fontSize).FontFeatures("tnum").TextColor(t.Text).NoWrap().
 						Disabled(disabled).LabelledBy(lbl)
 					input.OnTextKey(func(k ui.TextKey) bool {
 						if disabled || k.Mods != 0 || (k.Key != ui.KeyUp && k.Key != ui.KeyDown) {

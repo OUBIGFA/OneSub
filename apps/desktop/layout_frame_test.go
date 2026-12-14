@@ -31,6 +31,7 @@ func TestWorkspaceTabsAndWindowTitle(t *testing.T) {
 			a.snapshot.Manifest.SubtitlePath = filename
 			for _, width := range []int{900, 1360, 1700, 1920} {
 				tt.SetSize(width, 820)
+				tt.SetDark(width == 1700)
 				for page, name := range labels {
 					a.status = strings.Repeat("Rendering ", page*8)
 					if page > 0 {
@@ -38,8 +39,9 @@ func TestWorkspaceTabsAndWindowTitle(t *testing.T) {
 					}
 					tt.Frame()
 					bar, ok := tt.Find(locales.StudioWorkspace())
-					if !ok || bar.X > 14 || bar.Y+bar.H > toolbarSize {
-						t.Fatalf("workspace switcher is not at the top left: width=%d bar=%v", width, bar)
+					footer, _ := tt.Find(locales.A11yStatusBar())
+					if !ok || bar.Y < footer.Y || bar.Y+bar.H > footer.Y+footer.H+1 || bar.X*2+bar.W < float32(width)-1 || bar.X*2+bar.W > float32(width)+1 {
+						t.Fatalf("workspace switcher is not centered in the footer: width=%d bar=%v footer=%v", width, bar, footer)
 					}
 					title, found := tt.Find(filename)
 					clear, _ := tt.Find(locales.ActionClearWorkbench())
@@ -58,14 +60,17 @@ func TestWorkspaceTabsAndWindowTitle(t *testing.T) {
 					}
 					var tabs []ui.Rect
 					for _, node := range tt.AccessAll() {
-						if node.Role == ui.RoleTab && node.Bounds.Y >= bar.Y && node.Bounds.Y < bar.Y+bar.H {
+						if node.Role == ui.RoleRadio && node.Bounds.Y >= bar.Y && node.Bounds.Y < bar.Y+bar.H {
+							if !tt.HasText(node.Name) || node.Bounds.X < bar.X || node.Bounds.X+node.Bounds.W > bar.X+bar.W {
+								t.Fatalf("missing or clipped workspace label %q: %v", node.Name, node.Bounds)
+							}
 							tabs = append(tabs, node.Bounds)
 						}
 					}
-					if len(tabs) != len(labels) || tabs[0].X != bar.X || tabs[2].H < 28 {
-						t.Fatalf("expected five left-aligned workspace tabs: %v", tabs)
+					if len(tabs) != len(labels) || tabs[2].H < 26 || tabs[2].H >= 32 {
+						t.Fatalf("expected five workspace segments: %v", tabs)
 					}
-					if width == 1360 || width == 1700 && page == 1 {
+					if width == 1360 || width == 1700 && a.studioPage <= 1 {
 						captureRedesign(t, tt, fmt.Sprintf("bar-%s-%d-%d", lang, width, a.studioPage))
 					}
 					r := tabs[page]

@@ -404,7 +404,7 @@ func (a *NativeApp) outputControls(c *ui.Context, opts []option) {
 func stepBadge(c *ui.Context, n int) ui.Element {
 	look := studioColors(c)
 	return ui.Box(c).Size(em(c, 20), em(c, 20)).Radius(em(c, 10)).Center().Background(look.selected).Shrink(0).Children(func() {
-		ui.Text(c, strconv.Itoa(n)).Font("monospace").FontSize(em(c, 11)).FontWeight(700).TextColor(navigationInk(c.Theme()))
+		ui.Text(c, strconv.Itoa(n)).Font(monoFont).FontSize(em(c, 11)).FontWeight(700).TextColor(navigationInk(c.Theme()))
 	})
 }
 
@@ -690,8 +690,8 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 			}
 			row.Children(func() {
 				ui.Row(c).Wrap().Gap(em(c, 8)).AlignItems(ui.Center).MinHeight(em(c, 22)).Children(func() {
-					ui.Text(c, fmt.Sprintf("%02d", i+1)).Font("monospace").FontFeatures("tnum").FontSize(em(c, captionSize)).FontWeight(600).TextColor(t.TextMuted)
-					rowFaint(c, timeline.Clock(time.Duration(line.StartMs)*time.Millisecond)+"  –  "+timeline.Clock(time.Duration(line.EndMs)*time.Millisecond), chosen).Font("monospace").FontFeatures("tnum").FontSize(em(c, captionSize))
+					ui.Text(c, fmt.Sprintf("%02d", i+1)).Font(monoFont).FontFeatures("tnum").FontSize(em(c, captionSize)).FontWeight(600).TextColor(t.TextMuted)
+					rowFaint(c, timeline.Clock(time.Duration(line.StartMs)*time.Millisecond)+"  –  "+timeline.Clock(time.Duration(line.EndMs)*time.Millisecond), chosen).Font(monoFont).FontFeatures("tnum").FontSize(em(c, captionSize))
 					if speaker != "" {
 						metaPill(c, speaker, pillViolet)
 					}
@@ -1199,7 +1199,7 @@ func (a *NativeApp) graphView(c *ui.Context, w, h float32) {
 		// own controls.
 		floatingBar(c).Absolute().Left(em(c, 14)).Bottom(em(c, 14)).Children(func() {
 			toolIcon(c, locales.StudioZoomOut(), "zoom-out").Size(em(c, 30), em(c, 30)).Tooltip(tooltipWithShortcut(locales.StudioZoomOut(), "Ctrl+−")).OnClick(func() { p.canvas.ZoomBy(1 / 1.25) })
-			ui.Text(c, fmt.Sprintf("%.0f%%", 100*p.canvas.Zoom())).Font("monospace").FontFeatures("tnum").FontSize(em(c, captionSize)).TextColor(t.TextMuted).Width(em(c, 44)).TextAlign(ui.Center)
+			ui.Text(c, fmt.Sprintf("%.0f%%", 100*p.canvas.Zoom())).Font(monoFont).FontFeatures("tnum").FontSize(em(c, captionSize)).TextColor(t.TextMuted).Width(em(c, 44)).TextAlign(ui.Center)
 			toolIcon(c, locales.StudioZoomIn(), "zoom-in").Size(em(c, 30), em(c, 30)).Tooltip(tooltipWithShortcut(locales.StudioZoomIn(), "Ctrl+=")).OnClick(func() { p.canvas.ZoomBy(1.25) })
 			ui.Box(c).Width(1).Height(em(c, 18)).Background(look.hairline)
 			toolIcon(c, locales.StudioFit(), "maximize").Size(em(c, 30), em(c, 30)).OnClick(func() { p.fitted = false })

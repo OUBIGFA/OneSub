@@ -9,33 +9,27 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Look at the rendered glyphs on the soft studio row selection surface and
-// confirm each column paints clear contrast against the row background.
+// Check both the blue backing and white glyphs, including secondary columns.
 func assertSelectedText(t *testing.T, tt *ui.Tester, dark bool, labels ...string) {
 	t.Helper()
-	rowBg := ui.Hex("#EAF2FF")
-	if dark {
-		rowBg = ui.Hex("#1C2940")
-	}
+	rowBg := ui.LightTheme().Accent
 	for _, label := range labels {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Errorf("selected text is missing: %q", label)
 			continue
 		}
-		ink := 0
+		var ink, blue bool
 		pixels := tt.Image()
 		for y := int(r.Y); y < int(r.Y+r.H); y++ {
 			for x := int(r.X); x < int(r.X+r.W); x++ {
 				p := pixels.RGBAAt(x, y)
-				dr, dg, db := int(p.R)-int(rowBg.R), int(p.G)-int(rowBg.G), int(p.B)-int(rowBg.B)
-				if dr*dr+dg*dg+db*db > 2500 {
-					ink++
-				}
+				blue = blue || p.R == rowBg.R && p.G == rowBg.G && p.B == rowBg.B
+				ink = ink || p.R >= 210 && p.G >= 220 && p.B >= 240
 			}
 		}
-		if ink == 0 {
-			t.Errorf("selected text lost readable foreground on row selection: dark=%t %q", dark, label)
+		if !ink || !blue {
+			t.Errorf("selected row dark=%t %q: white ink=%t blue background=%t", dark, label, ink, blue)
 		}
 	}
 }

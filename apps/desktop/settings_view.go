@@ -341,7 +341,7 @@ func (a *NativeApp) mcpSettingsView(c *ui.Context) {
 				})
 			})
 			ui.Column(c).Padding(em(c, 14), em(c, 18)).Background(studioColors(c).stage).Radius(em(c, 6)).Children(func() {
-				ui.Text(c, config).Font("monospace").Selectable().Label(locales.A11yMcpConfig())
+				ui.Text(c, config).Font(monoFont).Selectable().Label(locales.A11yMcpConfig())
 			})
 		})
 	})
@@ -840,7 +840,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 					return ui.Row(c).MinWidth(0).MinHeight(em(c, 40)).Gap(em(c, 8)).Padding(em(c, 4), em(c, 4), em(c, 4), em(c, 12)).
 						Radius(em(c, 8)).Background(look.well).AlignItems(ui.Center).Role(ui.RoleGroup).Label(locales.A11yModelFolder()).Children(func() {
 						icon(c, "folder").TextColor(t.TextMuted).Shrink(0)
-						elidedText(c, path).Font("monospace").FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
+						elidedText(c, path).Font(monoFont).FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
 						lobeButton(c, locales.ModelChooseFolder()).MinHeight(em(c, 30)).Height(em(c, 30)).Padding(0, em(c, 12)).Label(locales.A11yModelChooseFolder()).Shrink(0).Disabled(a.busy || modelActive).OnClick(func() { a.pickModelDir(model) })
 					})
 				})
@@ -851,7 +851,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 							ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 								ui.Text(c, modelStageLabel(dl.stage)).FontSize(em(c, captionSize)).FontWeight(500).Shrink(0)
 								if dl.file != "" {
-									elidedText(c, dl.file).Font("monospace").FontSize(em(c, captionSize)).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+									elidedText(c, dl.file).Font(monoFont).FontSize(em(c, captionSize)).TextColor(t.TextMuted).Grow(1).MinWidth(0)
 								} else {
 									ui.Spacer(c)
 								}
@@ -914,7 +914,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 												statusTone = pillWarning
 											}
 										}
-										elidedText(c, file.Name).Font("monospace").FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
+										elidedText(c, file.Name).Font(monoFont).FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
 										muted(c, formatModelSize(file.Size)).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
 										metaPill(c, statusText, statusTone)
 									})

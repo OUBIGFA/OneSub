@@ -80,6 +80,9 @@ func main() {
 		}
 		icons[strings.TrimSuffix(name.Name(), ".svg")] = ui.MustParseSVG(raw)
 	}
+	if err = registerFonts(); err != nil {
+		log.Fatal(err)
+	}
 	resources, err := mygo.App.Path(mygo.PathResources)
 	if err != nil {
 		log.Fatal(err)

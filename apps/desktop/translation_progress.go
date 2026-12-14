@@ -570,7 +570,7 @@ func (a *NativeApp) translationStreamingTable(c *ui.Context, width float32, l *t
 		row = rows[row]
 		cue := l.units[row]
 		cell := func(value string) ui.Element {
-			return rowFaint(c, value, chosen).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+			return subtitleMetadata(c, value, chosen).Font(monoFont).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
 		}
 		switch col {
 		case 0:
@@ -580,9 +580,9 @@ func (a *NativeApp) translationStreamingTable(c *ui.Context, width float32, l *t
 		case 2:
 			ui.Column(c).Gap(em(c, 4)).Padding(em(c, 8), em(c, 4)).Children(func() {
 				if label := speakerText(cue, speakers); label != "" {
-					rowMuted(c, label, chosen).FontSize(em(c, captionSize)).SingleLine().Tooltip(label)
+					subtitleSecondary(c, label, chosen).FontSize(em(c, captionSize)).SingleLine().Tooltip(label)
 				}
-				rowMuted(c, subtitle.SourceText(cue), chosen).FontSize(em(c, bodySize)).LineHeight(1.5)
+				subtitleSecondary(c, subtitle.SourceText(cue), chosen).FontSize(em(c, bodySize)).LineHeight(1.5)
 			})
 		default:
 			ui.Column(c).Gap(em(c, 4)).Padding(em(c, 8), em(c, 4)).Children(func() {
@@ -593,7 +593,7 @@ func (a *NativeApp) translationStreamingTable(c *ui.Context, width float32, l *t
 					}
 					ui.Text(c, text).FontSize(em(c, bodySize)).LineHeight(1.5)
 				} else if l.texts[row] != "" {
-					rowMuted(c, l.texts[row], chosen).FontSize(em(c, bodySize)).LineHeight(1.5)
+					subtitleSecondary(c, l.texts[row], chosen).FontSize(em(c, bodySize)).LineHeight(1.5)
 				}
 				a.subtitleProblemDetail(c, row, chosen)
 			})

@@ -622,7 +622,7 @@ func (a *NativeApp) binCard(c *ui.Context, look studio, id string, m *studioAsse
 			ui.Column(c).Fill().Center().Children(func() { icon(c, glyph).TextColor(ui.RGB(160, 164, 176)) })
 		}
 		if m.length > 0 {
-			ui.Text(c, timeline.Clock(time.Duration(m.length)*time.Millisecond)).Font("monospace").FontSize(em(c, 11)).FontFeatures("tnum").TextColor(ui.Hex("#F0F2F5")).
+			ui.Text(c, timeline.Clock(time.Duration(m.length)*time.Millisecond)).Font(monoFont).FontSize(em(c, 11)).FontFeatures("tnum").TextColor(ui.Hex("#F0F2F5")).
 				Background(ui.Hex("#0B0D12").Alpha(.82)).Padding(em(c, 2), em(c, 6)).Radius(em(c, 4)).Absolute().Right(em(c, 6)).Bottom(em(c, 6))
 		}
 	}).Drag(binItem{id})
@@ -650,7 +650,7 @@ func (a *NativeApp) binCard(c *ui.Context, look studio, id string, m *studioAsse
 func inspectorRow(c *ui.Context, label, value string) {
 	ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).MinHeight(em(c, 26)).Children(func() {
 		muted(c, label).Grow(1).MinWidth(0)
-		ui.Text(c, value).Font("monospace").FontFeatures("tnum").Shrink(0)
+		ui.Text(c, value).Font(monoFont).FontFeatures("tnum").Shrink(0)
 	})
 }
 
@@ -766,7 +766,7 @@ func (p *productionState) strip(c *ui.Context, cl timeline.Clip, w, h float32) {
 			ui.Row(c).Absolute().Top(em(c, 3)).Left(em(c, 7)).Right(em(c, 7)).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, cl.Name).FontSize(em(c, 11)).FontWeight(600).TextColor(ui.Hex("#FFFFFF")).SingleLine().MinWidth(0).Grow(1)
 				if w >= em(c, 120) {
-					ui.Text(c, timeline.Clock(cl.Length)).Font("monospace").FontSize(em(c, 10)).FontFeatures("tnum").
+					ui.Text(c, timeline.Clock(cl.Length)).Font(monoFont).FontSize(em(c, 10)).FontFeatures("tnum").
 						TextColor(ui.RGB(255, 255, 255).Alpha(0.75)).SingleLine().Shrink(0)
 				}
 			})

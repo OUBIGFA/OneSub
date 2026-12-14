@@ -517,7 +517,7 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 						muted(c, meta).FontSize(em(c, captionSize)).SingleLine()
 					})
 					if cmd.Hotkey != "" {
-						ui.Text(c, formatPaletteHotkey(cmd.Hotkey)).Font("monospace").FontSize(em(c, 12)).TextColor(t.TextMuted.Alpha(0.75)).NoWrap().Shrink(0)
+						ui.Text(c, formatPaletteHotkey(cmd.Hotkey)).Font(monoFont).FontSize(em(c, 12)).TextColor(t.TextMuted.Alpha(0.75)).NoWrap().Shrink(0)
 					}
 				}).OnClick(func() { a.runPaletteCommand(cmd) })
 			}).Fill().Padding(0, scrollbarLane(c), 0, 0).Label(locales.CommandPaletteTitle())

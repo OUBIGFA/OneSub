@@ -89,7 +89,7 @@ try {
         $env:MYGO_UPDATER_PRIVATE_KEY = $null
         Pop-Location
     }
-    $out=Join-Path $root 'build/output/release'
+    $out=Join-Path $root 'dist/release'
     & git diff --quiet
     if ($LASTEXITCODE -ne 0) { throw 'Release source changed during the build' }
     $currentTree = (& git write-tree).Trim()

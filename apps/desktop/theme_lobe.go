@@ -15,7 +15,7 @@ func studioTheme(base *ui.Theme, highContrast bool) (ui.Theme, studio) {
 		tokens = lobeTheme.Dark()
 	}
 	t := *tokens.Theme()
-	t.Font, t.FontSize = base.Font, bodySize*base.FontSize/14
+	t.Font, t.FontSize = uiFont, bodySize*base.FontSize/14
 	t.Radius = 8
 	blue := ui.LightTheme()
 	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = blue.Accent, blue.AccentHover, blue.AccentPressed, blue.AccentText

@@ -60,6 +60,7 @@ if ($CoreOnly) {
             # test with a similar prefix. The design checks use software rendering only.
             $applicationTests = @(
                 'BusinessPackagesDoNotImportViews', 'VideoEncodingChoices',
+                'SpeechRegionsKeepPartiallyConfirmedDialogue', 'SpeechRegionsConfirmUnpaddedCandidatesBeforeJoining',
                 'NativePlayerBuildExcludesWebView', 'NativePlayerControlsAndSubtitleSeek', 'NativePlayerRendersOpaqueVideoAndSubtitleLayer',
                 'PlayerCodecDetection', 'PlayerCodecRecovery', 'PlayerCodecWorkbench',
                 'NativePlayerOpensAndSeeksH264File', 'NativePlayerUsesDisplayAspect', 'PlayerKeepsNativeViewport',
@@ -89,6 +90,7 @@ if ($CoreOnly) {
                 'ElapsedTimeUsesReadableUnits', 'TaskTimingExcludesPausedAndFinishedWait',
                 'FinishTaskFreezesPreviousModuleBeforeStartingNext',
                 'TaskFailuresKeepReasonInStatusBar', 'SuccessfulRetryClearsOnlyItsError', 'WorkspaceTabsAndWindowTitle',
+                'StatusBarHoverShowsFullTruncatedMessage', 'ModuleTimesFitBothLanguagesAtEveryScale',
                 'TranslationJournalRestoresCompletedAndDraftTextWithoutKeys',
                 'SubtitleIssueFilterUsesInterruptedLiveRows', 'SenseGroupStreamingAndPlainProgressStates', 'SenseGroupPreTableProgressStates',
                 'CompactWorkbenchKeepsSubtitlesReadable', 'UpdatedPaneOrderAndRatio', 'StudioTimelineZoom',
@@ -100,7 +102,7 @@ if ($CoreOnly) {
                 'PlainTranslationTrackIsNotLabeledOptimized',
                 'TranslationRestartAction', 'FreshTranslationUsesCurrentModelAndSource',
                 'PlainTranslationCountUsesActualTimeline', 'StatusBarCountsActualTracksAndSurvivesTasks',
-                'StatusBarCountsFitBeforeOutputInBothThemes', 'UsedModuleTimesAndCountsShareOneFooterRow',
+                'StatusBarCountsFitBeforeOutputInBothThemes', 'UsedModuleTimesAndCountsFlankWorkspaceTabs',
                 'InstallerReleaseDetectsPublishedVersionWithoutSignedArchive',
                 'InstallerReleaseComparesProductVersionsNumerically',
                 'InstallerReleaseDoesNotOfferUnpublishedOrUnrelatedDownloads',

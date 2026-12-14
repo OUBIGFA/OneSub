@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -114,6 +115,34 @@ func TestSpeechRegionsConfirmUnpaddedCandidatesBeforeJoining(t *testing.T) {
 	want := []speechRegion{{StartMs: 0, EndMs: 5550}, {StartMs: 5750, EndMs: 8250}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("confirmation lost speech or rejoined a rejected candidate: %+v, %v", got, err)
+	}
+}
+
+func TestSpeechRegionsKeepPartiallyConfirmedDialogue(t *testing.T) {
+	vad := []byte(`{"dur":10,"timestamps":[[1,2.16],[2.21,5.4],[5.73,8]],"sample_rate_in":16000,"sample_rate_model":16000}`)
+	for _, tc := range []struct {
+		name, speech string
+		want         []speechRegion
+	}{
+		{"weak phrase ending", `[[1,2.15],[2.23,3.78],[5.75,8]]`, []speechRegion{{750, 8250}}},
+		{"weak phrase onset", `[[1,2.15],[4,5.38],[5.75,8]]`, []speechRegion{{750, 8250}}},
+		{"isolated singing", `[[2.23,3.78]]`, nil},
+		{"scattered peaks", `[[1,2.15],[2.3,3],[4,4.7],[5.75,8]]`, []speechRegion{{750, 2410}, {5480, 8250}}},
+		{"mostly non-speech", `[[1,2.15],[2.3,3.31],[5.75,8]]`, []speechRegion{{750, 2410}, {5480, 8250}}},
+	} {
+		aed := []byte(`{"dur":10,"event2timestamps":{"speech":` + tc.speech + `,"singing":[[3.5,5.3]]}}`)
+		got, err := speechRegions(vad, aed, 120000)
+		if err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("%s: regions = %+v, %v; want %+v", tc.name, got, err, tc.want)
+		}
+	}
+	// A weak phrase cannot vouch for the next one, and a long pause
+	// breaks the dialogue even with strong candidates on either side.
+	vad = []byte(`{"dur":18,"timestamps":[[0,1],[1.1,4.1],[4.2,7.2],[7.3,8],[9.5,12.5],[13,14]],"sample_rate_in":16000,"sample_rate_model":16000}`)
+	aed := []byte(`{"dur":18,"event2timestamps":{"speech":[[0,1],[1.1,2.4],[4.2,5.5],[7.3,8],[9.5,10.8],[13,14]]}}`)
+	want := []speechRegion{{0, 1250}, {7050, 8250}, {12750, 14250}}
+	if got, err := speechRegions(vad, aed, 0); err != nil || !slices.Equal(got, want) {
+		t.Errorf("extended across weak speech or long pause: %+v, %v", got, err)
 	}
 }
 
@@ -227,6 +256,10 @@ func TestDetectSpeechKeepsSpokenRepetitionWithMusicIntegration(t *testing.T) {
 		t.Skip("Run build/test.ps1 to test the bundled AED and FFmpeg")
 	}
 	wav := filepath.Join(t.TempDir(), "spoken-repetition.wav")
+	// Only fixture synthesis requires libflite, not the shipped media runtime.
+	if generator := os.Getenv("ONESUB_FLITE_FFMPEG"); generator != "" {
+		ffmpeg = generator
+	}
 	args := []string{"-v", "error", "-f", "lavfi", "-i", "flite=text='Oh, oh, oh, oh. This is spoken dialogue with background music.':voice=slt",
 		"-f", "lavfi", "-i", "aevalsrc=0.04*sin(2*PI*220*t)+0.03*sin(2*PI*330*t)+0.02*sin(2*PI*440*t):s=16000",
 		"-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[out]", "-map", "[out]", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav}

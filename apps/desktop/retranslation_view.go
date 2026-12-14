@@ -553,8 +553,8 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 						ui.Themed(c, t).Background(ui.Transparent).Children(func() {
 							ui.Grid(c).ColumnTracks(tracks...).GapX(em(c, 20)).Padding(em(c, 12), em(c, 14)).AlignItems(ui.Start).Children(func() {
 								ui.Column(c).Gap(em(c, 2)).Children(func() {
-									ui.Text(c, fmt.Sprint(row.cue.Position+1)).Font("monospace").FontFeatures("tnum").FontSize(em(c, captionSize)).FontWeight(600).TextColor(t.TextMuted)
-									rowFaint(c, stamp(float64(row.cue.StartMs)/1000), chosen).Font("monospace").FontWeight(subtitleTimeWeight).FontFeatures("tnum").FontSize(em(c, captionSize)).NoWrap()
+									ui.Text(c, fmt.Sprint(row.cue.Position+1)).Font(monoFont).FontFeatures("tnum").FontSize(em(c, captionSize)).FontWeight(600).TextColor(t.TextMuted)
+									rowFaint(c, stamp(float64(row.cue.StartMs)/1000), chosen).Font(monoFont).FontWeight(subtitleTimeWeight).FontFeatures("tnum").FontSize(em(c, captionSize)).NoWrap()
 								})
 								ui.Text(c, subtitle.SourceText(row.cue)).FontSize(em(c, bodySize)).LineHeight(1.5).MinWidth(0)
 								if existing := cueDisplayText(row.cue, 1); existing != "" {

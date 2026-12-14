@@ -25,8 +25,8 @@ type recognitionRegionInput struct {
 }
 
 // speechRegions confirms the pinned FireRedVAD's candidate speech with AED.
-// VAD also accepts singing and speech-like music. Require AED speech in at
-// least half of each unpadded VAD candidate before joining or adding context.
+// VAD also accepts singing and speech-like music. Require majority speech
+// before padding, except for sustained speech between confirmed phrases.
 // Keeping confirmed VAD boundaries preserves weak word onsets which AED may
 // label as singing. AED labels are independent, so background music cannot
 // overrule speech. See the upstream pipeline_vad_aed example and port notes.
@@ -76,17 +76,32 @@ func speechRegions(vadData, aedData []byte, maxMs int64) ([]speechRegion, error)
 			previousEnd = pair[1]
 		}
 	}
-	regions := []speechRegion{}
-	confirmed, firstEvent, mayJoin := aed.Events.Speech, 0, true
-	for _, pair := range vad.Timestamps {
+	const pauseMs = 1000
+	confirmed, firstEvent := aed.Events.Speech, 0
+	strong := make([]bool, len(vad.Timestamps))
+	partial := make([]bool, len(vad.Timestamps))
+	for i, pair := range vad.Timestamps {
 		for firstEvent < len(confirmed) && confirmed[firstEvent][1] <= pair[0] {
 			firstEvent++
 		}
-		overlap := float64(0)
+		var overlap, longest float64
 		for j := firstEvent; j < len(confirmed) && confirmed[j][0] < pair[1]; j++ {
-			overlap += max(0, min(pair[1], confirmed[j][1])-max(pair[0], confirmed[j][0]))
+			span := min(pair[1], confirmed[j][1]) - max(pair[0], confirmed[j][0])
+			overlap += span
+			longest = max(longest, span)
 		}
-		if overlap*2 < pair[1]-pair[0] {
+		strong[i] = overlap*2 >= pair[1]-pair[0]
+		partial[i] = math.Round(longest*1000) >= 1000 && longest*3 >= pair[1]-pair[0]
+	}
+	regions := []speechRegion{}
+	mayJoin := true
+	for i, pair := range vad.Timestamps {
+		// AED can mistake a phrase ending for singing. Rescue only one
+		// sustained phrase, never a chain of weak or isolated candidates.
+		bridge := partial[i] && i > 0 && i+1 < len(strong) && strong[i-1] && strong[i+1] &&
+			math.Round((pair[0]-vad.Timestamps[i-1][1])*1000) <= pauseMs &&
+			math.Round((vad.Timestamps[i+1][0]-pair[1])*1000) <= pauseMs
+		if !strong[i] && !bridge {
 			// Do not reintroduce a rejected event by joining its neighbours.
 			mayJoin = false
 			continue
@@ -94,7 +109,7 @@ func speechRegions(vadData, aedData []byte, maxMs int64) ([]speechRegion, error)
 		region := speechRegion{StartMs: int64(math.Round(pair[0] * 1000)), EndMs: int64(math.Round(pair[1] * 1000))}
 		join := mayJoin
 		mayJoin = true
-		if n := len(regions); join && n > 0 && region.StartMs-regions[n-1].EndMs <= 1000 && (maxMs <= 0 || region.EndMs-regions[n-1].StartMs <= maxMs) {
+		if n := len(regions); join && n > 0 && region.StartMs-regions[n-1].EndMs <= pauseMs && (maxMs <= 0 || region.EndMs-regions[n-1].StartMs <= maxMs) {
 			regions[n-1].EndMs = region.EndMs
 			continue
 		}

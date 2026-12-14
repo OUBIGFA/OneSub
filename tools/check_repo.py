@@ -23,6 +23,14 @@ APPROVED_BINARY = {
     "assets/readme/workbench-original.webp": "3f7af3e2afbea1eca5bf054494d985e61499c1156f70eaab8d572c918df9b477",
     "assets/readme/workbench-translated.webp": "c213214f6450f7c3b7699c01bea0bface8a69329669ffbe8b9dc2b9587c5006a",
     "assets/readme/sense-group-comparison.webp": "888ae9027302ac0714cb24ba07f1f03ce5226646cbac63b16470066cb7135fab",
+    "apps/desktop/fonts/GoogleSansCode-Proportional-Regular.ttf": "a6f957efc4fedf08a002a91cc832325917aff40282c1f19939e076bc77ce92a9",
+    "apps/desktop/fonts/GoogleSansCode-Proportional-Medium.ttf": "42ed1625fc573a44aac68710a7cf425cea09d56813ec2403faafed7ce06f373a",
+    "apps/desktop/fonts/GoogleSansCode-Proportional-SemiBold.ttf": "516e0f8a9a886c773f7b300763bd1f28aef18b074b0fd46e251bfc7661324544",
+    "apps/desktop/fonts/GoogleSansCode-Proportional-Bold.ttf": "fbd8dfd547b85571278ba824ce6dbefe318bba78d91aca8f81b02b8d4949b4c4",
+    "apps/desktop/fonts/GoogleSansCode-Mono-Regular.ttf": "cad6b1598275b60dfbbe80e9d8296ab5cec72cb2ec53d8f6f031e280f85355a9",
+    "apps/desktop/fonts/GoogleSansCode-Mono-Medium.ttf": "4ada510e97edad5659d1e0641942b174b37640ed64b6db676316156b19a6e115",
+    "apps/desktop/fonts/GoogleSansCode-Mono-SemiBold.ttf": "1f7156b1cfd584e77defad3f9a333e2414c618e112307f1f9398ef1ef946f297",
+    "apps/desktop/fonts/GoogleSansCode-Mono-Bold.ttf": "04d973a5bcb36c443a1237a5768e25b211a2fc6b2aa76cf03590dc09f715cea8",
 }
 CREDENTIAL = re.compile(
     r"(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,}"

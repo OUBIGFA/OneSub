@@ -34,7 +34,7 @@ This runs the repository checks and business-package unit tests in
 `build/test.ps1` (the latter use `-CoreOnly`), the worker regressions
 (`-WorkersOnly`), builds
 the installer with MyGo and writes the fixed
-local artifacts in `build/output/release/`:
+local artifacts in `dist/release/`:
 
 - `OneSub-<version>-Setup.exe` and its `.sha256`
 - `onesub-<version>-windows-amd64.tar.gz` and its `.sha256`
@@ -43,7 +43,7 @@ local artifacts in `build/output/release/`:
   Syft cataloger from the actual package and verified production declarations.
 
 Each run keeps only the current product version's `OneSub-<version>-Setup.exe`
-and its `.sha256` in `build/output/release/`; a differently version-named
+and its `.sha256` in `dist/release/`; a differently version-named
 installer left from an earlier build is moved to the Recycle Bin after the new
 installer and checksum are ready. Other release materials remain local.
 

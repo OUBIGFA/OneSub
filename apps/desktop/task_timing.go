@@ -111,20 +111,18 @@ func elapsedLabel(elapsed time.Duration) string {
 	return locales.TimingSeconds(float64(seconds))
 }
 
-// One native row keeps module receipts beside the status, counts and output.
-// Each complete label retains its natural width; only transient status flexes.
-func (a *NativeApp) moduleTimesView(c *ui.Context) {
+// Keep each pair below its side of the footer, clear of the workspace tabs.
+func (a *NativeApp) moduleTimesView(c *ui.Context, first, last taskModule) {
 	ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Shrink(0).Children(func() {
-		for module := timingRecognition; module < timingCount; module++ {
+		for module := first; module <= last; module++ {
 			clock := a.taskTimes[module]
-			// Subtitle edits retain their task clock without a persistent receipt.
-			if clock == nil || module == timingSubtitle {
+			if clock == nil {
 				continue
 			}
 			muted(c, moduleLabel(module)+" "+elapsedLabel(clock.duration(c.Now()))).FontFeatures("tnum").FontSize(em(c, captionSize)).SingleLine().Shrink(0)
+			if clock == a.activeTaskTiming {
+				c.After(100 * time.Millisecond)
+			}
 		}
 	})
-	if a.activeTaskTiming != nil {
-		c.After(100 * time.Millisecond)
-	}
 }

@@ -92,10 +92,10 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 			if a.playbackAvailable() {
 				posColor = t.Text
 			}
-			ui.Text(c, stamp(a.position)).Font("monospace").FontSize(em(c, 17)).FontFeatures("tnum").FontWeight(700).TextColor(posColor).NoWrap().Shrink(0)
+			ui.Text(c, stamp(a.position)).Font(monoFont).FontSize(em(c, 17)).FontFeatures("tnum").FontWeight(700).TextColor(posColor).NoWrap().Shrink(0)
 			value := a.position
 			lobeSlider(c, &value, 0, math.Max(a.duration, .001)).Grow(1).MinWidth(0).Label(locales.PlayerPosition()).Disabled(disabled).OnChange(func() { a.seekPlayback(value) })
-			ui.Text(c, stamp(a.duration)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.85)).NoWrap().Shrink(0)
+			ui.Text(c, stamp(a.duration)).Font(monoFont).FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.85)).NoWrap().Shrink(0)
 		})
 		compact := width < em(c, 640)
 		commands := ui.Grid(c).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Gap(em(c, 8)).AlignItems(ui.Center)

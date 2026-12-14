@@ -102,8 +102,7 @@ func TestStatusBarCountsFitBeforeOutputInBothThemes(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			for _, dark := range []bool{false, true} {
-				// Timings, both counts and output share one row at the supported
-				// workbench minimum; the retired stacked 320-DIP footer is not used.
+				// Both counts and output stay to the right of the workspace selector.
 				for _, width := range []int{1360, 1600, 2200} {
 					for _, scale := range []float32{1, 1.5, 2} {
 						t.Run(fmt.Sprintf("%s/dark%t/%d/%g", language, dark, width, scale), func(t *testing.T) {
@@ -111,7 +110,7 @@ func TestStatusBarCountsFitBeforeOutputInBothThemes(t *testing.T) {
 							a.snapshot = &project.Snapshot{SourceDocument: subtitle.Document{Cues: source}, Document: subtitle.Document{Cues: optimized}}
 							a.query, a.errorText = "No matches", "A long transient error is separate from the permanent subtitle counts"
 							a.lastOutput = filepath.Join(a.dataRoot, "result.srt")
-							w, h := int(float32(width)*scale), int(32*scale)
+							w, h := int(float32(width)*scale), int(statusBarSize*scale)
 							var danger ui.Color
 							tt := settled(func(c *ui.Context) {
 								base := ui.LightTheme()
@@ -130,13 +129,14 @@ func TestStatusBarCountsFitBeforeOutputInBothThemes(t *testing.T) {
 								tt.Frame()
 							}
 							bar, _ := tt.Find(locales.A11yStatusBar())
+							tabs, _ := tt.Find(locales.StudioWorkspace())
 							folder, ok := tt.Find(locales.StatusOwnerOutput() + locales.ResultOpenFolder())
 							if !ok || folder.X+folder.W > bar.X+bar.W+1 {
 								t.Fatal("output action does not fit", folder, bar)
 							}
 							for _, label := range []string{locales.StatusOriginalCount(20000), locales.StatusOptimizedCount(12345)} {
 								count, exists := tt.Find(label)
-								if !exists || count.X < bar.X || count.X+count.W > folder.X || count.Y < bar.Y-1 || count.Y+count.H > bar.Y+bar.H+1 {
+								if !exists || count.X < tabs.X+tabs.W || count.X+count.W > folder.X || count.Y < bar.Y-1 || count.Y+count.H > bar.Y+bar.H+1 {
 									t.Fatal("count is missing, clipped or not left of output", label, count, folder, bar)
 								}
 								measured, _ := uiTextMeasureForCount(t, label, scale)
@@ -169,6 +169,7 @@ func uiTextMeasureForCount(t *testing.T, label string, scale float32) (float32, 
 	var w, h float32
 	tt := ui.NewTester(func(c *ui.Context) {
 		theme := *c.Theme()
+		theme.Font = uiFont
 		theme.FontSize = bodySize * scale
 		c.SetTheme(&theme)
 		w, h = c.MeasureText(0, ui.Span{Text: label, Size: em(c, captionSize)})
