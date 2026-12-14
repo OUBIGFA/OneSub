@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -218,6 +219,12 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 			lobeButton(c, locales.SpeakerDownload()).Disabled(speakerDownloading).OnClick(a.downloadSpeakerModels)
 		}
 	})
+	// Correction and text cleanup change the recognized text after the
+	// output and speaker choices that decide what is recognized.
+	separator(c)
+	a.recognitionCorrectionGroup(c)
+	separator(c)
+	a.textCleanupGroup(c)
 	// Backend, chunks and tokens are OneAsr's options; a sherpa-onnx model
 	// runs on the CPU in inputs of its own length. Smart routing may choose
 	// either, so they stay on.
@@ -370,16 +377,68 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 				})
 			}
 			parameterGrid(c, 160, 2, cells...)
-			ui.Column(c).Gap(em(c, 8)).Children(func() {
-				preferenceSwitch(c, &a.settings.StripPunctuation, locales.WorkflowStripPunctuation()).OnChange(a.saveSettings)
-				ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-					label := muted(c, locales.WorkflowKeepPunctuation()).FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
-					lobeTextInput(c, &a.settings.KeepPunctuation).Width(em(c, 96)).Shrink(0).Placeholder("?").LabelledBy(label).OnChange(a.saveSettings)
+		})
+	})
+	separator(c)
+	a.textCleanupGroup(c)
+}
+
+// The correction runs after recognition, so it follows the recognition
+// settings. Its service pair appears only when it is on, as the rebuild's.
+func (a *NativeApp) recognitionCorrectionGroup(c *ui.Context) {
+	parameterGroup(c, locales.CorrectionTitle(), nil, func() {
+		preferenceSwitch(c, &a.settings.CorrectRecognition, locales.CorrectRecognition()).Tooltip(locales.CorrectRecognitionHint()).Disabled(a.busy).OnChange(func() {
+			if a.settings.CorrectRecognition && a.settings.CorrectionProvider == "" {
+				a.settings.CorrectionProvider = a.settings.ActiveProvider
+			}
+			a.saveSettings()
+		})
+		if !a.settings.CorrectRecognition {
+			return
+		}
+		parameterGrid(c, 190, 2, func() {
+			designField(c, locales.CorrectionProvider(), func() ui.Element {
+				return idSelect(c, &a.settings.CorrectionProvider, a.providerOptions(), locales.WorkflowNoService()).Label(locales.CorrectionProvider()).Disabled(a.busy).OnChange(func() {
+					a.settings.CorrectionModel = ""
+					a.saveSettings()
 				})
 			})
-			preferenceSwitch(c, &a.settings.ReplacePeriods, locales.WorkflowReplacePeriods()).Tooltip(locales.WorkflowReplacePeriodsHint()).OnChange(a.saveSettings)
-			preferenceSwitch(c, &a.settings.AutoSpacing, locales.TextAutoSpace()).Tooltip(locales.WorkflowAutoSpaceHint()).OnChange(a.saveSettings)
+		}, func() {
+			designField(c, locales.CorrectionModel(), func() ui.Element {
+				options := a.keptModelOptions(a.settings.CorrectionProvider, a.settings.CorrectionModel)
+				return idSelect(c, &a.settings.CorrectionModel, options, locales.TranslationModelPlaceholder()).Label(locales.CorrectionModel()).Disabled(a.busy).OnChange(a.saveSettings)
+			})
 		})
+	})
+}
+
+// Recognition and AI translation share one set of text options. Both tabs
+// show the same group, bound to the same settings.
+func (a *NativeApp) textCleanupGroup(c *ui.Context) {
+	parameterGroup(c, locales.WorkflowTextCleanup(), func() {
+		infoHint(c, locales.WorkflowTextCleanupHint())
+	}, func() {
+		ui.Column(c).Gap(em(c, 8)).Children(func() {
+			preferenceSwitch(c, &a.settings.StripPunctuation, locales.WorkflowStripPunctuation()).OnChange(a.saveSettings)
+			ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+				label := muted(c, locales.WorkflowKeepPunctuation()).FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
+				lobeTextInput(c, &a.settings.KeepPunctuation).Width(em(c, 96)).Shrink(0).Placeholder("?").LabelledBy(label).OnChange(a.saveSettings)
+			})
+		})
+		preferenceSwitch(c, &a.settings.ReplacePeriods, locales.WorkflowReplacePeriods()).Tooltip(locales.WorkflowReplacePeriodsHint()).OnChange(a.saveSettings)
+		// The width stays editable while the switch is off, as every setting.
+		ui.Column(c).Gap(em(c, 8)).Children(func() {
+			preferenceSwitch(c, &a.settings.UnifyPunctuationWidth, locales.WorkflowUnifyWidth()).Tooltip(locales.WorkflowUnifyWidthHint()).OnChange(a.saveSettings)
+			widths, chosen := []string{subtitle.WidthFull, subtitle.WidthHalf}, 0
+			if a.settings.PunctuationWidth == subtitle.WidthHalf {
+				chosen = 1
+			}
+			segmentedFill(c, &chosen, locales.PunctuationFull(), locales.PunctuationHalf()).Label(locales.PunctuationWidth()).OnChange(func() {
+				a.settings.PunctuationWidth = widths[chosen]
+				a.saveSettings()
+			})
+		})
+		preferenceSwitch(c, &a.settings.AutoSpacing, locales.TextAutoSpace()).Tooltip(locales.WorkflowAutoSpaceHint()).OnChange(a.saveSettings)
 	})
 }
 

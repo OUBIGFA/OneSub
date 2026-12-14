@@ -84,7 +84,7 @@ func TestWorkflowFieldsHaveTaskHierarchy(t *testing.T) {
 				t.Fatal("destination and action are not aligned", location, choose)
 			}
 			decoding, _ := tt.Find(locales.WorkflowRecognitionAdvanced())
-			if !tt.HasText(locales.SettingsMaxTokens()) || tt.HasText(locales.WorkflowStripPunctuation()) || decoding.Y <= folder.Y+folder.H {
+			if !tt.HasText(locales.SettingsMaxTokens()) || decoding.Y <= folder.Y+folder.H {
 				t.Fatal("expanded decoding does not remain below recognition output")
 			}
 		})
@@ -118,8 +118,12 @@ func TestWorkflowFolderActionsStayInsideNarrowPanels(t *testing.T) {
 							}
 							return
 						}
-						if a.workflowScroll.MaxY > 1 {
-							tt.Scroll(float32(width)/2, 400, 0, 2000)
+						// Scroll until the folder row is in view; the groups below it vary.
+						for step := 0; step < 40; step++ {
+							if box, ok := tt.Find(locales.RecognitionChooseFolder()); ok && box.W > 0 && box.Y >= 0 && box.Y+box.H <= 700 {
+								break
+							}
+							tt.Scroll(float32(width)/2, 400, 0, 120)
 						}
 						for _, label := range []string{locales.RecognitionChooseFolder(), locales.RecognitionResetFolder(), locales.RecognitionDirectory()} {
 							box, ok := tt.Find(label)
@@ -202,7 +206,13 @@ func TestDesktopInspectorScrollKeepsCommandsAndDivider(t *testing.T) {
 					}
 					command, _ := tt.Find(label)
 					panel, _ := tt.Find(locales.WorkflowTitle())
-					tt.Scroll(panel.X+panel.W/2, float32(size[1])-100, 0, 2000)
+					// Scroll the inspector until the destination row is in view.
+					for step := 0; step < 40; step++ {
+						if r, ok := tt.Find(locales.RecognitionResetFolder()); ok && r.W > 0 && r.Y >= 0 && r.Y+r.H <= float32(size[1])-32 {
+							break
+						}
+						tt.Scroll(panel.X+panel.W/2, float32(size[1])-100, 0, 120)
+					}
 					if after, _ := tt.Find(label); after != command {
 						t.Fatal("primary action scrolled away", command, after)
 					}

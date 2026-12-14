@@ -1,14 +1,10 @@
 package transcribe
 
 import (
-	"archive/tar"
-	"archive/zip"
-	"compress/gzip"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -191,81 +187,16 @@ func (p runtimePin) install(ctx context.Context, client *http.Client, dir, bundl
 	return nil
 }
 
-// Archive names never select destinations. Only checksum-pinned regular files
-// are copied, with a bounded size and a hash check before the final rename.
 func extractRuntime(ctx context.Context, path string, members []runtimeMember, dir string) error {
 	wanted := make(map[string]models.File, len(members))
 	for _, member := range members {
 		wanted[member.Member] = member.File
 	}
-	if filepath.Ext(path) == ".zip" {
-		archive, err := zip.OpenReader(path)
-		if err != nil {
-			return err
-		}
-		defer archive.Close()
-		for _, entry := range archive.File {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			spec, found := wanted[entry.Name]
-			if !found {
-				continue
-			}
-			if !entry.Mode().IsRegular() || entry.UncompressedSize64 != uint64(spec.Size) {
-				return fmt.Errorf("invalid runtime member: %s", entry.Name)
-			}
-			in, err := entry.Open()
-			if err != nil {
-				return err
-			}
-			err = writeRuntimeFile(ctx, in, spec, dir)
-			in.Close()
-			if err != nil {
-				return err
-			}
-			delete(wanted, entry.Name)
-		}
-	} else {
-		file, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		defer file.Close()
-		gz, err := gzip.NewReader(file)
-		if err != nil {
-			return err
-		}
-		defer gz.Close()
-		archive := tar.NewReader(gz)
-		for {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			entry, err := archive.Next()
-			if err == io.EOF {
-				break
-			}
-			if err != nil {
-				return err
-			}
-			spec, found := wanted[entry.Name]
-			if !found {
-				continue
-			}
-			if !entry.FileInfo().Mode().IsRegular() || entry.Size != spec.Size {
-				return fmt.Errorf("invalid runtime member: %s", entry.Name)
-			}
-			if err = writeRuntimeFile(ctx, archive, spec, dir); err != nil {
-				return err
-			}
-			delete(wanted, entry.Name)
-		}
-	}
-	if len(wanted) != 0 {
-		return errors.New("missing runtime archive members")
-	}
-	return nil
+	return models.ExtractMembers(ctx, path, wanted, dir)
+}
+
+func writeRuntimeFile(ctx context.Context, in io.Reader, spec models.File, dir string) error {
+	return models.WriteVerified(ctx, in, spec, dir)
 }
 
 type runtimeReader struct {
@@ -278,29 +209,4 @@ func (r runtimeReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	return r.Reader.Read(p)
-}
-
-func writeRuntimeFile(ctx context.Context, in io.Reader, spec models.File, dir string) error {
-	final := filepath.Join(dir, spec.Name)
-	if err := os.MkdirAll(filepath.Dir(final), 0700); err != nil {
-		return err
-	}
-	out, err := os.OpenFile(final+".partial", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, io.LimitReader(runtimeReader{ctx, in}, spec.Size+1))
-	closeErr := out.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	partial := spec
-	partial.Name += ".partial"
-	if err = models.Verify(ctx, models.Model{Files: []models.File{partial}}, dir); err != nil {
-		return err
-	}
-	return os.Rename(final+".partial", final)
 }

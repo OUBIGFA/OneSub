@@ -311,6 +311,10 @@ func (a *NativeApp) startBatchRecognition() {
 		a.showError(locales.BatchRecognition(), err.Error())
 		return
 	}
+	if _, _, err := prefs.CorrectionPhase(); err != nil {
+		a.showError(locales.BatchRecognition(), err.Error())
+		return
+	}
 	continuing := false
 	for i := range a.batchItems {
 		if a.batchItems[i].Status != batchDone {
@@ -332,7 +336,7 @@ func (a *NativeApp) startBatchRecognition() {
 				continue
 			}
 			a.updateBatchItem(i, func(item *batchItem) { item.Status = batchRunning })
-			path, err := a.transcribeBatchFile(ctx, t, item.Source, prefs, style, aspect)
+			path, warning, err := a.transcribeBatchFile(ctx, t, item.Source, prefs, style, aspect)
 			// run releases its context before queued UI updates execute. Freeze
 			// cancellation now so cleanup cannot relabel a published file.
 			cancelled := ctx.Err() != nil
@@ -353,7 +357,8 @@ func (a *NativeApp) startBatchRecognition() {
 				case err != nil:
 					item.Status, item.Error = batchFailed, err.Error()
 				default:
-					item.Status, item.Output = batchDone, path
+					// A correction that stopped early stays beside the result.
+					item.Status, item.Output, item.Stage = batchDone, path, warning
 					a.lastOutput = path
 				}
 			})
@@ -394,7 +399,7 @@ func (a *NativeApp) batchUpdate(change func()) {
 // The queue calls the same recognition and format/punctuation/style pipeline
 // as the current file. The only published artifact is the requested subtitle;
 // an empty RecognitionDir means beside each source, otherwise the chosen folder.
-func (a *NativeApp) transcribeBatchFile(ctx context.Context, t toolset, source string, prefs settings.Settings, style styles.Style, aspect float64) (string, error) {
+func (a *NativeApp) transcribeBatchFile(ctx context.Context, t toolset, source string, prefs settings.Settings, style styles.Style, aspect float64) (string, string, error) {
 	step := func(s recognitionStep) {
 		label := recognitionStepLabel(s)
 		a.batchUpdate(func() {
@@ -409,18 +414,19 @@ func (a *NativeApp) transcribeBatchFile(ctx context.Context, t toolset, source s
 	}
 	recognized, err := t.recognizeDocument(ctx, prefs, source, step)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer recognized.Cleanup()
 	if _, err = t.keepSpeakerArtifact(recognized.Document); err != nil {
-		return "", err
+		return "", "", err
 	}
 	data, err := t.renderRecognition(ctx, recognized.Document, prefs, style, aspect)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if err = ctx.Err(); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return publishRecognition(source, prefs.RecognitionDir, prefs.RecognitionFormat, data)
+	path, err := publishRecognition(source, prefs.RecognitionDir, prefs.RecognitionFormat, data)
+	return path, recognized.Warning, err
 }

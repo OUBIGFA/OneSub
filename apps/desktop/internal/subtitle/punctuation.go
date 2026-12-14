@@ -2,6 +2,7 @@ package subtitle
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -13,7 +14,18 @@ type PunctuationOptions struct {
 	StripTrailing  bool   `json:"stripTrailing"`
 	Keep           string `json:"keep"`
 	ReplacePeriods bool   `json:"replacePeriods"`
+	// Width converts punctuation after the steps above: WidthFull or
+	// WidthHalf. Empty keeps each mark as it is.
+	Width string `json:"width,omitempty"`
 }
+
+const (
+	WidthFull = "full"
+	WidthHalf = "half"
+)
+
+var fullMarks = map[rune]rune{',': '，', '.': '。', ';': '；', ':': '：', '?': '？', '!': '！', '(': '（', ')': '）'}
+var halfMarks = map[rune]rune{'，': ',', '、': ',', '。': '.', '．': '.', '；': ';', '：': ':', '？': '?', '！': '!', '（': '(', '）': ')', '“': '"', '”': '"', '‘': '\'', '’': '\''}
 
 var punctuationMarkup = regexp.MustCompile(`<[^>\n]+>|\{\\[^}\n]*\}|\\[Nnh]`)
 var pairedMarks = map[rune]rune{'?': '？', '!': '！', ',': '，', '.': '。', ';': '；', ':': '：', '？': '?', '！': '!', '，': ',', '。': '.', '；': ';', '：': ':'}
@@ -21,7 +33,7 @@ var pairedMarks = map[rune]rune{'?': '？', '!': '！', ',': '，', '.': '。', 
 // Apply treats both real and ASS line breaks as line endings. Tags and literal
 // data remain byte-for-byte intact; only sentence periods become commas.
 func (p PunctuationOptions) Apply(text string) string {
-	if !p.StripTrailing && !p.ReplacePeriods {
+	if !p.StripTrailing && !p.ReplacePeriods && p.Width == "" {
 		return text
 	}
 	kept := map[rune]bool{}
@@ -79,10 +91,19 @@ func (p PunctuationOptions) Apply(text string) string {
 				remove[i] = true
 			}
 		}
+		// Full width suits lines in CJK text only; a Latin-only line keeps
+		// its half-width marks.
+		width := p.Width
+		if width == WidthFull && !slices.ContainsFunc(plain, isWideRune) {
+			width = ""
+		}
+		quoteOpen, skipSpace := false, false
 		for i, r := range chars {
-			if remove[i] {
+			if remove[i] || skipSpace && r == ' ' && !protected[i] {
+				skipSpace = false
 				continue
 			}
+			skipSpace = false
 			if p.ReplacePeriods && periods[i] {
 				switch r {
 				case '.', '．':
@@ -90,6 +111,29 @@ func (p PunctuationOptions) Apply(text string) string {
 				case '。':
 					r = '，'
 				}
+			}
+			if width == "" || protected[i] || literalAt[i] || digitSeparator(chars, i) {
+				out.WriteRune(r)
+				continue
+			}
+			switch {
+			case width == WidthFull && r == '"':
+				r, quoteOpen = '“', !quoteOpen
+				if !quoteOpen {
+					r = '”'
+				}
+			case width == WidthFull && fullMarks[r] != 0 && (r != '.' || periods[i]):
+				r = fullMarks[r]
+				// Full-width marks carry their own spacing.
+				skipSpace = r != '（'
+			case width == WidthHalf && halfMarks[r] != 0:
+				r = halfMarks[r]
+				out.WriteRune(r)
+				// Half-width marks before a Latin letter or digit need a space.
+				if strings.ContainsRune(",.;:?!)", r) && i+1 < len(chars) && !protected[i+1] && (unicode.IsLetter(chars[i+1]) || unicode.IsDigit(chars[i+1])) && !isWideRune(chars[i+1]) {
+					out.WriteRune(' ')
+				}
+				continue
 			}
 			out.WriteRune(r)
 		}
@@ -121,6 +165,16 @@ func (p PunctuationOptions) Apply(text string) string {
 	appendText(text[at:], false)
 	flush()
 	return out.String()
+}
+
+// digitSeparator is a comma, colon or point between digits: 1,000 and 10:30.
+func digitSeparator(chars []rune, i int) bool {
+	return strings.ContainsRune(",:.，：。", chars[i]) && i > 0 && i+1 < len(chars) && unicode.IsDigit(chars[i-1]) && unicode.IsDigit(chars[i+1])
+}
+
+// isWideRune is a CJK ideograph, kana or hangul syllable.
+func isWideRune(r rune) bool {
+	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)
 }
 
 func closingPunctuation(r rune) bool {

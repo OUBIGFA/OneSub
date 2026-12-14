@@ -281,9 +281,9 @@ func TestSubtitleToolbarKeepsLabelsWhileTightening(t *testing.T) {
 						if language == "en" {
 							width = 1400
 						}
-						// Full-label density includes two new menus; checked rows
+						// Full-label density includes three menus; checked rows
 						// also expose deletion. Narrow-pane tests cover icon fallback.
-						width += 240
+						width += 400
 						if checked {
 							width += 500
 						}
@@ -354,7 +354,7 @@ func TestSubtitleToolbarGroupsDropdownsAndToolGroups(t *testing.T) {
 								width, find, space, convert, short, selectAll, split, issues, guide)
 						}
 						for _, control := range auditControls(tt) {
-							if control.Name == locales.ChineseConvert() || control.Name == locales.SubtitleSelectShort() {
+							if control.Name == locales.ChineseConvert() || control.Name == locales.PunctuationWidth() || control.Name == locales.SubtitleSelectShort() {
 								continue
 							}
 							r := control.Bounds

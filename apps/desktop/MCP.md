@@ -76,6 +76,8 @@
 | `qwen3-tts-1.7b` | ComfyUI 的 Qwen3-TTS 12Hz CustomVoice。`voice` 默认 `Vivian`，可选值见 `qwen_voices`。`style` 可写语气和表演要求 |
 | `qwen3-tts-0.6b` | 较小的 CustomVoice 权重，需单独安装。不接受 `style` |
 | `moss-tts-nano` | 调用本机 FreeFolio 的 `moss-worker` 在 CPU 上运行，音色见 `moss_voices`，默认 `Junhao` |
+| `dots-tts-soar` | 声音克隆。用 audio.cpp v0.9.8 运行 dots.tts SOAR Q8_0，一个进程合成整批台词。`voice` 必须是 `cloned_voices` 中的 `clone:<id>`。`language` 可选，如 `zh`、`en` |
+| `audiocpp:名称` | 用户数据目录 `models/audiocpp-tts/名称.json` 描述的 audio.cpp 模型，可用 `clone:<id>` 参考音色 |
 | `comfy:名称` | 本机安装的 ComfyUI API 格式配音图，每次提交一条台词 |
 | `windows` | 使用 Windows PowerShell 和系统桌面语音，`voice` 留空使用系统默认值 |
 
@@ -92,6 +94,12 @@ Qwen 的 `language` 留空自动识别，也可指定 `zh`、`en`、`ja`、`ko`�
 连接配置保存在用户数据目录 `models/comfyui/engine.json`，兼容旧版 `python` 和 `main`。专用进程以 `models/comfyui` 为引擎根目录，插件放 `custom_nodes`，附加 Python 依赖放 `extra`，完整权重放 `models/TTS/Qwen3-TTS/Qwen3-TTS-12Hz-1.7B-CustomVoice`。进程按需启动，复用同一节点的整批台词，结束或取消时关闭。测试版本及来源见 [本机配音清单](../../third_party/manifests/studio-speech.json)。
 
 **其他社区模型**：在 ComfyUI 中安装可信的本机节点和权重，先试运行，再导出 API 格式 JSON。把文本输入的完整值改为 `{{text}}`，按需使用 `{{voice}}`、`{{language}}` 和 `{{style}}`。只保留一个保存到输出目录的音频结果。将文件放到用户数据目录 `models/comfy-tts/名称.json`，名称使用 1 至 64 个英文字母、数字、下划线或连字符。重开 OneSub 后可从配音模型列表选择。不支持普通画布 JSON 或标记为 API 的在线节点。第三方自定义节点可能自行联网，请先检查其行为。
+
+**声音克隆**：参考音色保存在用户数据目录 `voices/`，由桌面配音页添加并确认声音授权，`get_capabilities` 的 `cloned_voices` 列出可用值。dots.tts 的运行时与权重在配音页按需下载到 `models/audiocpp-0.9.8-vulkan`（无 Vulkan 加载器时为 `audiocpp-0.9.8-cpu`）和 `models/dots-tts-soar-q8_0`，每次合成前核对大小与 SHA-256。
+
+**audio.cpp 其他模型**：audio.cpp 支持 OmniVoice、Qwen3 TTS、Higgs Audio v3、IndexTTS2、Fish Audio S2 Pro 等家族。下载对应 GGUF 后，在 `models/audiocpp-tts/名称.json` 写入 `{"family":"omnivoice","model":"OmniVoice/omnivoice-q8_0.gguf","options":{}}`，`model` 可为绝对路径或相对该目录的路径，`options` 是 audio.cpp 的请求选项。重开 OneSub 后可从配音模型列表选择。权重许可按各模型自行核对。
+
+**ComfyUI 声音克隆**：模板中 `LoadAudio` 的音频输入写 `{{reference_audio}}`，参考文字输入可写 `{{reference_text}}`。OneSub 合成前把参考录音上传到服务的输入目录。
 
 **MOSS**：安装支持 `moss-worker` 的 FreeFolio。默认从当前用户的 Programs 目录查找，也可用 `ONESUB_FREEFOLIO_EXE` 指定程序绝对路径。将 `ONESUB_MOSS_ROOT` 指向含 `moss` 子目录及 ONNX Runtime 归档的资源目录，或将这两项放在 OneSub 用户数据目录的 `models/moss-tts-nano`。FreeFolio 在合成前核对文件。安装器不含模型、插件或外部程序。
 

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -189,6 +190,40 @@ func TestUsedModuleTimesAndCountsFlankWorkspaceTabs(t *testing.T) {
 				occupied = append(occupied, r)
 			}
 			captureRedesign(t, tt, "footer-"+language)
+		})
+	}
+}
+
+func TestFooterKeepsMessagesAndTimesOnOneLineWhenTheyFit(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		inLocale(t, language, func() {
+			a := nativeForTest(t)
+			a.status = "Ready"
+			a.snapshot = &project.Snapshot{SourceDocument: subtitle.Document{Cues: navigationCues(20)}}
+			for module := timingRecognition; module < timingCount; module++ {
+				a.taskTimes[module] = &taskTiming{elapsed: 9*time.Minute + 21*time.Second, finished: true}
+			}
+			center := func(r ui.Rect) float32 { return r.Y + r.H/2 }
+			tt := settled(func(c *ui.Context) { a.statusBar(c, applyStudioTheme(c)) }, 1600, int(statusBarSize))
+			message, _ := tt.Find(locales.StatusOwnerStatus() + a.status)
+			recognition, _ := tt.Find(moduleLabel(timingRecognition) + " " + elapsedLabel(a.taskTimes[timingRecognition].elapsed))
+			count, _ := tt.Find(locales.StatusOriginalCount(20))
+			media, _ := tt.Find(moduleLabel(timingMedia) + " " + elapsedLabel(a.taskTimes[timingMedia].elapsed))
+			if d := center(message) - center(recognition); d > 1 || d < -1 {
+				t.Fatal("a wide footer split the status and its module times", message, recognition)
+			}
+			if d := center(count) - center(media); d > 1 || d < -1 {
+				t.Fatal("a wide footer split the counts and their module times", count, media)
+			}
+
+			a.status = strings.Repeat("A long status that needs the full width ", 3)
+			narrow := settled(func(c *ui.Context) { a.statusBar(c, applyStudioTheme(c)) }, 900, int(statusBarSize))
+			bar, _ := narrow.Find(locales.A11yStatusBar())
+			message, _ = narrow.Find(locales.StatusOwnerStatus() + a.status)
+			recognition, _ = narrow.Find(moduleLabel(timingRecognition) + " " + elapsedLabel(a.taskTimes[timingRecognition].elapsed))
+			if recognition.Y < message.Y+message.H-1 || recognition.Y+recognition.H > bar.Y+bar.H+1 {
+				t.Fatal("a long status did not move its module times to a second line inside the footer", message, recognition, bar)
+			}
 		})
 	}
 }

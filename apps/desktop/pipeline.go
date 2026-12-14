@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,9 +14,11 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/apperr"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/security"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 )
 
@@ -110,6 +113,10 @@ type recognitionResult struct {
 	Path     string
 	Words    []byte
 	Cleanup  func()
+	// Corrected counts the cues the correction model changed; Warning says
+	// why correction stopped early while the recognized text was kept.
+	Corrected int
+	Warning   string
 }
 
 // Preserve metadata through the business boundary; SRT is only an output.
@@ -175,12 +182,81 @@ func (t toolset) recognizeDocument(ctx context.Context, prefs settings.Settings,
 	if result.Document.Speakers != nil {
 		result.Document = subtitle.AttachSpeakers(result.Document, result.Document.Speakers)
 	}
+	if err = t.reviseRecognition(ctx, prefs, &result, step); err != nil {
+		return
+	}
 	var data []byte
 	data, err = t.worker.Write(ctx, result.Document)
 	if err == nil {
 		err = os.WriteFile(result.Path, data, 0600)
 	}
 	return
+}
+
+// reviseRecognition corrects recognition errors with the chosen model, then
+// applies the punctuation and spacing options shared with translation. Only
+// text changes: timing, order and cue count stay, and word evidence follows
+// the new text. A correction that stops early keeps what it accepted and the
+// recognized text of the rest, and says why.
+func (t toolset) reviseRecognition(ctx context.Context, prefs settings.Settings, result *recognitionResult, step func(recognitionStep)) error {
+	doc := result.Document
+	texts := map[int]string{}
+	phase, scope, err := prefs.CorrectionPhase()
+	if err != nil {
+		return err
+	}
+	if phase != nil {
+		step(recognitionStep{Stage: "correct"})
+		var corrected map[int]string
+		if phase.Key, err = security.ReadKey(scope); err == nil {
+			var client *http.Client
+			if client, err = prefs.NetworkProxy.HTTPClient(0); err == nil {
+				// Routing picks the language per file; the model reads it from the text.
+				language := prefs.Language
+				if language == "auto" || prefs.RecognitionMode == recognitionRouted {
+					language = ""
+				}
+				corrected, err = translator.Correct(ctx, translator.Correction{
+					Phase: *phase, Language: language, Client: client, MaxRequests: int(prefs.MaxRequests),
+					Concurrency: prefs.TranslationConcurrency, BatchSize: prefs.TranslationBatchSize,
+					Observe: func(done, total int) { step(recognitionStep{Stage: "correct", Done: done, Total: total}) },
+				}, doc)
+			}
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			result.Warning = locales.CorrectionIncomplete(err.Error())
+		}
+		texts, result.Corrected = corrected, len(corrected)
+		if texts == nil {
+			texts = map[int]string{}
+		}
+	}
+	for i, cue := range doc.Cues {
+		if cue.ReadOnly {
+			continue
+		}
+		text, ok := texts[i]
+		if !ok {
+			text = cue.Text
+		}
+		cleaned, err := prefs.CleanupText(text)
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(cleaned) == "" {
+			cleaned = text
+		}
+		if cleaned == cue.Text {
+			delete(texts, i)
+		} else {
+			texts[i] = cleaned
+		}
+	}
+	result.Document, result.Words, err = subtitle.ReplaceTexts(doc, result.Words, texts)
+	return err
 }
 
 // segmentRecognition preserves the sidecar's original evidence. Loading the

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"strings"
 	"time"
 
@@ -233,6 +234,18 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "chinese traditional convert 简繁 繁体",
 			Icon: "languages", Disabled: a.busy || live || !hasActiveCues,
 			Run: func() { a.convertChinese("traditional") },
+		},
+		{
+			ID: "to-full-width", Group: locales.CommandPaletteGroupEdit(), Label: locales.ToFullWidth(),
+			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "punctuation full width 全角 标点",
+			Icon: "type", Disabled: a.busy || live || !hasActiveCues,
+			Run: func() { a.convertPunctuationWidth(subtitle.WidthFull) },
+		},
+		{
+			ID: "to-half-width", Group: locales.CommandPaletteGroupEdit(), Label: locales.ToHalfWidth(),
+			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "punctuation half width 半角 标点",
+			Icon: "type", Disabled: a.busy || live || !hasActiveCues,
+			Run: func() { a.convertPunctuationWidth(subtitle.WidthHalf) },
 		},
 		{
 			ID: "strip-trailing", Group: locales.CommandPaletteGroupEdit(), Label: locales.TextStripTrailing(),

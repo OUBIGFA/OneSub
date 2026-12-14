@@ -150,9 +150,15 @@ func (a *NativeApp) providerSelect(c *ui.Context) ui.Element {
 // rebuildModelOptions are the models kept for the rebuild provider, and the
 // chosen one even when it is no longer kept.
 func (a *NativeApp) rebuildModelOptions() []option {
+	return a.keptModelOptions(a.settings.RebuildProvider, a.settings.RebuildModel)
+}
+
+// keptModelOptions are the models kept for provider, and chosen even when it
+// is no longer kept.
+func (a *NativeApp) keptModelOptions(provider, chosen string) []option {
 	options := []option{}
 	for _, p := range a.settings.Providers {
-		if p.ID != a.settings.RebuildProvider {
+		if p.ID != provider {
 			continue
 		}
 		for _, m := range p.Models {
@@ -162,8 +168,8 @@ func (a *NativeApp) rebuildModelOptions() []option {
 			options = append(options, option{a.settings.ProviderModel, a.settings.ProviderModel})
 		}
 	}
-	if id := a.settings.RebuildModel; id != "" && !slices.ContainsFunc(options, func(o option) bool { return o.ID == id }) {
-		options = append(options, option{id, id})
+	if chosen != "" && !slices.ContainsFunc(options, func(o option) bool { return o.ID == chosen }) {
+		options = append(options, option{chosen, chosen})
 	}
 	return options
 }

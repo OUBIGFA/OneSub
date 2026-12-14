@@ -52,6 +52,10 @@ func (a *NativeApp) recognizeWithTranslation(translate bool, continuing ...bool)
 		a.showError(locales.ActionRecognize(), err.Error())
 		return
 	}
+	if _, _, err := a.settings.CorrectionPhase(); err != nil {
+		a.showError(locales.ActionRecognize(), err.Error())
+		return
+	}
 	if a.guardUnsaved(func() { a.recognizeWithTranslation(translate) }) {
 		return
 	}
@@ -72,9 +76,30 @@ func (a *NativeApp) recognizeWithTranslation(translate bool, continuing ...bool)
 			return nil, err
 		}
 		defer recognized.Cleanup()
-		return a.finishRecognition(ctx, source, recognized.Path, recognized.Words, prefs, style, aspect, &recognized.Document)
+		apply, err := a.finishRecognition(ctx, source, recognized.Path, recognized.Words, prefs, style, aspect, &recognized.Document)
+		if err != nil {
+			return apply, err
+		}
+		return func() {
+			apply()
+			a.reportCorrection(recognized)
+		}, nil
 	})
 }
+
+// reportCorrection adds the correction count to the recognition status and
+// keeps an early stop visible until the next recognition replaces it.
+func (a *NativeApp) reportCorrection(r recognitionResult) {
+	if r.Corrected > 0 {
+		a.status += locales.ListSeparator() + locales.CorrectionApplied(r.Corrected)
+	}
+	if r.Warning != "" {
+		a.showError("correction", r.Warning)
+	} else {
+		a.clearError("correction")
+	}
+}
+
 func boundedText(data []byte) string {
 	if len(data) > 2000 {
 		data = data[len(data)-2000:]

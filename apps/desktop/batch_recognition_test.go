@@ -122,7 +122,7 @@ func TestBatchRecognitionPublishesEachFileIntegration(t *testing.T) {
 		t.Fatal("the queue did not take both files", a.batchItems)
 	}
 	for _, item := range a.batchItems {
-		path, err := a.transcribeBatchFile(ctx, tools, item.Source, prefs, a.currentStyle, 16.0/9)
+		path, _, err := a.transcribeBatchFile(ctx, tools, item.Source, prefs, a.currentStyle, 16.0/9)
 		if err != nil {
 			t.Fatal(err)
 		}

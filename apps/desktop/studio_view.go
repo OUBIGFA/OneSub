@@ -696,7 +696,7 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 						metaPill(c, speaker, pillViolet)
 					}
 					if v := n.Voices[key]; v != "" {
-						metaPill(c, v, pillAccent).Tooltip(locales.StudioOverride())
+						metaPill(c, a.voiceLabel(v), pillAccent).Tooltip(locales.StudioOverride())
 					}
 					ui.Box(c).Grow(1)
 					if chosen {
@@ -776,6 +776,22 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 
 func (a *NativeApp) voiceField(c *ui.Context, model string, value *string, label string) ui.Element {
 	p := &a.production
+	template, comfy := strings.CutPrefix(model, "comfy:")
+	if probe := (flowNode{Model: model}); probe.audiocpp() || comfy && a.speechModels.cloning[template] {
+		if p.cloned == nil {
+			p.cloned = a.toolset().voiceLibrary()
+		}
+		options := []option{}
+		placeholder := locales.VoiceReference()
+		if label != locales.StudioSpeaker() {
+			options = append(options, option{"", locales.StudioVoiceInherit()})
+			placeholder = locales.StudioVoiceInherit()
+		}
+		for _, v := range p.cloned {
+			options = append(options, option{clonePrefix + v.ID, v.Name})
+		}
+		return idSelect(c, value, options, placeholder).Label(label).Disabled(a.busy)
+	}
 	if model == qwenLarge || model == qwenSmall || model == mossModel {
 		voices := qwenVoices
 		if model == mossModel {
@@ -809,7 +825,10 @@ func (a *NativeApp) voiceField(c *ui.Context, model string, value *string, label
 
 // The node inspector and voice desk edit the same persisted model.
 func (a *NativeApp) speechControls(c *ui.Context, n *flowNode) {
-	models := []option{{qwenLarge, "Qwen3-TTS 1.7B · ComfyUI"}, {qwenSmall, "Qwen3-TTS 0.6B · ComfyUI"}, {mossModel, "MOSS-TTS-Nano · CPU"}, {"windows", locales.StudioSystemVoice()}}
+	models := []option{{dotsModel, "dots.tts SOAR · " + locales.StudioVoiceClone()}, {qwenLarge, "Qwen3-TTS 1.7B · ComfyUI"}, {qwenSmall, "Qwen3-TTS 0.6B · ComfyUI"}, {mossModel, "MOSS-TTS-Nano · CPU"}, {"windows", locales.StudioSystemVoice()}}
+	for _, id := range a.speechModels.audiocpp {
+		models = append(models, option{"audiocpp:" + id, "audio.cpp · " + id})
+	}
 	for _, id := range a.speechModels.templates {
 		models = append(models, option{"comfy:" + id, "ComfyUI · " + id})
 	}
@@ -837,9 +856,26 @@ func (a *NativeApp) speechControls(c *ui.Context, n *flowNode) {
 		n.Model = model
 		n.Voice, n.Style, n.Language = "", "", ""
 	}
+	if model == dotsModel && !a.speechModels.files[dotsModel] {
+		missing := dotsDownloads(a.dataRoot)
+		var size int64
+		downloading := false
+		for _, m := range missing {
+			size += m.Size()
+			downloading = downloading || a.modelDownloadActive(m.ID)
+		}
+		lobeButton(c, locales.StudioDownloadModel()).Tooltip(locales.StudioDownloadModelHint(formatModelSize(size))).Disabled(downloading || len(missing) == 0).OnClick(func() {
+			for _, m := range missing {
+				a.downloadModel(m)
+			}
+		})
+	}
 	designField(c, locales.StudioSpeaker(), func() ui.Element {
 		return a.voiceField(c.Key(model), model, &n.Voice, locales.StudioSpeaker())
 	})
+	if (flowNode{Model: model}).clones() {
+		a.referenceVoiceActions(c, n)
+	}
 	if model == qwenLarge || model == qwenSmall {
 		langs := []option{{"", locales.StudioVoiceAuto()}}
 		for _, code := range []string{"zh", "en", "ja", "ko", "de", "fr", "es", "pt", "ru", "it"} {
@@ -858,6 +894,78 @@ func (a *NativeApp) speechControls(c *ui.Context, n *flowNode) {
 	}
 }
 
+// voiceLabel names a voice value; a cloned voice by its library name.
+func (a *NativeApp) voiceLabel(voice string) string {
+	if !strings.HasPrefix(voice, clonePrefix) {
+		return voice
+	}
+	p := &a.production
+	if p.cloned == nil {
+		p.cloned = a.toolset().voiceLibrary()
+	}
+	if name := voiceNames(p.cloned)[voice]; name != "" {
+		return name
+	}
+	return voice
+}
+
+// Reference voices come from a recording file or from the original audio
+// of the chosen dubbing line. Each addition asks for the speaker's consent.
+func (a *NativeApp) referenceVoiceActions(c *ui.Context, n *flowNode) {
+	p := &a.production
+	id := n.ID
+	ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
+		muted(c, locales.VoiceReference()).FontSize(em(c, captionSize))
+		infoHint(c, locales.VoiceCloneHint())
+		ui.Box(c).Grow(1)
+		quietIconButton(c, locales.VoiceAddFile(), "folder-open").Disabled(a.busy).OnClick(func() {
+			a.run(locales.VoiceAddFile(), func(ctx context.Context) (func(), error) {
+				paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: locales.VoiceAddFile()})
+				if err != nil || len(paths) == 0 {
+					return nil, err
+				}
+				name := strings.TrimSuffix(filepath.Base(paths[0]), filepath.Ext(paths[0]))
+				return a.addReferenceVoice(ctx, id, paths[0], 0, 0, name, "")
+			})
+		})
+		cues := a.activeDocument().Cues
+		k := -1
+		if n.Kind == "dub" && p.line < len(p.lines) {
+			k = p.lines[p.line].Position - 1
+		}
+		if k < 0 || k >= len(cues) || a.mediaPath == "" {
+			return
+		}
+		cue, source, number := cues[k], a.mediaPath, p.line+1
+		quietIconButton(c, locales.VoiceAddLine(), "scissors").Disabled(a.busy).OnClick(func() {
+			a.run(locales.VoiceAddLine(), func(ctx context.Context) (func(), error) {
+				start, end := time.Duration(cue.StartMs)*time.Millisecond, time.Duration(cue.EndMs)*time.Millisecond
+				return a.addReferenceVoice(ctx, id, source, start, end, locales.VoiceLineName(number), subtitle.SourceText(cue))
+			})
+		})
+	})
+}
+
+// addReferenceVoice runs on the task goroutine. The new voice becomes the
+// node's voice when it has none yet.
+func (a *NativeApp) addReferenceVoice(ctx context.Context, node, source string, start, end time.Duration, name, text string) (func(), error) {
+	result, err := mygo.Dialog.Message(mygo.MessageOptions{Parent: a.win, Type: mygo.MessageWarning, Title: locales.VoiceConsentTitle(), Message: locales.VoiceConsentMessage(), Detail: locales.VoiceConsentDetail(), Buttons: []string{locales.VoiceConsentConfirm(), locales.ActionCancel()}, CancelButton: 1})
+	if err != nil || result.Button != 0 {
+		return nil, err
+	}
+	v, err := a.toolset().addClonedVoice(ctx, source, start, end, name, text)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		a.production.cloned = nil
+		if n := a.production.node(node); n != nil && n.Voice == "" {
+			n.Voice = clonePrefix + v.ID
+		}
+		a.status = locales.VoiceAdded(v.Name)
+	}, nil
+}
+
 // nodeSummary names a node by what it holds, never by its internal ID.
 func (a *NativeApp) nodeSummary(n flowNode) string {
 	p := &a.production
@@ -873,7 +981,7 @@ func (a *NativeApp) nodeSummary(n flowNode) string {
 	case n.Kind == "subtitles":
 		return fmt.Sprintf("%s %d", locales.StudioLines(), len(a.activeDocument().Cues))
 	case n.neuralSpeech() && n.Voice != "":
-		return n.Model + "  ·  " + n.Voice
+		return n.Model + "  ·  " + a.voiceLabel(n.Voice)
 	case n.neuralSpeech():
 		return n.Model
 	case n.Voice != "":

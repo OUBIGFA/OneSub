@@ -331,7 +331,7 @@ func (a *NativeApp) translationConfig() translator.Config {
 	// Continue/recovery retains the saved task config and its cache scope.
 	config.CacheScope = uuid.NewString()
 	config.Concurrency, config.BatchSize = prefs.TranslationConcurrency, prefs.TranslationBatchSize
-	config.Punctuation = prefs.TranslationPunctuation()
+	config.Punctuation = prefs.TextPunctuation()
 	config.AutoSpacing = prefs.AutoSpacing
 	if info := prefs.ModelInfo(); info != nil {
 		config.MaxOutputTokens = info.MaxOutputTokens

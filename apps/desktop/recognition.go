@@ -154,7 +154,7 @@ func recognitionStepLabel(step recognitionStep) string {
 		"load-asr": locales.RecognitionStageLoadAsr, "transcribe": locales.RecognitionStageTranscribe,
 		"load-aligner": locales.RecognitionStageLoadAligner, "align": locales.RecognitionStageAlign,
 		"diarize": locales.SpeakerAnnotate, "export": locales.RecognitionStageExport, "punctuate": locales.RecognitionStagePunctuate,
-		"lid": locales.RecognitionDetectLanguage,
+		"lid": locales.RecognitionDetectLanguage, "correct": locales.RecognitionStageCorrect,
 	}[step.Stage]
 	if step.Stage == "routed" {
 		return routeLabel(step.Route)

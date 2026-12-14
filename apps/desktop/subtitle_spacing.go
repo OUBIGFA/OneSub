@@ -26,9 +26,39 @@ func (a *NativeApp) autoSpaceSubtitles() {
 	a.runTimed(timingSubtitle, false, locales.TextAutoSpace(), a.subtitleSpacingWork())
 }
 
+func (a *NativeApp) punctuationWidthMenu(c *ui.Context, layout subtitleToolbarLayout) {
+	button := subtitleMenuTool(c, locales.PunctuationWidth(), "type", layout, func() []menuCommand {
+		return []menuCommand{
+			{Label: locales.ToFullWidth(), Run: func() { a.convertPunctuationWidth(subtitle.WidthFull) }},
+			{Label: locales.ToHalfWidth(), Run: func() { a.convertPunctuationWidth(subtitle.WidthHalf) }},
+		}
+	})
+	hint := locales.PunctuationWidthAllHint(a.textTargetLabel(a.editRebuiltSource))
+	if a.subtitleSelectionMode() {
+		hint = locales.PunctuationWidthSelectedHint(a.textTargetLabel(a.editRebuiltSource))
+	}
+	button.Tooltip(hint).Disabled(a.busy || a.showsTranslationProgress() || len(a.activeDocument().Cues) == 0)
+}
+
+// The toolbar command converts the chosen text now, whatever the shared
+// recognition and translation option says.
+func (a *NativeApp) convertPunctuationWidth(width string) {
+	if a.busy || a.snapshot == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
+		return
+	}
+	options := subtitle.PunctuationOptions{Width: width}
+	a.runTimed(timingSubtitle, false, locales.PunctuationWidth(), a.textTransformWork(func(text string) (string, error) { return options.Apply(text), nil }))
+}
+
 // Freeze the target and selection before background processing. The existing
 // text-edit transaction validates formats and gives the whole batch one undo.
 func (a *NativeApp) subtitleSpacingWork() func(context.Context) (func(), error) {
+	return a.textTransformWork(subtitle.AutoSpace)
+}
+
+// textTransformWork changes the chosen text track of every cue, or of the
+// selected cues, with transform.
+func (a *NativeApp) textTransformWork(transform func(string) (string, error)) func(context.Context) (func(), error) {
 	doc, revision := a.activeDocument(), a.snapshot.Revision
 	track := a.textTarget(a.editRebuiltSource)
 	selectionMode := a.subtitleSelectionMode()
@@ -46,7 +76,7 @@ func (a *NativeApp) subtitleSpacingWork() func(context.Context) (func(), error) 
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			text, err := subtitle.AutoSpace(edit.Text)
+			text, err := transform(edit.Text)
 			if err != nil {
 				return nil, err
 			}

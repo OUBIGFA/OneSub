@@ -62,6 +62,7 @@ type productionState struct {
 	dialogue               ui.ListState
 	voices                 []string
 	voiceScan              bool
+	cloned                 []clonedVoice // reference voices, read again after a change
 	wave                   waveform.State
 	wavePath               string
 	peaks                  []waveform.Peak

@@ -181,25 +181,38 @@ func (s *Settings) RebuildPhase() (*translator.Phase, string, error) {
 	if !s.SplitRebuild || !s.OptimizeTimeline {
 		return nil, "", nil
 	}
+	return s.phase(s.RebuildProvider, s.RebuildModel, locales.TranslationRebuildUnset())
+}
+
+// CorrectionPhase is the service and model that correct recognition errors
+// when CorrectRecognition is on, with the scope of its key; nil when off.
+func (s *Settings) CorrectionPhase() (*translator.Phase, string, error) {
+	if !s.CorrectRecognition {
+		return nil, "", nil
+	}
+	return s.phase(s.CorrectionProvider, s.CorrectionModel, locales.CorrectionUnset())
+}
+
+func (s *Settings) phase(provider, model, unset string) (*translator.Phase, string, error) {
 	for i := range s.Providers {
 		p := &s.Providers[i]
-		if p.ID != s.RebuildProvider {
+		if p.ID != provider {
 			continue
 		}
 		endpoint, api := p.URL, p.API
 		if p.ID == s.ActiveProvider {
 			endpoint, api = s.ProviderURL, s.ProviderAPI // edits not yet synced to the provider
 		}
-		if strings.TrimSpace(endpoint) == "" || strings.TrimSpace(s.RebuildModel) == "" {
+		if strings.TrimSpace(endpoint) == "" || strings.TrimSpace(model) == "" {
 			break
 		}
-		phase := &translator.Phase{Endpoint: endpoint, API: api, Model: s.RebuildModel}
+		phase := &translator.Phase{Endpoint: endpoint, API: api, Model: model}
 		for _, m := range p.Models {
-			if m.ID == s.RebuildModel {
+			if m.ID == model {
 				phase.MaxOutputTokens = m.MaxOutputTokens
 			}
 		}
 		return phase, p.credentialScope(endpoint), nil
 	}
-	return nil, "", errors.New(locales.TranslationRebuildUnset())
+	return nil, "", errors.New(unset)
 }

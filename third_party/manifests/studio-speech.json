@@ -11,7 +11,7 @@
     "repository": "https://github.com/Comfy-Org/ComfyUI",
     "localVersion": "0.18.5",
     "license": "GPL-3.0",
-    "interface": ["system_stats", "object_info", "prompt", "history", "view"],
+    "interface": ["system_stats", "object_info", "prompt", "history", "view", "upload/image"],
     "plugin": {
       "repository": "https://github.com/1038lab/ComfyUI-QwenTTS",
       "revision": "d8122a8ba835b65fd65c113d2b273b1ad1579293",
@@ -21,7 +21,29 @@
       "extraPackages": ["sox==1.5.0", "onnxruntime==1.28.0", "transformers==4.57.3", "huggingface-hub==0.36.2"]
     }
   },
+  "audiocpp": {
+    "repository": "https://github.com/0xShug0/audio.cpp",
+    "release": "v0.9.8",
+    "checked": "2026-12-14",
+    "license": "Apache-2.0",
+    "interface": "audiocpp_cli --task tts --request-sequence",
+    "archives": [
+      {"name": "audio-v0.9.8-bin-windows-x64-vulkan.zip", "size": 90758647, "sha256": "e070fedd88dd7c109d2782aa0e74f8f4b186034cf9528c1aed712f0a833a5624"},
+      {"name": "audio-v0.9.8-bin-windows-x64-cpu-portable.zip", "size": 40509614, "sha256": "4dde346d0000d354b86f774dc6220f06f2fde572dea4e55e254dfb47c61e5b1f"}
+    ],
+    "memberChecksums": "apps/desktop/speech_audiocpp.json",
+    "distribution": "Downloaded on request to user data; not in the installer"
+  },
   "models": [
+    {
+      "repository": "https://huggingface.co/audio-cpp/audio.cpp-gguf",
+      "file": "DotTTS-SOAR-GGUF/dots-tts-soar-q8_0.gguf",
+      "revision": "d10b30545a7488e023baf7e34833c26a431734d7",
+      "upstream": "https://github.com/rednote-hilab/dots.tts",
+      "license": "Apache-2.0",
+      "size": 2962751232,
+      "weightsSha256": "2ac144eacc02ff47b37988a924a0480ed2fe3756790c51c1943348eba34dae27"
+    },
     {
       "repository": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
       "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",

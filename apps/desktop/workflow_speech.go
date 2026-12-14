@@ -63,6 +63,11 @@ try {
 type speechRequest struct {
 	Text, Voice, File string
 	Rate              int
+	// Reference is a cloned voice's recording and ReferenceText its words;
+	// ReferenceName is its name on a ComfyUI server after upload.
+	Reference     string `json:"-"`
+	ReferenceText string `json:"-"`
+	ReferenceName string `json:"-"`
 }
 
 type voiceTuning struct {
@@ -133,6 +138,13 @@ func (s mcpServer) speechTrack(ctx context.Context, n flowNode, lines []subtitle
 	if n.Model == qwenLarge || n.Model == qwenSmall {
 		cacheID = "sampled-v1:" + cacheID
 	}
+	if id, ok := strings.CutPrefix(n.Model, "audiocpp:"); ok && flowID.MatchString(id) {
+		// A changed local description is another model.
+		raw, _ := os.ReadFile(filepath.Join(audiocppDir(s.tools.dataRoot), id+".json"))
+		cacheID = fmt.Sprintf("%s:%x", cacheID, sha256.Sum256(raw))
+	} else if n.Model == dotsModel {
+		cacheID += ":" + audiocppPins.Models[0].Files[0].SHA256
+	}
 	cache := filepath.Join(s.tools.dataRoot, "cache", "speech-v1")
 	if err := os.MkdirAll(cache, 0700); err != nil {
 		return nil, 0, err
@@ -147,8 +159,18 @@ func (s mcpServer) speechTrack(ctx context.Context, n flowNode, lines []subtitle
 		number := strconv.Itoa(line.Position)
 		voice := n.lineVoice(number)
 		rate := n.lineTuning(number).Rate
+		request := speechRequest{Text: line.Text, Voice: voice, Rate: rate}
 		// Pitch and gain are post-processing; changing either reuses the take.
 		signature := fmt.Sprintf("%q:%d:%s", voice, rate, line.Text)
+		if id, ok := strings.CutPrefix(voice, clonePrefix); ok {
+			v, path, err := s.tools.clonedVoice(id)
+			if err != nil {
+				return nil, 0, err
+			}
+			// A new recording under the same voice makes a new take.
+			request.Voice, request.Reference, request.ReferenceText = "", path, v.Text
+			signature = fmt.Sprintf("%s:%q:%s", v.SHA256, v.Text, signature)
+		}
 		if n.neuralSpeech() {
 			signature = cacheID + ":" + signature
 		}
@@ -162,12 +184,18 @@ func (s mcpServer) speechTrack(ctx context.Context, n flowNode, lines []subtitle
 		}
 		temp := filepath.Join(dir, key)
 		unique[key] = temp
-		pending = append(pending, speechRequest{line.Text, voice, temp, rate})
+		request.File = temp
+		pending = append(pending, request)
 	}
 	if len(pending) > 0 {
-		if !n.neuralSpeech() {
+		switch {
+		case !n.neuralSpeech():
 			if err := desktopSpeech(ctx, pending); err != nil {
 				return nil, 0, err
+			}
+		case n.audiocpp():
+			if err := s.audiocppSpeech(ctx, n, pending); err != nil {
+				return nil, 0, fmt.Errorf("%s: %w", n.Model, err)
 			}
 		}
 		comfy := comfySpeech{dataRoot: s.tools.dataRoot}
@@ -177,7 +205,7 @@ func (s mcpServer) speechTrack(ctx context.Context, n flowNode, lines []subtitle
 			}
 		}()
 		for i, item := range pending {
-			if n.neuralSpeech() {
+			if n.neuralSpeech() && !n.audiocpp() {
 				if err := s.modelSpeech(ctx, n, item, template, &comfy); err != nil {
 					return nil, 0, fmt.Errorf("%s, utterance %d: %w", n.Model, i+1, err)
 				}

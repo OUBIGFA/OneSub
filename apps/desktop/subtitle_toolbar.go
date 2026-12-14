@@ -54,6 +54,10 @@ func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) 
 			// Group 2: Dropdown menus grouped together.
 			ui.Toolbar(c, func() {
 				a.chineseConversionMenu(c, layout)
+				// Narrow panes keep punctuation tools in the actions menu.
+				if !compact {
+					a.punctuationWidthMenu(c, layout)
+				}
 				a.shortSubtitleMenu(c, layout)
 			}).Padding(0).Gap(layout.spacing(c)).Shrink(0)
 			if !layout.wrapped {
@@ -100,7 +104,7 @@ func (a *NativeApp) subtitleToolbarDensity(c *ui.Context, width float32, narrow 
 	var issueWidth float32
 	navigation := float32(0)
 	if !narrow {
-		labels = append(labels, locales.TextStripTrailing(), locales.TextReplacePeriods())
+		labels = append(labels, locales.TextStripTrailing(), locales.TextReplacePeriods(), locales.PunctuationWidth())
 	}
 	if a.translationCandidate != nil {
 		labels = append(labels, locales.TranslationResults())
@@ -133,7 +137,7 @@ func (a *NativeApp) subtitleToolbarDensity(c *ui.Context, width float32, narrow 
 			w = issueWidth
 		}
 		extra := float32(iconSize + 16)
-		if label == locales.ChineseConvert() || label == locales.SubtitleSelectShort() {
+		if label == locales.ChineseConvert() || label == locales.PunctuationWidth() || label == locales.SubtitleSelectShort() {
 			extra = float32(iconSize + 34)
 		}
 		widths[i] = float32(math.Ceil(float64(w))) + em(c, extra)
@@ -151,7 +155,7 @@ func (a *NativeApp) subtitleToolbarDensity(c *ui.Context, width float32, narrow 
 				continue // The folded entry always keeps its name and icon.
 			}
 			compactWidth := em(c, 32)
-			if label == locales.ChineseConvert() || label == locales.SubtitleSelectShort() {
+			if label == locales.ChineseConvert() || label == locales.PunctuationWidth() || label == locales.SubtitleSelectShort() {
 				compactWidth = em(c, 40)
 			}
 			layout.icons[label] = true
@@ -164,7 +168,7 @@ func (a *NativeApp) subtitleToolbarDensity(c *ui.Context, width float32, narrow 
 		if layout.icons == nil {
 			layout.icons = make(map[string]bool)
 		}
-		for _, label := range []string{locales.ChineseConvert(), locales.TextAutoSpace(), locales.SubtitleSelectShort(), locales.FindReplace(), locales.TranslationResults(), locales.RetranslateSelect(), locales.RetranslateCheckAll(), locales.RetranslateClear()} {
+		for _, label := range []string{locales.ChineseConvert(), locales.PunctuationWidth(), locales.TextAutoSpace(), locales.SubtitleSelectShort(), locales.FindReplace(), locales.TranslationResults(), locales.RetranslateSelect(), locales.RetranslateCheckAll(), locales.RetranslateClear()} {
 			layout.icons[label] = true
 		}
 		if count := len(a.checkedRetranslationIDs()); count > 0 {

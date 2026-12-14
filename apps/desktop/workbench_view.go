@@ -572,21 +572,31 @@ func (a *NativeApp) statusBar(c *ui.Context, look studio) {
 	width, _ := c.Size()
 	compact := width < em(c, 680) || a.lastOutput != "" && width < em(c, 1600)
 	ui.Row(c).Height(em(c, statusBarSize)).Shrink(0).Padding(0, em(c, 14)).Gap(em(c, 12)).AlignItems(ui.Center).Background(look.panel).FontSize(em(c, captionSize)).Label(locales.A11yStatusBar()).Children(func() {
-		left := ui.Column(c).Grow(1).Basis(0).MinWidth(0)
+		// Each side keeps its message or actions and its module times on one
+		// line when they fit, and wraps the times to a second line otherwise.
+		left := ui.Row(c).Wrap().GapX(em(c, 12)).AlignItems(ui.Center).Grow(1).Basis(0).MinWidth(0)
 		a.workspaceBar(c)
 		left.Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() { a.statusMessages(c, compact) })
+			if a.hasStatusMessage() {
+				ui.Row(c).AlignItems(ui.Center).Gap(em(c, 8)).MinWidth(0).Children(func() { a.statusMessages(c, compact) })
+			}
 			if a.studioPage == 0 {
 				a.moduleTimesView(c, timingRecognition, timingTranslation)
 			}
 		})
-		ui.Column(c).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.End).Children(func() {
-			a.statusActions(c, compact, width)
+		// Reverse wrapping keeps the actions on the upper line and the times
+		// below them, the same order as the left side.
+		ui.Row(c).WrapReverse().GapX(em(c, 12)).AlignItems(ui.Center).Justify(ui.End).Grow(1).Basis(0).MinWidth(0).Children(func() {
 			if a.studioPage == 0 {
 				a.moduleTimesView(c, timingMedia, timingCompose)
 			}
+			a.statusActions(c, compact, width)
 		})
 	})
+}
+
+func (a *NativeApp) hasStatusMessage() bool {
+	return a.errorText != "" || a.status != "" || !a.showsTranslationProgress() && a.cueReading(a.selected).Problem()
 }
 
 func (a *NativeApp) statusMessages(c *ui.Context, compact bool) {

@@ -25,11 +25,30 @@ var qwenVoices = []string{"Vivian", "Aiden", "Dylan", "Eric", "Ono_Anna", "Ryan"
 
 func (n flowNode) neuralSpeech() bool { return n.Model != "" && n.Model != "windows" }
 
+// clones says the model can speak with a reference recording: the audio.cpp
+// models, and ComfyUI templates with a {{reference_audio}} input.
+func (n flowNode) clones() bool { return n.audiocpp() || strings.HasPrefix(n.Model, "comfy:") }
+
+func (n flowNode) allVoices() []string {
+	voices := []string{n.Voice}
+	for _, v := range n.Voices {
+		voices = append(voices, v)
+	}
+	for _, v := range n.Roles {
+		voices = append(voices, v)
+	}
+	return voices
+}
+
 type speechCatalog struct {
 	preferred       string
 	moss, templates []string
-	files           map[string]bool
-	private         bool
+	// audiocpp are the local audio.cpp model descriptions; cloning names
+	// the ComfyUI templates with a {{reference_audio}} input.
+	audiocpp []string
+	cloning  map[string]bool
+	files    map[string]bool
+	private  bool
 }
 
 func mossPaths(data string) (string, string) {
@@ -51,7 +70,13 @@ func mossManifest(root string) string {
 // No process or network probe at startup. Missing optional models remain
 // selectable so imported workflows retain their original model selection.
 func localSpeechModels(data string) speechCatalog {
-	catalog := speechCatalog{files: map[string]bool{mossModel: false}}
+	catalog := speechCatalog{files: map[string]bool{mossModel: false, dotsModel: len(dotsDownloads(data)) == 0}, cloning: map[string]bool{}}
+	entries, _ := os.ReadDir(audiocppDir(data))
+	for _, f := range entries {
+		if id, ok := strings.CutSuffix(f.Name(), ".json"); ok && flowID.MatchString(id) && f.Type().IsRegular() {
+			catalog.audiocpp = append(catalog.audiocpp, id)
+		}
+	}
 	exe, root := mossPaths(data)
 	var manifest struct {
 		Voices []struct{ Voice string } `json:"builtin_voices"`
@@ -66,10 +91,12 @@ func localSpeechModels(data string) speechCatalog {
 		}
 	}
 	install, configErr := readComfy(data)
-	entries, _ := os.ReadDir(install.templateDir(data))
+	entries, _ = os.ReadDir(install.templateDir(data))
 	for _, f := range entries {
 		if id, ok := strings.CutSuffix(f.Name(), ".json"); ok && flowID.MatchString(id) && f.Type().IsRegular() {
 			catalog.templates = append(catalog.templates, id)
+			raw, _ := os.ReadFile(filepath.Join(install.templateDir(data), f.Name()))
+			catalog.cloning[id] = bytes.Contains(raw, []byte(`"{{reference_audio}}"`))
 		}
 	}
 	root = filepath.Join(data, "models", "comfyui")
@@ -107,13 +134,24 @@ func (n flowNode) validateSpeechModel() error {
 			return fmt.Errorf("invalid speech rate, pitch or volume on line %s", key)
 		}
 	}
+	for _, voice := range n.allVoices() {
+		if strings.HasPrefix(voice, clonePrefix) && !n.clones() {
+			return fmt.Errorf("speech model %q cannot use a cloned voice", n.Model)
+		}
+	}
 	switch n.Model {
-	case "", "windows", mossModel:
+	case "", "windows", mossModel, dotsModel:
 	case qwenLarge, qwenSmall:
 		if qwenLanguages[n.Language] == "" {
 			return fmt.Errorf("unsupported Qwen3-TTS language %q", n.Language)
 		}
 	default:
+		if id, ok := strings.CutPrefix(n.Model, "audiocpp:"); ok {
+			if !flowID.MatchString(id) {
+				return fmt.Errorf("unknown speech model %q", n.Model)
+			}
+			break
+		}
 		id, ok := strings.CutPrefix(n.Model, "comfy:")
 		if !ok || !flowID.MatchString(id) || !filepath.IsLocal(id+".json") {
 			return fmt.Errorf("unknown speech model %q", n.Model)
@@ -159,7 +197,11 @@ func (s mcpServer) modelSpeech(ctx context.Context, n flowNode, item speechReque
 	if err != nil {
 		return err
 	}
-	// Both workers return encoded audio. Feed the existing dubbing mixer
+	return s.storeSpeech(ctx, n, item, audio)
+}
+
+func (s mcpServer) storeSpeech(ctx context.Context, n flowNode, item speechRequest, audio []byte) error {
+	// All workers return encoded audio. Feed the existing dubbing mixer
 	// exactly the same mono, 24 kHz PCM as the Windows synthesizer.
 	cmd := jobs.CommandContext(ctx, s.tools.ffmpeg, "-nostdin", "-n", "-v", "error", "-xerror", "-protocol_whitelist", "pipe", "-i", "pipe:0", "-map", "0:a:0", "-af", fmt.Sprintf("atempo=%.8f", math.Exp2(float64(item.Rate)/10)), "-ar", "24000", "-ac", "1", "-f", "s16le", item.File)
 	cmd.Stdin = bytes.NewReader(audio)

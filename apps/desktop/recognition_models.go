@@ -12,6 +12,8 @@ import (
 // Refresh on startup and model-management changes, not on every UI frame.
 // File presence lists a model; Verify still authorizes its use for inference.
 func (a *NativeApp) refreshDownloadedAsrModels() {
+	// Speech models download through the same path; their files change too.
+	a.speechModels = localSpeechModels(a.dataRoot)
 	a.downloadedAsr = make([]option, 0)
 	for _, model := range models.Catalog() {
 		if model.Kind == "asr" && model.FilesPresent(a.modelPath(model.ID)) {

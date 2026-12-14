@@ -152,12 +152,21 @@ type Settings struct {
 	// Folded inspectors retain their expanded split percentages above.
 	StylePanelCollapsed  bool `json:"stylePanelCollapsed"`
 	EditorPanelCollapsed bool `json:"editorPanelCollapsed"`
-	// Local translation-output cleanup. Recognition preserves its punctuation;
-	// existing saved strip/keep choices move with the controls.
+	// Local text cleanup shared by recognition and AI translation output.
+	// Turning an option off leaves that output's punctuation as it was.
 	StripPunctuation bool   `json:"stripPunctuation"`
 	KeepPunctuation  string `json:"keepPunctuation"`
 	ReplacePeriods   bool   `json:"replacePeriods"`
 	AutoSpacing      bool   `json:"autoSpacing"`
+	// UnifyPunctuationWidth converts punctuation to PunctuationWidth,
+	// subtitle.WidthFull or subtitle.WidthHalf.
+	UnifyPunctuationWidth bool   `json:"unifyPunctuationWidth"`
+	PunctuationWidth      string `json:"punctuationWidth"`
+	// CorrectRecognition sends finished recognition text to CorrectionModel
+	// of CorrectionProvider to correct recognition errors; timing never changes.
+	CorrectRecognition bool   `json:"correctRecognition,omitempty"`
+	CorrectionProvider string `json:"correctionProvider,omitempty"`
+	CorrectionModel    string `json:"correctionModel,omitempty"`
 	// BatchSources are the media files waiting in the recognition queue.
 	// The queue survives a restart, so a long list of files is not lost.
 	BatchSources []string `json:"batchSources,omitempty"`
@@ -233,12 +242,28 @@ func Default() Settings {
 		ReplacePeriods:         true,
 		AutoSpacing:            true,
 		KeepPunctuation:        "?",
+		UnifyPunctuationWidth:  true,
+		PunctuationWidth:       subtitle.WidthFull,
 	}
 }
 
-// TranslationPunctuation freezes the local output options for a task.
-func (s Settings) TranslationPunctuation() *subtitle.PunctuationOptions {
-	return &subtitle.PunctuationOptions{StripTrailing: s.StripPunctuation, Keep: s.KeepPunctuation, ReplacePeriods: s.ReplacePeriods}
+// TextPunctuation freezes the local punctuation options for a task.
+func (s Settings) TextPunctuation() *subtitle.PunctuationOptions {
+	options := &subtitle.PunctuationOptions{StripTrailing: s.StripPunctuation, Keep: s.KeepPunctuation, ReplacePeriods: s.ReplacePeriods}
+	if s.UnifyPunctuationWidth {
+		options.Width = s.PunctuationWidth
+	}
+	return options
+}
+
+// CleanupText applies the shared punctuation and spacing options, the same
+// way to recognized and to translated text.
+func (s Settings) CleanupText(text string) (string, error) {
+	text = s.TextPunctuation().Apply(text)
+	if s.AutoSpacing {
+		return subtitle.AutoSpace(text)
+	}
+	return text, nil
 }
 
 func Load(path string) (Settings, error) {
@@ -255,6 +280,9 @@ func Load(path string) (Settings, error) {
 	s.RecognitionMode = ""
 	if err = json.Unmarshal(raw, &s); err != nil {
 		return Default(), err
+	}
+	if s.PunctuationWidth != subtitle.WidthFull && s.PunctuationWidth != subtitle.WidthHalf {
+		s.PunctuationWidth = subtitle.WidthFull
 	}
 	if s.CohereMode != "verbatim" && s.CohereMode != "clean" {
 		return Default(), errors.New("invalid Cohere transcript mode")

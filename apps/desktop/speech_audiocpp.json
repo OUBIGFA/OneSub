@@ -1,0 +1,213 @@
+{
+  "source": "https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.8",
+  "license": "Apache-2.0",
+  "runtimes": [
+    {
+      "id": "audiocpp-0.9.8-vulkan",
+      "label": "audio.cpp 0.9.8 Vulkan",
+      "backend": "vulkan",
+      "archive": {
+        "name": "audio-v0.9.8-bin-windows-x64-vulkan.zip",
+        "size": 90758647,
+        "sha256": "e070fedd88dd7c109d2782aa0e74f8f4b186034cf9528c1aed712f0a833a5624",
+        "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.8/audio-v0.9.8-bin-windows-x64-vulkan.zip"
+      },
+      "members": [
+        {
+          "name": "LICENSE",
+          "size": 10468,
+          "sha256": "3cc2aeaa1aba58eb57d8d539e79a9527dd128f7664ffa1a680be4d63e6813791"
+        },
+        {
+          "name": "audiocpp_cli.exe",
+          "size": 95654400,
+          "sha256": "11e4769c818b068bd2b10b8332f69ded5696a6b5a81725afeb29fdc9444cefb3"
+        },
+        {
+          "name": "msvcp140.dll",
+          "size": 557728,
+          "sha256": "0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9"
+        },
+        {
+          "name": "msvcp140_1.dll",
+          "size": 35952,
+          "sha256": "bfad5aef4c63a669e3c140655cdfdf395b6c979b400a447bd5dcb65ed8826c3d"
+        },
+        {
+          "name": "msvcp140_2.dll",
+          "size": 280200,
+          "sha256": "3ea06f0ee098b4823cb79599df3780e7f23cce52c19aac31d2a0d47efe33a5e9"
+        },
+        {
+          "name": "msvcp140_atomic_wait.dll",
+          "size": 50304,
+          "sha256": "640b2aefced484d0368eea5bdd06addd0658a3a70a49256e560d6923b404a479"
+        },
+        {
+          "name": "msvcp140_codecvt_ids.dll",
+          "size": 31872,
+          "sha256": "f2069a52880ec885ee7f0511186100eb7fada0411a2b4948fafea7735b878a18"
+        },
+        {
+          "name": "vcomp140.dll",
+          "size": 193152,
+          "sha256": "55aba23cdcd6484fbb06f4155b8ca75adfce7a881f10afd0c49457165e677164"
+        },
+        {
+          "name": "vcruntime140.dll",
+          "size": 124544,
+          "sha256": "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066"
+        },
+        {
+          "name": "vcruntime140_1.dll",
+          "size": 49792,
+          "sha256": "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f"
+        },
+        {
+          "name": "vcruntime140_threads.dll",
+          "size": 38528,
+          "sha256": "219915cf20822f34d5e7c1fdd4e21ae7f3396881096c51036225fb8f84b47afa"
+        }
+      ]
+    },
+    {
+      "id": "audiocpp-0.9.8-cpu",
+      "label": "audio.cpp 0.9.8 CPU",
+      "backend": "cpu",
+      "archive": {
+        "name": "audio-v0.9.8-bin-windows-x64-cpu-portable.zip",
+        "size": 40509614,
+        "sha256": "4dde346d0000d354b86f774dc6220f06f2fde572dea4e55e254dfb47c61e5b1f",
+        "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.8/audio-v0.9.8-bin-windows-x64-cpu-portable.zip"
+      },
+      "members": [
+        {
+          "name": "LICENSE",
+          "size": 10468,
+          "sha256": "3cc2aeaa1aba58eb57d8d539e79a9527dd128f7664ffa1a680be4d63e6813791"
+        },
+        {
+          "name": "audiocpp_cli.exe",
+          "size": 36562432,
+          "sha256": "1a1623475b4e34887de3cc03cf95fa11b5001439a58ed4eba85a672e0f79cf9f"
+        },
+        {
+          "name": "ggml-base.dll",
+          "size": 692736,
+          "sha256": "072b27c27e49857efabe0e072987224ca4a1a6d0568f0281088d7785dd5c5634"
+        },
+        {
+          "name": "ggml-cpu-alderlake.dll",
+          "size": 845824,
+          "sha256": "c99a98a5bca04fa7adcd8c9746c49bbad19fc972904824acec0bf055fba3c194"
+        },
+        {
+          "name": "ggml-cpu-cannonlake.dll",
+          "size": 889856,
+          "sha256": "afc036504978995c0564b9f0c07506f68b551a75b02212f9733bb5ac9c3acba8"
+        },
+        {
+          "name": "ggml-cpu-cascadelake.dll",
+          "size": 886784,
+          "sha256": "ad7b9263035b59880eb311b1321e68453f8d75cb9534a8bb98ad4fd8dfc9558c"
+        },
+        {
+          "name": "ggml-cpu-haswell.dll",
+          "size": 846848,
+          "sha256": "92401c9ac4d452c935738af1175652281051447400d7eeb9e8d3d6166a3037d0"
+        },
+        {
+          "name": "ggml-cpu-icelake.dll",
+          "size": 886784,
+          "sha256": "1e3f02676612ca0a08cc36cae03aa8778cb8c25220faf79952797c616bd5ac96"
+        },
+        {
+          "name": "ggml-cpu-sandybridge.dll",
+          "size": 818176,
+          "sha256": "5a9a880723227ce4de53f5fe7bca185b6530e4729d0137fff7a7de2762e027c6"
+        },
+        {
+          "name": "ggml-cpu-skylakex.dll",
+          "size": 889856,
+          "sha256": "7e0c8c67808f9c092036fce41e30d352727061d548cdf29cd29e17ec3e0b2faf"
+        },
+        {
+          "name": "ggml-cpu-sse42.dll",
+          "size": 804864,
+          "sha256": "152f61dd4690d71db69aeacf840cdb6a8f0f85ae3325853e6b8159ec84927e8a"
+        },
+        {
+          "name": "ggml-cpu-x64.dll",
+          "size": 806400,
+          "sha256": "57861a529dea010e9345960111ef685cfcc1b52eb23bd8429e8a1ebecb8c4c6d"
+        },
+        {
+          "name": "ggml.dll",
+          "size": 66560,
+          "sha256": "b9f02f06597f38544985592ea33d975faa7f2f8895949e4253274900eb6dfcdd"
+        },
+        {
+          "name": "msvcp140.dll",
+          "size": 557728,
+          "sha256": "0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9"
+        },
+        {
+          "name": "msvcp140_1.dll",
+          "size": 35952,
+          "sha256": "bfad5aef4c63a669e3c140655cdfdf395b6c979b400a447bd5dcb65ed8826c3d"
+        },
+        {
+          "name": "msvcp140_2.dll",
+          "size": 280200,
+          "sha256": "3ea06f0ee098b4823cb79599df3780e7f23cce52c19aac31d2a0d47efe33a5e9"
+        },
+        {
+          "name": "msvcp140_atomic_wait.dll",
+          "size": 50304,
+          "sha256": "640b2aefced484d0368eea5bdd06addd0658a3a70a49256e560d6923b404a479"
+        },
+        {
+          "name": "msvcp140_codecvt_ids.dll",
+          "size": 31872,
+          "sha256": "f2069a52880ec885ee7f0511186100eb7fada0411a2b4948fafea7735b878a18"
+        },
+        {
+          "name": "vcomp140.dll",
+          "size": 193152,
+          "sha256": "55aba23cdcd6484fbb06f4155b8ca75adfce7a881f10afd0c49457165e677164"
+        },
+        {
+          "name": "vcruntime140.dll",
+          "size": 124544,
+          "sha256": "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066"
+        },
+        {
+          "name": "vcruntime140_1.dll",
+          "size": 49792,
+          "sha256": "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f"
+        },
+        {
+          "name": "vcruntime140_threads.dll",
+          "size": 38528,
+          "sha256": "219915cf20822f34d5e7c1fdd4e21ae7f3396881096c51036225fb8f84b47afa"
+        }
+      ]
+    }
+  ],
+  "models": [
+    {
+      "id": "dots-tts-soar-q8_0",
+      "label": "dots.tts SOAR Q8_0",
+      "family": "dots_tts",
+      "license": "Apache-2.0",
+      "files": [
+        {
+          "name": "dots-tts-soar-q8_0.gguf",
+          "size": 2962751232,
+          "sha256": "2ac144eacc02ff47b37988a924a0480ed2fe3756790c51c1943348eba34dae27",
+          "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/d10b30545a7488e023baf7e34833c26a431734d7/DotTTS-SOAR-GGUF/dots-tts-soar-q8_0.gguf"
+        }
+      ]
+    }
+  ]
+}

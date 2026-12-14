@@ -19,7 +19,9 @@ func (a *NativeApp) subtitleActionsMenu(c *ui.Context) {
 			menuCommand{Divider: true},
 			menuCommand{Label: locales.FindReplace(), Hotkey: "mod+h", Run: a.openFindReplace},
 			menuCommand{Label: locales.TextReplacePeriods(), Run: func() { a.cleanListPunctuation(false) }},
-			menuCommand{Label: locales.TextStripTrailing(), Run: func() { a.cleanListPunctuation(true) }})
+			menuCommand{Label: locales.TextStripTrailing(), Run: func() { a.cleanListPunctuation(true) }},
+			menuCommand{Label: locales.ToFullWidth(), Run: func() { a.convertPunctuationWidth(subtitle.WidthFull) }},
+			menuCommand{Label: locales.ToHalfWidth(), Run: func() { a.convertPunctuationWidth(subtitle.WidthHalf) }})
 	}, func() { a.pendingClick = nil }).Shrink(0).Disabled(a.busy || a.subtitleSelectionMode() || len(a.activeDocument().Cues) == 0 || a.showsTranslationProgress())
 }
 

@@ -31,9 +31,9 @@ type flowNode struct {
 	Path     string                 `json:"path,omitempty" jsonschema:"absolute input file for media or subtitles"`
 	Language string                 `json:"language,omitempty" jsonschema:"source language for transcribe, target for translate, or speech language code"`
 	Text     string                 `json:"text,omitempty" jsonschema:"plain text for speak"`
-	Model    string                 `json:"model,omitempty" jsonschema:"speech: windows (default), moss-tts-nano, qwen3-tts-1.7b, qwen3-tts-0.6b, or comfy:local_template"`
+	Model    string                 `json:"model,omitempty" jsonschema:"speech: windows (default), moss-tts-nano, qwen3-tts-1.7b, qwen3-tts-0.6b, dots-tts-soar (voice cloning), audiocpp:local_model or comfy:local_template"`
 	Style    string                 `json:"style,omitempty" jsonschema:"speech delivery instructions for 1.7B CustomVoice or a local ComfyUI template"`
-	Voice    string                 `json:"voice,omitempty" jsonschema:"voice name for the selected speech model"`
+	Voice    string                 `json:"voice,omitempty" jsonschema:"voice name for the selected speech model, or clone:<id> from cloned_voices for a cloning model"`
 	Rate     int                    `json:"rate,omitempty" jsonschema:"speech rate from -10 to 10"`
 	Pitch    int                    `json:"pitch,omitempty" jsonschema:"speech pitch in semitones from -12 to 12"`
 	LevelDB  int                    `json:"level_db,omitempty" jsonschema:"speech gain in dB from -36 to 12"`

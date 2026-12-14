@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/url"
@@ -157,6 +158,55 @@ func (c *comfySpeech) request(ctx context.Context, path string, payload, output 
 	return json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(output)
 }
 
+// upload puts a reference recording in the server's input folder, where a
+// LoadAudio node reads it by the returned name.
+func (c *comfySpeech) upload(ctx context.Context, path string) (string, error) {
+	audio, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, err := form.CreateFormFile("image", "onesub-"+filepath.Base(path))
+	if err == nil {
+		_, err = part.Write(audio)
+	}
+	if err == nil {
+		err = form.WriteField("type", "input")
+	}
+	if err == nil {
+		err = form.WriteField("overwrite", "true")
+	}
+	if err == nil {
+		err = form.Close()
+	}
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/upload/image", &body)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	res, err := comfyHTTP.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("ComfyUI /upload/image: %w", err)
+	}
+	defer res.Body.Close()
+	var uploaded struct{ Name, Subfolder string }
+	if res.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(io.LimitReader(res.Body, 1024))
+		return "", fmt.Errorf("ComfyUI %s: %s", res.Status, msg)
+	}
+	if err = json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&uploaded); err != nil || uploaded.Name == "" {
+		return "", errors.New("invalid ComfyUI upload response")
+	}
+	if uploaded.Subfolder != "" {
+		return uploaded.Subfolder + "/" + uploaded.Name, nil
+	}
+	return uploaded.Name, nil
+}
+
 func (c *comfySpeech) probe(ctx context.Context) error {
 	base := strings.TrimRight(strings.TrimSpace(os.Getenv("ONESUB_COMFY_URL")), "/")
 	if base == "" && filepath.IsAbs(c.dataRoot) {
@@ -229,7 +279,7 @@ func speechGraph(n flowNode, item speechRequest, template []byte) (comfyGraph, e
 	// Replace complete string inputs only. A line of dialogue must not
 	// alter links, node types or other input values in the template.
 	seen := map[string]bool{}
-	values := map[string]string{"{{text}}": item.Text, "{{voice}}": item.Voice, "{{style}}": n.Style, "{{language}}": n.Language}
+	values := map[string]string{"{{text}}": item.Text, "{{voice}}": item.Voice, "{{style}}": n.Style, "{{language}}": n.Language, "{{reference_audio}}": item.ReferenceName, "{{reference_text}}": item.ReferenceText}
 	for _, node := range g {
 		for k, v := range node.Inputs {
 			if key, ok := v.(string); ok {
@@ -241,7 +291,8 @@ func speechGraph(n flowNode, item speechRequest, template []byte) (comfyGraph, e
 		}
 	}
 	for key, value := range values {
-		if value != "" && !seen[key] {
+		// The words of a reference recording only help a template that reads them.
+		if value != "" && !seen[key] && key != "{{reference_text}}" {
 			return nil, fmt.Errorf("ComfyUI workflow needs an input equal to %s", key)
 		}
 	}
@@ -249,14 +300,21 @@ func speechGraph(n flowNode, item speechRequest, template []byte) (comfyGraph, e
 }
 
 func (c *comfySpeech) synthesize(ctx context.Context, n flowNode, item speechRequest, template []byte) ([]byte, error) {
-	g, err := speechGraph(n, item, template)
-	if err != nil {
-		return nil, err
-	}
 	if c.nodes == nil {
 		if err := c.probe(ctx); err != nil {
 			return nil, err
 		}
+	}
+	if item.Reference != "" {
+		name, err := c.upload(ctx, item.Reference)
+		if err != nil {
+			return nil, err
+		}
+		item.ReferenceName = name
+	}
+	g, err := speechGraph(n, item, template)
+	if err != nil {
+		return nil, err
 	}
 	if c.stop != nil && (n.Model == qwenLarge || n.Model == qwenSmall) {
 		// Private workers exit at the end of this batch. Keep the weights

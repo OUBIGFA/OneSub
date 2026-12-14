@@ -289,6 +289,9 @@ func (s mcpServer) transcribe(ctx context.Context, req *mcp.CallToolRequest, in 
 	if repaired > 0 {
 		out.Warnings = []string{locales.RecognitionRepaired(repaired)}
 	}
+	if recognized.Warning != "" {
+		out.Warnings = append(out.Warnings, recognized.Warning)
+	}
 	return nil, out, nil
 }
 
@@ -347,7 +350,7 @@ func (s mcpServer) translate(ctx context.Context, req *mcp.CallToolRequest, in t
 	}
 	config := translator.Config{Endpoint: prefs.ProviderURL, API: prefs.ProviderAPI, Model: prefs.ProviderModel, Key: key, Client: client, TargetLanguage: prefs.TargetLanguage, SkillRoot: root, Glossary: prefs.Glossary, Domain3D: prefs.Domain3D, ProfileID: prefs.TranslationProfile, ProfilesDir: filepath.Join(s.tools.dataRoot, "translation-styles"), OptimizeTimeline: prefs.OptimizeTimeline, MaxRequests: int(prefs.MaxRequests), CacheDir: filepath.Join(s.tools.dataRoot, "cache", "translation")}
 	config.Concurrency, config.BatchSize = prefs.TranslationConcurrency, prefs.TranslationBatchSize
-	config.Punctuation = prefs.TranslationPunctuation()
+	config.Punctuation = prefs.TextPunctuation()
 	config.AutoSpacing = prefs.AutoSpacing
 	if info := prefs.ModelInfo(); info != nil {
 		config.MaxOutputTokens = info.MaxOutputTokens
