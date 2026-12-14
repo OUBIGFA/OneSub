@@ -12,7 +12,7 @@ import (
 	lobeFeedback "github.com/lobehub/lobe-mygo/pkg/feedback"
 	lobeField "github.com/lobehub/lobe-mygo/pkg/field"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
-	lobeNav "github.com/lobehub/lobe-mygo/pkg/nav"
+	lobeMotion "github.com/lobehub/lobe-mygo/pkg/motion"
 	lobeTheme "github.com/lobehub/lobe-mygo/pkg/theme"
 )
 
@@ -288,18 +288,119 @@ func lobeSlider(c *ui.Context, value *float64, low, high float64) ui.Element {
 	return lobeChoice.Slider(c, value, lobeChoice.SliderProps{Min: low, Max: high})
 }
 
-func lobeTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
-	items := make([]lobeNav.TabItem, len(labels))
-	for i, label := range labels {
-		items[i] = lobeNav.TabItem{Label: label}
+type underlineTabsMatch struct{ selected *int }
+
+// underlineTabs builds an underlined tab strip whose active bar sits directly
+// on the single bottom baseline, never stacking a second border line beneath
+// the tab underline. When stretch is true, tabs fill the full panel width.
+func underlineTabs(c *ui.Context, selected *int, stretch, hairline bool, height float32, labels ...string) ui.Element {
+	t := c.Theme()
+	look := studioColors(c)
+	tabs := ui.TabsBase(c, selected, len(labels))
+	list := tabs.List.Row().AlignItems(ui.Stretch).MinWidth(0)
+	if height > 0 {
+		list.Height(height).Shrink(0)
 	}
-	theme := *c.Theme()
-	theme.Accent = navigationInk(&theme)
-	var tabs ui.Element
-	ui.Themed(c, &theme).MinWidth(0).Background(ui.Transparent).Children(func() {
-		tabs = lobeNav.Tabs(c, selected, lobeNav.TabsProps{Items: items, Variant: lobeNav.TabsSquare}, nil)
+	if stretch {
+		list.FillWidth().PaddingX(em(c, 2)).Gap(0).Background(look.panel)
+	} else {
+		list.Gap(em(c, 20))
+	}
+	if hairline {
+		list.InsetShadow(0, -1, 0, 0, look.hairline)
+	}
+	slide := ui.ElementTransition{Duration: 200 * time.Millisecond, Ease: lobeMotion.EaseOut, Position: true, Match: underlineTabsMatch{selected}}
+	barColor := navigationInk(t)
+	if t.Dark && !c.Preferences().HighContrast {
+		barColor = t.Text
+	}
+	list.Children(func() {
+		for i, label := range labels {
+			tab := tabs.Tab(i).FillHeight().AlignItems(ui.Center).Justify(ui.Center).
+				FontSize(em(c, bodySize)).Cursor(ui.CursorPointer).
+				Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Ease: lobeMotion.EaseOut, Colors: true})
+			if stretch {
+				labelW, _ := c.MeasureText(0, ui.Span{Text: label, Size: em(c, bodySize), Weight: 600})
+				tab.Basis(labelW + em(c, 8)).Grow(1).Shrink(0).PaddingX(em(c, 3))
+			} else {
+				tab.Shrink(0).PaddingX(em(c, 2))
+			}
+			fg := t.TextMuted
+			weight := 500
+			if i == *selected {
+				fg = t.Text
+				if !t.Dark {
+					fg = navigationInk(t)
+				}
+				weight = 600
+			} else if tab.Hovered() {
+				fg = t.Text
+			}
+			tab.TextColor(fg).FontWeight(weight).Label(label).Children(func() {
+				ui.Text(c, label).SingleLine()
+				if i == *selected {
+					ind := ui.Box(c).Absolute().Bottom(0).Height(2).Radius(1).Background(barColor).ZIndex(-1).IgnoreInput(true).Transition(slide)
+					if stretch {
+						ind.Left(em(c, 4)).Right(em(c, 4))
+					} else {
+						ind.Left(0).Right(0)
+					}
+				}
+			})
+		}
 	})
-	return tabs
+	return list
+}
+
+func lobeTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
+	return underlineTabs(c, selected, false, false, em(c, headerSize), labels...)
+}
+
+func panelTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
+	return underlineTabs(c, selected, true, true, em(c, headerSize), labels...)
+}
+
+type trackTargetMatch struct{ selected *int }
+
+// trackTargetPicker chooses which timeline track receives a placed clip, using
+// a recessed segmented surface with colored track dots and flexible widths so
+// labels never truncate in narrow sidebars or mimic view-switching underline tabs.
+func trackTargetPicker(c *ui.Context, selected *int, dots []ui.Color, labels ...string) ui.Element {
+	t := c.Theme()
+	look := studioColors(c)
+	tk := lobeTheme.TokensOf(c)
+	parts := ui.SegmentedBase(c, selected, len(labels))
+	track := parts.Track.FillWidth().Padding(em(c, 3)).Gap(em(c, 3)).Radius(em(c, 8)).Background(look.stage).Border(1, look.hairline)
+	slide := ui.ElementTransition{Duration: 180 * time.Millisecond, Ease: lobeMotion.EaseOut, Position: true, Match: trackTargetMatch{selected}}
+	indicator := tk.BgElevated
+	track.Children(func() {
+		for i, label := range labels {
+			seg := parts.Segment(i).Label(label).Grow(1).MinHeight(em(c, 26)).Padding(em(c, 3), em(c, 6)).Gap(em(c, 5)).
+				Radius(em(c, 6)).AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer)
+			fg := t.TextMuted
+			weight := 500
+			if i == *selected {
+				fg = t.Text
+				weight = 600
+			} else if seg.Hovered() {
+				fg = t.Text
+			}
+			seg.TextColor(fg).FontSize(em(c, 12.5)).FontWeight(weight).Children(func() {
+				if i == *selected {
+					pill := ui.Box(c).IgnoreInput(true).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+						Radius(em(c, 6)).Background(indicator).ZIndex(-1).Transition(slide)
+					if !t.Dark {
+						pill.Border(1, look.hairline)
+					}
+				}
+				if i < len(dots) && dots[i] != (ui.Color{}) {
+					ui.Box(c).Size(em(c, 6), em(c, 6)).Radius(em(c, 3)).Background(dots[i]).Shrink(0).IgnoreInput(true)
+				}
+				ui.Text(c, label).SingleLine()
+			})
+		}
+	})
+	return track
 }
 
 func lobeProgress(c *ui.Context, fraction float64) ui.Element {
@@ -452,7 +553,20 @@ func lobeColorPicker(c *ui.Context, color *ui.Color) ui.Element {
 // same layout pass, as the top bar does; the middle shrinks, as a file name
 // does.
 func panelHeader(c *ui.Context, start, middle, end func()) {
-	ui.Grid(c).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Height(em(c, headerSize)).Padding(0, em(c, 8)).GapX(em(c, 4)).AlignItems(ui.Center).Shrink(0).Background(studioColors(c).panel).Children(func() {
+	panelHeaderBox(c, false, start, middle, end)
+}
+
+func panelHeaderRule(c *ui.Context, start, middle, end func()) {
+	panelHeaderBox(c, true, start, middle, end)
+}
+
+func panelHeaderBox(c *ui.Context, hairline bool, start, middle, end func()) {
+	look := studioColors(c)
+	grid := ui.Grid(c).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Height(em(c, headerSize)).Padding(0, em(c, 8)).GapX(em(c, 4)).AlignItems(ui.Center).Shrink(0).Background(look.panel)
+	if hairline {
+		grid.InsetShadow(0, -1, 0, 0, look.hairline)
+	}
+	grid.Children(func() {
 		side := func(justify ui.Align, gap float32, content func()) {
 			row := ui.Row(c).Gap(gap).Justify(justify).AlignItems(ui.Center).MinWidth(0)
 			if content != nil {

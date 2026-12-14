@@ -36,9 +36,7 @@ func (a *NativeApp) workflowColumn(c *ui.Context) {
 func (a *NativeApp) workflowPanel(c *ui.Context) {
 	panel := ui.Column(c).Fill().Label(locales.WorkflowTitle())
 	panel.Children(func() {
-		panelHeader(c, nil, func() {
-			lobeTabs(c, &a.workflowTab, locales.WorkflowRecognize(), locales.WorkflowTranslate()).Label(locales.WorkflowTitle()).OnChange(func() { a.workflowScroll.Y = 0 })
-		}, nil)
+		panelTabs(c, &a.workflowTab, locales.WorkflowRecognize(), locales.WorkflowTranslate()).Label(locales.WorkflowTitle()).OnChange(func() { a.workflowScroll.Y = 0 })
 		ui.Column(c).Padding(em(c, 8), em(c, panelPad), em(c, 16), em(c, panelPad)).Gap(em(c, 12)).Shrink(0).Background(studioColors(c).panel).Children(func() {
 			if a.workflowTab == 0 {
 				segmentedFill(c, &a.recognitionMode, locales.RecognitionCurrentFile(), locales.RecognitionFileQueue()).Label(locales.RecognitionTarget())

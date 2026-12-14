@@ -66,7 +66,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 	ui.Column(c).Fill().Background(studioColors(c).panel).Children(func() {
 		hasCues := len(a.activeDocument().Cues) > 0
 		// Keep the track switch centered, separate from editing and navigation.
-		panelHeader(c, nil, func() {
+		panelHeaderRule(c, nil, func() {
 			if a.proofreading {
 				tab := 0
 				lobeTabs(c, &tab, locales.TabProofreading()).Label(locales.A11ySubtitleTabs())
@@ -77,7 +77,6 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				a.changeSubtitleTab(tab)
 			}
 		}, nil)
-		separator(c)
 		// An empty track has one useful next action. Avoid presenting a wall
 		// of disabled editing commands before there is anything to edit.
 		if !hasCues && !a.showsTranslationProgress() && !a.proofreading {

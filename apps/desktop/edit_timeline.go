@@ -39,15 +39,70 @@ func titleIndex(cl timeline.Clip) int { return inputTitle - cl.Input }
 
 // sequenceEdit is one undo step of a timeline: its clips, titles and metadata.
 type sequenceEdit struct {
-	label    string
-	clips    []sequenceClip
-	titles   []sequenceTitle
-	markers  []sequenceMarker
-	rangeIn  int64
-	rangeOut int64
-	look     string
-	adjust   *sequenceAdjust
-	tracks   []sequenceTrackState
+	label      string
+	clips      []sequenceClip
+	titles     []sequenceTitle
+	markers    []sequenceMarker
+	rangeIn    int64
+	rangeOut   int64
+	look       string
+	adjust     *sequenceAdjust
+	tracks     []sequenceTrackState
+	inputs     []string
+	mediaNodes []flowNode
+}
+
+func (p *productionState) snapshotMediaNodes() []flowNode {
+	var out []flowNode
+	for _, n := range p.graph.Nodes {
+		if n.Kind == "media" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func (p *productionState) restoreMediaNodes(saved []flowNode) {
+	if saved == nil {
+		return
+	}
+	var mediaIdx []int
+	for i, n := range p.graph.Nodes {
+		if n.Kind == "media" {
+			mediaIdx = append(mediaIdx, i)
+		}
+	}
+	sameIDs := len(mediaIdx) == len(saved)
+	if sameIDs {
+		for i, idx := range mediaIdx {
+			if p.graph.Nodes[idx].ID != saved[i].ID {
+				sameIDs = false
+				break
+			}
+		}
+	}
+	if sameIDs {
+		for i, idx := range mediaIdx {
+			p.graph.Nodes[idx] = saved[i]
+		}
+		return
+	}
+	var rebuilt []flowNode
+	inserted := false
+	for _, n := range p.graph.Nodes {
+		if n.Kind == "media" {
+			if !inserted {
+				rebuilt = append(rebuilt, saved...)
+				inserted = true
+			}
+			continue
+		}
+		rebuilt = append(rebuilt, n)
+	}
+	if !inserted {
+		rebuilt = append(slices.Clone(saved), rebuilt...)
+	}
+	p.graph.Nodes = rebuilt
 }
 
 func (p *productionState) noteEdit(label string) {
@@ -599,15 +654,17 @@ func (p *productionState) pushNodeEdit(label string) {
 		return
 	}
 	p.undo = append(p.undo[max(0, len(p.undo)-99):], sequenceEdit{
-		label:    label,
-		clips:    cloneSequenceClips(n.Clips),
-		titles:   slices.Clone(n.Titles),
-		markers:  slices.Clone(n.Markers),
-		rangeIn:  n.RangeIn,
-		rangeOut: n.RangeOut,
-		look:     n.Look,
-		adjust:   cloneAdjust(n.Adjust),
-		tracks:   slices.Clone(n.Tracks),
+		label:      label,
+		clips:      cloneSequenceClips(n.Clips),
+		titles:     slices.Clone(n.Titles),
+		markers:    slices.Clone(n.Markers),
+		rangeIn:    n.RangeIn,
+		rangeOut:   n.RangeOut,
+		look:       n.Look,
+		adjust:     cloneAdjust(n.Adjust),
+		tracks:     slices.Clone(n.Tracks),
+		inputs:     slices.Clone(n.Inputs),
+		mediaNodes: p.snapshotMediaNodes(),
 	})
 	p.redo = nil
 }
@@ -949,29 +1006,26 @@ func lookName(id string) string {
 
 // editLibrary is the edit page's left panel, by what it adds: media,
 // audio, titles, subtitles and the colour style, as an editor's library.
-func (a *NativeApp) editLibrary(c *ui.Context, look studio) {
+func (a *NativeApp) editLibrary(c *ui.Context, look studio, panelW float32) {
 	p := &a.production
 	tabs := strings.Split(locales.StudioLibraryTabs(), "|")
-	ui.Row(c).Height(em(c, headerSize)).Shrink(0).PaddingX(em(c, 10)).Gap(em(c, 8)).AlignItems(ui.Center).InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
-		lobeTabs(c, &p.libraryTab, tabs...).Label(locales.StudioLibrary()).MinWidth(0).Shrink(1)
-	})
+	panelTabs(c, &p.libraryTab, tabs...).Label(locales.StudioLibrary())
 	switch p.libraryTab {
 	case 0, 1:
-		a.mediaBin(c, look, p.libraryTab == 1)
+		a.mediaBin(c, look, p.libraryTab == 1, panelW)
 	case 2:
-		a.titleLibrary(c, look)
+		a.titleLibrary(c, look, panelW)
 	case 3:
 		a.captionLibrary(c, look)
 	default:
-		a.lookLibrary(c, look)
+		a.lookLibrary(c, look, panelW)
 	}
 }
 
-// libraryGrid lays cards two to a row when the panel has room.
-func libraryGrid(c *ui.Context, body func()) {
-	width, _ := c.Size()
+// libraryGrid lays cards across the actual panel width in the same frame.
+func libraryGrid(c *ui.Context, panelW float32, body func()) {
 	columns := []ui.Track{ui.Fr(1)}
-	if width >= em(c, 296) {
+	if panelW >= em(c, 260) {
 		columns = append(columns, ui.Fr(1))
 	}
 	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
@@ -1003,9 +1057,9 @@ func libraryCard(c *ui.Context, look studio, name string, chosen bool, face func
 	return card
 }
 
-func (a *NativeApp) titleLibrary(c *ui.Context, look studio) {
+func (a *NativeApp) titleLibrary(c *ui.Context, look studio, panelW float32) {
 	p := &a.production
-	libraryGrid(c, func() {
+	libraryGrid(c, panelW, func() {
 		for i, preset := range titlePresets {
 			card := libraryCard(c.Key(preset.id), look, titlePresetName(preset.id), false, func() {
 				ui.Column(c).Fill().Padding(em(c, 8)).Children(func() {
@@ -1087,7 +1141,7 @@ func (a *NativeApp) captionLibrary(c *ui.Context, look studio) {
 
 // lookLibrary shows each colour style on a frame of the timeline's main
 // source, followed by global colour adjustment sliders.
-func (a *NativeApp) lookLibrary(c *ui.Context, look studio) {
+func (a *NativeApp) lookLibrary(c *ui.Context, look studio, panelW float32) {
 	p := &a.production
 	n := p.node(p.sequence)
 	var frame image.Image
@@ -1095,9 +1149,8 @@ func (a *NativeApp) lookLibrary(c *ui.Context, look studio) {
 	if m := p.cutPreview(); m != nil && len(m.images) > 0 {
 		frame, frameKey = m.images[len(m.images)/3], m.path
 	}
-	width, _ := c.Size()
 	columns := []ui.Track{ui.Fr(1)}
-	if width >= em(c, 296) {
+	if panelW >= em(c, 260) {
 		columns = append(columns, ui.Fr(1))
 	}
 	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {

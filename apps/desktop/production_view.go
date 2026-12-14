@@ -65,6 +65,14 @@ type productionState struct {
 	voiceNode              string
 	assetID                string
 	track                  int
+	audioTrack             int
+	timelineHovered        bool
+	binQuery               string
+	binFilter              int
+	binSortOpen            bool
+	renamingAsset          string
+	renameDraft            string
+	renameFocus            bool
 	fitted                 bool
 	monitorPlayer          *nativePlayer
 	monitorID, monitorPath string

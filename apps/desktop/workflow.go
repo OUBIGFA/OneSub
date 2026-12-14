@@ -25,6 +25,7 @@ type flowSpan struct {
 type flowNode struct {
 	ID       string                 `json:"id"`
 	Kind     string                 `json:"kind" jsonschema:"media, subtitles, transcribe, translate, edit, sequence, autocut, project, speak, dub, mix, soundtrack, compose, story(audio then videos), overlay(background then foreground)"`
+	Name     string                 `json:"name,omitempty" jsonschema:"optional custom display name for media clips"`
 	Clips    []sequenceClip         `json:"clips,omitempty" jsonschema:"sequence: placed video and audio clips"`
 	Position *canvasPoint           `json:"position,omitempty" jsonschema:"workspace position, independent of overlay coordinates"`
 	Inputs   []string               `json:"inputs,omitempty" jsonschema:"ordered upstream node IDs"`

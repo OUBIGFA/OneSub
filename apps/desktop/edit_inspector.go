@@ -44,6 +44,22 @@ func labeledSliderRow(c *ui.Context, label, valueText string, value *float64, lo
 	})
 }
 
+func (a *NativeApp) clipInspectorTabs(c *ui.Context) {
+	p := &a.production
+	if _, ok := p.edit.ChosenMarker(); ok {
+		return
+	}
+	i, ok := p.edit.Chosen()
+	if !ok || i >= len(p.clips) || isTitle(p.clips[i]) || p.clips[i].Track-laneMedia >= 2 {
+		return
+	}
+	tabs := strings.Split(locales.StudioInspectorTabs(), "|")
+	if p.inspectorTab < 0 || p.inspectorTab >= len(tabs) {
+		p.inspectorTab = 0
+	}
+	panelTabs(c, &p.inspectorTab, tabs...).Height(em(c, 38)).Label(locales.StudioClip())
+}
+
 func (a *NativeApp) clipInspector(c *ui.Context) {
 	p := &a.production
 	if mk, ok := p.edit.ChosenMarker(); ok {
@@ -75,9 +91,6 @@ func (a *NativeApp) videoClipInspector(c *ui.Context, i int) {
 	if p.inspectorTab < 0 || p.inspectorTab >= len(tabs) {
 		p.inspectorTab = 0
 	}
-	ui.Column(c).Padding(em(c, 12), em(c, panelPad), em(c, 6), em(c, panelPad)).Children(func() {
-		lobeTabs(c, &p.inspectorTab, tabs...).Label(locales.StudioClip()).MinWidth(0)
-	})
 	switch p.inspectorTab {
 	case 1:
 		a.clipTransformTab(c, i, ex)

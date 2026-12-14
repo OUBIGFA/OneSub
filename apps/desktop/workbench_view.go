@@ -169,6 +169,9 @@ func (a *NativeApp) view(c *ui.Context) {
 		a.setPlayerFullscreen(false)
 	}
 	if a.studioPage != 0 && !a.playerFullscreen && !a.anyModalOpen() {
+		if a.studioPage != 1 {
+			a.production.timelineHovered = false
+		}
 		if c.Shortcut(ui.Cmd, ui.KeyComma) {
 			a.reloadTranslationProfiles()
 			a.settingsOpen = true
@@ -198,6 +201,8 @@ func (a *NativeApp) view(c *ui.Context) {
 			window, around := c.Shortcut(0, ui.KeySpace), surface.Shortcut(0, ui.KeySpace)
 			switch {
 			case !window && !around:
+			case a.studioPage == 1 && a.production.timelineHovered && a.visibleProgram() != nil:
+				a.playTimelineFromSpace()
 			case a.showsProgram():
 				a.toggleProgram()
 			case a.production.monitorPlayer != nil:
@@ -207,8 +212,10 @@ func (a *NativeApp) view(c *ui.Context) {
 			}
 		}
 		a.programKeys(c)
+		a.sourceKeys(c)
 		return
 	}
+	a.production.timelineHovered = false
 	if !a.playerFullscreen && !a.anyModalOpen() {
 		if c.Shortcut(ui.Cmd|ui.Alt, ui.KeyS) && !a.busy && a.store != nil {
 			a.saveProject(true)

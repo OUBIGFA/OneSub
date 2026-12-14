@@ -108,7 +108,7 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 	prefs := &a.settings.StudioPanes[page-1]
 	side := max(em(c, 256), min(em(c, 352), w*.22))
 	leftDefault := [...]float32{0, min(w*.24, em(c, 392)), max(em(c, 420), min(w*.42, em(c, 640))), min(w*.17, em(c, 232)), max(side, min(w*.26, em(c, 400)))}[page]
-	leftMin := em(c, [...]float32{0, 224, 320, 180, 260}[page])
+	leftMin := em(c, [...]float32{0, 268, 320, 180, 260}[page])
 	middleMin, rightMin := em(c, 320), em(c, 256)
 	hideLibrary := page == 3 && w < em(c, 1200)
 	if hideLibrary {
@@ -172,7 +172,7 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 		studioPane(c, look, func() {
 			switch page {
 			case 1:
-				a.editLibrary(c, look)
+				a.editLibrary(c, look, left)
 			case 3:
 				a.nodeLibrary(c)
 			case 4:
@@ -218,7 +218,8 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 						elidedText(c, name).FontWeight(600).Grow(1).MinWidth(0).Tooltip(name)
 					}
 				})
-				inspectorScroll(c, func() { a.clipInspector(c) })
+				a.clipInspectorTabs(c)
+				inspectorScroll(c.Key(p.inspectorTab), func() { a.clipInspector(c) })
 			case 2:
 				inspectorScroll(c, func() { a.voiceInspector(c) })
 			case 3:
@@ -983,6 +984,8 @@ func (a *NativeApp) addReferenceVoice(ctx context.Context, node, source string, 
 func (a *NativeApp) nodeSummary(n flowNode) string {
 	p := &a.production
 	switch {
+	case strings.TrimSpace(n.Name) != "":
+		return n.Name
 	case n.Path != "":
 		return filepath.Base(n.Path)
 	case n.Kind == "sequence":

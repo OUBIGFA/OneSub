@@ -31,12 +31,30 @@ type studioAsset struct {
 	info         media.Info
 	path         string
 	length       int64
+	fileSize     int64
+	modTime      int64
+	markIn       int64
+	markOut      int64
 	video, audio bool
 	loading      bool
 	frames       []*ui.Bitmap
 	images       []image.Image // the frames' pictures, for recoloured style cards
 	wave         *ui.Bitmap
 	err          string
+}
+
+func (m *studioAsset) effectiveOut() int64 {
+	if m == nil {
+		return 0
+	}
+	if m.markOut > m.markIn && m.markOut <= m.length {
+		return m.markOut
+	}
+	return m.length
+}
+
+func (m *studioAsset) hasSubclip() bool {
+	return m != nil && m.length > 0 && (m.markIn > 0 || (m.markOut > 0 && m.markOut < m.length)) && m.effectiveOut() > m.markIn
 }
 
 func (m *studioAsset) canPlace(track int) bool {
@@ -46,6 +64,10 @@ func (m *studioAsset) canPlace(track int) bool {
 func (p *productionState) recordAsset(id, path string, info media.Info) {
 	m := &studioAsset{path: path, length: info.DurationMs(), video: info.HasVideo(), info: info}
 	m.audio = slices.ContainsFunc(info.Streams, func(s media.Stream) bool { return s.CodecType == "audio" })
+	if st, err := os.Stat(path); err == nil {
+		m.fileSize = st.Size()
+		m.modTime = st.ModTime().UnixNano()
+	}
 	p.assets[id] = m
 }
 
@@ -290,9 +312,8 @@ func (p *productionState) updateClipSources() {
 		if c.Input >= len(n.Inputs) {
 			continue
 		}
-		c.Name = n.Inputs[c.Input]
+		c.Name = p.assetName(n.Inputs[c.Input])
 		if m := p.source(c.Input); m != nil {
-			c.Name = filepath.Base(m.path)
 			c.Source = time.Duration(m.length) * time.Millisecond
 		}
 	}
@@ -438,6 +459,10 @@ func (a *NativeApp) prepareTimeline(w float32, create bool) {
 		m := p.assets[n.ID]
 		if m == nil || m.path != n.Path {
 			m = &studioAsset{path: n.Path}
+			if st, err := os.Stat(n.Path); err == nil {
+				m.fileSize = st.Size()
+				m.modTime = st.ModTime().UnixNano()
+			}
 			p.assets[n.ID] = m
 		}
 		if p.assets[p.assetID] == nil {
@@ -542,15 +567,17 @@ func (p *productionState) commitSequence() {
 	label := p.pendingEditLabel
 	p.pendingEditLabel = ""
 	p.undo = append(p.undo[max(0, len(p.undo)-99):], sequenceEdit{
-		label:    label,
-		clips:    cloneSequenceClips(n.Clips),
-		titles:   slices.Clone(n.Titles),
-		markers:  slices.Clone(n.Markers),
-		rangeIn:  n.RangeIn,
-		rangeOut: n.RangeOut,
-		look:     n.Look,
-		adjust:   cloneAdjust(n.Adjust),
-		tracks:   slices.Clone(n.Tracks),
+		label:      label,
+		clips:      cloneSequenceClips(n.Clips),
+		titles:     slices.Clone(n.Titles),
+		markers:    slices.Clone(n.Markers),
+		rangeIn:    n.RangeIn,
+		rangeOut:   n.RangeOut,
+		look:       n.Look,
+		adjust:     cloneAdjust(n.Adjust),
+		tracks:     slices.Clone(n.Tracks),
+		inputs:     slices.Clone(n.Inputs),
+		mediaNodes: p.snapshotMediaNodes(),
 	})
 	p.redo = nil
 	n.Clips, n.Titles = clips, titles
@@ -574,15 +601,17 @@ func (p *productionState) history(redo bool) {
 	n := p.node(p.sequence)
 	last := (*from)[len(*from)-1]
 	*to = append(*to, sequenceEdit{
-		label:    last.label,
-		clips:    cloneSequenceClips(n.Clips),
-		titles:   slices.Clone(n.Titles),
-		markers:  slices.Clone(n.Markers),
-		rangeIn:  n.RangeIn,
-		rangeOut: n.RangeOut,
-		look:     n.Look,
-		adjust:   cloneAdjust(n.Adjust),
-		tracks:   slices.Clone(n.Tracks),
+		label:      last.label,
+		clips:      cloneSequenceClips(n.Clips),
+		titles:     slices.Clone(n.Titles),
+		markers:    slices.Clone(n.Markers),
+		rangeIn:    n.RangeIn,
+		rangeOut:   n.RangeOut,
+		look:       n.Look,
+		adjust:     cloneAdjust(n.Adjust),
+		tracks:     slices.Clone(n.Tracks),
+		inputs:     slices.Clone(n.Inputs),
+		mediaNodes: p.snapshotMediaNodes(),
 	})
 	n.Clips = cloneSequenceClips(last.clips)
 	n.Titles = slices.Clone(last.titles)
@@ -591,6 +620,10 @@ func (p *productionState) history(redo bool) {
 	n.Look = last.look
 	n.Adjust = cloneAdjust(last.adjust)
 	n.Tracks = slices.Clone(last.tracks)
+	if last.inputs != nil {
+		n.Inputs = slices.Clone(last.inputs)
+	}
+	p.restoreMediaNodes(last.mediaNodes)
 	*from = (*from)[:len(*from)-1]
 	p.invalidateSequence()
 	p.restoreTimeline(n)
@@ -613,12 +646,51 @@ func placeTracks(m *studioAsset, target int) []int {
 		return []int{0}
 	case target == 2 && m.audio:
 		return []int{3}
+	case target == 3 && m.audio:
+		return []int{2}
 	}
 	return nil
 }
 
-// place puts a whole source at the playhead when its tracks are free there,
-// otherwise after the last clip on them. It is one undo step.
+func (p *productionState) clipPlacementSpan(m *studioAsset) (inDur, clipLen, srcTotal time.Duration) {
+	if m == nil || m.length <= 0 {
+		return 0, 0, 0
+	}
+	srcTotal = time.Duration(m.length) * time.Millisecond
+	outMs := m.effectiveOut()
+	inMs := max(int64(0), min(m.markIn, outMs))
+	if outMs > inMs {
+		inDur = time.Duration(inMs) * time.Millisecond
+		clipLen = time.Duration(outMs-inMs) * time.Millisecond
+		return inDur, clipLen, srcTotal
+	}
+	return 0, srcTotal, srcTotal
+}
+
+func (p *productionState) placementPreview(m *studioAsset, target int, at time.Duration) (dest time.Duration, appended, ok bool) {
+	tracks := placeTracks(m, target)
+	_, d, _ := p.clipPlacementSpan(m)
+	if len(tracks) == 0 || d <= 0 || p.node(p.sequence) == nil {
+		return 0, false, false
+	}
+	end := time.Duration(0)
+	free := at >= 0
+	for _, c := range p.clips {
+		if c.Input >= 0 && slices.Contains(tracks, c.Track-laneMedia) {
+			end = max(end, c.End())
+			if free && c.Start < at+d && at < c.End() {
+				free = false
+			}
+		}
+	}
+	if free {
+		return at, false, true
+	}
+	return end, end > 0 || at < 0, true
+}
+
+// place puts a source (or its marked subclip) at the playhead when its tracks
+// are free there, otherwise after the last clip on them. It is one undo step.
 func (p *productionState) place(id string, target int, at time.Duration) {
 	m, n := p.assets[id], p.node(p.sequence)
 	tracks := placeTracks(m, target)
@@ -630,21 +702,14 @@ func (p *productionState) place(id string, target int, at time.Duration) {
 		input = len(n.Inputs)
 		n.Inputs = append(n.Inputs, id)
 	}
-	d := time.Duration(m.length) * time.Millisecond
-	end := time.Duration(0)
-	for _, c := range p.clips {
-		if c.Input >= 0 && slices.Contains(tracks, c.Track-laneMedia) {
-			end = max(end, c.End())
-			if at >= 0 && c.Start < at+d && at < c.End() {
-				at = -1
-			}
-		}
+	inDur, d, srcTotal := p.clipPlacementSpan(m)
+	dest, _, ok := p.placementPreview(m, target, at)
+	if !ok {
+		return
 	}
-	if at < 0 {
-		at = end
-	}
+	name := p.assetName(id)
 	for _, track := range tracks {
-		p.clips = append(p.clips, timeline.Clip{Input: input, Name: filepath.Base(m.path), Track: track + laneMedia, Start: at, Length: d, Source: d, Gain: 1, Speed: 1, Opacity: 1, Extra: &sequenceClip{}})
+		p.clips = append(p.clips, timeline.Clip{Input: input, Name: name, Track: track + laneMedia, Start: dest, In: inDur, Length: d, Source: srcTotal, Gain: 1, Speed: 1, Opacity: 1, Extra: &sequenceClip{}})
 	}
 	p.noteEdit(locales.StudioPlace())
 	p.edit.Select(len(p.clips) - len(tracks))
@@ -707,94 +772,6 @@ func (a *NativeApp) addStudioMedia(paths []string) {
 }
 
 type binItem struct{ id string }
-
-// mediaBin lists the sources as contact cards: pictures, or sounds on the
-// audio tab. A click shows a source in the source monitor; a double click
-// or a drag onto the timeline places it.
-func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool) {
-	p := &a.production
-	var ids []string
-	for _, n := range p.graph.Nodes {
-		if m := p.assets[n.ID]; m != nil && (m.length == 0 || sounds == (m.audio && !m.video)) {
-			ids = append(ids, n.ID)
-		}
-	}
-	importLabel, importAction := locales.StudioImportMedia(), a.importAssets
-	if sounds {
-		importLabel, importAction = locales.StudioImportMusic(), a.addMusic
-	}
-	ui.Row(c).Shrink(0).Padding(em(c, 12), em(c, 12), 0, em(c, 12)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-		muted(c, locales.StudioItems(len(ids))).FontSize(em(c, captionSize)).FontFeatures("tnum").Grow(1).MinWidth(0)
-		iconButton(c, importLabel, "folder-open").Disabled(a.busy).OnClick(importAction)
-	})
-	if len(ids) == 0 {
-		ui.Column(c).Grow(1).Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() {
-			glyph, text := "file-video", locales.StudioEmpty()
-			if sounds {
-				glyph, text = "music", locales.StudioNoAudio()
-			}
-			icon(c, glyph).Size(em(c, 28), em(c, 28)).TextColor(c.Theme().TextMuted)
-			muted(c, text).TextAlign(ui.Center).Wrap()
-		})
-		return
-	}
-	libraryGrid(c, func() {
-		for _, id := range ids {
-			a.binCard(c.Key(id), look, id, p.assets[id], sounds)
-		}
-	})
-	if sounds {
-		return
-	}
-	m := p.assets[p.assetID]
-	ui.Column(c).Shrink(0).Padding(em(c, 12), em(c, 12)).Gap(em(c, 8)).InsetShadow(0, 1, 0, 0, look.hairline).Children(func() {
-		lobeTabs(c, &p.track, strings.Split(locales.StudioTargets(), "|")...).Label(locales.StudioPlaceOn())
-		// The page's one primary action is the export; placing is ordinary.
-		lobeButton(c, locales.StudioPlace()).FillWidth().Disabled(a.busy || len(placeTracks(m, p.track)) == 0).OnClick(func() { p.place(p.assetID, p.track, p.playhead) })
-	})
-}
-
-func (a *NativeApp) binCard(c *ui.Context, look studio, id string, m *studioAsset, sounds bool) {
-	p := &a.production
-	name := filepath.Base(m.path)
-	card := libraryCard(c, look, name, id == p.assetID, func() {
-		switch {
-		case len(m.frames) > 0:
-			ui.Image(c, m.frames[0]).Fill().Fit(ui.Cover)
-		case m.wave != nil:
-			ui.Image(c, m.wave).Fill().Fit(ui.FillBox)
-		default:
-			glyph := "file-video"
-			if sounds {
-				glyph = "music"
-			}
-			ui.Column(c).Fill().Center().Children(func() { icon(c, glyph).TextColor(ui.RGB(160, 164, 176)) })
-		}
-		if m.length > 0 {
-			ui.Text(c, timeline.Clock(time.Duration(m.length)*time.Millisecond)).Font(monoFont).FontSize(em(c, 11)).FontFeatures("tnum").TextColor(ui.Hex("#F0F2F5")).
-				Background(ui.Hex("#0B0D12").Alpha(.82)).Padding(em(c, 2), em(c, 6)).Radius(em(c, 4)).Absolute().Right(em(c, 6)).Bottom(em(c, 6))
-		}
-	}).Drag(binItem{id})
-	target := p.track
-	if sounds {
-		target = 2
-	}
-	if card.DoubleClicked() {
-		p.assetID = id
-		p.place(id, target, p.playhead)
-	} else if card.Clicked() {
-		p.assetID = id
-		if len(placeTracks(m, p.track)) == 0 {
-			p.track = 0
-		}
-		if m.length > 0 {
-			a.showSource(id, m.path, m.info)
-		}
-	}
-	if m.err != "" {
-		card.Tooltip(m.err)
-	}
-}
 
 func inspectorRow(c *ui.Context, label, value string) {
 	ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).MinHeight(em(c, 26)).Children(func() {
@@ -1018,11 +995,15 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		if n == nil {
 			return
 		}
+		roleTip := trackRoleTip(lane)
 		if lane >= laneMedia+2 {
 			muted := trackMuted(n.Tracks, lane)
 			glyph, tip := "volume-2", locales.StudioTrackMute()
 			if muted {
 				glyph, tip = "volume-x", locales.StudioTrackUnmute()
+			}
+			if roleTip != "" {
+				tip += " · " + roleTip
 			}
 			b := toolIcon(c.Key(fmt.Sprintf("tm-%d", lane)), tip, glyph).Size(em(c, 22), em(c, 22)).Disabled(a.busy).OnClick(func() { p.toggleTrackMute(lane) })
 			if muted {
@@ -1033,6 +1014,9 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 			glyph, tip := "eye", locales.StudioTrackHide()
 			if hidden {
 				glyph, tip = "eye-off", locales.StudioTrackShow()
+			}
+			if roleTip != "" {
+				tip += " · " + roleTip
 			}
 			b := toolIcon(c.Key(fmt.Sprintf("th-%d", lane)), tip, glyph).Size(em(c, 22), em(c, 22)).Disabled(a.busy).OnClick(func() { p.toggleTrackHide(lane) })
 			if hidden {
@@ -1092,12 +1076,16 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 				p.edit.SnapDisabled = !p.edit.SnapDisabled
 			case c.Shortcut(0, ui.KeyM):
 				p.addMarker(p.playhead)
-			case c.Shortcut(0, ui.KeyI):
+			case (p.timelineHovered || p.monitorMode == 0 || p.splitMonitor) && c.Shortcut(0, ui.KeyI):
 				p.setRangeIn(p.playhead)
-			case c.Shortcut(0, ui.KeyO):
+			case (p.timelineHovered || p.monitorMode == 0 || p.splitMonitor) && c.Shortcut(0, ui.KeyO):
 				p.setRangeOut(p.playhead)
-			case c.Shortcut(ui.Alt, ui.KeyX):
+			case (p.timelineHovered || p.monitorMode == 0 || p.splitMonitor) && c.Shortcut(ui.Alt, ui.KeyX):
 				p.clearRange()
+			case p.assetID != "" && c.Shortcut(ui.Shift, ui.KeyE):
+				p.place(p.assetID, p.activeTargetFor(p.assets[p.assetID], p.libraryTab == 1), -1)
+			case p.assetID != "" && c.Shortcut(0, ui.KeyE):
+				p.place(p.assetID, p.activeTargetFor(p.assets[p.assetID], p.libraryTab == 1), p.playhead)
 			case c.Shortcut(0, ui.KeyEscape):
 				p.edit.Select(-1)
 				p.edit.SelectMarker(-1)
@@ -1203,19 +1191,50 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 	pane := ui.Themed(c, &t).Fill().Background(look.panel).Children(func() {
 		timeline.View(c, &p.edit, labels, &p.clips, &p.playhead).WidthPercent(100)
 	})
+	px, py, over := pane.PointerPosition()
+	p.timelineHovered = over || pane.Hovered()
 	p.clips = slices.DeleteFunc(p.clips, isCaption)
 	p.splitTitles()
 	p.syncClipExtras()
+	if len(p.clips) == 0 {
+		headerW := trackHeaderWidth(c)
+		topY := t.Space(11) + t.Space(7)
+		hintText := locales.StudioEmptyTimelineHint()
+		hintColor := c.Theme().TextMuted.Alpha(0.75)
+		hintSize := em(c, captionSize)
+		pane.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			availW := r.W - headerW - 24
+			availH := r.H - topY
+			if availW < 180 || availH < 48 {
+				return
+			}
+			shaped := ui.ShapeText(hintText, ui.Font{Size: hintSize, Weight: 500}, availW)
+			tw, th := shaped.Size()
+			pt.TextLayout(shaped, r.X+headerW+(r.W-headerW-tw)/2, r.Y+topY+(availH-th)/2, hintColor)
+		})
+	}
 	if v, ok := ui.Drop[binItem](pane); ok && !a.busy {
 		p.assetID = v.id
-		target := p.track
-		if m := p.assets[v.id]; m != nil && m.audio && !m.video {
-			target = 2
-		}
+		m := p.assets[v.id]
+		target := p.dropTargetForLane(m, py, t.Space(11)+t.Space(7), p.edit.LaneHeight, p.libraryTab == 1)
+		_ = px
 		p.place(v.id, target, p.playhead)
 	}
-	if _, ok := ui.DragOver[binItem](pane); ok {
+	if item, ok := ui.DragOver[binItem](pane); ok {
 		pane.Border(2, c.Theme().Accent)
+		if m := p.assets[item.id]; m != nil {
+			target := p.dropTargetForLane(m, py, t.Space(11)+t.Space(7), p.edit.LaneHeight, p.libraryTab == 1)
+			tracks := placeTracks(m, target)
+			topY := t.Space(11) + t.Space(7)
+			laneH := p.edit.LaneHeight
+			accent := c.Theme().Accent.Alpha(0.16)
+			pane.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+				for _, tr := range tracks {
+					ly := r.Y + topY + float32(tr+laneMedia)*laneH
+					pt.Fill(ui.Rect{X: r.X, Y: ly, W: r.W, H: laneH}, accent, 0)
+				}
+			})
+		}
 	}
 	p.edit.Tools = nil
 	p.commitSequence()

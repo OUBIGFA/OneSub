@@ -226,6 +226,35 @@ func (a *NativeApp) toggleProgram() {
 	p.program.Toggle()
 }
 
+// playTimelineFromSpace switches the monitor to the timeline view and starts
+// playback when invoked while hovering the timeline, or toggles play/pause if
+// the timeline view is already active.
+func (a *NativeApp) playTimelineFromSpace() {
+	p := &a.production
+	if p.program == nil {
+		return
+	}
+	switchingView := false
+	if p.monitorMode != 0 && !p.splitMonitor {
+		p.monitorMode = 0
+		p.closeMonitor()
+		switchingView = true
+	} else if p.splitMonitor && p.monitorPlayer != nil && p.monitorPlayer.Playing() {
+		p.monitorPlayer.Pause()
+		switchingView = true
+	}
+	a.pausePlayback()
+	if switchingView || !p.program.Playing() {
+		if p.program.Position() >= p.program.Duration() {
+			p.program.Seek(0)
+			p.playhead = 0
+		}
+		p.program.Play()
+		return
+	}
+	p.program.Pause()
+}
+
 func (a *NativeApp) seekProgram(d time.Duration) {
 	p := &a.production
 	if p.program == nil {
@@ -255,7 +284,17 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 	}
 	split := program != nil && p.splitMonitor && width >= em(c, 640)
 	studioPane(c, look, func() {
-		ui.Row(c).Height(em(c, headerSize)).Shrink(0).PaddingX(em(c, 14)).AlignItems(ui.Center).Gap(em(c, 12)).InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
+		panelHeaderRule(c, func() {
+			if !split && mode == 1 {
+				sourceName, sourceTip := a.activeSourceLabel()
+				if sourceName != "" && width >= em(c, 460) {
+					elidedText(c, sourceName).FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted).MinWidth(0).Shrink(1).Tooltip(sourceTip)
+				}
+				if subRange := a.activeSourceRangeBadge(); subRange != "" && width >= em(c, 540) {
+					metaPill(c, subRange, pillAccent)
+				}
+			}
+		}, func() {
 			switch {
 			case split:
 				studioHeading(c, locales.StudioMonitor(), "eye")
@@ -274,16 +313,17 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 			default:
 				studioHeading(c, locales.StudioSourceView(), "eye")
 			}
-			ui.Box(c).Grow(1)
-			if !split && mode == 1 && p.monitorPlayer != nil {
-				elidedText(c, filepath.Base(p.monitorPath)).MinWidth(0).Shrink(1).Tooltip(p.monitorPath)
-			}
+		}, func() {
 			if program != nil && (split || mode == 0) {
 				// The choice names itself: "Auto" alone does not say what it sets.
-				if width >= em(c, 560) {
+				if width >= em(c, 680) {
 					muted(c, locales.StudioPreviewQuality()).FontSize(em(c, captionSize)).SingleLine().Shrink(0).IgnoreInput(true)
 				}
-				idSelect(c, &a.settings.ProgramPreview, previewResolutions()).Width(em(c, 92)).Shrink(0).
+				selectW := em(c, 92)
+				if width < em(c, 480) {
+					selectW = em(c, 80)
+				}
+				idSelect(c, &a.settings.ProgramPreview, previewResolutions()).Width(selectW).Shrink(0).
 					Label(locales.StudioPreviewQuality()).Tooltip(locales.StudioPreviewQuality() + "\n" + locales.StudioPreviewHint()).OnChange(func() {
 					a.saveSettings()
 					a.syncProgram()
@@ -328,12 +368,7 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 			}
 			ui.Themed(c, &quiet).Grow(1).MinHeight(0).MinWidth(0).Background(ui.Transparent).Children(func() {
 				ui.SplitPercent(c, &share, viewer(func() {
-					source := ""
-					if p.monitorPath != "" {
-						source = filepath.Base(p.monitorPath)
-					} else if a.mediaPath != "" {
-						source = filepath.Base(a.mediaPath)
-					}
+					source, _ := a.activeSourceLabel()
 					monitorCaption(c, locales.StudioSourceView(), source, func() {
 						_, reason := p.playheadClip()
 						syncButton(c, locales.StudioSyncSource(), reason).OnClick(a.syncSourceToTimeline)
@@ -585,9 +620,26 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 	p := &a.production
 	look := studioColors(c)
 	t := c.Theme()
+	srcAsset := a.activeSourceAsset()
 	ui.Column(c).Shrink(0).Padding(em(c, 10), em(c, 16), em(c, 12), em(c, 16)).Gap(em(c, 8)).Background(look.panel).Label(locales.A11yPlayerControls()).Children(func() {
 		at := pos.Seconds()
-		lobeSlider(c, &at, 0, max(.001, length.Seconds())).FillWidth().Label(locales.PlayerPosition()).Disabled(disabled).OnChange(func() { seek(time.Duration(at * float64(time.Second))) })
+		scrubRow := ui.Box(c).FillWidth()
+		scrubRow.Children(func() {
+			lobeSlider(c, &at, 0, max(.001, length.Seconds())).FillWidth().Label(locales.PlayerPosition()).Disabled(disabled).OnChange(func() { seek(time.Duration(at * float64(time.Second))) })
+		})
+		if !isProgram && srcAsset != nil && srcAsset.hasSubclip() && length > 0 {
+			inFrac := float32(srcAsset.markIn) / float32(max(int64(1), length.Milliseconds()))
+			outMs := srcAsset.effectiveOut()
+			outFrac := float32(outMs) / float32(max(int64(1), length.Milliseconds()))
+			accent := t.Accent
+			scrubRow.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+				x0 := r.X + clampF32(inFrac, 0, 1)*r.W
+				x1 := r.X + clampF32(outFrac, 0, 1)*r.W
+				if x1 > x0 {
+					pt.Fill(ui.Rect{X: x0, Y: r.Y + r.H/2 - 3, W: max(2, x1-x0), H: 6}, accent.Alpha(0.32), 2)
+				}
+			})
+		}
 		ui.Grid(c).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			clock := stamp(pos.Seconds())
 			if width >= em(c, 700) {
@@ -639,6 +691,9 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 				}
 			}).Gap(em(c, 2)).Padding(0).AlignItems(ui.Center).JustifySelf(ui.Center)
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).JustifySelf(ui.End).Children(func() {
+				if !isProgram && a.studioPage == 1 && srcAsset != nil && width >= em(c, 500) {
+					a.sourceSubclipTools(c, srcAsset, pos, disabled)
+				}
 				if isProgram {
 					loopLabel := locales.PlayerLoop()
 					if n := p.node(p.sequence); n != nil && n.RangeOut > n.RangeIn {

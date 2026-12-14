@@ -142,6 +142,10 @@ type Settings struct {
 	// width; 0 halves it.
 	MonitorSplit float64 `json:"monitorSplit,omitempty"`
 	WaveExpanded bool    `json:"waveExpanded,omitempty"`
+	StudioBinView int     `json:"studioBinView,omitempty"`
+	StudioBinZoom float64 `json:"studioBinZoom,omitempty"`
+	StudioBinSort string  `json:"studioBinSort,omitempty"`
+	StudioBinDesc bool    `json:"studioBinDesc,omitempty"`
 	StudioPanes  [4]struct {
 		Left   float32 `json:"left"`
 		Right  float32 `json:"right"`
@@ -237,6 +241,7 @@ func Default() Settings {
 		TopHeight:              75,
 		EditorWidth:            75,
 		SubtitleHeight:         75,
+		StudioBinZoom:          0.5,
 		StyleContentWidth:      100.0 / 3,
 		StripPunctuation:       true,
 		ReplacePeriods:         true,

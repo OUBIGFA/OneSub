@@ -37,8 +37,8 @@ func (a *NativeApp) translationSettingsView(c *ui.Context) {
 			lobeButton(c, locales.TranslationAddProvider()).OnClick(func() { a.addProvider(); a.providerSettingsTab = 1 })
 			lobeQuietButton(c, locales.TranslationDeleteProvider()).Disabled(a.settings.Provider() == nil).OnClick(func() { a.providerDelete = true })
 		})
-		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Children(func() {
-			lobeTabs(c, &a.providerSettingsTab, locales.TranslationModels(), locales.TranslationService()).OnChange(a.commitProviderModelInput)
+		ui.Row(c).Height(em(c, 38)).Shrink(0).Gap(em(c, 16)).AlignItems(ui.Center).InsetShadow(0, -1, 0, 0, studioColors(c).hairline).Children(func() {
+			lobeTabs(c, &a.providerSettingsTab, locales.TranslationModels(), locales.TranslationService()).Height(em(c, 38)).OnChange(a.commitProviderModelInput)
 			ui.Spacer(c)
 			kept := 0
 			if p := a.settings.Provider(); p != nil {
