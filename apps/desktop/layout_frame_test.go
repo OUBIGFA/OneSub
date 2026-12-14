@@ -15,14 +15,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestWorkspaceTabsStayCentered(t *testing.T) {
+func TestWorkspaceTabsAndWindowTitle(t *testing.T) {
 	for _, lang := range []string{"zh-Hans", "en"} {
 		inLocale(t, lang, func() {
-			a := nativeForTest(t)
+			a := draftApp(t)
 			labels := []string{locales.StudioTranslate(), locales.StudioCut(), locales.StudioVoice(), locales.StudioNodes(), locales.StudioDeliver()}
 			tt := ui.NewTester(a.view, 1360, 820)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-			for _, width := range []int{1360, 1920} {
+			a.snapshot.Manifest.MediaPath, a.snapshot.Manifest.SubtitlePath = "", ""
+			tt.Frame()
+			if tt.HasText("OneSub") {
+				t.Fatal("application name in an empty title slot")
+			}
+			filename := strings.Repeat("Interview-访谈-", 20) + ".srt"
+			a.snapshot.Manifest.SubtitlePath = filename
+			for _, width := range []int{900, 1360, 1700, 1920} {
 				tt.SetSize(width, 820)
 				for page, name := range labels {
 					a.status = strings.Repeat("Rendering ", page*8)
@@ -31,8 +38,23 @@ func TestWorkspaceTabsStayCentered(t *testing.T) {
 					}
 					tt.Frame()
 					bar, ok := tt.Find(locales.StudioWorkspace())
-					if !ok || bar.X*2+bar.W < float32(width)-1 || bar.X*2+bar.W > float32(width)+1 {
-						t.Fatalf("workspace bar is not centered: width=%d bar=%v", width, bar)
+					if !ok || bar.X > 14 || bar.Y+bar.H > toolbarSize {
+						t.Fatalf("workspace switcher is not at the top left: width=%d bar=%v", width, bar)
+					}
+					title, found := tt.Find(filename)
+					clear, _ := tt.Find(locales.ActionClearWorkbench())
+					right, _ := tt.Find(locales.CommandPaletteTitle())
+					if a.studioPage == 0 {
+						right, _ = tt.Find(locales.MenuExportSubtitles())
+					}
+					for _, node := range tt.AccessAll() {
+						r := node.Bounds
+						if r.Y >= 0 && r.Y < toolbarSize && node.Role == ui.RoleButton && r.X+r.W > float32(width)-3 {
+							t.Fatalf("%s width=%d page=%d: %q outside toolbar %v", lang, width, a.studioPage, node.Name, r)
+						}
+					}
+					if !found || title.W < 32 || title.X*2+title.W < float32(width)-1 || title.X*2+title.W > float32(width)+1 || clear.X+clear.W > title.X || title.X+title.W > right.X {
+						t.Fatalf("%s width=%d page=%d: title %v between %v and %v", lang, width, a.studioPage, title, clear, right)
 					}
 					var tabs []ui.Rect
 					for _, node := range tt.AccessAll() {
@@ -40,10 +62,11 @@ func TestWorkspaceTabsStayCentered(t *testing.T) {
 							tabs = append(tabs, node.Bounds)
 						}
 					}
-					// The short-screen bar is 36 DIP with 4 DIP padding above and
-					// below, so each tab keeps at least a 28 DIP pointer target.
-					if len(tabs) != len(labels) || tabs[2].X*2+tabs[2].W != float32(width) || tabs[2].H < 28 {
-						t.Fatalf("expected five centered workspace tabs: %v", tabs)
+					if len(tabs) != len(labels) || tabs[0].X != bar.X || tabs[2].H < 28 {
+						t.Fatalf("expected five left-aligned workspace tabs: %v", tabs)
+					}
+					if width == 1360 || width == 1700 && page == 1 {
+						captureRedesign(t, tt, fmt.Sprintf("bar-%s-%d-%d", lang, width, a.studioPage))
 					}
 					r := tabs[page]
 					tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)

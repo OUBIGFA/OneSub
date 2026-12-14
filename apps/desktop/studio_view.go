@@ -42,6 +42,7 @@ func (p *productionState) snapshotGraph() workflowInput {
 		n.Inputs = slices.Clone(n.Inputs)
 		n.Gains = slices.Clone(n.Gains)
 		n.Voices = maps.Clone(n.Voices)
+		n.Tuning = maps.Clone(n.Tuning)
 		n.Roles = maps.Clone(n.Roles)
 		n.Speakers = maps.Clone(n.Speakers)
 	}
@@ -73,7 +74,13 @@ func (a *NativeApp) productionAction(c *ui.Context) {
 	p := &a.production
 	ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if a.studioPage >= 3 {
-			iconButton(c, locales.StudioCheck(), "list-checks").MinHeight(em(c, 30)).Height(em(c, 30)).Padding(0, em(c, 12)).Disabled(a.busy).OnClick(func() { a.executeProduction(false) })
+			var check ui.Element
+			if w, _ := c.Size(); w < em(c, 1500) {
+				check = toolIcon(c, locales.StudioCheck(), "list-checks").Size(em(c, 32), em(c, 32))
+			} else {
+				check = iconButton(c, locales.StudioCheck(), "list-checks").MinHeight(em(c, 30)).Height(em(c, 30)).Padding(0, em(c, 12))
+			}
+			check.Disabled(a.busy).OnClick(func() { a.executeProduction(false) })
 		}
 		run, glyph := locales.StudioRun(), "play"
 		switch a.studioPage {
@@ -104,7 +111,7 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 		leftMin, leftDefault, middleMin = -gap, -gap, em(c, 448)
 	}
 	inner := w - 2*outer - 2*gap
-	height := h - em(c, toolbarSize+statusBarSize) - workspaceBarHeight(c) - panelGap - 2*outer
+	height := h - em(c, toolbarSize+statusBarSize) - panelGap - 2*outer
 	// Only write on a divider gesture. Temporary viewport limits never
 	// replace the preferred sizes, and the two sidebars stay independent.
 	size := func(saved, fallback, room, floor, ceiling float32) float32 {
@@ -139,7 +146,12 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 		if h < em(c, 760) {
 			bottomDefault = em(c, 112)
 		}
-		a.prepareWave()
+		if a.settings.WaveExpanded {
+			a.prepareWave()
+		} else if p.waveCancel != nil {
+			p.waveCancel()
+			p.waveCancel, p.wavePath = nil, ""
+		}
 	}
 	bottom := size(prefs.Bottom, bottomDefault, height, bottomMin, height-gap-em(c, 208))
 	leftPane := func() {
@@ -254,8 +266,12 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 		})
 	}
 	ui.Column(c.Key(page)).Grow(1).MinHeight(0).Padding(outer).Children(func() {
-		// The dubbing page's audio strip is a fixed part of the page: it says
-		// what is missing instead of appearing once a waveform exists.
+		if page == 2 && !a.settings.WaveExpanded {
+			ui.Column(c).Grow(1).MinHeight(0).Children(top)
+			ui.Box(c).Height(gap).Shrink(0)
+			ui.Column(c).Height(em(c, headerSize)).Shrink(0).Children(func() { a.voiceStrip(c, look) })
+			return
+		}
 		if page != 1 && page != 2 {
 			top()
 			return
@@ -613,7 +629,7 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 			lobeTextArea(c, &n.Text).Grow(1).Padding(em(c, 12), em(c, 14)).Radius(em(c, 8)).FontSize(em(c, editSize)).LineHeight(1.5).
 				Background(look.well).Label(locales.StudioText()).Placeholder(locales.StudioText()).Disabled(a.busy)
 			ui.Row(c).Justify(ui.End).Children(func() {
-				iconButton(c, locales.StudioVoicePreview(), "play").Disabled(a.busy || strings.TrimSpace(n.Text) == "").OnClick(func() { a.previewVoice(*n, n.Text, n.Voice) })
+				iconButton(c, locales.StudioVoicePreview(), "play").Disabled(a.busy || strings.TrimSpace(n.Text) == "").OnClick(func() { a.previewVoice(*n, n.Text, n.Voice, n.voiceDefaults(), 0) })
 			})
 		})
 		return
@@ -673,7 +689,7 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 				})
 			}
 			row.Children(func() {
-				ui.Row(c).Gap(em(c, 10)).AlignItems(ui.Center).MinHeight(em(c, 22)).Children(func() {
+				ui.Row(c).Wrap().Gap(em(c, 8)).AlignItems(ui.Center).MinHeight(em(c, 22)).Children(func() {
 					ui.Text(c, fmt.Sprintf("%02d", i+1)).Font("monospace").FontFeatures("tnum").FontSize(em(c, captionSize)).FontWeight(600).TextColor(t.TextMuted)
 					rowFaint(c, timeline.Clock(time.Duration(line.StartMs)*time.Millisecond)+"  –  "+timeline.Clock(time.Duration(line.EndMs)*time.Millisecond), chosen).Font("monospace").FontFeatures("tnum").FontSize(em(c, captionSize))
 					if speaker != "" {
@@ -685,7 +701,7 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 					ui.Box(c).Grow(1)
 					if chosen {
 						iconButton(c, locales.StudioAudition(), "play").MinHeight(em(c, 28)).Height(em(c, 28)).Padding(0, em(c, 10)).Disabled(a.busy).OnClick(func() {
-							a.previewVoice(*n, textOf(line), n.voiceForRole(key, role))
+							a.previewVoice(*n, textOf(line), n.voiceForRole(key, role), n.lineTuning(key), line.EndMs-line.StartMs)
 						})
 					}
 				})
@@ -738,6 +754,21 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 						}
 					})
 				})
+				tuning, custom := n.Tuning[key]
+				if inlineSwitch(c, &custom, locales.StudioLineTuning()).Disabled(a.busy).Changed() {
+					if custom {
+						if n.Tuning == nil {
+							n.Tuning = map[string]voiceTuning{}
+						}
+						tuning = n.voiceDefaults()
+						n.Tuning[key] = tuning
+					} else {
+						delete(n.Tuning, key)
+					}
+				}
+				if custom {
+					a.voiceTuningFields(c.Key(key), tuning, func(v voiceTuning) { n.Tuning[key] = v })
+				}
 			})
 		}).Grow(1).MinHeight(0).Padding(0, scrollbarLane(c), 0, 0)
 	})
@@ -819,12 +850,11 @@ func (a *NativeApp) speechControls(c *ui.Context, n *flowNode) {
 	if model == qwenLarge || strings.HasPrefix(model, "comfy:") {
 		lobeTextInput(c, &n.Style).Label(locales.StudioVoiceStyle()).Placeholder(locales.StudioVoiceStyle()).Disabled(a.busy)
 	}
-	designField(c, locales.StudioRate(), func() ui.Element {
-		rate := float64(n.Rate)
-		return lobeNumberInput(c, &rate, -10, 10, 1, a.busy, func() { n.Rate = int(rate) }).Label(locales.StudioRate())
+	a.voiceTuningFields(c, n.voiceDefaults(), func(v voiceTuning) {
+		n.Rate, n.Pitch, n.LevelDB = v.Rate, v.Pitch, v.LevelDB
 	})
-	if n.Kind == "speak" {
-		iconButton(c, locales.StudioVoicePreview(), "play").Disabled(a.busy || strings.TrimSpace(n.Text) == "").OnClick(func() { a.previewVoice(*n, n.Text, n.Voice) })
+	if n.Kind == "speak" && a.studioPage != 2 {
+		iconButton(c, locales.StudioVoicePreview(), "play").Disabled(a.busy || strings.TrimSpace(n.Text) == "").OnClick(func() { a.previewVoice(*n, n.Text, n.Voice, n.voiceDefaults(), 0) })
 	}
 }
 

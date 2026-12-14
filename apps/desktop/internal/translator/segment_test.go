@@ -226,10 +226,26 @@ func TestSeparateRebuildModelRebuildsThenAnotherTranslates(t *testing.T) {
 		t.Fatal("usage does not cover both models", result.Report.Requests)
 	}
 	// A limit the rebuild uses up leaves the translation nothing to send.
-	_, limited := serve(t, ok)
+	final, limited := serve(t, lines(""))
 	limited.OptimizeTimeline, limited.MaxRequests, limited.CacheDir = true, 1, ""
 	limited.Rebuild = &Phase{Endpoint: rebuildConfig.Endpoint, Model: "rebuild-test", Key: rebuildConfig.Key}
-	if _, err := Translate(context.Background(), limited, doc); err == nil || err.Error() != locales.ErrRequestLimit() {
+	var checkpoint *ResumeState
+	limited.Observe = func(ev Event) {
+		if ev.Resume != nil {
+			checkpoint = ev.Resume
+		}
+	}
+	stopped, err := Translate(t.Context(), limited, doc)
+	if err == nil || err.Error() != locales.ErrRequestLimit() {
 		t.Fatal("the request limit does not cover the rebuild", err)
+	}
+	if checkpoint == nil || stopped.Resume == nil || len(checkpoint.Units.Cues) != 3 || len(final.seen()) != 0 || stopped.Report.Requests != 1 {
+		t.Fatal("request limit discarded the finished rebuild", stopped.Resume, checkpoint, stopped.Report.Requests)
+	}
+	before := len(rebuild.seen())
+	limited.Resume, limited.Rebuild, limited.Observe = stopped.Resume, nil, nil
+	resumed, err := Translate(t.Context(), limited, doc)
+	if err != nil || len(rebuild.seen()) != before || len(final.seen()) != 1 || final.seen()[0].Operation != "translate" || len(resumed.Document.Cues) != 3 || !resumed.Report.Rebuilt {
+		t.Fatal("resume should only translate the three frozen cues", err, len(final.seen()), resumed.Report.Translated)
 	}
 }

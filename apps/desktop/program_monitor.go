@@ -22,7 +22,7 @@ import (
 // copy: each placed clip streams from its source through FFmpeg, V2 covers
 // V1 as in the export filter graph, and A1/A2 mix at their gains. MyGo's
 // audio clock drives the picture, so an edit reaches the monitor at once.
-const programFPS = 30
+type frameRate int64
 
 type programClip struct {
 	path              string
@@ -33,12 +33,15 @@ type programClip struct {
 
 func (c programClip) end() time.Duration { return c.start + c.length }
 
-func programTime(k int64) time.Duration { return time.Duration(k) * time.Second / programFPS }
-func programIndex(d time.Duration) int64 {
-	return int64(d) * programFPS / int64(time.Second)
+func (fps frameRate) at(k int64) time.Duration {
+	return time.Duration(k) * time.Second / time.Duration(fps)
 }
-func programIndexCeil(d time.Duration) int64 {
-	return (int64(d)*programFPS + int64(time.Second) - 1) / int64(time.Second)
+func (fps frameRate) index(d time.Duration) int64 {
+	// at() rounds down by less than a nanosecond; keep index(at(k)) == k.
+	return ((int64(d)+1)*int64(fps) - 1) / int64(time.Second)
+}
+func (fps frameRate) ceil(d time.Duration) int64 {
+	return (int64(d)*int64(fps) + int64(time.Second) - 1) / int64(time.Second)
 }
 func ffSeconds(d time.Duration) string { return strconv.FormatFloat(max(d, 0).Seconds(), 'f', 6, 64) }
 
@@ -113,16 +116,16 @@ type videoLane struct {
 // openVideoLane decodes a clip from timeline frame k at w×h, in the look:
 // the export's own colour matrix, which keeps the gaps' black black, so
 // recolouring each lane is recolouring the composed frame.
-func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h int, look string) *videoLane {
-	at := programTime(k)
-	vf := "fps=" + strconv.Itoa(programFPS) + ",scale=" + strconv.Itoa(w) + ":" + strconv.Itoa(h) + ":force_original_aspect_ratio=decrease,pad=" +
+func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h int, look string, fps frameRate) *videoLane {
+	at := fps.at(k)
+	vf := "fps=" + strconv.Itoa(int(fps)) + ",scale=" + strconv.Itoa(w) + ":" + strconv.Itoa(h) + ":force_original_aspect_ratio=decrease,pad=" +
 		strconv.Itoa(w) + ":" + strconv.Itoa(h) + ":(ow-iw)/2:(oh-ih)/2,setsar=1,format=rgba"
 	if f := lookFilter(look); f != "" {
 		vf += "," + f
 	}
-	args := []string{"-v", "error", "-nostdin", "-ss", ffSeconds(cl.in + at - cl.start), "-i", cl.path, "-t", ffSeconds(cl.end() - at + time.Second/programFPS),
+	args := []string{"-v", "error", "-nostdin", "-ss", ffSeconds(cl.in + at - cl.start), "-i", cl.path, "-t", ffSeconds(cl.end() - at + fps.at(1)),
 		"-map", "0:V:0", "-an", "-sn", "-dn", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"}
-	return &videoLane{pipe: openPipe(ctx, ff, w*h*4, args), k: k, end: programIndexCeil(cl.end())}
+	return &videoLane{pipe: openPipe(ctx, ff, w*h*4, args), k: k, end: fps.ceil(cl.end())}
 }
 
 type programPicture struct {
@@ -132,7 +135,7 @@ type programPicture struct {
 
 // renderProgram composes frames from k until the sequence ends or ctx
 // stops. A source that ends early shows black, never the last frame.
-func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int, look string, k, last int64, free <-chan *image.RGBA, frames chan<- programPicture, first func()) {
+func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int, look string, fps frameRate, k, last int64, free <-chan *image.RGBA, frames chan<- programPicture, first func()) {
 	lanes := map[int]*videoLane{}
 	defer func() {
 		for _, l := range lanes {
@@ -145,7 +148,7 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 		black.Pix[i] = 255
 	}
 	for start := k; k < last; k++ {
-		t := programTime(k)
+		t := fps.at(k)
 		var img *image.RGBA
 		select {
 		case img = <-free:
@@ -163,7 +166,7 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 				if l != nil {
 					l.close()
 				}
-				l = openVideoLane(ctx, ff, clips[i], k, w, h, look)
+				l = openVideoLane(ctx, ff, clips[i], k, w, h, look, fps)
 				lanes[i] = l
 			}
 			dst := scratch
@@ -185,8 +188,8 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 			}
 		}
 		for i, cl := range clips {
-			if ks := programIndexCeil(cl.start); cl.track < 2 && ks > k && ks <= k+programFPS && lanes[i] == nil {
-				lanes[i] = openVideoLane(ctx, ff, cl, ks, w, h, look)
+			if ks := fps.ceil(cl.start); cl.track < 2 && ks > k && ks <= k+int64(fps) && lanes[i] == nil {
+				lanes[i] = openVideoLane(ctx, ff, cl, ks, w, h, look, fps)
 			}
 		}
 		select {
@@ -312,6 +315,7 @@ func (d *programAudio) Close() error {
 
 // programMonitor is the UI side: call its methods on the main thread.
 type programMonitor struct {
+	fps   frameRate
 	clips []programClip
 	w, h  int
 	look  string
@@ -334,8 +338,8 @@ type programMonitor struct {
 	started          time.Time
 }
 
-func newProgramMonitor(ff string, clips []programClip, w, h int, wake func()) *programMonitor {
-	m := &programMonitor{clips: clips, w: w, h: h, ff: ff, wake: wake, free: make(chan *image.RGBA, 8), volume: 1}
+func newProgramMonitor(ff string, clips []programClip, w, h int, fps frameRate, wake func()) *programMonitor {
+	m := &programMonitor{fps: fps, clips: clips, w: w, h: h, ff: ff, wake: wake, free: make(chan *image.RGBA, 8), volume: 1}
 	for _, c := range clips {
 		m.length = max(m.length, c.end())
 	}
@@ -362,7 +366,7 @@ func (m *programMonitor) Playing() bool           { return m.audio.Playing() }
 func (m *programMonitor) Position() time.Duration { return min(m.audio.Position(), m.length) }
 
 func (m *programMonitor) Play() {
-	if m.Position() >= m.length-time.Second/programFPS {
+	if m.Position() >= m.length-m.fps.at(1) {
 		m.Seek(0)
 	}
 	m.audio.Play()
@@ -400,8 +404,9 @@ func (m *programMonitor) startPicture(at time.Duration, now time.Time) {
 	ctx, cancel := context.WithCancel(context.Background())
 	frames := make(chan programPicture, 4)
 	m.stop, m.frames, m.next, m.waiting, m.started = cancel, frames, nil, true, now
-	last := max(programIndexCeil(m.length), programIndex(at)+1)
-	go renderProgram(ctx, m.ff, m.clips, m.w, m.h, m.look, programIndex(at), last, m.free, frames, m.wake)
+	last := m.fps.ceil(m.length)
+	start := min(m.fps.index(at), last-1)
+	go renderProgram(ctx, m.ff, m.clips, m.w, m.h, m.look, m.fps, start, last, m.free, frames, m.wake)
 }
 
 func (m *programMonitor) stopPicture() {
@@ -473,6 +478,6 @@ func (m *programMonitor) Close() {
 	m.audio.Close()
 }
 
-func (m *programMonitor) same(clips []programClip, w, h int, look string) bool {
-	return m.w == w && m.h == h && m.look == look && slices.Equal(m.clips, clips)
+func (m *programMonitor) same(clips []programClip, w, h int, look string, fps frameRate) bool {
+	return m.fps == fps && m.w == w && m.h == h && m.look == look && slices.Equal(m.clips, clips)
 }

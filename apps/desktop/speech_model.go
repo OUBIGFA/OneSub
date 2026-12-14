@@ -99,6 +99,14 @@ func localSpeechModels(data string) speechCatalog {
 }
 
 func (n flowNode) validateSpeechModel() error {
+	if !n.voiceDefaults().valid() {
+		return errors.New("invalid speech rate, pitch or volume")
+	}
+	for key, tuning := range n.Tuning {
+		if !tuning.valid() {
+			return fmt.Errorf("invalid speech rate, pitch or volume on line %s", key)
+		}
+	}
 	switch n.Model {
 	case "", "windows", mossModel:
 	case qwenLarge, qwenSmall:

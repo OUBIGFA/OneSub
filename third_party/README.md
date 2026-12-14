@@ -30,7 +30,9 @@ MyGo 原生 UI 锁定为 2026-12-06 核查时的最新正式发布 `v0.11.1`，�
 
 MyGo 的签名更新直接复用 `mygo.Updater.Check`／`Update.Install`，包括 HTTPS／系统代理、Ed25519 校验、解包与替换／回滚。签名清单返回 404 时，应用通过 MyGo 同一系统代理读取 GitHub 最新正式发布，按产品版本识别安装器，并提供浏览器下载入口；安装器须手动安装，不进入自动安装路径。没有引入另一套下载器或安装器。设置“关于”与任务协调由应用原生 UI 承担，产品版本以 `apps/desktop/mygo.json` 为准，用数值第四段区分内部构建。归档与签名由 MyGo 构建器生成，只调整清单中的内部构建号与不可变 Release URL，见 [构建与更新说明](../build/README.md)。新增 GitHub 和“关于”图标继续直接复用同一固定 Lucide 修订，原字节、大小和哈希见 [图标清单](manifests/lucide.json)。
 
-2026-12-13 核查：MyGo 最新发布为 v1.0.0-beta.12（语义化版本的预发布），最新正式版仍为 v0.11.1，主分支 749db3f6b9a6；Lobe MyGo 主分支仍为 301314e86855；MyGo Native UI 最新标签仍为 v0.4.0。均与当前锁定一致，本次界面改造不升级依赖；1.0 正式版发布后再按升级约定适配补丁。
+2026-12-14 核查：MyGo 最新发布为 v1.0.0-beta.13，正式版仍为 v0.11.1，主分支 b9f16cde948e；Lobe MyGo 无单独正式发布，主分支 301314e86855；FFmpeg 稳定版 9.1，MSYS2 UCRT64 包 9.1-2。沿用现有锁定版本。
+
+配音复用 [VoiceStudio 的逐句参数与试听流程](https://github.com/debpalash/VoiceStudio/blob/a9855fc026b9344b87f33d2ed39dc3a520329451/docs/electron-dubbing.md)和[分块混音、整轨峰值保护算法](https://github.com/debpalash/VoiceStudio/blob/a9855fc026b9344b87f33d2ed39dc3a520329451/backend/services/dub_mix.py)。剪辑对照 [Concat 的波纹编辑用例](https://github.com/jub0t/Concat/tree/1fe16cc335555518fa70e2954cc6adb39f2d7833/src/corpus/cases/ripple)与 [Premiere 修剪操作](https://helpx.adobe.com/premiere/desktop/edit-projects/trim-clips/perform-ripple-edits.html)。两个开源项目均为 AGPL-3.0。使用现有 Go、MyGo 和 FFmpeg 独立实现，不复制外部代码、界面或媒体资产，不引入新运行时。
 
 2026-12-06 核查 MyGo 最新正式版 v0.11.1、主分支 e577a4d76f94，Lobe MyGo 主分支 301314e86855，FFmpeg 9.1 / MSYS2 UCRT64 9.1-2，均与当前锁定版本一致。Windows 视频通过 Media Foundation 播放，格式支持取决于系统解码器；纯音频通过现有 FFmpeg 流式解码后交给 MyGo audio 播放。应用不再创建 WebView 或修改 Chromium 启动参数。
 

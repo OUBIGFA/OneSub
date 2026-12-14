@@ -36,7 +36,8 @@ func TestProgramPicture(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		frames := make(chan programPicture, 1)
-		go renderProgram(ctx, ff, clips, 64, 36, "", programIndex(at), programIndex(at)+2, make(chan *image.RGBA), frames, func() {})
+		const fps = frameRate(30)
+		go renderProgram(ctx, ff, clips, 64, 36, "", fps, fps.index(at), fps.index(at)+2, make(chan *image.RGBA), frames, func() {})
 		select {
 		case pic := <-frames:
 			c := pic.img.RGBAAt(32, 18)
@@ -88,16 +89,17 @@ func TestProgramPictureAcrossCuts(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	frames := make(chan programPicture, 4)
-	last := programIndexCeil(2 * time.Second)
+	const fps = frameRate(25)
+	last := fps.ceil(2 * time.Second)
 	start := time.Now()
-	go renderProgram(ctx, ff, clips, 64, 36, "", 0, last, make(chan *image.RGBA), frames, func() {})
+	go renderProgram(ctx, ff, clips, 64, 36, "", fps, 0, last, make(chan *image.RGBA), frames, func() {})
 	for k := int64(0); k < last; k++ {
 		pic := <-frames
-		if pic.at != programTime(k) {
+		if pic.at != time.Duration(k)*40*time.Millisecond {
 			t.Fatal("frame order", pic.at, k)
 		}
 		c := pic.img.RGBAAt(32, 18)
-		if (k < programFPS) != (c.R > 180) {
+		if (k < 25) != (c.R > 180) {
 			t.Fatalf("frame %d shows %v", k, c)
 		}
 	}

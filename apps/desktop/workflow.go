@@ -23,32 +23,35 @@ type flowSpan struct {
 }
 
 type flowNode struct {
-	ID       string            `json:"id"`
-	Kind     string            `json:"kind" jsonschema:"media, subtitles, transcribe, translate, edit, sequence, autocut, project, speak, dub, mix, soundtrack, compose, story(audio then videos), overlay(background then foreground)"`
-	Clips    []sequenceClip    `json:"clips,omitempty" jsonschema:"sequence: placed video and audio clips"`
-	Position *canvasPoint      `json:"position,omitempty" jsonschema:"workspace position, independent of overlay coordinates"`
-	Inputs   []string          `json:"inputs,omitempty" jsonschema:"ordered upstream node IDs"`
-	Path     string            `json:"path,omitempty" jsonschema:"absolute input file for media or subtitles"`
-	Language string            `json:"language,omitempty" jsonschema:"source language for transcribe, target for translate, or speech language code"`
-	Text     string            `json:"text,omitempty" jsonschema:"plain text for speak"`
-	Model    string            `json:"model,omitempty" jsonschema:"speech: windows (default), moss-tts-nano, qwen3-tts-1.7b, qwen3-tts-0.6b, or comfy:local_template"`
-	Style    string            `json:"style,omitempty" jsonschema:"speech delivery instructions for 1.7B CustomVoice or a local ComfyUI template"`
-	Voice    string            `json:"voice,omitempty" jsonschema:"voice name for the selected speech model"`
-	Rate     int               `json:"rate,omitempty" jsonschema:"speech rate from -10 to 10"`
-	Spans    []flowSpan        `json:"spans,omitempty" jsonschema:"edit: ordered half-open source ranges in milliseconds"`
-	Gains    []float64         `json:"gains,omitempty" jsonschema:"mix: linear volume per input, default 1"`
-	Mode     string            `json:"mode,omitempty" jsonschema:"compose: soft or hard"`
-	Width    int               `json:"width,omitempty" jsonschema:"overlay width in pixels, default 320"`
-	X        int               `json:"x,omitempty"`
-	Y        int               `json:"y,omitempty"`
-	Voices   map[string]string `json:"voices,omitempty" jsonschema:"dub: voice overrides keyed by one-based subtitle number"`
-	Roles    map[string]string `json:"roles,omitempty" jsonschema:"dub: voice per speaker ID"`
-	Speakers map[string]string `json:"speakers,omitempty" jsonschema:"dub: speaker ID per one-based source line"`
-	Titles   []sequenceTitle   `json:"titles,omitempty" jsonschema:"sequence: text titles drawn over the picture"`
-	Captions *sequenceCaptions `json:"captions,omitempty" jsonschema:"sequence: subtitles that follow the V1 cut and are drawn over the picture"`
-	Aspect   string            `json:"aspect,omitempty" jsonschema:"sequence: frame 16:9, 9:16, 1:1 or 4:3; empty follows V1"`
-	FPS      int               `json:"fps,omitempty" jsonschema:"sequence: frame rate 24, 25, 30 or 60; default 30"`
-	Look     string            `json:"look,omitempty" jsonschema:"sequence: color style film, golden, coast, faded or mono; empty keeps the source"`
+	ID       string                 `json:"id"`
+	Kind     string                 `json:"kind" jsonschema:"media, subtitles, transcribe, translate, edit, sequence, autocut, project, speak, dub, mix, soundtrack, compose, story(audio then videos), overlay(background then foreground)"`
+	Clips    []sequenceClip         `json:"clips,omitempty" jsonschema:"sequence: placed video and audio clips"`
+	Position *canvasPoint           `json:"position,omitempty" jsonschema:"workspace position, independent of overlay coordinates"`
+	Inputs   []string               `json:"inputs,omitempty" jsonschema:"ordered upstream node IDs"`
+	Path     string                 `json:"path,omitempty" jsonschema:"absolute input file for media or subtitles"`
+	Language string                 `json:"language,omitempty" jsonschema:"source language for transcribe, target for translate, or speech language code"`
+	Text     string                 `json:"text,omitempty" jsonschema:"plain text for speak"`
+	Model    string                 `json:"model,omitempty" jsonschema:"speech: windows (default), moss-tts-nano, qwen3-tts-1.7b, qwen3-tts-0.6b, or comfy:local_template"`
+	Style    string                 `json:"style,omitempty" jsonschema:"speech delivery instructions for 1.7B CustomVoice or a local ComfyUI template"`
+	Voice    string                 `json:"voice,omitempty" jsonschema:"voice name for the selected speech model"`
+	Rate     int                    `json:"rate,omitempty" jsonschema:"speech rate from -10 to 10"`
+	Pitch    int                    `json:"pitch,omitempty" jsonschema:"speech pitch in semitones from -12 to 12"`
+	LevelDB  int                    `json:"level_db,omitempty" jsonschema:"speech gain in dB from -36 to 12"`
+	Tuning   map[string]voiceTuning `json:"tuning,omitempty" jsonschema:"dub: custom rate, pitch and gain by one-based source line"`
+	Spans    []flowSpan             `json:"spans,omitempty" jsonschema:"edit: ordered half-open source ranges in milliseconds"`
+	Gains    []float64              `json:"gains,omitempty" jsonschema:"mix: linear volume per input, default 1"`
+	Mode     string                 `json:"mode,omitempty" jsonschema:"compose: soft or hard"`
+	Width    int                    `json:"width,omitempty" jsonschema:"overlay width in pixels, default 320"`
+	X        int                    `json:"x,omitempty"`
+	Y        int                    `json:"y,omitempty"`
+	Voices   map[string]string      `json:"voices,omitempty" jsonschema:"dub: voice overrides keyed by one-based subtitle number"`
+	Roles    map[string]string      `json:"roles,omitempty" jsonschema:"dub: voice per speaker ID"`
+	Speakers map[string]string      `json:"speakers,omitempty" jsonschema:"dub: speaker ID per one-based source line"`
+	Titles   []sequenceTitle        `json:"titles,omitempty" jsonschema:"sequence: text titles drawn over the picture"`
+	Captions *sequenceCaptions      `json:"captions,omitempty" jsonschema:"sequence: subtitles that follow the V1 cut and are drawn over the picture"`
+	Aspect   string                 `json:"aspect,omitempty" jsonschema:"sequence: frame 16:9, 9:16, 1:1 or 4:3; empty follows V1"`
+	FPS      int                    `json:"fps,omitempty" jsonschema:"sequence: frame rate 24, 25, 30 or 60; default 30"`
+	Look     string                 `json:"look,omitempty" jsonschema:"sequence: color style film, golden, coast, faded or mono; empty keeps the source"`
 }
 
 type workflowInput struct {
@@ -206,9 +209,6 @@ func (n flowNode) validate(ports string) (string, error) {
 	case "speak", "dub":
 		if err := n.validateSpeechModel(); err != nil {
 			return "", err
-		}
-		if n.Rate < -10 || n.Rate > 10 {
-			return "", errors.New("invalid speech rate")
 		}
 		if n.Kind == "speak" && ports == "" && strings.TrimSpace(n.Text) != "" || n.Kind == "dub" && (ports == "S" || ports == "SE") {
 			return "A", nil

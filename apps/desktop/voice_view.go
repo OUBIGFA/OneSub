@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
@@ -17,9 +18,10 @@ import (
 
 // The audition uses the same synthesis cache as a full dub without writing
 // a delivery file or changing the source monitor's playback position.
-func (a *NativeApp) previewVoice(n flowNode, text, voice string) {
+func (a *NativeApp) previewVoice(n flowNode, text, voice string, tuning voiceTuning, durationMS int64) {
 	n.Kind, n.Text, n.Voice = "speak", text, voice
-	n.Voices, n.Roles, n.Speakers = nil, nil, nil
+	n.Voices, n.Roles, n.Speakers, n.Tuning = nil, nil, nil, nil
+	n.Rate, n.Pitch, n.LevelDB = tuning.Rate, tuning.Pitch, tuning.LevelDB
 	s := mcpServer{tools: a.toolset()}
 	a.pausePlayback()
 	if m := a.production.monitorPlayer; m != nil {
@@ -38,7 +40,7 @@ func (a *NativeApp) previewVoice(n flowNode, text, voice string) {
 			return nil, err
 		}
 		defer os.RemoveAll(dir)
-		_, _, err = s.speechArgs(ctx, n, nil, dir)
+		_, _, err = s.speechTrack(ctx, n, []subtitle.Cue{{Text: text, EndMs: durationMS}}, dir)
 		if err != nil {
 			return nil, err
 		}
@@ -56,6 +58,23 @@ func (a *NativeApp) previewVoice(n flowNode, text, voice string) {
 			a.production.audition = m
 			m.Play()
 		}, nil
+	})
+}
+
+func (a *NativeApp) voiceTuningFields(c *ui.Context, v voiceTuning, changed func(voiceTuning)) {
+	ui.Row(c).Wrap().Gap(em(c, 12)).Children(func() {
+		field := func(label string, value *int, low, high float64) {
+			designField(c, label, func() ui.Element {
+				number := float64(*value)
+				return lobeNumberInput(c, &number, low, high, 1, a.busy, func() {
+					*value = int(number)
+					changed(v)
+				}).Label(label).FillWidth()
+			}).Basis(em(c, 124)).Grow(1)
+		}
+		field(locales.StudioRate(), &v.Rate, -10, 10)
+		field(locales.StudioPitch(), &v.Pitch, -12, 12)
+		field(locales.StudioLevel(), &v.LevelDB, -36, 12)
 	})
 }
 
@@ -154,15 +173,31 @@ func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
 	if ready {
 		p.wave.Playhead = max(0, min(1, pos/duration))
 	}
-	ui.Column(c).Fill().Padding(em(c, 10), em(c, 14)).Gap(em(c, 6)).Background(look.panel).Children(func() {
-		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-			studioHeading(c, label, "audio-lines")
+	ui.Column(c).Fill().PaddingX(em(c, 14)).Background(look.panel).Children(func() {
+		ui.Row(c).Height(em(c, headerSize)).Shrink(0).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+			action, angle := locales.StudioExpandWave(), float32(0)
+			if a.settings.WaveExpanded {
+				action, angle = locales.StudioCollapseWave(), 180
+			}
+			trigger := ui.CollapsibleBase(c, &a.settings.WaveExpanded).Trigger.Label(action).Tooltip(action).
+				Height(em(c, 32)).MinWidth(0).PaddingX(em(c, 8)).Radius(em(c, 6)).Gap(em(c, 8)).AlignItems(ui.Center).
+				OnChange(func() { a.prefsSaveDue = c.Now().Add(400 * time.Millisecond) })
+			if trigger.Hovered() {
+				trigger.Background(c.Theme().SurfaceHover)
+			}
+			trigger.Children(func() {
+				icon(c, "chevron-down").Rotate(angle).Shrink(0)
+				elidedText(c, label).FontWeight(600).Tooltip(label)
+			})
 			if ready {
 				ui.Text(c, stamp(pos)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").FontWeight(600).TextColor(navigationInk(c.Theme()))
 				ui.Box(c).Grow(1)
 				muted(c, stamp(duration)).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum")
 			}
 		})
+		if !a.settings.WaveExpanded {
+			return
+		}
 		if !ready {
 			// Same place, same size: what is missing, said in the middle.
 			text := locales.StudioNoAudioTrack()

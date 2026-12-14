@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -64,6 +65,27 @@ type speechRequest struct {
 	Rate              int
 }
 
+type voiceTuning struct {
+	Rate    int `json:"rate"`
+	Pitch   int `json:"pitch"`
+	LevelDB int `json:"level_db"`
+}
+
+func (v voiceTuning) valid() bool {
+	return v.Rate >= -10 && v.Rate <= 10 && v.Pitch >= -12 && v.Pitch <= 12 && v.LevelDB >= -36 && v.LevelDB <= 12
+}
+
+func (n flowNode) voiceDefaults() voiceTuning {
+	return voiceTuning{n.Rate, n.Pitch, n.LevelDB}
+}
+
+func (n flowNode) lineTuning(key string) voiceTuning {
+	if v, ok := n.Tuning[key]; ok {
+		return v
+	}
+	return n.voiceDefaults()
+}
+
 func (n flowNode) lineVoice(key string) string {
 	return n.voiceForRole(key, n.Speakers[key])
 }
@@ -79,6 +101,27 @@ func (n flowNode) voiceForRole(key, role string) string {
 }
 
 func (s mcpServer) speechArgs(ctx context.Context, n flowNode, paths []string, dir string) ([]string, int64, error) {
+	lines := []subtitle.Cue{{Text: n.Text}}
+	if n.Kind == "dub" {
+		doc, _, err := s.readDocument(ctx, paths[0])
+		if err != nil {
+			return nil, 0, err
+		}
+		lines = doc.Cues
+		for i := range lines {
+			lines[i].Position = i + 1
+		}
+		if len(paths) == 2 {
+			lines = projectedLines(lines, n.Spans)
+			if len(lines) == 0 {
+				return nil, 0, errors.New("no dialogue on the selected timeline")
+			}
+		}
+	}
+	return s.speechTrack(ctx, n, lines, dir)
+}
+
+func (s mcpServer) speechTrack(ctx context.Context, n flowNode, lines []subtitle.Cue, dir string) ([]string, int64, error) {
 	if err := n.validateSpeechModel(); err != nil {
 		return nil, 0, err
 	}
@@ -89,20 +132,6 @@ func (s mcpServer) speechArgs(ctx context.Context, n flowNode, paths []string, d
 	cacheID := fmt.Sprintf("%q:%q:%q:%x", n.Model, n.Language, n.Style, sha256.Sum256(template))
 	if n.Model == qwenLarge || n.Model == qwenSmall {
 		cacheID = "sampled-v1:" + cacheID
-	}
-	lines := []subtitle.Cue{{Text: n.Text}}
-	if n.Kind == "dub" {
-		doc, _, err := s.readDocument(ctx, paths[0])
-		if err != nil {
-			return nil, 0, err
-		}
-		lines = doc.Cues
-		if len(paths) == 2 {
-			lines = projectedLines(lines, n.Spans)
-			if len(lines) == 0 {
-				return nil, 0, errors.New("no dialogue on the selected timeline")
-			}
-		}
 	}
 	cache := filepath.Join(s.tools.dataRoot, "cache", "speech-v1")
 	if err := os.MkdirAll(cache, 0700); err != nil {
@@ -115,12 +144,11 @@ func (s mcpServer) speechArgs(ctx context.Context, n flowNode, paths []string, d
 		if strings.TrimSpace(line.Text) == "" || line.StartMs < 0 || n.Kind == "dub" && line.EndMs <= line.StartMs {
 			return nil, 0, fmt.Errorf("invalid line %d", i+1)
 		}
-		number := i + 1
-		if len(paths) == 2 {
-			number = line.Position
-		}
-		voice := n.lineVoice(strconv.Itoa(number))
-		signature := fmt.Sprintf("%q:%d:%s", voice, n.Rate, line.Text)
+		number := strconv.Itoa(line.Position)
+		voice := n.lineVoice(number)
+		rate := n.lineTuning(number).Rate
+		// Pitch and gain are post-processing; changing either reuses the take.
+		signature := fmt.Sprintf("%q:%d:%s", voice, rate, line.Text)
 		if n.neuralSpeech() {
 			signature = cacheID + ":" + signature
 		}
@@ -134,7 +162,7 @@ func (s mcpServer) speechArgs(ctx context.Context, n flowNode, paths []string, d
 		}
 		temp := filepath.Join(dir, key)
 		unique[key] = temp
-		pending = append(pending, speechRequest{line.Text, voice, temp, n.Rate})
+		pending = append(pending, speechRequest{line.Text, voice, temp, rate})
 	}
 	if len(pending) > 0 {
 		if !n.neuralSpeech() {
@@ -167,8 +195,9 @@ func (s mcpServer) speechArgs(ctx context.Context, n flowNode, paths []string, d
 			}
 		}
 	}
-	track := filepath.Join(dir, "track.pcm")
-	f, err := os.Create(track)
+	// Accumulate overlapping voices in float32 before quantizing. A single
+	// track-wide attenuation protects peaks without pumping between cues.
+	f, err := os.Create(filepath.Join(dir, "mix.f32"))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -178,13 +207,24 @@ func (s mcpServer) speechArgs(ctx context.Context, n flowNode, paths []string, d
 		if err = ctx.Err(); err != nil {
 			return nil, 0, err
 		}
-		pcm, e := os.ReadFile(files[i])
+		tuning := n.lineTuning(strconv.Itoa(line.Position))
+		source := files[i]
+		if tuning.Pitch != 0 {
+			shift := math.Exp2(float64(tuning.Pitch) / 12)
+			filter := fmt.Sprintf("asetrate=%d,aresample=24000,atempo=%.8f", int(math.Round(24000*shift)), 1/shift)
+			pitched := filepath.Join(dir, fmt.Sprintf("pitch%d.pcm", i))
+			if err = s.ff(ctx, "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", source, "-af", filter, "-f", "s16le", pitched); err != nil {
+				return nil, 0, err
+			}
+			source = pitched
+		}
+		pcm, e := os.ReadFile(source)
 		if e != nil {
 			return nil, 0, e
 		}
 		// Mono 24 kHz signed 16-bit: exactly 48 bytes per millisecond.
 		end := line.EndMs * 48
-		if n.Kind == "speak" {
+		if n.Kind == "speak" && end == 0 {
 			end = int64(len(pcm))
 		}
 		start := line.StartMs * 48
@@ -194,7 +234,7 @@ func (s mcpServer) speechArgs(ctx context.Context, n flowNode, paths []string, d
 				return nil, 0, fmt.Errorf("line %d needs %.2fx speed; shorten the script", i+1, factor)
 			}
 			fitted := filepath.Join(dir, fmt.Sprintf("fit%d.pcm", i))
-			if e = s.ff(ctx, "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", files[i], "-af", fmt.Sprintf("atempo=%.6f", factor*1.03), "-f", "s16le", fitted); e != nil {
+			if e = s.ff(ctx, "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", source, "-af", fmt.Sprintf("atempo=%.6f", factor*1.03), "-f", "s16le", fitted); e != nil {
 				return nil, 0, e
 			}
 			pcm, e = os.ReadFile(fitted)
@@ -205,26 +245,72 @@ func (s mcpServer) speechArgs(ctx context.Context, n flowNode, paths []string, d
 				return nil, 0, fmt.Errorf("line %d does not fit without clipping", i+1)
 			}
 		}
-		// Mix simultaneous cues instead of overwriting an earlier speaker.
+		if len(pcm) == 0 {
+			return nil, 0, fmt.Errorf("empty voice output on line %d", i+1)
+		}
+		mix := make([]byte, len(pcm)*2)
 		if start < length {
-			prior := make([]byte, len(pcm))
-			if _, e = f.ReadAt(prior, start); e != nil && e != io.EOF {
+			if _, e = f.ReadAt(mix, start*2); e != nil && e != io.EOF {
 				return nil, 0, e
 			}
-			for j := 0; j < len(pcm); j += 2 {
-				sum := int(int16(binary.LittleEndian.Uint16(pcm[j:]))) + int(int16(binary.LittleEndian.Uint16(prior[j:])))
-				binary.LittleEndian.PutUint16(pcm[j:], uint16(max(-32768, min(32767, sum))))
-			}
 		}
-		if _, e = f.WriteAt(pcm, start); e != nil {
+		gain := float32(math.Pow(10, float64(tuning.LevelDB)/20))
+		for j := 0; j < len(pcm); j += 2 {
+			sum := math.Float32frombits(binary.LittleEndian.Uint32(mix[2*j:]))
+			sum += gain * float32(int16(binary.LittleEndian.Uint16(pcm[j:])))
+			binary.LittleEndian.PutUint32(mix[2*j:], math.Float32bits(sum))
+		}
+		if _, e = f.WriteAt(mix, start*2); e != nil {
 			return nil, 0, e
 		}
 		length = max(length, end)
 	}
-	if err = f.Truncate(length); err != nil {
+	track := filepath.Join(dir, "track.pcm")
+	if err = finishVoiceMix(ctx, f, track, length); err != nil {
 		return nil, 0, err
 	}
 	return []string{"-f", "s16le", "-ar", "24000", "-ac", "1", "-i", track}, length / 48, nil
+}
+
+func finishVoiceMix(ctx context.Context, mix *os.File, path string, length int64) error {
+	out, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	buf := make([]byte, 128*1024)
+	peak := 32767.0
+	for pass := 0; pass < 2; pass++ {
+		if _, err = mix.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		for {
+			if err = ctx.Err(); err != nil {
+				return err
+			}
+			n, readErr := io.ReadFull(mix, buf)
+			if readErr == io.EOF {
+				break
+			}
+			if readErr != nil && readErr != io.ErrUnexpectedEOF {
+				return readErr
+			}
+			for j := 0; j < n; j += 4 {
+				v := float64(math.Float32frombits(binary.LittleEndian.Uint32(buf[j:])))
+				if pass == 0 {
+					peak = max(peak, math.Abs(v))
+				} else {
+					binary.LittleEndian.PutUint16(buf[j/2:], uint16(int16(math.Round(v*32767/peak))))
+				}
+			}
+			if pass == 1 {
+				if _, err = out.Write(buf[:n/2]); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return out.Truncate(length)
 }
 
 func desktopSpeech(ctx context.Context, pending []speechRequest) error {

@@ -95,10 +95,12 @@ func (a *NativeApp) syncProgram() {
 		return
 	}
 	look := ""
+	fps := frameRate(sequenceFPS(0))
 	if n := p.node(p.sequence); n != nil {
 		look = n.Look
+		fps = frameRate(sequenceFPS(n.FPS))
 	}
-	if p.program != nil && p.program.same(clips, w, h, look) {
+	if p.program != nil && p.program.same(clips, w, h, look, fps) {
 		p.program.SetVolume(a.audibleVolume()/100, a.settings.Muted)
 		return
 	}
@@ -107,7 +109,7 @@ func (a *NativeApp) syncProgram() {
 		wake = a.win.Invalidate
 	}
 	old, playing := p.program, false
-	p.program = newProgramMonitor(a.ffmpeg, clips, w, h, wake)
+	p.program = newProgramMonitor(a.ffmpeg, clips, w, h, fps, wake)
 	p.program.look = look
 	_, p.program.sourceW, p.program.sourceH = p.programSources()
 	if old != nil {
@@ -434,7 +436,7 @@ func (a *NativeApp) programSurface(c *ui.Context, width float32, program *progra
 	if surface.Clicked() {
 		a.toggleProgram()
 	}
-	a.monitorTransport(c, width, program.Playing(), program.Position(), program.Duration(), false, a.toggleProgram, a.seekProgram)
+	a.monitorTransport(c, width, program.Playing(), program.Position(), program.Duration(), program.fps, false, a.toggleProgram, a.seekProgram)
 }
 
 // sourceSurface is the source viewer: the chosen asset, or the workbench's
@@ -456,7 +458,7 @@ func (a *NativeApp) sourceSurface(c *ui.Context, width float32) {
 	if err := m.Err(); err != nil {
 		ui.Text(c, err.Error()).TextColor(c.Theme().Danger).PaddingX(em(c, 16))
 	}
-	a.monitorTransport(c, width, m.Playing(), m.Position(), m.Duration(), !m.Ready(), p.toggleMonitor, m.Seek)
+	a.monitorTransport(c, width, m.Playing(), m.Position(), m.Duration(), 30, !m.Ready(), p.toggleMonitor, m.Seek)
 	if !m.Ready() || m.Playing() {
 		c.After(33 * time.Millisecond)
 	}
@@ -464,8 +466,7 @@ func (a *NativeApp) sourceSurface(c *ui.Context, width float32) {
 
 // monitorTransport is an editor's transport: the scrub bar, then frame
 // steps around play, with the timecode at the side.
-func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool, pos, length time.Duration, disabled bool, toggle func(), seek func(time.Duration)) {
-	frame := time.Second / programFPS
+func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool, pos, length time.Duration, fps frameRate, disabled bool, toggle func(), seek func(time.Duration)) {
 	look := studioColors(c)
 	t := c.Theme()
 	ui.Column(c).Shrink(0).Padding(em(c, 10), em(c, 16), em(c, 12), em(c, 16)).Gap(em(c, 8)).Background(look.panel).Label(locales.A11yPlayerControls()).Children(func() {
@@ -489,7 +490,12 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 				if !narrow {
 					toolIcon(c, locales.PlayerStart(), "skip-back").Tooltip(tooltipWithShortcut(locales.PlayerStart(), "Home")).Disabled(disabled).OnClick(func() { seek(0) })
 				}
-				toolIcon(c, locales.StudioPreviousFrame(), "chevron-left").Tooltip(tooltipWithShortcut(locales.StudioPreviousFrame(), "←")).Disabled(disabled).OnClick(func() { seek(max(0, pos-frame)) })
+				toolIcon(c, locales.StudioPreviousFrame(), "chevron-left").Tooltip(tooltipWithShortcut(locales.StudioPreviousFrame(), "←")).Disabled(disabled).OnClick(func() {
+					if playing {
+						toggle()
+					}
+					seek(fps.step(pos, -1))
+				})
 				label, glyph := locales.PlayerPlay(), "play"
 				if playing {
 					label, glyph = locales.PlayerPause(), "pause"
@@ -506,7 +512,12 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 					}
 					playBtn.Background(bg).Border(0, ui.Transparent).TextColor(ink)
 				}
-				toolIcon(c, locales.StudioNextFrame(), "chevron-right").Tooltip(tooltipWithShortcut(locales.StudioNextFrame(), "→")).Disabled(disabled).OnClick(func() { seek(min(length, pos+frame)) })
+				toolIcon(c, locales.StudioNextFrame(), "chevron-right").Tooltip(tooltipWithShortcut(locales.StudioNextFrame(), "→")).Disabled(disabled).OnClick(func() {
+					if playing {
+						toggle()
+					}
+					seek(min(length, fps.step(pos, 1)))
+				})
 				if !narrow {
 					toolIcon(c, locales.PlayerEnd(), "skip-forward").Tooltip(tooltipWithShortcut(locales.PlayerEnd(), "End")).Disabled(disabled).OnClick(func() { seek(length) })
 				}
@@ -527,19 +538,26 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 }
 
 // Frame steps and the ends of the sequence, as an editor's keys move.
+func (fps frameRate) step(pos time.Duration, delta int64) time.Duration {
+	// The audio clock reports whole samples. Round to the nearest frame
+	// before stepping so sample truncation never stalls repeated presses.
+	frame := (int64(pos)*int64(fps) + int64(time.Second)/2) / int64(time.Second)
+	return fps.at(max(0, frame+delta))
+}
+
 func (a *NativeApp) programKeys(c *ui.Context) {
 	p := &a.production
 	if !a.showsProgram() || c.FocusTakesText() {
 		return
 	}
-	pos, frame := p.program.Position(), time.Second/programFPS
+	pos, fps := p.program.Position(), p.program.fps
 	switch {
 	case c.Shortcut(0, ui.KeyLeft):
 		p.program.Pause()
-		a.seekProgram(pos - frame)
+		a.seekProgram(fps.step(pos, -1))
 	case c.Shortcut(0, ui.KeyRight):
 		p.program.Pause()
-		a.seekProgram(pos + frame)
+		a.seekProgram(fps.step(pos, 1))
 	case c.Shortcut(0, ui.KeyHome):
 		a.seekProgram(0)
 	case c.Shortcut(0, ui.KeyEnd):

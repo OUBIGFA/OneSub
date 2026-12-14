@@ -310,14 +310,6 @@ func (a *NativeApp) startTranslationConfigured(config translator.Config) {
 	}
 	prefs := a.settings
 	task := &translationTask{ProjectID: a.snapshot.Manifest.ID, ProjectPath: a.snapshot.Path, Revision: a.snapshot.Revision, Source: a.snapshot.Document, Config: config, CredentialScope: prefs.CredentialScope(), Target: a.translationFile(), Format: a.trackFormats()[0], SavedHash: a.savedHash, SavedPath: a.savedPath}
-	if config.OptimizeTimeline && !config.OnlyMissing {
-		phase, scope, err := prefs.RebuildPhase()
-		if err != nil {
-			a.showError(locales.ActionTranslate(), err.Error())
-			return
-		}
-		task.Config.Rebuild, task.RebuildScope = phase, scope
-	}
 	if p := prefs.Provider(); p != nil {
 		task.ProviderName = p.Name
 	}
@@ -366,6 +358,17 @@ func (a *NativeApp) executeTranslationTask(task *translationTask, live *translat
 		return
 	}
 	root, executable := a.skillTools()
+	// Before a checkpoint, retry with the currently selected rebuild service
+	// as well as the current translator. The task's timing mode stays frozen.
+	if live.resume == nil && task.Config.OptimizeTimeline && !task.Config.OnlyMissing {
+		prefs := a.settings
+		prefs.OptimizeTimeline = true
+		task.Config.Rebuild, task.RebuildScope, err = prefs.RebuildPhase()
+		if err != nil {
+			a.showError(locales.ActionTranslate(), err.Error())
+			return
+		}
+	}
 	config := task.Config
 	config.Key, config.Resume, config.Client = key, live.resume, client
 	if config.Resume != nil {

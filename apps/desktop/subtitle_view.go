@@ -212,9 +212,11 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				}
 				start, end = a.start, a.end
 			}
-			// Selected metadata uses the same readable accent text as the body.
 			cell := func(value string) ui.Element {
 				return rowFaint(c, value, chosen).Font("monospace").FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+			}
+			timestamp := func(seconds float64) {
+				cell(stamp(seconds)).FontWeight(subtitleTimeWeight)
 			}
 			switch {
 			case col == 0:
@@ -237,14 +239,14 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 			case col == startIndex:
 				if compact {
 					ui.Column(c).Gap(em(c, 4)).Children(func() {
-						cell(stamp(start))
-						cell(stamp(end))
+						timestamp(start)
+						timestamp(end)
 					})
 				} else {
-					cell(stamp(start))
+					timestamp(start)
 				}
 			case col == endIndex:
-				cell(stamp(end))
+				timestamp(end)
 			default:
 				ui.Column(c).Gap(em(c, 4)).Padding(em(c, 12), em(c, 4)).Children(func() {
 					if label := speakerText(cue, a.activeDocument().Speakers); label != "" {
@@ -395,6 +397,8 @@ func (a *NativeApp) locateCurrent() {
 	}
 	a.locateCue = index
 }
+
+const subtitleTimeWeight = 300
 
 // timeColumn fits a timestamp in the active font, digits of one width.
 func timeColumn(c *ui.Context, title string, maximum ...int64) ui.TableColumn {

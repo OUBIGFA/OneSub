@@ -250,6 +250,10 @@ func (a *NativeApp) translationProgressViewAtSize(c *ui.Context, width, height f
 
 func (a *NativeApp) translationPreTableView(c *ui.Context, width, height float32, l *translationLive, senseGroups bool, steps []translationPipelineStep, active int) {
 	t := c.Theme()
+	model := l.model
+	if task := a.translationTask; task != nil && task.Config.Rebuild != nil && (l.stage == "analyze" || l.stage == "segment") {
+		model = task.Config.Rebuild.Model
+	}
 	look := studioColors(c)
 	compact := width < em(c, 420) || height < em(c, 440)
 	stopped := l.stopped != ""
@@ -383,10 +387,10 @@ func (a *NativeApp) translationPreTableView(c *ui.Context, width, height float32
 				// Tier 4: Quiet Telemetry Footer
 				separator(c)
 				ui.Row(c).GapX(em(c, 16)).GapY(em(c, 8)).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-					if l.model != "" {
+					if model != "" {
 						ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).MinWidth(0).Children(func() {
 							ui.Icon(c, icons["server"]).Size(em(c, 14), em(c, 14)).TextColor(t.TextMuted).Shrink(0)
-							elidedText(c, l.model).FontSize(em(c, captionSize)).TextColor(t.TextMuted)
+							elidedText(c, model).FontSize(em(c, captionSize)).TextColor(t.TextMuted).Tooltip(model)
 						})
 					}
 					muted(c, locales.TranslationUsage(l.requests, l.input, l.output)).FontSize(em(c, captionSize)).FontFeatures("tnum").Shrink(0)
@@ -572,7 +576,7 @@ func (a *NativeApp) translationStreamingTable(c *ui.Context, width float32, l *t
 		case 0:
 			cell(fmt.Sprint(row + 1))
 		case 1:
-			cell(stamp(float64(cue.StartMs) / 1000))
+			cell(stamp(float64(cue.StartMs) / 1000)).FontWeight(subtitleTimeWeight)
 		case 2:
 			ui.Column(c).Gap(em(c, 4)).Padding(em(c, 8), em(c, 4)).Children(func() {
 				if label := speakerText(cue, speakers); label != "" {

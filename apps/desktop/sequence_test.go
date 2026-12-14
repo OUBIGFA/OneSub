@@ -342,6 +342,62 @@ func TestStudioEditingGestures(t *testing.T) {
 	})
 }
 
+func TestStudioRippleAndJoin(t *testing.T) {
+	a := nativeForTest(t)
+	a.studioPage, a.mediaPath, a.duration = 1, "interview.mp4", 6
+	a.initProduction()
+	p := &a.production
+	n := p.node("cut")
+	n.Clips = []sequenceClip{
+		{Track: 1, Length: 2000}, {Track: 1, Start: 2000, In: 2000, Length: 2000},
+		{Track: 1, Start: 4000, In: 4000, Length: 2000}, {Track: 2, Length: 6000},
+		{Track: 0, Start: 3500, Length: 1000},
+	}
+	n.Titles = []sequenceTitle{{Text: "Interview", Start: 1500, Length: 3500}}
+	tt := settled(a.view, 1360, 820)
+	p.edit.Select(1)
+	tt.Frame()
+	captureRedesign(t, tt, "edit-inspector")
+	tt.Key(ui.Shift, ui.KeyDelete)
+	if len(n.Clips) != 5 || n.Clips[1].Start != 2000 || n.Clips[1].In != 4000 || n.Clips[2].Length != 2000 ||
+		n.Clips[3].In != 4000 || n.Clips[3].Start != 2000 || n.Clips[4].In != 500 || n.Clips[4].Length != 500 ||
+		n.Titles[0].Length != 1500 || p.end() != 4*time.Second || p.joinTarget(0) != -1 {
+		t.Fatalf("ripple lost sync: %+v %+v", n.Clips, n.Titles)
+	}
+	if err := validateSequence(n.Clips, "M"); err != nil {
+		t.Fatal(err)
+	}
+	lines := projectedLines([]subtitle.Cue{{StartMs: 2500, EndMs: 3000}, {StartMs: 4500, EndMs: 5000}}, sequenceSpans(n.Clips))
+	if len(lines) != 1 || lines[0].StartMs != 2500 || lines[0].Position != 2 {
+		t.Fatal(lines)
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if p.end() != 6*time.Second || n.Titles[0].Length != 3500 {
+		t.Fatal("undo lost edit")
+	}
+	tt.Key(ui.Cmd, ui.KeyY)
+	if p.end() != 4*time.Second {
+		t.Fatal("redo lost edit")
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	p.edit.Select(0)
+	tt.Frame()
+	if err := tt.Click(locales.StudioJoin()); err != nil || n.Clips[0].Length != 4000 {
+		t.Fatal("join", err, n.Clips)
+	}
+	p.playhead = time.Second
+	tt.Key(0, ui.KeyQ)
+	if n.Clips[0].In != 1000 || p.end() != 5*time.Second {
+		t.Fatal("trim start", n.Clips)
+	}
+	p.edit.Select(0)
+	p.playhead = time.Second
+	tt.Key(0, ui.KeyW)
+	if n.Clips[0].Length != 1000 || p.end() != 3*time.Second {
+		t.Fatal("trim end", n.Clips)
+	}
+}
+
 func TestStudioSequenceProjection(t *testing.T) {
 	// Two adjacent cuts from the same shot, an overlay, then an earlier shot.
 	clips := []sequenceClip{

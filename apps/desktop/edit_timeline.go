@@ -43,6 +43,73 @@ type sequenceEdit struct {
 	titles []sequenceTitle
 }
 
+// Extract the same half-open interval from every track. A crossing clip
+// needs two different source offsets; a title can simply stay on screen.
+func (p *productionState) ripple(start, end time.Duration) {
+	if start >= end {
+		return
+	}
+	out := make([]timeline.Clip, 0, len(p.clips))
+	for _, cl := range p.clips {
+		switch {
+		case isCaption(cl):
+			continue // projected again from V1
+		case cl.End() <= start:
+			out = append(out, cl)
+		case cl.Start >= end:
+			cl.Start -= end - start
+			out = append(out, cl)
+		case isTitle(cl):
+			cl.Length -= min(end, cl.End()) - max(start, cl.Start)
+			cl.Start = min(start, cl.Start)
+			if cl.Length > 0 {
+				out = append(out, cl)
+			}
+		default:
+			if cl.Start < start {
+				left := cl
+				left.Length = start - cl.Start
+				out = append(out, left)
+			}
+			if cl.End() > end {
+				cl.In += end - cl.Start
+				cl.Length = cl.End() - end
+				cl.Start = start
+				out = append(out, cl)
+			}
+		}
+	}
+	p.clips = out
+	p.edit.Select(-1)
+	p.playhead = min(start, p.end())
+	p.edit.Reveal(p.playhead)
+	if p.program != nil {
+		p.program.Pause()
+	}
+	p.commitSequence()
+}
+
+func (p *productionState) joinTarget(i int) int {
+	left := p.clips[i]
+	for j, right := range p.clips {
+		if right.Track == left.Track && right.Input == left.Input && right.Start == left.End() &&
+			right.In == left.In+left.Length && right.Gain == left.Gain {
+			return j
+		}
+	}
+	return -1
+}
+
+func (p *productionState) join(i, next int) {
+	p.clips[i].Length += p.clips[next].Length
+	p.clips = slices.Delete(p.clips, next, next+1)
+	if next < i {
+		i--
+	}
+	p.edit.Select(i)
+	p.commitSequence()
+}
+
 // timelineCaptions are the workbench's output subtitles moved with the V1
 // clips of the workbench's media: what the caption lane shows, the monitor
 // draws and the export burns.

@@ -108,7 +108,10 @@ func readTranslationProgress(path string) (*translationTask, *translationLive, *
 		}
 		if record.Result != nil {
 			result = record.Result
-			live.resume = result.Resume
+			// A retry can fail before the engine emits a new checkpoint.
+			if result.Resume != nil {
+				live.resume = result.Resume
+			}
 		}
 		if record.Error != "" {
 			live.stopped = record.Error
@@ -216,9 +219,8 @@ func (a *NativeApp) restoreTranslationProgress() {
 		if result != nil && state.Revision == task.Revision+1 && reflect.DeepEqual(state.Document, result.Document) {
 			finished = true
 		}
-		path := state.Manifest.MediaPath
 		return func() {
-			a.replaceProject(store, state, path)
+			a.replaceProject(store, state, state.Manifest.MediaPath)
 			a.taskTimes[timingTranslation] = &taskTiming{elapsed: live.elapsed, finished: true}
 			a.savedHash, a.savedPath = task.SavedHash, task.SavedPath
 			a.proofreadingSourceTracked = task.SavedHash[2] != "" || task.SavedPath[2] != ""

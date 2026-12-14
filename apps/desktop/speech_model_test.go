@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -69,6 +70,48 @@ func TestStudioComfySettings(t *testing.T) {
 	install.detect()
 	if err := install.save(a.dataRoot); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestVoiceTuning(t *testing.T) {
+	for _, lang := range []string{"zh-Hans", "en"} {
+		inLocale(t, lang, func() {
+			a := draftApp(t)
+			a.studioPage = 2
+			tt := settled(a.view, 1360, 640)
+			tt.SetDark(lang == "en")
+			tt.Frame()
+			if a.settings.WaveExpanded || tt.HasText(locales.StudioNoAudioTrack()) {
+				t.Fatal("waveform starts expanded")
+			}
+			if err := tt.Click(locales.StudioExpandWave()); err != nil || !tt.HasText(locales.StudioNoAudioTrack()) {
+				t.Fatal("missing waveform placeholder", err)
+			}
+			captureRedesign(t, tt, "wave-"+lang)
+			if err := tt.Click(locales.StudioCollapseWave()); err != nil || a.settings.WaveExpanded {
+				t.Fatal("cannot collapse", err)
+			}
+			n := a.production.node(a.production.voiceNode)
+			n.Pitch, n.Rate, n.LevelDB = 2, 3, -4
+			if err := tt.Click(locales.StudioLineTuning()); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if n.Tuning["1"] != n.voiceDefaults() {
+				t.Fatal("line did not start from current settings", n.Tuning)
+			}
+			captureRedesign(t, tt, "tuning-"+lang)
+			frozen := a.production.snapshotGraph()
+			n.Rate = 1
+			if err := tt.Click(locales.StudioLineTuning()); err != nil || len(n.Tuning) != 0 || n.lineTuning("1").Rate != 1 {
+				t.Fatal("line did not revert to defaults", err)
+			}
+			for _, node := range frozen.Nodes {
+				if node.ID == n.ID && node.lineTuning("1").Rate != 3 {
+					t.Fatal("editing changed a queued job")
+				}
+			}
+		})
 	}
 }
 
@@ -219,6 +262,39 @@ func TestStudioSpeechModels(t *testing.T) {
 	if prompts.Load() != 2 {
 		t.Fatalf("style cache: %d submissions", prompts.Load())
 	}
+	t.Run("projected mix", func(t *testing.T) {
+		n := flowNode{Kind: "dub", Model: qwenLarge, Style: "gentle", LevelDB: 12, Tuning: map[string]voiceTuning{"3": {Pitch: 12, LevelDB: -6}}}
+		lines := []subtitle.Cue{{Position: 3, Text: "Hello", EndMs: 1000}}
+		for range 3 {
+			lines = append(lines, subtitle.Cue{Position: 1, StartMs: 1000, EndMs: 2000, Text: "Hello"})
+		}
+		scratch := t.TempDir()
+		if _, ms, err := s.speechTrack(t.Context(), n, lines, scratch); err != nil || ms != 2000 || prompts.Load() != 2 {
+			t.Fatal("gain or pitch resynthesized a cached take", ms, err, prompts.Load())
+		}
+		raw, err := os.ReadFile(filepath.Join(scratch, "track.pcm"))
+		if err != nil || len(raw) != 96000 {
+			t.Fatal("bad duration", len(raw), err)
+		}
+		pcm := voiceSamples(raw)
+		peak := func(samples []float32) float64 {
+			var v float64
+			for _, s := range samples {
+				v = max(v, math.Abs(float64(s)))
+			}
+			return v
+		}
+		crossings := 0
+		for i := 2400; i < 14400; i++ {
+			if pcm[i-1] < 0 && pcm[i] >= 0 {
+				crossings++
+			}
+		}
+		// A 440 Hz take shifted one octave has 440 cycles in half a second.
+		if crossings < 435 || crossings > 445 || peak(pcm[24000:]) < .99 || math.Abs(peak(pcm[:24000])-.042) > .01 {
+			t.Fatal("pitch or track-wide peak protection", crossings, peak(pcm[:24000]), peak(pcm[24000:]))
+		}
+	})
 	models := filepath.Join(dir, "models", "comfy-tts")
 	if err := os.MkdirAll(models, 0700); err != nil {
 		t.Fatal(err)

@@ -694,6 +694,15 @@ func (a *NativeApp) clipInspector(c *ui.Context) {
 			iconButton(c, locales.StudioSplitShort(), "scissors").Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S")).Grow(1).Disabled(a.busy || !canSplit).OnClick(func() { timeline.Split(&p.clips, i, p.playhead) })
 			iconButton(c, locales.StudioRemove(), "trash-2").Grow(1).Disabled(a.busy).OnClick(func() { p.clips = slices.Delete(p.clips, i, i+1); p.edit.Select(-1) })
 		})
+		next := p.joinTarget(i)
+		lobeButton(c, locales.StudioJoin()).Tooltip(locales.StudioJoinHint()).Disabled(a.busy || next < 0).OnClick(func() { p.join(i, next) })
+	})
+	inspectorBlock(c, locales.StudioRipple(), nil, func() {
+		muted(c, locales.StudioRippleHint()).FontSize(em(c, captionSize)).Wrap()
+		canTrim := p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond
+		lobeButton(c, locales.StudioRippleIn()).Tooltip(tooltipWithShortcut(locales.StudioRippleIn(), "Q")).Disabled(a.busy || !canTrim).OnClick(func() { p.ripple(cl.Start, p.playhead) })
+		lobeButton(c, locales.StudioRippleOut()).Tooltip(tooltipWithShortcut(locales.StudioRippleOut(), "W")).Disabled(a.busy || !canTrim).OnClick(func() { p.ripple(p.playhead, cl.End()) })
+		iconButton(c, locales.StudioRipple(), "trash-2").Tooltip(tooltipWithShortcut(locales.StudioRippleHint(), "Shift+Delete")).Disabled(a.busy).OnClick(func() { p.ripple(cl.Start, cl.End()) })
 	})
 }
 
@@ -840,6 +849,18 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 	p.edit.ZoomHint = locales.StudioZoomHint()
 	p.edit.Viewport = timelineViewport(c, w)
 	if !a.anyModalOpen() && !p.edit.Dragging() {
+		if i, ok := p.edit.Chosen(); ok && i < len(p.clips) && p.clips[i].Input >= 0 && !a.busy && !c.FocusTakesText() && !c.ShortcutRepeated() {
+			cl := p.clips[i]
+			canTrim := p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond
+			switch {
+			case c.Shortcut(ui.Shift, ui.KeyDelete):
+				p.ripple(cl.Start, cl.End())
+			case canTrim && c.Shortcut(0, ui.KeyQ):
+				p.ripple(cl.Start, p.playhead)
+			case canTrim && c.Shortcut(0, ui.KeyW):
+				p.ripple(p.playhead, cl.End())
+			}
+		}
 		switch {
 		case c.Shortcut(ui.Cmd, ui.KeyEqual), c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEqual):
 			p.edit.ZoomBy(1.4, p.playhead)
@@ -873,8 +894,8 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 			toolIcon(c, locales.EditorRedo(), "redo-2").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.EditorRedo(), "Ctrl+Y")).Disabled(len(p.redo) == 0).OnClick(func() { p.history(true) })
 		})
 		ui.Box(c).Width(em(c, 4))
-		toolCommand(c, locales.StudioSplitShort(), "scissors", "S", !canSplit).Label(locales.StudioSplit()).Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S")).OnClick(func() { timeline.Split(&p.clips, i, p.playhead) })
-		toolCommand(c, locales.StudioRemove(), "trash-2", "Delete", !ok).OnClick(func() { p.clips = slices.Delete(p.clips, i, i+1); p.edit.Select(-1) })
+		toolCommand(c, locales.StudioSplitShort(), "scissors", "S", a.busy || !canSplit).Label(locales.StudioSplit()).Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S")).OnClick(func() { timeline.Split(&p.clips, i, p.playhead) })
+		toolCommand(c, locales.StudioRemove(), "trash-2", "Delete", a.busy || !ok).OnClick(func() { p.clips = slices.Delete(p.clips, i, i+1); p.edit.Select(-1) })
 		ui.Box(c).Width(1).Height(em(c, 18)).Background(look.hairline).Margin(0, em(c, 4))
 		toolCommand(c, locales.StudioAddTitle(), "type", "T", a.busy || p.node(p.sequence) == nil).OnClick(func() { a.addTitle(0) })
 		toolCommand(c, locales.StudioAutoCaptions(), "subtitles", "", a.busy || a.mediaPath == "").OnClick(a.autoCaptions)
@@ -897,11 +918,13 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 	before := p.playhead
 	// The caption lane is rebuilt from the workbench's subtitles each frame
 	// and follows the edit; only media and titles belong to the timeline.
-	shown := append(slices.Clip(p.clips), a.captionClips(a.timelineCaptions())...)
+	// Tools and gestures must mutate the same slice, including when a split
+	// reallocates it or undo replaces it during timeline.View.
+	p.clips = append(p.clips, a.captionClips(a.timelineCaptions())...)
 	pane := ui.Themed(c, &t).Fill().Background(look.panel).Children(func() {
-		timeline.View(c, &p.edit, labels, &shown, &p.playhead).WidthPercent(100)
+		timeline.View(c, &p.edit, labels, &p.clips, &p.playhead).WidthPercent(100)
 	})
-	p.clips = slices.DeleteFunc(shown, isCaption)
+	p.clips = slices.DeleteFunc(p.clips, isCaption)
 	p.splitTitles()
 	if v, ok := ui.Drop[binItem](pane); ok && !a.busy {
 		p.assetID = v.id

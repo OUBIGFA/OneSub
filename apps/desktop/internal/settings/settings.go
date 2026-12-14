@@ -141,6 +141,7 @@ type Settings struct {
 	// MonitorSplit is the source viewer's share of the split monitor's
 	// width; 0 halves it.
 	MonitorSplit float64 `json:"monitorSplit,omitempty"`
+	WaveExpanded bool    `json:"waveExpanded,omitempty"`
 	StudioPanes  [4]struct {
 		Left   float32 `json:"left"`
 		Right  float32 `json:"right"`

@@ -52,7 +52,7 @@ func TestStudioProgramFollowsEdits(t *testing.T) {
 		for range 400 {
 			tt.Advance(10 * time.Millisecond)
 			tt.Frame()
-			if !p.program.Waiting() && p.program.shownAt == programTime(programIndex(at)) {
+			if !p.program.Waiting() && p.program.shownAt == p.program.fps.at(p.program.fps.index(at)) {
 				c := p.program.current.RGBAAt(p.program.w/2, p.program.h/2)
 				return c.R, c.B
 			}
@@ -110,10 +110,16 @@ func TestStudioProgramFollowsEdits(t *testing.T) {
 	}
 	// A button the pointer pressed keeps the focus. Space still plays and
 	// pauses, as in an editor, rather than pressing that button again.
+	p.node(p.sequence).FPS = 60
+	a.seekProgram(2 * time.Second)
+	tt.Frame()
 	if err := tt.Click(locales.StudioNextFrame()); err != nil {
 		t.Fatal(err)
 	}
 	stepped := p.program.Position()
+	if stepped < 2016*time.Millisecond || stepped > 2017*time.Millisecond {
+		t.Fatal("frame step ignored the project's 60 fps", stepped)
+	}
 	tt.Key(0, ui.KeySpace)
 	tt.Frame()
 	if !p.program.Playing() {
@@ -187,7 +193,7 @@ func TestStudioSplitMonitorSyncsAndResizes(t *testing.T) {
 		tt.Advance(10 * time.Millisecond)
 		tt.Frame()
 	}
-	if at := p.monitorPlayer.Position(); (at-500*time.Millisecond).Abs() >= 60*time.Millisecond {
+	if at := p.monitorPlayer.Position(); (at - 500*time.Millisecond).Abs() >= 60*time.Millisecond {
 		t.Fatal("the source viewer is not at the playhead's frame", at)
 	}
 	a.seekProgram(0)

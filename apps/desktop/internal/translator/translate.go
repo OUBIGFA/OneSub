@@ -258,7 +258,7 @@ func Translate(ctx context.Context, config Config, document subtitle.Document) (
 	e.svc.onRetry = e.retryNote
 	e.rebuildSvc = e.svc
 	rebuildBase := ""
-	if config.Rebuild != nil && !e.plain {
+	if config.Rebuild != nil && !e.plain && config.Resume == nil {
 		if rebuildBase, err = endpoint(config.Rebuild.Endpoint); err != nil {
 			return result, err
 		}
@@ -378,15 +378,6 @@ func Translate(ctx context.Context, config Config, document subtitle.Document) (
 		}
 		e.report.Rebuilt = e.report.TimelineChanges > 0
 	}
-	if e.rebuildSvc != e.svc && config.MaxRequests > 0 {
-		// The run's request limit covers both models: the translation gets
-		// what the reading and the rebuild left.
-		used, _, _ := e.rebuildSvc.usage()
-		if used >= config.MaxRequests {
-			return result, errors.New(locales.ErrRequestLimit())
-		}
-		e.svc.maxRequests = config.MaxRequests - used
-	}
 	result.Source = units
 	result.Document = units
 	result.Document.Cues = append([]subtitle.Cue{}, units.Cues...)
@@ -423,6 +414,15 @@ func Translate(ctx context.Context, config Config, document subtitle.Document) (
 	progress := *result.Resume
 	e.emit(Event{Units: append([]subtitle.Cue{}, units.Cues...), Resume: &progress})
 	e.mu.Unlock()
+	// Freeze the rebuilt units before enforcing the shared limit. Continuing
+	// must not require the first model or a surviving response cache.
+	if e.rebuildSvc != e.svc && config.MaxRequests > 0 {
+		used, _, _ := e.rebuildSvc.usage()
+		if used >= config.MaxRequests {
+			return result, errors.New(locales.ErrRequestLimit())
+		}
+		e.svc.maxRequests = config.MaxRequests - used
+	}
 	if config.Resume != nil {
 		for i, text := range config.Resume.Completed {
 			e.update(i, text, true, "")
