@@ -37,7 +37,7 @@ func TestProgramPicture(t *testing.T) {
 		defer cancel()
 		frames := make(chan programPicture, 1)
 		const fps = frameRate(30)
-		go renderProgram(ctx, ff, clips, 64, 36, "", fps, fps.index(at), fps.index(at)+2, make(chan *image.RGBA), frames, func() {})
+		go renderProgram(ctx, ff, clips, 64, 36, "", sequenceAdjust{}, fps, fps.index(at), fps.index(at)+2, make(chan *image.RGBA), frames, func() {})
 		select {
 		case pic := <-frames:
 			c := pic.img.RGBAAt(32, 18)
@@ -92,7 +92,7 @@ func TestProgramPictureAcrossCuts(t *testing.T) {
 	const fps = frameRate(25)
 	last := fps.ceil(2 * time.Second)
 	start := time.Now()
-	go renderProgram(ctx, ff, clips, 64, 36, "", fps, 0, last, make(chan *image.RGBA), frames, func() {})
+	go renderProgram(ctx, ff, clips, 64, 36, "", sequenceAdjust{}, fps, 0, last, make(chan *image.RGBA), frames, func() {})
 	for k := int64(0); k < last; k++ {
 		pic := <-frames
 		if pic.at != time.Duration(k)*40*time.Millisecond {

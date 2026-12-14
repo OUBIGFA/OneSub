@@ -298,6 +298,71 @@ func (p *productionState) updateClipSources() {
 	}
 }
 
+func clipExtra(c *timeline.Clip) *sequenceClip {
+	if ex, ok := c.Extra.(*sequenceClip); ok && ex != nil {
+		return ex
+	}
+	ex := &sequenceClip{}
+	c.Extra = ex
+	return ex
+}
+
+// syncClipExtras ensures split clips own independent metadata copies, shifts
+// right-half keyframes and rebuilds clip keyframe markers for timeline drawing.
+func (p *productionState) syncClipExtras() {
+	seen := map[*sequenceClip]int{}
+	for i := range p.clips {
+		cl := &p.clips[i]
+		if cl.Input < 0 {
+			continue
+		}
+		ex := clipExtra(cl)
+		if prevIdx, dup := seen[ex]; dup {
+			left := p.clips[prevIdx]
+			shift := (cl.Start - left.Start).Milliseconds()
+			cp := cloneSequenceClip(*ex)
+			cp.Transition = ""
+			var rightKFs []sequenceKeyframe
+			for _, k := range cp.Keyframes {
+				if k.At >= shift && k.At-shift <= cl.Length.Milliseconds() {
+					k.At -= shift
+					rightKFs = append(rightKFs, k)
+				}
+			}
+			cp.Keyframes = rightKFs
+			cl.Extra = &cp
+			ex = &cp
+			// Trim left half's keyframes beyond its new length.
+			leftEx := clipExtra(&p.clips[prevIdx])
+			var leftKFs []sequenceKeyframe
+			for _, k := range leftEx.Keyframes {
+				if k.At <= left.Length.Milliseconds() {
+					leftKFs = append(leftKFs, k)
+				}
+			}
+			leftEx.Keyframes = leftKFs
+			p.clips[prevIdx].Keyframes = keyframeTimes(leftKFs)
+		}
+		seen[ex] = i
+		cl.Keyframes = keyframeTimes(ex.Keyframes)
+	}
+}
+
+func keyframeTimes(kfs []sequenceKeyframe) []time.Duration {
+	if len(kfs) == 0 {
+		return nil
+	}
+	var out []time.Duration
+	for _, k := range kfs {
+		d := time.Duration(k.At) * time.Millisecond
+		if !slices.Contains(out, d) {
+			out = append(out, d)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 func (p *productionState) restoreTimeline(n *flowNode) {
 	p.clips, p.titles = nil, slices.Clone(n.Titles)
 	for _, cl := range n.Clips {
@@ -305,7 +370,27 @@ func (p *productionState) restoreTimeline(n *flowNode) {
 		if cl.Gain != nil {
 			gain = *cl.Gain
 		}
-		p.clips = append(p.clips, timeline.Clip{Input: cl.Source, Track: cl.Track + laneMedia, Start: time.Duration(cl.Start) * time.Millisecond, In: time.Duration(cl.In) * time.Millisecond, Length: time.Duration(cl.Length) * time.Millisecond, Gain: gain})
+		cp := cloneSequenceClip(cl)
+		p.clips = append(p.clips, timeline.Clip{
+			Input:      cl.Source,
+			Track:      cl.Track + laneMedia,
+			Start:      time.Duration(cl.Start) * time.Millisecond,
+			In:         time.Duration(cl.In) * time.Millisecond,
+			Length:     time.Duration(cl.Length) * time.Millisecond,
+			Gain:       gain,
+			Speed:      effectiveSpeed(cl.Speed),
+			SpeedCurve: cl.SpeedCurve,
+			Reverse:    cl.Reverse,
+			Freeze:     cl.Freeze,
+			Muted:      cl.Muted,
+			Fill:       cl.Fill,
+			Opacity:    effectiveOpacity(cl.Opacity),
+			FadeIn:     time.Duration(cl.FadeIn) * time.Millisecond,
+			FadeOut:    time.Duration(cl.FadeOut) * time.Millisecond,
+			Transition: cl.Transition,
+			Keyframes:  keyframeTimes(cl.Keyframes),
+			Extra:      &cp,
+		})
 	}
 	for k, t := range n.Titles {
 		p.clips = append(p.clips, timeline.Clip{Input: inputTitle - k, Track: laneTitle, Name: t.Text, Start: time.Duration(t.Start) * time.Millisecond, Length: time.Duration(t.Length) * time.Millisecond})
@@ -322,14 +407,17 @@ func (p *productionState) end() time.Duration {
 	return end
 }
 
-func timelineViewport(c *ui.Context, w float32) float32 {
+func trackHeaderWidth(c *ui.Context) float32 {
 	t := *c.Theme()
 	t.Spacing = em(c, 4)
 	if _, h := c.Size(); h < em(c, 760) {
 		t.Spacing = em(c, 3)
 	}
-	nameW := max(t.Space(24), t.FontSize*6.5)
-	return max(1, w-nameW-2)
+	return max(t.Space(32), t.FontSize*8.8)
+}
+
+func timelineViewport(c *ui.Context, w float32) float32 {
+	return max(1, w-trackHeaderWidth(c)-2)
 }
 
 // prepareTimeline loads the sources and the edited sequence. Only the edit
@@ -392,7 +480,9 @@ func (p *productionState) commitSequence() {
 	for _, c := range p.clips {
 		if isTitle(c) {
 			if k := titleIndex(c); k < len(p.titles) && strings.TrimSpace(p.titles[k].Text) != "" {
-				titles = append(titles, sequenceTitle{Text: p.titles[k].Text, Preset: p.titles[k].Preset, Start: c.Start.Milliseconds(), Length: c.Length.Milliseconds()})
+				t := p.titles[k]
+				t.Start, t.Length = c.Start.Milliseconds(), c.Length.Milliseconds()
+				titles = append(titles, t)
 			}
 			continue
 		}
@@ -404,22 +494,64 @@ func (p *productionState) commitSequence() {
 			p.restoreTimeline(n)
 			return
 		}
-		cl := sequenceClip{Source: c.Input, Track: track, Start: c.Start.Milliseconds(), Length: c.Length.Milliseconds(), In: c.In.Milliseconds()}
+		cl := cloneSequenceClip(*clipExtra(&c))
+		cl.Source = c.Input
+		cl.Track = track
+		cl.Start = c.Start.Milliseconds()
+		cl.Length = c.Length.Milliseconds()
+		cl.In = c.In.Milliseconds()
+		cl.Gain = nil
 		if track >= 2 && c.Gain != 1 {
 			gain := c.Gain
 			cl.Gain = &gain
 		}
+		cl.Muted = track >= 2 && c.Muted
+		if spd := effectiveSpeed(c.Speed); math.Abs(spd-1) >= 1e-4 {
+			cl.Speed = spd
+		} else {
+			cl.Speed = 0
+		}
+		cl.SpeedCurve = ""
+		if track < 2 {
+			cl.SpeedCurve = c.SpeedCurve
+		}
+		cl.Reverse = c.Reverse
+		cl.Freeze = track < 2 && c.Freeze
+		cl.FadeIn = min(max(int64(0), c.FadeIn.Milliseconds()), cl.Length)
+		cl.FadeOut = min(max(int64(0), c.FadeOut.Milliseconds()), cl.Length)
+		cl.Fill = track < 2 && c.Fill
+		if track >= 2 {
+			cl.Opacity = nil
+			cl.Scale, cl.PosX, cl.PosY, cl.Rotation = 0, 0, 0, 0
+			cl.FlipH, cl.FlipV = false, false
+			cl.Look, cl.Adjust, cl.Effect, cl.EffectAmt = "", nil, "", 0
+			cl.Transition, cl.TransDur = "", 0
+		} else {
+			cl.Transition = c.Transition
+			if cl.Transition == "" {
+				cl.TransDur = 0
+			}
+			cl.EQ, cl.Duck = "", false
+		}
 		clips = append(clips, cl)
 	}
-	if slices.EqualFunc(n.Clips, clips, func(a, b sequenceClip) bool {
-		if a.Gain != nil && b.Gain != nil && *a.Gain == *b.Gain {
-			a.Gain, b.Gain = nil, nil
-		}
-		return a == b
-	}) && slices.Equal(n.Titles, titles) {
+	if slices.EqualFunc(n.Clips, clips, clipEqual) && slices.Equal(n.Titles, titles) {
+		p.pendingEditLabel = ""
 		return
 	}
-	p.undo = append(p.undo[max(0, len(p.undo)-99):], sequenceEdit{n.Clips, n.Titles})
+	label := p.pendingEditLabel
+	p.pendingEditLabel = ""
+	p.undo = append(p.undo[max(0, len(p.undo)-99):], sequenceEdit{
+		label:    label,
+		clips:    cloneSequenceClips(n.Clips),
+		titles:   slices.Clone(n.Titles),
+		markers:  slices.Clone(n.Markers),
+		rangeIn:  n.RangeIn,
+		rangeOut: n.RangeOut,
+		look:     n.Look,
+		adjust:   cloneAdjust(n.Adjust),
+		tracks:   slices.Clone(n.Tracks),
+	})
 	p.redo = nil
 	n.Clips, n.Titles = clips, titles
 	p.invalidateSequence()
@@ -440,9 +572,25 @@ func (p *productionState) history(redo bool) {
 		return
 	}
 	n := p.node(p.sequence)
-	*to = append(*to, sequenceEdit{n.Clips, n.Titles})
 	last := (*from)[len(*from)-1]
-	n.Clips, n.Titles = last.clips, last.titles
+	*to = append(*to, sequenceEdit{
+		label:    last.label,
+		clips:    cloneSequenceClips(n.Clips),
+		titles:   slices.Clone(n.Titles),
+		markers:  slices.Clone(n.Markers),
+		rangeIn:  n.RangeIn,
+		rangeOut: n.RangeOut,
+		look:     n.Look,
+		adjust:   cloneAdjust(n.Adjust),
+		tracks:   slices.Clone(n.Tracks),
+	})
+	n.Clips = cloneSequenceClips(last.clips)
+	n.Titles = slices.Clone(last.titles)
+	n.Markers = slices.Clone(last.markers)
+	n.RangeIn, n.RangeOut = last.rangeIn, last.rangeOut
+	n.Look = last.look
+	n.Adjust = cloneAdjust(last.adjust)
+	n.Tracks = slices.Clone(last.tracks)
 	*from = (*from)[:len(*from)-1]
 	p.invalidateSequence()
 	p.restoreTimeline(n)
@@ -496,8 +644,9 @@ func (p *productionState) place(id string, target int, at time.Duration) {
 		at = end
 	}
 	for _, track := range tracks {
-		p.clips = append(p.clips, timeline.Clip{Input: input, Name: filepath.Base(m.path), Track: track + laneMedia, Start: at, Length: d, Source: d, Gain: 1})
+		p.clips = append(p.clips, timeline.Clip{Input: input, Name: filepath.Base(m.path), Track: track + laneMedia, Start: at, Length: d, Source: d, Gain: 1, Speed: 1, Opacity: 1, Extra: &sequenceClip{}})
 	}
+	p.noteEdit(locales.StudioPlace())
 	p.edit.Select(len(p.clips) - len(tracks))
 	p.commitSequence()
 }
@@ -659,53 +808,6 @@ func trackLabel(lane int) string {
 	return [...]string{"CC", "T", "V2", "V1", "A1", "A2"}[lane] + "  " + strings.Split(locales.StudioTracks(), "|")[lane]
 }
 
-func (a *NativeApp) clipInspector(c *ui.Context) {
-	p := &a.production
-	i, ok := p.edit.Chosen()
-	ok = ok && i < len(p.clips)
-	if ok && isTitle(p.clips[i]) {
-		a.titleInspector(c, i)
-		return
-	}
-	if !ok {
-		a.projectInspector(c)
-		return
-	}
-	cl := &p.clips[i]
-	inspectorBlock(c, locales.StudioClip(), nil, func() {
-		ui.Column(c).Gap(em(c, 2)).Children(func() {
-			inspectorRow(c, locales.StudioSourceTime(), timeline.Clock(cl.Start))
-			inspectorRow(c, locales.StudioTimelineOut(), timeline.Clock(cl.End()))
-			inspectorRow(c, locales.StudioLength(), timeline.Clock(cl.Length))
-		})
-	})
-	inspectorBlock(c, locales.StudioSourceClip(), nil, func() {
-		ui.Column(c).Gap(em(c, 2)).Children(func() {
-			inspectorRow(c, locales.StudioTrim(), timeline.Clock(cl.In))
-			inspectorRow(c, locales.StudioSourceOut(), timeline.Clock(cl.In+cl.Length))
-		})
-		if cl.Track-laneMedia >= 2 {
-			designField(c, locales.StudioGain(), func() ui.Element {
-				return lobeNumberInput(c, &cl.Gain, 0, 16, .1, a.busy).Label(locales.StudioGain())
-			})
-		}
-		canSplit := p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond
-		ui.Row(c).Gap(em(c, 8)).PaddingTop(em(c, 4)).Children(func() {
-			iconButton(c, locales.StudioSplitShort(), "scissors").Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S")).Grow(1).Disabled(a.busy || !canSplit).OnClick(func() { timeline.Split(&p.clips, i, p.playhead) })
-			iconButton(c, locales.StudioRemove(), "trash-2").Grow(1).Disabled(a.busy).OnClick(func() { p.clips = slices.Delete(p.clips, i, i+1); p.edit.Select(-1) })
-		})
-		next := p.joinTarget(i)
-		lobeButton(c, locales.StudioJoin()).Tooltip(locales.StudioJoinHint()).Disabled(a.busy || next < 0).OnClick(func() { p.join(i, next) })
-	})
-	inspectorBlock(c, locales.StudioRipple(), nil, func() {
-		muted(c, locales.StudioRippleHint()).FontSize(em(c, captionSize)).Wrap()
-		canTrim := p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond
-		lobeButton(c, locales.StudioRippleIn()).Tooltip(tooltipWithShortcut(locales.StudioRippleIn(), "Q")).Disabled(a.busy || !canTrim).OnClick(func() { p.ripple(cl.Start, p.playhead) })
-		lobeButton(c, locales.StudioRippleOut()).Tooltip(tooltipWithShortcut(locales.StudioRippleOut(), "W")).Disabled(a.busy || !canTrim).OnClick(func() { p.ripple(p.playhead, cl.End()) })
-		iconButton(c, locales.StudioRipple(), "trash-2").Tooltip(tooltipWithShortcut(locales.StudioRippleHint(), "Shift+Delete")).Disabled(a.busy).OnClick(func() { p.ripple(cl.Start, cl.End()) })
-	})
-}
-
 func (p *productionState) strip(c *ui.Context, cl timeline.Clip, w, h float32) {
 	if cl.Input < 0 {
 		// Titles and captions show their words, as an editor's text clips.
@@ -752,22 +854,74 @@ func (p *productionState) strip(c *ui.Context, cl timeline.Clip, w, h float32) {
 			num := max(1, min(128, int(math.Ceil(float64(w/(h*1.1))))))
 			ui.Row(c).Fill().Children(func() {
 				for k := range num {
-					at := cl.In + cl.Length*time.Duration(2*k+1)/time.Duration(2*num)
+					at := cl.In
+					if !cl.Freeze {
+						span := time.Duration(sourceSpanMs(cl.Length.Milliseconds(), cl.Speed, false)) * time.Millisecond
+						at += span * time.Duration(2*k+1) / time.Duration(2*num)
+					}
 					idx := min(len(m.frames)-1, int(float64(at)/float64(cl.Source)*float64(len(m.frames))))
 					ui.Image(c.Key(k), m.frames[idx]).Width(w / float32(num)).HeightPercent(100).Fit(ui.Cover)
 				}
 			})
 		} else if hasWave {
 			ui.Box(c).Fill().Clip().Children(func() {
-				ui.Image(c, m.wave).Absolute().Left(-w * float32(cl.In) / float32(cl.Length)).Width(w * float32(cl.Source) / float32(cl.Length)).HeightPercent(100).Fit(ui.FillBox)
+				span := max(time.Millisecond, time.Duration(sourceSpanMs(cl.Length.Milliseconds(), cl.Speed, false))*time.Millisecond)
+				img := ui.Image(c, m.wave).Absolute().Left(-w * float32(cl.In) / float32(span)).Width(w * float32(cl.Source) / float32(span)).HeightPercent(100).Fit(ui.FillBox)
+				if cl.Muted {
+					img.Opacity(0.28)
+				}
+			})
+		}
+		// Draw fades, transition accent, and keyframe diamonds over the strip.
+		if cl.FadeIn > 0 || cl.FadeOut > 0 || cl.Transition != "" || len(cl.Keyframes) > 0 {
+			ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).PassThrough().Draw(func(pt *ui.Painter, r ui.Rect) {
+				if cl.Length > 0 {
+					if cl.FadeIn > 0 {
+						fw := min(r.W, r.W*float32(cl.FadeIn)/float32(cl.Length))
+						pt.Line(r.X, r.Y+r.H-1, r.X+fw, r.Y+1, 1.5, ui.Hex("#FFFFFF").Alpha(0.75))
+					}
+					if cl.FadeOut > 0 {
+						fw := min(r.W, r.W*float32(cl.FadeOut)/float32(cl.Length))
+						pt.Line(r.X+r.W-fw, r.Y+1, r.X+r.W, r.Y+r.H-1, 1.5, ui.Hex("#FFFFFF").Alpha(0.75))
+					}
+					for _, kf := range cl.Keyframes {
+						kx := r.X + r.W*float32(kf)/float32(cl.Length)
+						pt.Fill(ui.Rect{X: kx - 3, Y: r.Y + r.H - 8, W: 6, H: 6}, ui.Hex("#FFB84D"), 1.5)
+					}
+				}
+				if cl.Transition != "" {
+					pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: 4, H: r.H}, ui.Hex("#60A5FA").Alpha(0.9), 0)
+				}
 			})
 		}
 		if w > 40 {
-			ui.Row(c).Absolute().Top(em(c, 3)).Left(em(c, 7)).Right(em(c, 7)).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+			labelBar := ui.Row(c).Absolute().Top(0).Left(0).Right(0).Padding(em(c, 2), em(c, 6)).Gap(em(c, 5)).AlignItems(ui.Center)
+			if hasFrames {
+				// Scrim keeps white text readable over bright video thumbnails.
+				labelBar.Background(ui.Hex("#0B0D12").Alpha(0.70))
+			}
+			labelBar.Children(func() {
+				if cl.Muted {
+					icon(c, "volume-x").Size(em(c, 11), em(c, 11)).TextColor(ui.Hex("#FFB84D")).Shrink(0)
+				}
 				ui.Text(c, cl.Name).FontSize(em(c, 11)).FontWeight(600).TextColor(ui.Hex("#FFFFFF")).SingleLine().MinWidth(0).Grow(1)
+				if cl.Freeze && w >= em(c, 84) {
+					ui.Text(c, locales.StudioFreezeBadge()).FontSize(em(c, 9.5)).FontWeight(700).TextColor(ui.Hex("#0B0D12")).
+						Background(ui.Hex("#60A5FA")).Padding(0, em(c, 4)).Radius(em(c, 3)).SingleLine().Shrink(0)
+				} else if rate := cl.Rate(); (math.Abs(rate-1) >= 0.02 || cl.SpeedCurve != "") && w >= em(c, 84) {
+					tag := fmt.Sprintf("%.2g×", rate)
+					if cl.SpeedCurve != "" && math.Abs(rate-1) < 0.02 {
+						tag = "∿"
+					}
+					ui.Text(c, tag).Font(monoFont).FontSize(em(c, 9.5)).FontWeight(700).TextColor(ui.Hex("#0B0D12")).
+						Background(ui.Hex("#FFB84D")).Padding(0, em(c, 4)).Radius(em(c, 3)).SingleLine().Shrink(0)
+				}
+				if cl.Reverse && w >= em(c, 96) {
+					ui.Text(c, "⇄").FontSize(em(c, 10)).FontWeight(700).TextColor(ui.Hex("#FFFFFF")).Shrink(0)
+				}
 				if w >= em(c, 120) {
 					ui.Text(c, timeline.Clock(cl.Length)).Font(monoFont).FontSize(em(c, 10)).FontFeatures("tnum").
-						TextColor(ui.RGB(255, 255, 255).Alpha(0.75)).SingleLine().Shrink(0)
+						TextColor(ui.RGB(255, 255, 255).Alpha(0.85)).SingleLine().Shrink(0)
 				}
 			})
 		}
@@ -833,6 +987,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 	}
 	p.edit.ZoomLabel = locales.StudioZoom()
 	p.edit.LaneHeight = max(em(c, 28), (height-em(c, 58)-t.Space(11))/laneCount)
+	p.edit.TrackHeaderWidth = trackHeaderWidth(c)
 	p.edit.ResolveOverlap = insertTimelineClip
 	// Pictures stay on the video lanes, sounds on the audio lanes and
 	// titles on theirs; the caption lane only follows the cut.
@@ -846,19 +1001,106 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		return max(laneMedia+2, to)
 	}
 	p.edit.Locked = isCaption
+	n := p.node(p.sequence)
+	p.edit.TrackLocked = func(lane int) bool {
+		return n != nil && trackLocked(n.Tracks, lane)
+	}
+	p.edit.TrackDim = func(lane int) bool {
+		if n == nil {
+			return false
+		}
+		if lane >= laneMedia+2 {
+			return trackMuted(n.Tracks, lane)
+		}
+		return trackHidden(n.Tracks, lane)
+	}
+	p.edit.TrackControls = func(c *ui.Context, lane int) {
+		if n == nil {
+			return
+		}
+		if lane >= laneMedia+2 {
+			muted := trackMuted(n.Tracks, lane)
+			glyph, tip := "volume-2", locales.StudioTrackMute()
+			if muted {
+				glyph, tip = "volume-x", locales.StudioTrackUnmute()
+			}
+			b := toolIcon(c.Key(fmt.Sprintf("tm-%d", lane)), tip, glyph).Size(em(c, 22), em(c, 22)).Disabled(a.busy).OnClick(func() { p.toggleTrackMute(lane) })
+			if muted {
+				b.TextColor(c.Theme().Danger)
+			}
+		} else {
+			hidden := trackHidden(n.Tracks, lane)
+			glyph, tip := "eye", locales.StudioTrackHide()
+			if hidden {
+				glyph, tip = "eye-off", locales.StudioTrackShow()
+			}
+			b := toolIcon(c.Key(fmt.Sprintf("th-%d", lane)), tip, glyph).Size(em(c, 22), em(c, 22)).Disabled(a.busy).OnClick(func() { p.toggleTrackHide(lane) })
+			if hidden {
+				b.TextColor(c.Theme().TextMuted.Alpha(0.55))
+			}
+		}
+	}
+	if n != nil {
+		p.edit.RangeIn = time.Duration(n.RangeIn) * time.Millisecond
+		p.edit.RangeOut = time.Duration(n.RangeOut) * time.Millisecond
+		markers := make([]timeline.Marker, len(n.Markers))
+		for k, m := range n.Markers {
+			markers[k] = timeline.Marker{At: time.Duration(m.At) * time.Millisecond, Label: m.Label, Color: markerUIColor(c, look, m.Color)}
+		}
+		p.edit.Markers = markers
+		p.edit.OnMarkerClick = func(k int) {
+			if k >= 0 && k < len(n.Markers) && p.program != nil {
+				a.seekProgram(time.Duration(n.Markers[k].At) * time.Millisecond)
+			}
+		}
+	} else {
+		p.edit.RangeIn, p.edit.RangeOut = 0, 0
+		p.edit.Markers = nil
+	}
 	p.edit.ZoomHint = locales.StudioZoomHint()
 	p.edit.Viewport = timelineViewport(c, w)
 	if !a.anyModalOpen() && !p.edit.Dragging() {
-		if i, ok := p.edit.Chosen(); ok && i < len(p.clips) && p.clips[i].Input >= 0 && !a.busy && !c.FocusTakesText() && !c.ShortcutRepeated() {
-			cl := p.clips[i]
-			canTrim := p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond
+		if !a.busy && !c.FocusTakesText() && !c.ShortcutRepeated() {
+			chosenIdx, hasChosen := p.edit.Chosen()
+			hasChosen = hasChosen && chosenIdx < len(p.clips) && !isCaption(p.clips[chosenIdx]) && !p.isLaneLocked(p.clips[chosenIdx].Track)
+			mkIdx, hasMk := p.edit.ChosenMarker()
 			switch {
-			case c.Shortcut(ui.Shift, ui.KeyDelete):
+			case c.Shortcut(ui.Cmd, ui.KeyB), c.Shortcut(0, ui.KeyS):
+				p.splitAtPlayhead()
+			case hasChosen && c.Shortcut(ui.Cmd, ui.KeyD):
+				p.duplicateClip(chosenIdx)
+			case c.Shortcut(0, ui.KeyF):
+				p.freezeAtPlayhead()
+			case c.Shortcut(0, ui.KeyQ):
+				p.rippleTrimEdge(true)
+			case c.Shortcut(0, ui.KeyW):
+				p.rippleTrimEdge(false)
+			case hasChosen && c.Shortcut(ui.Shift, ui.KeyDelete), hasChosen && c.Shortcut(ui.Shift, ui.KeyBackspace):
+				cl := p.clips[chosenIdx]
+				p.noteEdit(locales.StudioRipple())
 				p.ripple(cl.Start, cl.End())
-			case canTrim && c.Shortcut(0, ui.KeyQ):
-				p.ripple(cl.Start, p.playhead)
-			case canTrim && c.Shortcut(0, ui.KeyW):
-				p.ripple(p.playhead, cl.End())
+			case hasChosen && (c.Shortcut(0, ui.KeyDelete) || c.Shortcut(0, ui.KeyBackspace)):
+				p.noteEdit(locales.StudioRemove())
+				p.clips = slices.Delete(p.clips, chosenIdx, chosenIdx+1)
+				p.edit.Select(-1)
+				p.commitSequence()
+			case hasMk && (c.Shortcut(0, ui.KeyDelete) || c.Shortcut(0, ui.KeyBackspace)):
+				p.deleteMarker(mkIdx)
+			case hasChosen && c.Shortcut(0, ui.KeyD):
+				p.toggleDissolve(chosenIdx)
+			case c.Shortcut(0, ui.KeyN):
+				p.edit.SnapDisabled = !p.edit.SnapDisabled
+			case c.Shortcut(0, ui.KeyM):
+				p.addMarker(p.playhead)
+			case c.Shortcut(0, ui.KeyI):
+				p.setRangeIn(p.playhead)
+			case c.Shortcut(0, ui.KeyO):
+				p.setRangeOut(p.playhead)
+			case c.Shortcut(ui.Alt, ui.KeyX):
+				p.clearRange()
+			case c.Shortcut(0, ui.KeyEscape):
+				p.edit.Select(-1)
+				p.edit.SelectMarker(-1)
 			}
 		}
 		switch {
@@ -880,30 +1122,67 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 	canCut := p.cutShape() && p.cutSource() != nil
 	p.edit.Tools = func(c *ui.Context) {
 		i, ok := p.edit.Chosen()
-		ok = ok && i < len(p.clips) && !isCaption(p.clips[i])
-		canSplit := ok && p.playhead > p.clips[i].Start+50*time.Millisecond && p.playhead < p.clips[i].End()-50*time.Millisecond
+		ok = ok && i < len(p.clips) && !isCaption(p.clips[i]) && !p.isLaneLocked(p.clips[i].Track)
+		canSplit := p.canSplitAny()
 		label, glyph := locales.PlayerPlay(), "play"
 		if program != nil && program.Playing() {
 			label, glyph = locales.PlayerPause(), "pause"
 		}
+		compact := w < em(c, 1220)
 		// One recessed group holds the transport and history, as GoCut's
 		// tool group; the edit commands follow, then what adds to the cut.
 		toolGroup(c, func() {
 			toolIcon(c, label, glyph).Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(label, "Space")).Disabled(program == nil).OnClick(a.toggleProgram)
-			toolIcon(c, locales.EditorUndo(), "undo-2").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.EditorUndo(), "Ctrl+Z")).Disabled(len(p.undo) == 0).OnClick(func() { p.history(false) })
-			toolIcon(c, locales.EditorRedo(), "redo-2").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.EditorRedo(), "Ctrl+Y")).Disabled(len(p.redo) == 0).OnClick(func() { p.history(true) })
+			toolIcon(c, locales.EditorUndo(), "undo-2").Size(em(c, 28), em(c, 28)).Tooltip(p.undoTooltip()).Disabled(len(p.undo) == 0).OnClick(func() { p.history(false) })
+			toolIcon(c, locales.EditorRedo(), "redo-2").Size(em(c, 28), em(c, 28)).Tooltip(p.redoTooltip()).Disabled(len(p.redo) == 0).OnClick(func() { p.history(true) })
 		})
 		ui.Box(c).Width(em(c, 4))
-		toolCommand(c, locales.StudioSplitShort(), "scissors", "S", a.busy || !canSplit).Label(locales.StudioSplit()).Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S")).OnClick(func() { timeline.Split(&p.clips, i, p.playhead) })
-		toolCommand(c, locales.StudioRemove(), "trash-2", "Delete", a.busy || !ok).OnClick(func() { p.clips = slices.Delete(p.clips, i, i+1); p.edit.Select(-1) })
+		if compact {
+			toolIcon(c, locales.StudioSplit(), "scissors").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S / Ctrl+B")).Disabled(a.busy || !canSplit).OnClick(func() { p.splitAtPlayhead() })
+			toolIcon(c, locales.StudioDuplicateClip(), "copy-check").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioDuplicateClip(), "Ctrl+D")).Disabled(a.busy || !ok).OnClick(func() { p.duplicateClip(i) })
+			toolIcon(c, locales.StudioFreeze(), "pause").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioFreezeHint(), "F")).Disabled(a.busy || len(p.clips) == 0).OnClick(func() { p.freezeAtPlayhead() })
+			toolIcon(c, locales.StudioRemove(), "trash-2").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioRemove(), "Delete")).Disabled(a.busy || !ok).OnClick(func() {
+				p.noteEdit(locales.StudioRemove())
+				p.clips = slices.Delete(p.clips, i, i+1)
+				p.edit.Select(-1)
+				p.commitSequence()
+			})
+		} else {
+			toolCommand(c, locales.StudioSplitShort(), "scissors", "S", a.busy || !canSplit).Label(locales.StudioSplit()).Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S / Ctrl+B")).OnClick(func() { p.splitAtPlayhead() })
+			toolIcon(c, locales.StudioDuplicateClip(), "copy-check").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioDuplicateClip(), "Ctrl+D")).Disabled(a.busy || !ok).OnClick(func() { p.duplicateClip(i) })
+			toolIcon(c, locales.StudioFreeze(), "pause").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioFreezeHint(), "F")).Disabled(a.busy || len(p.clips) == 0).OnClick(func() { p.freezeAtPlayhead() })
+			toolCommand(c, locales.StudioRemove(), "trash-2", "Delete", a.busy || !ok).OnClick(func() {
+				p.noteEdit(locales.StudioRemove())
+				p.clips = slices.Delete(p.clips, i, i+1)
+				p.edit.Select(-1)
+				p.commitSequence()
+			})
+		}
 		ui.Box(c).Width(1).Height(em(c, 18)).Background(look.hairline).Margin(0, em(c, 4))
-		toolCommand(c, locales.StudioAddTitle(), "type", "T", a.busy || p.node(p.sequence) == nil).OnClick(func() { a.addTitle(0) })
-		toolCommand(c, locales.StudioAutoCaptions(), "subtitles", "", a.busy || a.mediaPath == "").OnClick(a.autoCaptions)
-		toolCommand(c, locales.StudioRemoveSilence(), "soundwave", "", a.busy || !canCut).Tooltip(actionTooltip(locales.StudioRemoveSilenceHint(), locales.StudioRemoveSilenceUnavailable(), !canCut)).OnClick(a.removeSilence)
-		toolCommand(c, locales.StudioMusic(), "music", "", a.busy).OnClick(a.addMusic)
+		if compact {
+			toolIcon(c, locales.StudioAddTitle(), "type").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioAddTitle(), "T")).Disabled(a.busy || p.node(p.sequence) == nil).OnClick(func() { a.addTitle(0) })
+			toolIcon(c, locales.StudioAddMarker(), "info").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioAddMarker(), "M")).Disabled(a.busy || p.node(p.sequence) == nil).OnClick(func() { p.addMarker(p.playhead) })
+			toolIcon(c, locales.StudioAutoCaptions(), "subtitles").Size(em(c, 28), em(c, 28)).Disabled(a.busy || a.mediaPath == "").OnClick(a.autoCaptions)
+			toolIcon(c, locales.StudioRemoveSilence(), "soundwave").Size(em(c, 28), em(c, 28)).Tooltip(actionTooltip(locales.StudioRemoveSilenceHint(), locales.StudioRemoveSilenceUnavailable(), !canCut)).Disabled(a.busy || !canCut).OnClick(a.removeSilence)
+			toolIcon(c, locales.StudioMusic(), "music").Size(em(c, 28), em(c, 28)).Disabled(a.busy).OnClick(a.addMusic)
+		} else {
+			toolCommand(c, locales.StudioAddTitle(), "type", "T", a.busy || p.node(p.sequence) == nil).OnClick(func() { a.addTitle(0) })
+			toolIcon(c, locales.StudioAddMarker(), "info").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioAddMarker(), "M")).Disabled(a.busy || p.node(p.sequence) == nil).OnClick(func() { p.addMarker(p.playhead) })
+			toolCommand(c, locales.StudioAutoCaptions(), "subtitles", "", a.busy || a.mediaPath == "").OnClick(a.autoCaptions)
+			toolCommand(c, locales.StudioRemoveSilence(), "soundwave", "", a.busy || !canCut).Tooltip(actionTooltip(locales.StudioRemoveSilenceHint(), locales.StudioRemoveSilenceUnavailable(), !canCut)).OnClick(a.removeSilence)
+			toolCommand(c, locales.StudioMusic(), "music", "", a.busy).OnClick(a.addMusic)
+		}
+		ui.Box(c).Width(1).Height(em(c, 18)).Background(look.hairline).Margin(0, em(c, 4))
+		snapBtn := toolIcon(c, locales.StudioSnap(), "locate-fixed").Size(em(c, 28), em(c, 28)).
+			Tooltip(tooltipWithShortcut(locales.StudioSnap()+" · "+locales.StudioSnapHint(), "N")).
+			OnClick(func() { p.edit.SnapDisabled = !p.edit.SnapDisabled })
+		if !p.edit.SnapDisabled {
+			snapBtn.Background(look.selected).TextColor(navigationInk(c.Theme()))
+		}
 		if w >= em(c, 1360) {
-			ui.Box(c).Width(1).Height(em(c, 18)).Background(look.hairline).Margin(0, em(c, 4))
 			toolCommand(c, locales.StudioFit(), "maximize", "Ctrl+0", false).OnClick(func() { p.edit.Fit(p.edit.Viewport, p.end()) })
+		} else {
+			toolIcon(c, locales.StudioFit(), "maximize").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioFit(), "Ctrl+0")).OnClick(func() { p.edit.Fit(p.edit.Viewport, p.end()) })
 		}
 	}
 	if program != nil && program.Playing() {
@@ -926,6 +1205,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 	})
 	p.clips = slices.DeleteFunc(p.clips, isCaption)
 	p.splitTitles()
+	p.syncClipExtras()
 	if v, ok := ui.Drop[binItem](pane); ok && !a.busy {
 		p.assetID = v.id
 		target := p.track

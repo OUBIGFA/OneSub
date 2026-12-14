@@ -196,10 +196,68 @@ func timelineASS(titles []sequenceTitle, captions []subtitle.Cue, caption styles
 	for _, t := range titles {
 		preset := titlePresets[max(0, titlePresetIndex(t.Preset))]
 		if text := assText(t.Text); text != "" {
-			fmt.Fprintf(&b, "Dialogue: 1,%s,%s,Title-%s,,0,0,0,,%s\n", assTime(t.Start), assTime(t.Start+t.Length), preset.id, text)
+			tags := titleOverrideTags(t, preset, resX, resY)
+			fmt.Fprintf(&b, "Dialogue: 1,%s,%s,Title-%s,,0,0,0,,%s%s\n", assTime(t.Start), assTime(t.Start+t.Length), preset.id, tags, text)
 		}
 	}
 	return b.String()
+}
+
+func titleOverrideTags(t sequenceTitle, preset titlePreset, resX, resY int) string {
+	var o strings.Builder
+	if t.Size > 0 {
+		fmt.Fprintf(&o, `\fs%g`, clampF(t.Size, 8, 96))
+	}
+	if c := strings.TrimSpace(t.Color); c != "" {
+		hex := strings.TrimPrefix(c, "#")
+		if len(hex) == 6 {
+			fmt.Fprintf(&o, `\1c&H%s%s%s&`, strings.ToUpper(hex[4:6]), strings.ToUpper(hex[2:4]), strings.ToUpper(hex[0:2]))
+		}
+	}
+	align := preset.alignment
+	if t.Alignment >= 1 && t.Alignment <= 9 {
+		align = t.Alignment
+		fmt.Fprintf(&o, `\an%d`, align)
+	}
+	dur := t.AnimMs
+	if dur <= 0 {
+		dur = 300
+	}
+	dur = min(dur, max(80, t.Length/2))
+	fadeIn, fadeOut := int64(0), int64(0)
+	switch t.AnimIn {
+	case "fade":
+		fadeIn = dur
+	case "pop":
+		fadeIn = min(dur, 180)
+		fmt.Fprintf(&o, `\fscx65\fscy65\t(0,%d,\fscx100\fscy100)`, dur)
+	case "slide-up", "slide-down":
+		fadeIn = min(dur, 200)
+		px := resX / 2
+		py := resY / 2
+		switch (align - 1) / 3 {
+		case 0:
+			py = resY - int(max(24, preset.marginV))
+		case 2:
+			py = int(max(24, preset.marginV)) + 20
+		}
+		dy := 26
+		if t.AnimIn == "slide-down" {
+			dy = -26
+		}
+		fmt.Fprintf(&o, `\move(%d,%d,%d,%d,0,%d)`, px, py+dy, px, py, dur)
+	}
+	switch t.AnimOut {
+	case "fade", "slide-down":
+		fadeOut = dur
+	}
+	if fadeIn > 0 || fadeOut > 0 {
+		fmt.Fprintf(&o, `\fad(%d,%d)`, fadeIn, fadeOut)
+	}
+	if o.Len() == 0 {
+		return ""
+	}
+	return "{" + o.String() + "}"
 }
 
 var silenceLine = regexp.MustCompile(`silence_(start|end): (-?[0-9.]+)`)

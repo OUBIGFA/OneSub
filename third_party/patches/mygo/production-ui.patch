@@ -557,28 +557,71 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  	"time"
  
  	"github.com/egoist/mygo/ui"
-@@ -23,6 +24,8 @@ import (
+@@ -23,12 +24,41 @@ import (
  // and how long it plays, where in its source it starts, and how long the
  // source is, 0 for a source with no end, as a title.
  type Clip struct {
-+	Input  int
-+	Gain   float64
- 	Name   string
- 	Track  int
- 	Start  time.Duration
-@@ -37,6 +40,25 @@ func (c Clip) End() time.Duration { return c.Start + c.Length }
+-	Name   string
+-	Track  int
+-	Start  time.Duration
+-	Length time.Duration
+-	In     time.Duration
+-	Source time.Duration
++	Input      int
++	Gain       float64
++	Speed      float64
++	SpeedCurve string
++	Reverse    bool
++	Freeze     bool
++	Muted      bool
++	Fill       bool
++	Opacity    float64
++	FadeIn     time.Duration
++	FadeOut    time.Duration
++	Transition string
++	Keyframes  []time.Duration
++	Name       string
++	Track      int
++	Start      time.Duration
++	Length     time.Duration
++	In         time.Duration
++	Source     time.Duration
++	Extra      any
++}
++
++// Rate returns the clip's playback speed multiplier, defaulting to 1.
++func (c Clip) Rate() float64 {
++	if c.Speed > 0 {
++		return c.Speed
++	}
++	return 1
++}
++
++// Marker is a named coloured point on the timeline ruler.
++type Marker struct {
++	At    time.Duration
++	Label string
++	Color ui.Color
+ }
+ 
+ // End returns where the clip ends.
+@@ -37,14 +67,48 @@ func (c Clip) End() time.Duration { return c.Start + c.Length }
  // State is what a timeline keeps: its zoom, the clip chosen and the drag
  // going on. Keep it in the app's state, one for each timeline.
  type State struct {
-+	LaneHeight     float32
-+	ResolveOverlap func([]Clip, int, Clip, bool)
-+	TargetTrack    func(int, int) int
-+	ZoomLabel      string
-+	ZoomHint       string
-+	Viewport       float32
-+	Content        func(*ui.Context, Clip, float32, float32)
-+	Tools          func(*ui.Context)
-+	Palette        []ui.Color
++	LaneHeight       float32
++	TrackHeaderWidth float32
++	ResolveOverlap   func([]Clip, int, Clip, bool)
++	TargetTrack      func(int, int) int
++	ZoomLabel        string
++	ZoomHint         string
++	Viewport         float32
++	Content          func(*ui.Context, Clip, float32, float32)
++	Tools            func(*ui.Context)
++	TrackControls    func(*ui.Context, int)
++	TrackDim         func(int) bool
++	TrackLocked      func(int) bool
++	Palette          []ui.Color
 +	// Base fills the toolbar, ruler, track names and the empty room below
 +	// the lanes; Lane fills each track's row and Line divides them. Zero
 +	// colors take the theme's.
@@ -589,10 +632,43 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
 +	// that follows another edit: it cannot be chosen, moved, trimmed, split
 +	// or removed here.
 +	Locked func(Clip) bool
++	// SnapDisabled turns off edge snapping for drags and ruler scrubs.
++	SnapDisabled bool
++	// Markers are drawn on the ruler and act as snap targets.
++	Markers       []Marker
++	OnMarkerClick func(int)
++	// RangeIn and RangeOut mark an optional active timeline range.
++	RangeIn  time.Duration
++	RangeOut time.Duration
  	// zoom is DIPs a second, 0 before the first frame sets it.
  	zoom float64
  	// chosen is the index of the clip chosen, plus 1, so that the zero
-@@ -78,7 +100,7 @@ func Clock(d time.Duration) string {
+ 	// State chooses none.
+-	chosen  int
+-	drag    drag
+-	scroll  ui.ScrollState
+-	changed bool
++	chosen       int
++	chosenMarker int
++	drag         drag
++	scrubbing    bool
++	scrubSnap    time.Duration
++	scroll       ui.ScrollState
++	changed      bool
+ }
+ 
+ type part uint8
+@@ -69,6 +133,9 @@ type drag struct {
+ // Chosen returns the index of the clip chosen.
+ func (s *State) Chosen() (int, bool) { return s.chosen - 1, s.chosen > 0 }
+ 
++// ChosenMarker returns the index of the marker chosen.
++func (s *State) ChosenMarker() (int, bool) { return s.chosenMarker - 1, s.chosenMarker > 0 }
++
+ const minLength = 100 * time.Millisecond
+ 
+ // Clock writes d as minutes, seconds and hundredths: 1:04.25.
+@@ -78,14 +145,28 @@ func Clock(d time.Duration) string {
  }
  
  // split splits clip i at t, when t is inside it.
@@ -601,12 +677,46 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  	cl := (*clips)[i]
  	if t <= cl.Start+minLength/2 || t >= cl.End()-minLength/2 {
  		return false
-@@ -103,16 +125,91 @@ func overlaps(clips []Clip, i int) bool {
+ 	}
+ 	left, right := cl, cl
++	rate := cl.Rate()
+ 	left.Length = t - cl.Start
+-	right.Start, right.In, right.Length = t, cl.In+(t-cl.Start), cl.End()-t
++	left.FadeOut = 0
++	if left.FadeIn > left.Length {
++		left.FadeIn = left.Length
++	}
++	right.Start = t
++	if !cl.Freeze {
++		right.In = cl.In + time.Duration(math.Round(float64(t-cl.Start)*rate))
++	}
++	right.Length = cl.End() - t
++	right.FadeIn = 0
++	right.Transition = ""
++	if right.FadeOut > right.Length {
++		right.FadeOut = right.Length
++	}
+ 	(*clips)[i] = left
+ 	*clips = slices.Insert(*clips, i+1, right)
+ 	return true
+@@ -103,24 +184,121 @@ func overlaps(clips []Clip, i int) bool {
  
  // View creates the timeline of *clips on tracks, the playhead at
  // *playhead.
-+func (s *State) Select(index int) { s.chosen = index + 1 }
-+func (s *State) Dragging() bool   { return s.drag.on }
++func (s *State) Select(index int) {
++	s.chosen = index + 1
++	if index >= 0 {
++		s.chosenMarker = 0
++	}
++}
++func (s *State) SelectMarker(index int) {
++	s.chosenMarker = index + 1
++	if index >= 0 {
++		s.chosen = 0
++	}
++}
++func (s *State) Dragging() bool  { return s.drag.on }
++func (s *State) Scrubbing() bool { return s.scrubbing }
 +func (s *State) Fit(width float32, end time.Duration) {
 +	s.scroll.X = 0
 +	s.zoom = min(512, max(0.0001, float64(width)/max(5, end.Seconds()*1.1)))
@@ -684,6 +794,12 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  	for _, cl := range cs {
  		end = max(end, cl.End())
  	}
++	for _, m := range s.Markers {
++		end = max(end, m.At)
++	}
++	if s.RangeOut > s.RangeIn {
++		end = max(end, s.RangeOut)
++	}
  	end = max(end, *playhead) + 20*time.Second
 -	laneH, ruler, nameW := t.Space(14), t.Space(9), t.Space(30)
 -	root := ui.Column(c).Gap(t.Space(2))
@@ -691,12 +807,17 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
 +	if s.LaneHeight > 0 {
 +		laneH = s.LaneHeight
 +	}
++	if s.TrackHeaderWidth > 0 {
++		nameW = s.TrackHeaderWidth
++	}
 +	root := ui.Column(c).Background(base)
  	if s.changed {
  		root.SetChanged()
  		s.changed = false
-@@ -120,7 +217,7 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
- 	if i, ok := s.Chosen(); ok && i < len(cs) {
+ 	}
+-	if i, ok := s.Chosen(); ok && i < len(cs) {
++	if i, ok := s.Chosen(); ok && i < len(cs) && !c.FocusTakesText() &&
++		(s.Locked == nil || !s.Locked(cs[i])) && (s.TrackLocked == nil || !s.TrackLocked(cs[i].Track)) {
  		switch {
  		case root.Shortcut(0, ui.KeyS):
 -			if split(clips, i, *playhead) {
@@ -704,7 +825,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  				s.changed = true
  			}
  		case root.Shortcut(0, ui.KeyBackspace), root.Shortcut(0, ui.KeyDelete):
-@@ -130,27 +227,50 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+@@ -130,27 +308,54 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
  		cs = *clips
  	}
  	root.Children(func() {
@@ -737,7 +858,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
 -					ui.Row(c.Key(i)).Height(laneH).PaddingX(t.Space(3)).AlignItems(ui.Center).Children(func() {
 -						ui.Box(c).Size(t.Space(2), t.Space(2)).Radius(t.Space(1)).Background(hue(i))
 -						ui.Text(c, name).FontSize(t.FontSize - 1).PaddingStart(t.Space(2)).SingleLine().Shrink(1)
-+					row := ui.Row(c.Key(i)).Height(laneH).PaddingX(t.Space(3)).Gap(t.Space(2)).AlignItems(ui.Center).InsetShadow(0, -1, 0, 0, line)
++					row := ui.Row(c.Key(i)).Height(laneH).Padding(0, t.Space(1.5), 0, t.Space(2.5)).Gap(t.Space(1.5)).AlignItems(ui.Center).InsetShadow(0, -1, 0, 0, line)
 +					row.Children(func() {
 +						code, rest, splitName := strings.Cut(strings.TrimSpace(name), " ")
 +						if !splitName {
@@ -747,6 +868,10 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
 +						ui.Text(c, code).Font("monospace").FontSize(t.FontSize - 1).FontWeight(700).TextColor(ink).SingleLine().Shrink(0)
 +						if rest = strings.TrimSpace(rest); rest != "" {
 +							ui.Text(c, rest).FontSize(t.FontSize - 2).TextColor(t.TextMuted).SingleLine().Shrink(1)
++						}
++						ui.Box(c).Grow(1).MinWidth(0)
++						if s.TrackControls != nil {
++							s.TrackControls(c, i)
 +						}
  					})
  				}
@@ -768,7 +893,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  			if w := sc.LayoutBounds().W; s.zoom == 0 && w > 0 {
  				s.zoom = float64(w) / end.Seconds()
  			}
-@@ -160,17 +280,35 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+@@ -160,34 +365,127 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
  				zoom = 40
  			}
  			x := func(d time.Duration) float32 { return float32(d.Seconds()) * zoom }
@@ -806,12 +931,38 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  					}
 -					grid(p, t, r, end, zoom, ruler)
 +					grid(p, t, r, fullEnd, zoom, ruler, s.scroll.X, max(vp, r.W), base, line)
++					if s.RangeOut > s.RangeIn {
++						x0 := r.X + x(s.RangeIn)
++						x1 := r.X + x(s.RangeOut)
++						p.Fill(ui.Rect{X: x0, Y: r.Y, W: max(2, x1-x0), H: ruler}, t.Accent.Alpha(0.18), 0)
++						p.Fill(ui.Rect{X: x0, Y: r.Y + ruler, W: max(2, x1-x0), H: r.H - ruler}, t.Accent.Alpha(0.07), 0)
++						p.Fill(ui.Rect{X: x0, Y: r.Y, W: 2, H: r.H}, t.Accent.Alpha(0.72), 0)
++						p.Fill(ui.Rect{X: x1 - 2, Y: r.Y, W: 2, H: r.H}, t.Accent.Alpha(0.72), 0)
++					}
  				})
  				box.DrawOver(func(p *ui.Painter, r ui.Rect) {
  					if s.drag.on && s.drag.snap >= 0 {
-@@ -178,13 +316,21 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+ 						sx := r.X + x(s.drag.snap)
  						p.Line(sx, r.Y+ruler, sx, r.Y+r.H, 1.5, t.Warning)
  					}
++					if s.scrubbing && s.scrubSnap >= 0 {
++						sx := r.X + x(s.scrubSnap)
++						p.Line(sx, r.Y+ruler, sx, r.Y+r.H, 1.5, t.Warning)
++					}
++					for k, m := range s.Markers {
++						mx := r.X + x(m.At)
++						col := m.Color
++						if col == (ui.Color{}) {
++							col = t.Warning
++						}
++						p.Line(mx+0.5, r.Y+ruler, mx+0.5, r.Y+r.H, 1, col.Alpha(0.55))
++						flagW, flagH := float32(10), float32(10)
++						flagX, flagY := mx-flagW/2, r.Y+ruler-flagH-1
++						if s.chosenMarker == k+1 {
++							p.Fill(ui.Rect{X: flagX - 1.5, Y: flagY - 1.5, W: flagW + 3, H: flagH + 3}, ui.Hex("#FFFFFF"), 3)
++						}
++						p.Fill(ui.Rect{X: flagX, Y: flagY, W: flagW, H: flagH}, col, 2)
++					}
  					px := r.X + x(*playhead)
 -					p.Line(px, r.Y, px, r.Y+r.H, 2, t.Danger)
 -					var knob ui.Path
@@ -832,11 +983,84 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  				})
  				box.Children(func() {
 -					scrub := ui.Box(c).Absolute().Left(0).Top(0).Size(x(end), ruler).Label("Playhead").Focusable()
-+					scrub := ui.Box(c).Absolute().Left(0).Top(0).Size(canvasW, ruler).Label("Playhead").Focusable()
- 					if scrub.Pressed() {
- 						if px, _, ok := scrub.PointerPosition(); ok {
- 							*playhead = max(0, time.Duration(float64(px/zoom)*float64(time.Second)).Round(time.Millisecond))
-@@ -206,11 +352,28 @@ func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, l
+-					if scrub.Pressed() {
+-						if px, _, ok := scrub.PointerPosition(); ok {
+-							*playhead = max(0, time.Duration(float64(px/zoom)*float64(time.Second)).Round(time.Millisecond))
++					empty := ui.Box(c).Absolute().Left(0).Top(ruler).Size(canvasW, float32(len(tracks))*laneH)
++					if empty.Clicked() {
++						s.chosen, s.chosenMarker = 0, 0
++					}
++					scrub := ui.Box(c).Absolute().Left(0).Top(0).Size(canvasW, ruler).Cursor(ui.CursorPointer).Label("Playhead").Focusable()
++					dx, _, dragging := scrub.Dragged()
++					if scrub.Pressed() || dragging {
++						px, _, _ := scrub.PointerPosition()
++						next := max(0, time.Duration(float64(px/zoom)*float64(time.Second)).Round(time.Millisecond))
++						s.scrubSnap = -1
++						if dragging && dx != 0 {
++							s.scrubbing = true
++						}
++						if s.scrubbing && !s.SnapDisabled {
++							reach := time.Duration(8 / float64(zoom) * float64(time.Second))
++							best, ok := reach+1, false
++							for _, e := range s.snapEdges(cs, -1, -1) {
++								if dd := e - next; abs(dd) < abs(best) && abs(dd) <= reach {
++									best, ok = dd, true
++								}
++							}
++							if ok {
++								next += best
++								s.scrubSnap = next
++							}
++						}
++						*playhead = next
++					}
++					if _, _, ended := scrub.DragEnded(); ended || (!scrub.Pressed() && !dragging) {
++						s.scrubbing = false
++						s.scrubSnap = -1
++					}
++					for k, m := range s.Markers {
++						mx := x(m.At)
++						label := m.Label
++						if label == "" {
++							label = Clock(m.At)
++						}
++						pin := ui.Box(c.Key(fmt.Sprintf("mk-%d", k))).Absolute().Left(mx - 7).Top(ruler - 14).Size(14, 14).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label).Tooltip(label + " · " + Clock(m.At))
++						if pin.Clicked() {
++							*playhead = m.At
++							s.SelectMarker(k)
++							if s.OnMarkerClick != nil {
++								s.OnMarkerClick(k)
++							}
+ 						}
+ 					}
+ 					for i := range cs {
+@@ -200,34 +498,83 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+ 	return root
+ }
+ 
++func (s *State) snapEdges(cs []Clip, skip int, playhead time.Duration) []time.Duration {
++	edges := make([]time.Duration, 0, len(cs)*2+len(s.Markers)+4)
++	edges = append(edges, 0)
++	if playhead >= 0 {
++		edges = append(edges, playhead)
++	}
++	for j, o := range cs {
++		if j != skip {
++			edges = append(edges, o.Start, o.End())
++		}
++	}
++	for _, m := range s.Markers {
++		edges = append(edges, m.At)
++	}
++	if s.RangeOut > s.RangeIn {
++		edges = append(edges, s.RangeIn, s.RangeOut)
++	}
++	return edges
++}
++
+ // clip shows clip i: its body moves it, its ends trim it.
+ func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, laneH float32, playhead time.Duration) {
+ 	t := c.Theme()
  	cl := (*clips)[i]
  	x := float32(cl.Start.Seconds()) * zoom
  	w := max(4, float32(cl.Length.Seconds())*zoom)
@@ -848,17 +1072,25 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
 +	if t.Dark {
 +		clipFill = color.Mix(ui.Hex("#101012"), 0.42)
 +	}
-+	if s.Locked != nil && s.Locked(cl) {
-+		ui.Box(c).Absolute().Left(x).Top(ruler+float32(cl.Track)*laneH+t.Space(1.5)).Size(w, laneH-t.Space(3)-1).
++	dim := s.TrackDim != nil && s.TrackDim(cl.Track)
++	locked := (s.Locked != nil && s.Locked(cl)) || (s.TrackLocked != nil && s.TrackLocked(cl.Track))
++	if locked {
++		box := ui.Box(c).Absolute().Left(x).Top(ruler+float32(cl.Track)*laneH+t.Space(1.5)).Size(w, laneH-t.Space(3)-1).
 +			Radius(6).Background(clipFill).Border(1, color.Mix(ui.RGB(255, 255, 255), 0.3).Alpha(0.5)).Clip().Label(cl.Name).Children(func() {
 +			if s.Content != nil {
 +				s.Content(c, cl, w, laneH-t.Space(3)-1)
 +			}
 +		})
++		if dim {
++			box.Opacity(0.4)
++		}
 +		return
 +	}
 +	el := ui.Box(c).Absolute().Left(x).Top(ruler+float32(cl.Track)*laneH+t.Space(1.5)).Size(w, laneH-t.Space(3)-1).
 +		Radius(6).Background(clipFill).Border(1, color.Mix(ui.RGB(255, 255, 255), 0.3).Alpha(0.7)).Clip().Cursor(ui.CursorGrab).Role(ui.RoleButton).Label(cl.Name).Focusable()
++	if dim {
++		el.Opacity(0.42)
++	}
  	if s.chosen == i+1 {
 -		el.Border(2, t.Text)
 +		ring := ui.Hex("#FFFFFF")
@@ -868,8 +1100,11 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
 +		el.Border(2, ring)
  	}
  	if el.Pressed() {
- 		s.chosen = i + 1
-@@ -220,14 +383,18 @@ func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, l
+-		s.chosen = i + 1
++		s.Select(i)
+ 	}
+ 	if dx, dy, ok := el.Dragged(); ok {
+ 		s.move(clips, i, body, dx, dy, zoom, laneH, tracks, playhead)
  	}
  	s.end(clips, el)
  	el.Children(func() {
@@ -894,17 +1129,86 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  			if pt == head {
  				e.Left(0).Label("Start of " + cl.Name)
  			} else {
-@@ -297,6 +464,9 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -237,7 +584,7 @@ func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, l
+ 				e.Background(ui.RGB(255, 255, 255).Alpha(0.35))
+ 			}
+ 			if e.Pressed() {
+-				s.chosen = i + 1
++				s.Select(i)
+ 				el.Focus()
+ 			}
+ 			if dx, dy, ok := e.Dragged(); ok {
+@@ -263,11 +610,9 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+ 	s.drag.dy += dy
+ 	from := s.drag.from
+ 	delta := time.Duration(float64(s.drag.dx) / float64(zoom) * float64(time.Second)).Round(time.Millisecond)
+-	edges := []time.Duration{0, playhead}
+-	for j, o := range cs {
+-		if j != i {
+-			edges = append(edges, o.Start, o.End())
+-		}
++	var edges []time.Duration
++	if !s.SnapDisabled {
++		edges = s.snapEdges(cs, i, playhead)
+ 	}
+ 	reach := time.Duration(8 / float64(zoom) * float64(time.Second))
+ 	// nudge returns how far to move d to the edge nearest it within reach.
+@@ -282,6 +627,7 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+ 	}
+ 	s.drag.snap = -1
+ 	cl := &cs[i]
++	rate := from.Rate()
+ 	switch pt {
+ 	case body:
+ 		start := max(0, from.Start+delta)
+@@ -297,15 +643,30 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  		}
  		cl.Start = max(0, start)
  		cl.Track = max(0, min(tracks-1, from.Track+int(math.Round(float64(s.drag.dy/laneH)))))
 +		if s.TargetTrack != nil {
 +			cl.Track = s.TargetTrack(from.Track, cl.Track)
 +		}
++		if s.TrackLocked != nil && s.TrackLocked(cl.Track) {
++			cl.Track = from.Track
++		}
  	case head:
  		start := from.Start + delta
  		if d, ok := nudge(start); ok {
-@@ -326,7 +496,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+ 			start += d
+ 			s.drag.snap = start
+ 		}
+-		start = max(start, from.Start-from.In, 0)
++		if !from.Freeze {
++			maxBack := time.Duration(float64(from.In) / rate)
++			start = max(start, from.Start-maxBack, 0)
++		} else {
++			start = max(start, 0)
++		}
+ 		start = min(start, from.End()-minLength)
+-		cl.Start, cl.In, cl.Length = start, from.In+(start-from.Start), from.End()-start
++		cl.Start = start
++		if !from.Freeze {
++			cl.In = max(0, from.In+time.Duration(math.Round(float64(start-from.Start)*rate)))
++		}
++		cl.Length = from.End() - start
+ 	case tail:
+ 		e := from.End() + delta
+ 		if d, ok := nudge(e); ok {
+@@ -313,8 +674,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+ 			s.drag.snap = e
+ 		}
+ 		length := max(minLength, e-from.Start)
+-		if from.Source > 0 {
+-			length = min(length, from.Source-from.In)
++		if from.Source > 0 && !from.Freeze {
++			maxLen := time.Duration(float64(max(0, from.Source-from.In)) / rate)
++			if maxLen >= minLength {
++				length = min(length, maxLen)
++			}
+ 		}
+ 		cl.Length = length
+ 	}
+@@ -326,7 +690,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  func (s *State) end(clips *[]Clip, e ui.Element) {
  	if _, _, ok := e.DragEnded(); ok && s.drag.on {
  		if s.drag.clip < len(*clips) && overlaps(*clips, s.drag.clip) {
@@ -917,7 +1221,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  		}
  		s.drag = drag{}
  	}
-@@ -341,8 +515,8 @@ func abs(d time.Duration) time.Duration {
+@@ -341,8 +709,8 @@ func abs(d time.Duration) time.Duration {
  
  // grid draws the ruler of times above the lanes of r, at zoom DIPs a
  // second, a label at least 80 DIPs from the next.
@@ -928,7 +1232,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  	step := steps[len(steps)-1]
  	for _, st := range steps {
  		if float32(st)*zoom >= 80 {
-@@ -351,23 +525,62 @@ func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler
+@@ -351,23 +719,62 @@ func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler
  		}
  	}
  	minor := step / 5

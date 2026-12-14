@@ -38,13 +38,17 @@ func (p *productionState) snapshotGraph() workflowInput {
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
 		n.Spans = slices.Clone(n.Spans)
-		n.Clips = slices.Clone(n.Clips)
+		n.Clips = cloneSequenceClips(n.Clips)
 		n.Inputs = slices.Clone(n.Inputs)
 		n.Gains = slices.Clone(n.Gains)
 		n.Voices = maps.Clone(n.Voices)
 		n.Tuning = maps.Clone(n.Tuning)
 		n.Roles = maps.Clone(n.Roles)
 		n.Speakers = maps.Clone(n.Speakers)
+		n.Titles = slices.Clone(n.Titles)
+		n.Adjust = cloneAdjust(n.Adjust)
+		n.Markers = slices.Clone(n.Markers)
+		n.Tracks = slices.Clone(n.Tracks)
 	}
 	return g
 }
@@ -199,6 +203,15 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 						cl := p.clips[i]
 						elidedText(c, cl.Name).FontWeight(600).Grow(1).MinWidth(0).Tooltip(cl.Name)
 						metaPill(c, trackLabel(cl.Track), pillAccent)
+					} else if mk, ok := p.edit.ChosenMarker(); ok {
+						if seq := p.node(p.sequence); seq != nil && mk < len(seq.Markers) {
+							label := seq.Markers[mk].Label
+							if label == "" {
+								label = locales.StudioMarker()
+							}
+							elidedText(c, label).FontWeight(600).Grow(1).MinWidth(0).Tooltip(label)
+							metaPill(c, locales.StudioMarker(), pillViolet)
+						}
 					} else {
 						// The format is in the title bar; the header names the project.
 						name := a.projectName()

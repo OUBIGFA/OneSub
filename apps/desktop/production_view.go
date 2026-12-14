@@ -22,6 +22,13 @@ import (
 	"github.com/xingkaixin/mygo-native-ui/ui/waveform"
 )
 
+type gradeClipboard struct {
+	look      string
+	adjust    *sequenceAdjust
+	effect    string
+	effectAmt float64
+}
+
 type productionState struct {
 	graph                  workflowInput
 	selected, kind, input  string
@@ -36,6 +43,12 @@ type productionState struct {
 	undo, redo             []sequenceEdit
 	titles                 []sequenceTitle
 	libraryTab             int
+	inspectorTab           int
+	kfEase                 int
+	showSafeZones          bool
+	programLoop            bool
+	copiedGrade            *gradeClipboard
+	pendingEditLabel       string
 	splitMonitor           bool
 	overlay                *subtitlerender.Renderer
 	overlayScript          string

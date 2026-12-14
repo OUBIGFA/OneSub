@@ -4,12 +4,14 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
+	"fmt"
 	"image"
 	"io"
 	"math"
 	"os/exec"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,6 +31,64 @@ type programClip struct {
 	track             int
 	start, in, length time.Duration
 	gain              float64
+	muted             bool
+	speed             float64
+	speedCurve        string
+	reverse           bool
+	freeze            bool
+	fadeIn, fadeOut   time.Duration
+	fadeCurve         string
+	fill              bool
+	opacity           float64
+	opacitySet        bool
+	scale             float64
+	posX, posY        float64
+	rotation          float64
+	flipH, flipV      bool
+	look              string
+	adjust            sequenceAdjust
+	effect            string
+	effectAmt         float64
+	transition        string
+	transDur          time.Duration
+	eq                string
+	duck              bool
+	keyframes         []sequenceKeyframe
+}
+
+func programClipEqual(a, b programClip) bool {
+	return a.path == b.path &&
+		a.track == b.track &&
+		a.start == b.start &&
+		a.in == b.in &&
+		a.length == b.length &&
+		a.gain == b.gain &&
+		a.muted == b.muted &&
+		a.speed == b.speed &&
+		a.speedCurve == b.speedCurve &&
+		a.reverse == b.reverse &&
+		a.freeze == b.freeze &&
+		a.fadeIn == b.fadeIn &&
+		a.fadeOut == b.fadeOut &&
+		a.fadeCurve == b.fadeCurve &&
+		a.fill == b.fill &&
+		a.opacity == b.opacity &&
+		a.opacitySet == b.opacitySet &&
+		a.scale == b.scale &&
+		a.posX == b.posX &&
+		a.posY == b.posY &&
+		a.rotation == b.rotation &&
+		a.flipH == b.flipH &&
+		a.flipV == b.flipV &&
+		a.look == b.look &&
+		a.adjust == b.adjust &&
+		a.effect == b.effect &&
+		a.effectAmt == b.effectAmt &&
+		a.transition == b.transition &&
+		a.transDur == b.transDur &&
+		a.eq == b.eq &&
+		a.duck == b.duck &&
+		slices.Equal(a.keyframes, b.keyframes)
 }
 
 func (c programClip) end() time.Duration { return c.start + c.length }
@@ -116,15 +176,51 @@ type videoLane struct {
 // openVideoLane decodes a clip from timeline frame k at w×h, in the look:
 // the export's own colour matrix, which keeps the gaps' black black, so
 // recolouring each lane is recolouring the composed frame.
-func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h int, look string, fps frameRate) *videoLane {
+func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h int, look string, seqAdj sequenceAdjust, fps frameRate) *videoLane {
 	at := fps.at(k)
-	vf := "fps=" + strconv.Itoa(int(fps)) + ",scale=" + strconv.Itoa(w) + ":" + strconv.Itoa(h) + ":force_original_aspect_ratio=decrease,pad=" +
-		strconv.Itoa(w) + ":" + strconv.Itoa(h) + ":(ow-iw)/2:(oh-ih)/2,setsar=1,format=rgba"
-	if f := lookFilter(look); f != "" {
-		vf += "," + f
+	rel := max(0, at-cl.start)
+	rem := max(fps.at(1), cl.end()-at+fps.at(1))
+	speed := effectiveSpeed(cl.speed)
+	var filters []string
+	var args []string
+	if cl.freeze {
+		filters = append(filters, "trim=end_frame=1", "tpad=stop_mode=clone:stop_duration="+ffSeconds(rem), "fps="+strconv.Itoa(int(fps)))
+		args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(cl.in), "-i", cl.path, "-t", ffSeconds(rem)}
+	} else if cl.reverse || cl.speedCurve != "" {
+		srcLen := time.Duration(sourceSpanMs(cl.length.Milliseconds(), speed, false)) * time.Millisecond
+		filters = append(filters, videoPTSExpr(speed, cl.speedCurve, srcLen.Seconds(), cl.length.Seconds()))
+		if cl.reverse {
+			filters = append(filters, "reverse,setpts=PTS-STARTPTS")
+		}
+		if rel > 0 {
+			filters = append(filters, fmt.Sprintf("trim=start=%s,setpts=PTS-STARTPTS", ffSeconds(rel)))
+		}
+		filters = append(filters, "fps="+strconv.Itoa(int(fps)))
+		args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(cl.in), "-i", cl.path, "-t", ffSeconds(srcLen + fps.at(2))}
+	} else {
+		srcOffset := cl.in + time.Duration(math.Round(float64(rel)*speed))
+		srcRem := time.Duration(math.Round(float64(rem)*speed)) + fps.at(2)
+		if math.Abs(speed-1) >= 1e-4 {
+			filters = append(filters, videoPTSExpr(speed, "", 0, 0))
+		}
+		filters = append(filters, "fps="+strconv.Itoa(int(fps)))
+		args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(srcOffset), "-i", cl.path, "-t", ffSeconds(srcRem)}
 	}
-	args := []string{"-v", "error", "-nostdin", "-ss", ffSeconds(cl.in + at - cl.start), "-i", cl.path, "-t", ffSeconds(cl.end() - at + fps.at(1)),
-		"-map", "0:V:0", "-an", "-sn", "-dn", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"}
+	if cl.fill {
+		filters = append(filters, fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1", w, h, w, h))
+	} else {
+		filters = append(filters, fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1", w, h, w, h))
+	}
+	effLook := look
+	if cl.look != "" {
+		effLook = cl.look
+	}
+	effAdj := mergeAdjust(&seqAdj, &cl.adjust)
+	if cf := videoColorFilters(effLook, effAdj, cl.effect, cl.effectAmt); cf != "" {
+		filters = append(filters, cf)
+	}
+	filters = append(filters, "format=rgba")
+	args = append(args, "-map", "0:V:0", "-an", "-sn", "-dn", "-vf", strings.Join(filters, ","), "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1")
 	return &videoLane{pipe: openPipe(ctx, ff, w*h*4, args), k: k, end: fps.ceil(cl.end())}
 }
 
@@ -135,14 +231,14 @@ type programPicture struct {
 
 // renderProgram composes frames from k until the sequence ends or ctx
 // stops. A source that ends early shows black, never the last frame.
-func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int, look string, fps frameRate, k, last int64, free <-chan *image.RGBA, frames chan<- programPicture, first func()) {
+func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int, look string, seqAdj sequenceAdjust, fps frameRate, k, last int64, free <-chan *image.RGBA, frames chan<- programPicture, first func()) {
 	lanes := map[int]*videoLane{}
 	defer func() {
 		for _, l := range lanes {
 			l.close()
 		}
 	}()
-	scratch := make([]byte, w*h*4)
+	scratch := image.NewRGBA(image.Rect(0, 0, w, h))
 	black := image.NewRGBA(image.Rect(0, 0, w, h))
 	for i := 3; i < len(black.Pix); i += 4 {
 		black.Pix[i] = 255
@@ -155,31 +251,47 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 		default:
 			img = image.NewRGBA(image.Rect(0, 0, w, h))
 		}
-		shown := false
-		for _, track := range []int{0, 1} {
+		copy(img.Pix, black.Pix)
+		// Draw V1 background first, then composite V2 foreground on top so
+		// opacity, fades, transforms and transitions blend cleanly over V1.
+		for _, track := range []int{1, 0} {
 			i := activeClip(clips, track, t)
 			if i < 0 {
 				continue
 			}
+			cl := clips[i]
 			l := lanes[i]
 			if l == nil || l.k != k {
 				if l != nil {
 					l.close()
 				}
-				l = openVideoLane(ctx, ff, clips[i], k, w, h, look, fps)
+				l = openVideoLane(ctx, ff, cl, k, w, h, look, seqAdj, fps)
 				lanes[i] = l
 			}
-			dst := scratch
-			if !shown {
-				dst = img.Pix
-			}
-			if l.read(dst) && !shown {
-				shown = true
-			}
 			l.k++
-		}
-		if !shown {
-			copy(img.Pix, black.Pix)
+			if !l.read(scratch.Pix) {
+				continue
+			}
+			relMs := max(int64(0), (t - cl.start).Milliseconds())
+			lenMs := cl.length.Milliseconds()
+			sc := evalKeyframes(cl.keyframes, "scale", effectiveScale(cl.scale), relMs)
+			px := evalKeyframes(cl.keyframes, "x", cl.posX, relMs)
+			py := evalKeyframes(cl.keyframes, "y", cl.posY, relMs)
+			rot := evalKeyframes(cl.keyframes, "rotation", cl.rotation, relMs)
+			baseOp := 1.0
+			if cl.opacitySet {
+				baseOp = cl.opacity
+			}
+			op := evalKeyframes(cl.keyframes, "opacity", baseOp, relMs)
+			env := fadeEnvelope(relMs, lenMs, cl.fadeIn.Milliseconds(), cl.fadeOut.Milliseconds(), cl.fadeCurve)
+			transProg := 1.0
+			if cl.transition != "" {
+				td := effectiveTransDur(cl.transDur.Milliseconds(), lenMs)
+				if relMs < td {
+					transProg = easeCurve(cl.fadeCurve, float64(relMs)/float64(td))
+				}
+			}
+			compositeClipRGBA(img, scratch, sc, px, py, rot, cl.flipH, cl.flipV, op*env, cl.transition, transProg)
 		}
 		for i, l := range lanes {
 			if l.k >= l.end {
@@ -189,7 +301,7 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 		}
 		for i, cl := range clips {
 			if ks := fps.ceil(cl.start); cl.track < 2 && ks > k && ks <= k+int64(fps) && lanes[i] == nil {
-				lanes[i] = openVideoLane(ctx, ff, cl, ks, w, h, look, fps)
+				lanes[i] = openVideoLane(ctx, ff, cl, ks, w, h, look, seqAdj, fps)
 			}
 		}
 		select {
@@ -211,6 +323,7 @@ type programAudio struct {
 	cancel  context.CancelFunc
 	ff      string
 	clips   []programClip
+	a1Spans [][2]int64
 	frames  int64
 	pos     int64
 	lanes   map[int]*audioLane
@@ -225,12 +338,16 @@ type audioLane struct {
 func newProgramAudio(ff string, clips []programClip, length time.Duration) *programAudio {
 	ctx, cancel := context.WithCancel(context.Background())
 	var sound []programClip
+	var a1Spans [][2]int64
 	for _, c := range clips {
-		if c.track >= 2 {
+		if c.track >= 2 && !c.muted {
 			sound = append(sound, c)
+			if c.track == 2 {
+				a1Spans = append(a1Spans, [2]int64{audioFrame(c.start), audioFrame(c.end())})
+			}
 		}
 	}
-	return &programAudio{ctx: ctx, cancel: cancel, ff: ff, clips: sound, frames: audioFrame(length), lanes: map[int]*audioLane{}}
+	return &programAudio{ctx: ctx, cancel: cancel, ff: ff, clips: sound, a1Spans: a1Spans, frames: audioFrame(length), lanes: map[int]*audioLane{}}
 }
 
 func audioFrame(d time.Duration) int64 { return int64(math.Round(d.Seconds() * 48000)) }
@@ -264,9 +381,37 @@ func (d *programAudio) Read(buf []float32) (int, error) {
 			if l != nil {
 				l.close()
 			}
-			offset := c.in + time.Duration(lo-cs)*time.Second/48000
-			args := []string{"-v", "error", "-nostdin", "-ss", ffSeconds(offset), "-i", c.path, "-t", ffSeconds(c.length - (offset - c.in) + 50*time.Millisecond),
-				"-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "2", "-ar", "48000", "-f", "f32le", "pipe:1"}
+			relOut := time.Duration(lo-cs) * time.Second / 48000
+			remOut := max(50*time.Millisecond, c.length-relOut+50*time.Millisecond)
+			speed := effectiveSpeed(c.speed)
+			var af []string
+			var args []string
+			if c.reverse {
+				srcLen := time.Duration(sourceSpanMs(c.length.Milliseconds(), speed, false)) * time.Millisecond
+				af = append(af, "areverse,asetpts=PTS-STARTPTS")
+				if at := atempoChain(speed); at != "" {
+					af = append(af, at)
+				}
+				if relOut > 0 {
+					af = append(af, fmt.Sprintf("atrim=start=%s,asetpts=PTS-STARTPTS", ffSeconds(relOut)))
+				}
+				args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(c.in), "-i", c.path, "-t", ffSeconds(srcLen + 50*time.Millisecond)}
+			} else {
+				srcOffset := c.in + time.Duration(math.Round(float64(relOut)*speed))
+				srcRem := time.Duration(math.Round(float64(remOut)*speed)) + 50*time.Millisecond
+				if at := atempoChain(speed); at != "" {
+					af = append(af, at)
+				}
+				args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(srcOffset), "-i", c.path, "-t", ffSeconds(srcRem)}
+			}
+			if eq := eqFilter(c.eq); eq != "" {
+				af = append(af, eq)
+			}
+			args = append(args, "-map", "0:a:0", "-vn", "-sn", "-dn")
+			if len(af) > 0 {
+				args = append(args, "-af", strings.Join(af, ","))
+			}
+			args = append(args, "-ac", "2", "-ar", "48000", "-f", "f32le", "pipe:1")
 			l = &audioLane{pipe: openPipe(d.ctx, d.ff, 1<<16, args), next: lo}
 			d.lanes[i] = l
 		}
@@ -280,8 +425,37 @@ func (d *programAudio) Read(buf []float32) (int, error) {
 		}
 		l.next = hi
 		base := int(lo-from) * 2
-		for k := range count * 2 {
-			out[base+k] += float32(c.gain) * math.Float32frombits(binary.LittleEndian.Uint32(raw[k*4:]))
+		lenMs := c.length.Milliseconds()
+		fadeInMs := c.fadeIn.Milliseconds()
+		fadeOutMs := c.fadeOut.Milliseconds()
+		hasVolKF := hasKeyframeParam(c.keyframes, "volume")
+		hasEnv := fadeInMs > 0 || fadeOutMs > 0 || hasVolKF || (c.duck && len(d.a1Spans) > 0)
+		if !hasEnv {
+			g := float32(c.gain)
+			for k := range count * 2 {
+				out[base+k] += g * math.Float32frombits(binary.LittleEndian.Uint32(raw[k*4:]))
+			}
+		} else {
+			for s := range count {
+				frame := lo + int64(s)
+				relMs := (frame - cs) * 1000 / 48000
+				g := c.gain
+				if hasVolKF {
+					g = evalKeyframes(c.keyframes, "volume", g, relMs)
+				}
+				g *= fadeEnvelope(relMs, lenMs, fadeInMs, fadeOutMs, c.fadeCurve)
+				if c.duck {
+					for _, sp := range d.a1Spans {
+						if frame >= sp[0] && frame < sp[1] {
+							g *= 0.3
+							break
+						}
+					}
+				}
+				gf := float32(g)
+				out[base+s*2] += gf * math.Float32frombits(binary.LittleEndian.Uint32(raw[s*8:]))
+				out[base+s*2+1] += gf * math.Float32frombits(binary.LittleEndian.Uint32(raw[s*8+4:]))
+			}
 		}
 	}
 	for k, v := range out {
@@ -315,10 +489,14 @@ func (d *programAudio) Close() error {
 
 // programMonitor is the UI side: call its methods on the main thread.
 type programMonitor struct {
-	fps   frameRate
-	clips []programClip
-	w, h  int
-	look  string
+	fps      frameRate
+	clips    []programClip
+	w, h     int
+	look     string
+	adjust   sequenceAdjust
+	loop     bool
+	rangeIn  time.Duration
+	rangeOut time.Duration
 	// sourceW and sourceH are V1's frame, before the timeline's aspect.
 	sourceW, sourceH int
 	length           time.Duration
@@ -366,10 +544,18 @@ func (m *programMonitor) Playing() bool           { return m.audio.Playing() }
 func (m *programMonitor) Position() time.Duration { return min(m.audio.Position(), m.length) }
 
 func (m *programMonitor) Play() {
-	if m.Position() >= m.length-m.fps.at(1) {
+	if m.rangeOut > m.rangeIn && (m.Position() < m.rangeIn || m.Position() >= m.rangeOut-m.fps.at(1)) {
+		m.Seek(m.rangeIn)
+	} else if m.Position() >= m.length-m.fps.at(1) {
 		m.Seek(0)
 	}
 	m.audio.Play()
+}
+
+func (m *programMonitor) SetLoop(loop bool, rangeIn, rangeOut time.Duration) {
+	m.loop = loop
+	m.rangeIn = rangeIn
+	m.rangeOut = rangeOut
 }
 func (m *programMonitor) Pause() { m.audio.Pause() }
 
@@ -406,7 +592,7 @@ func (m *programMonitor) startPicture(at time.Duration, now time.Time) {
 	m.stop, m.frames, m.next, m.waiting, m.started = cancel, frames, nil, true, now
 	last := m.fps.ceil(m.length)
 	start := min(m.fps.index(at), last-1)
-	go renderProgram(ctx, m.ff, m.clips, m.w, m.h, m.look, m.fps, start, last, m.free, frames, m.wake)
+	go renderProgram(ctx, m.ff, m.clips, m.w, m.h, m.look, m.adjust, m.fps, start, last, m.free, frames, m.wake)
 }
 
 func (m *programMonitor) stopPicture() {
@@ -458,6 +644,16 @@ func (m *programMonitor) Present(c *ui.Context) *ui.Bitmap {
 		m.next = nil
 	}
 	if m.Playing() {
+		if m.rangeOut > m.rangeIn && pos >= m.rangeOut-m.fps.at(1) {
+			if m.loop {
+				m.Seek(m.rangeIn)
+			} else {
+				m.Pause()
+				m.Seek(m.rangeOut)
+			}
+		} else if m.loop && pos >= m.length-m.fps.at(1) {
+			m.Seek(0)
+		}
 		if m.pending < 0 && !m.waiting && m.next == nil && m.shownAt < pos-600*time.Millisecond && now.Sub(m.started) > time.Second {
 			m.pending = pos // the decoder fell behind; resume at the sound
 		}
@@ -478,6 +674,6 @@ func (m *programMonitor) Close() {
 	m.audio.Close()
 }
 
-func (m *programMonitor) same(clips []programClip, w, h int, look string, fps frameRate) bool {
-	return m.fps == fps && m.w == w && m.h == h && m.look == look && slices.Equal(m.clips, clips)
+func (m *programMonitor) same(clips []programClip, w, h int, look string, adj sequenceAdjust, fps frameRate) bool {
+	return m.fps == fps && m.w == w && m.h == h && m.look == look && m.adjust == adj && slices.EqualFunc(m.clips, clips, programClipEqual)
 }

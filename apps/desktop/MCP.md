@@ -54,7 +54,7 @@
 | `media`、`subtitles` | 用 `path` 指定媒体或字幕。桌面字幕节点留空表示当前字幕，MCP 运行时必须补全路径 |
 | `transcribe`、`translate` | 分别接收媒体、字幕。可用 `language` 指定识别语言或翻译目标语言 |
 | `edit` | 按 `spans` 数组顺序拼接视频。每段形如 `{"source":0,"start_ms":500,"end_ms":2000}`，源索引从 0 开始，结束时刻不计入片段 |
-| `sequence` | 使用 `clips` 编排多轨时间线。`{"source":0,"track":1,"start_ms":1000,"in_ms":500,"length_ms":2000}` 将第一个输入从 500 毫秒起的两秒画面放在第 1 秒。轨道 0、1、2、3 分别对应 V2、V1、A1、A2。同轨不能重叠，音频需单独放置，可设 `gain` |
+| `sequence` | 使用 `clips` 编排多轨时间线（轨道 0–3 对应 V2、V1、A1、A2，同轨不重叠）。支持片段变速与变速曲线（`speed`、`speed_curve`）、倒放（`reverse`）、定格帧（`freeze`）、铺满/缩放/位移/旋转/翻转/不透明度、淡入淡出与缓动曲线（`fade_in_ms`、`fade_out_ms`、`fade_curve`）、入场转场（`transition`）、调色与特效（`look`、`adjust`、`effect`）、关键帧（`keyframes`）、音频静音/EQ/自动闪避（`muted`、`eq`、`duck`），以及标题动效、标记（`markers`）、出入点区间与轨道显隐静音锁定（`tracks`） |
 | `autocut` | 输入视频、字幕，保留字幕覆盖区间，重叠部分只保留一次。无字幕的画面也会删除 |
 | `project` | 输入字幕、剪辑节点，将第一个视频源的字幕映射到成片时间，输出新 SRT。多轨时间线使用 V1，保留空隙，V2 不重复生成台词 |
 | `speak` | 将 `text` 台本转为 WAV，无需视频 |

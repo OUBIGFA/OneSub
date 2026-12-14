@@ -105,7 +105,7 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		nextAppearance = string(mygo.ThemeDark)
 	}
 
-	return []paletteCommand{
+	cmds := []paletteCommand{
 		// File & Output
 		{
 			ID: "add-files", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionAddFiles(),
@@ -403,6 +403,78 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 			},
 		},
 	}
+	if a.studioPage == 1 {
+		p := &a.production
+		chosenIdx, hasChosen := p.edit.Chosen()
+		hasChosen = hasChosen && chosenIdx < len(p.clips) && !isCaption(p.clips[chosenIdx]) && !p.isLaneLocked(p.clips[chosenIdx].Track)
+		hasVideoChosen := hasChosen && p.clips[chosenIdx].Input >= 0 && p.clips[chosenIdx].Track < laneMedia+2
+		n := p.node(p.sequence)
+		hasRange := n != nil && n.RangeOut > n.RangeIn
+		editCmds := []paletteCommand{
+			{
+				ID: "cut-split", Group: locales.StudioCut(), Label: locales.StudioSplitAll(),
+				Keywords: "split cut razor blade 分割 剪断", Icon: "scissors", Hotkey: "mod+b",
+				Disabled: a.busy || !p.canSplitAny(), Run: func() { p.splitAtPlayhead() },
+			},
+			{
+				ID: "cut-duplicate", Group: locales.StudioCut(), Label: locales.StudioDuplicateClip(),
+				Keywords: "duplicate copy clip 复制 片段", Icon: "copy-check", Hotkey: "mod+d",
+				Disabled: a.busy || !hasChosen, Run: func() { p.duplicateClip(chosenIdx) },
+			},
+			{
+				ID: "cut-freeze", Group: locales.StudioCut(), Label: locales.StudioFreeze(),
+				Keywords: "freeze frame still 定格 静帧", Icon: "pause", Hotkey: "f",
+				Disabled: a.busy || len(p.clips) == 0, Run: func() { p.freezeAtPlayhead() },
+			},
+			{
+				ID: "cut-dissolve", Group: locales.StudioCut(), Label: locales.StudioToggleDissolve(),
+				Keywords: "dissolve transition fade 转场 叠化", Icon: "sliders-horizontal", Hotkey: "d",
+				Disabled: a.busy || !hasVideoChosen, Run: func() { p.toggleDissolve(chosenIdx) },
+			},
+			{
+				ID: "cut-marker", Group: locales.StudioCut(), Label: locales.StudioAddMarker(),
+				Keywords: "marker bookmark flag 标记 书签", Icon: "info", Hotkey: "m",
+				Disabled: a.busy || n == nil, Run: func() { p.addMarker(p.playhead) },
+			},
+			{
+				ID: "cut-range-in", Group: locales.StudioCut(), Label: locales.StudioSetIn(),
+				Keywords: "in point range start 入点 区间", Icon: "chevron-right", Hotkey: "i",
+				Disabled: a.busy || n == nil, Run: func() { p.setRangeIn(p.playhead) },
+			},
+			{
+				ID: "cut-range-out", Group: locales.StudioCut(), Label: locales.StudioSetOut(),
+				Keywords: "out point range end 出点 区间", Icon: "chevron-left", Hotkey: "o",
+				Disabled: a.busy || n == nil, Run: func() { p.setRangeOut(p.playhead) },
+			},
+			{
+				ID: "cut-range-clear", Group: locales.StudioCut(), Label: locales.StudioClearRange(),
+				Keywords: "clear range in out 清除 区间", Icon: "eraser", Hotkey: "alt+x",
+				Disabled: a.busy || !hasRange, Run: p.clearRange,
+			},
+			{
+				ID: "cut-snap", Group: locales.StudioCut(), Label: locales.StudioSnap(),
+				Keywords: "snap magnetic align 吸附 对齐", Icon: "locate-fixed", Hotkey: "n",
+				Run: func() { p.edit.SnapDisabled = !p.edit.SnapDisabled },
+			},
+			{
+				ID: "cut-safe-zones", Group: locales.StudioCut(), Label: locales.StudioSafeZones(),
+				Keywords: "safe zones overlay guide tiktok reels shorts 安全区 参考线", Icon: "ruler",
+				Run: func() { p.showSafeZones = !p.showSafeZones },
+			},
+			{
+				ID: "cut-prev", Group: locales.StudioCut(), Label: locales.StudioPrevCut(),
+				Keywords: "previous cut marker jump 上一 剪辑点", Icon: "chevron-left", Hotkey: "up",
+				Disabled: p.program == nil, Run: func() { a.seekProgram(p.jumpBoundary(p.playhead, -1)); p.edit.Reveal(p.playhead) },
+			},
+			{
+				ID: "cut-next", Group: locales.StudioCut(), Label: locales.StudioNextCut(),
+				Keywords: "next cut marker jump 下一 剪辑点", Icon: "chevron-right", Hotkey: "down",
+				Disabled: p.program == nil, Run: func() { a.seekProgram(p.jumpBoundary(p.playhead, 1)); p.edit.Reveal(p.playhead) },
+			},
+		}
+		cmds = append(editCmds, cmds...)
+	}
+	return cmds
 }
 
 func filterPaletteCommands(commands []paletteCommand, query string) []paletteCommand {

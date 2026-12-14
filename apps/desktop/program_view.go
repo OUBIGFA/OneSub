@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -60,13 +61,63 @@ func previewFrame(preview string, w, h int) (int, int) {
 func (p *productionState) programSources() ([]programClip, int, int) {
 	var clips []programClip
 	var w, h int
+	var tracks []sequenceTrackState
+	if n := p.node(p.sequence); n != nil {
+		tracks = n.Tracks
+	}
 	for _, c := range p.clips {
 		track := c.Track - laneMedia
 		m := p.source(c.Input)
 		if c.Input < 0 || m == nil || m.path == "" || m.length <= 0 || !m.canPlace(track) {
 			continue
 		}
-		clips = append(clips, programClip{path: m.path, track: track, start: c.Start, in: c.In, length: c.Length, gain: c.Gain})
+		if track < 2 && trackHidden(tracks, c.Track) {
+			continue
+		}
+		muted := c.Muted || (track >= 2 && trackMuted(tracks, c.Track))
+		extra := clipExtra(&c)
+		var adj sequenceAdjust
+		if extra.Adjust != nil {
+			adj = *extra.Adjust
+		}
+		op := effectiveOpacity(extra.Opacity)
+		if c.Opacity > 0 && c.Opacity <= 1 && extra.Opacity == nil {
+			op = c.Opacity
+		}
+		clips = append(clips, programClip{
+			path:       m.path,
+			track:      track,
+			start:      c.Start,
+			in:         c.In,
+			length:     c.Length,
+			gain:       c.Gain,
+			muted:      muted,
+			speed:      effectiveSpeed(c.Speed),
+			speedCurve: c.SpeedCurve,
+			reverse:    c.Reverse,
+			freeze:     c.Freeze,
+			fadeIn:     c.FadeIn,
+			fadeOut:    c.FadeOut,
+			fadeCurve:  extra.FadeCurve,
+			fill:       c.Fill,
+			opacity:    op,
+			opacitySet: true,
+			scale:      effectiveScale(extra.Scale),
+			posX:       extra.PosX,
+			posY:       extra.PosY,
+			rotation:   extra.Rotation,
+			flipH:      extra.FlipH,
+			flipV:      extra.FlipV,
+			look:       extra.Look,
+			adjust:     adj,
+			effect:     extra.Effect,
+			effectAmt:  extra.EffectAmt,
+			transition: c.Transition,
+			transDur:   time.Duration(effectiveTransDur(extra.TransDur, c.Length.Milliseconds())) * time.Millisecond,
+			eq:         extra.EQ,
+			duck:       extra.Duck,
+			keyframes:  slices.Clone(extra.Keyframes),
+		})
 		if track < 2 && (w == 0 || track == 1) {
 			for _, s := range m.info.Streams {
 				if s.CodecType == "video" && s.Disposition.AttachedPic == 0 && s.Width > 0 && s.Height > 0 {
@@ -95,13 +146,21 @@ func (a *NativeApp) syncProgram() {
 		return
 	}
 	look := ""
+	var seqAdj sequenceAdjust
+	var rangeIn, rangeOut time.Duration
 	fps := frameRate(sequenceFPS(0))
 	if n := p.node(p.sequence); n != nil {
 		look = n.Look
+		if n.Adjust != nil {
+			seqAdj = *n.Adjust
+		}
+		rangeIn = time.Duration(n.RangeIn) * time.Millisecond
+		rangeOut = time.Duration(n.RangeOut) * time.Millisecond
 		fps = frameRate(sequenceFPS(n.FPS))
 	}
-	if p.program != nil && p.program.same(clips, w, h, look, fps) {
+	if p.program != nil && p.program.same(clips, w, h, look, seqAdj, fps) {
 		p.program.SetVolume(a.audibleVolume()/100, a.settings.Muted)
+		p.program.SetLoop(p.programLoop, rangeIn, rangeOut)
 		return
 	}
 	wake := func() {}
@@ -111,6 +170,8 @@ func (a *NativeApp) syncProgram() {
 	old, playing := p.program, false
 	p.program = newProgramMonitor(a.ffmpeg, clips, w, h, fps, wake)
 	p.program.look = look
+	p.program.adjust = seqAdj
+	p.program.SetLoop(p.programLoop, rangeIn, rangeOut)
 	_, p.program.sourceW, p.program.sourceH = p.programSources()
 	if old != nil {
 		playing = old.Playing()
@@ -227,6 +288,12 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 					a.saveSettings()
 					a.syncProgram()
 				})
+				safe := toolIcon(c, locales.StudioSafeZones(), "ruler").Tooltip(locales.StudioSafeZonesHint()).OnClick(func() {
+					p.showSafeZones = !p.showSafeZones
+				})
+				if p.showSafeZones {
+					safe.Background(look.selected).TextColor(navigationInk(c.Theme()))
+				}
 			}
 			if program != nil && width >= em(c, 640) {
 				label := locales.StudioSplitView()
@@ -425,18 +492,66 @@ func (a *NativeApp) openSourceMonitor() {
 // programSurface is the timeline viewer: the composed frame, with its
 // titles and captions drawn over it by the export's own script.
 func (a *NativeApp) programSurface(c *ui.Context, width float32, program *programMonitor) {
+	p := &a.production
 	bitmap := program.Present(c)
 	overlay := a.overlayFrame(program.w, program.h, program.Position())
+	aspect := ""
+	if n := p.node(p.sequence); n != nil {
+		aspect = n.Aspect
+	}
 	surface := ui.Box(c).Grow(1).MinHeight(0).Background(ui.RGB(0, 0, 0)).Clip().Role(ui.RoleImage).Label(locales.StudioProgram()).Children(func() {
 		ui.Image(c, bitmap).Absolute().Left(0).Top(0).Right(0).Bottom(0).Fit(ui.Contain)
 		if overlay != nil {
 			ui.Image(c, overlay).Absolute().Left(0).Top(0).Right(0).Bottom(0).Fit(ui.Contain).IgnoreInput(true)
 		}
 	})
+	if p.showSafeZones {
+		fw, fh := program.w, program.h
+		surface.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			drawSafeZones(pt, r, fw, fh, aspect)
+		})
+	}
 	if surface.Clicked() {
 		a.toggleProgram()
 	}
-	a.monitorTransport(c, width, program.Playing(), program.Position(), program.Duration(), program.fps, false, a.toggleProgram, a.seekProgram)
+	a.monitorTransport(c, width, program.Playing(), program.Position(), program.Duration(), program.fps, false, true, a.toggleProgram, a.seekProgram)
+}
+
+// drawSafeZones draws non-exported composition guides fitted to the actual
+// video frame inside the black monitor viewport.
+func drawSafeZones(pt *ui.Painter, r ui.Rect, fw, fh int, aspect string) {
+	if r.W < 40 || r.H < 40 || fw <= 0 || fh <= 0 {
+		return
+	}
+	scale := min(r.W/float32(fw), r.H/float32(fh))
+	vw, vh := float32(fw)*scale, float32(fh)*scale
+	vx, vy := r.X+(r.W-vw)/2, r.Y+(r.H-vh)/2
+	frame := ui.Rect{X: vx, Y: vy, W: vw, H: vh}
+	guide := ui.Hex("#FFFFFF").Alpha(0.45)
+	danger := ui.Hex("#FFB84D").Alpha(0.55)
+	center := ui.Hex("#FFFFFF").Alpha(0.22)
+	// Center crosshair
+	pt.Line(frame.X+frame.W/2, frame.Y+frame.H*0.44, frame.X+frame.W/2, frame.Y+frame.H*0.56, 1, center)
+	pt.Line(frame.X+frame.W*0.44, frame.Y+frame.H/2, frame.X+frame.W*0.56, frame.Y+frame.H/2, 1, center)
+	if aspect == "9:16" || fh > fw {
+		// Social vertical safe zone (Reels / Shorts / TikTok UI chrome).
+		topH := frame.H * 0.13
+		botH := frame.H * 0.22
+		rightW := frame.W * 0.16
+		leftW := frame.W * 0.06
+		pt.Fill(ui.Rect{X: frame.X, Y: frame.Y, W: frame.W, H: topH}, ui.RGB(0, 0, 0).Alpha(0.22), 0)
+		pt.Fill(ui.Rect{X: frame.X, Y: frame.Y + frame.H - botH, W: frame.W, H: botH}, ui.RGB(0, 0, 0).Alpha(0.28), 0)
+		pt.Fill(ui.Rect{X: frame.X + frame.W - rightW, Y: frame.Y + topH, W: rightW, H: frame.H - topH - botH}, ui.RGB(0, 0, 0).Alpha(0.22), 0)
+		sx, sy := frame.X+leftW, frame.Y+topH
+		sw, sh := frame.W-leftW-rightW, frame.H-topH-botH
+		pt.Stroke(ui.Rect{X: sx, Y: sy, W: sw, H: sh}, danger, 1, 0)
+		return
+	}
+	// Broadcast 90% action-safe and 80% title-safe boxes.
+	ax, ay := frame.X+frame.W*0.05, frame.Y+frame.H*0.05
+	pt.Stroke(ui.Rect{X: ax, Y: ay, W: frame.W * 0.9, H: frame.H * 0.9}, guide, 1, 0)
+	tx, ty := frame.X+frame.W*0.10, frame.Y+frame.H*0.10
+	pt.Stroke(ui.Rect{X: tx, Y: ty, W: frame.W * 0.8, H: frame.H * 0.8}, danger, 1, 0)
 }
 
 // sourceSurface is the source viewer: the chosen asset, or the workbench's
@@ -458,7 +573,7 @@ func (a *NativeApp) sourceSurface(c *ui.Context, width float32) {
 	if err := m.Err(); err != nil {
 		ui.Text(c, err.Error()).TextColor(c.Theme().Danger).PaddingX(em(c, 16))
 	}
-	a.monitorTransport(c, width, m.Playing(), m.Position(), m.Duration(), 30, !m.Ready(), p.toggleMonitor, m.Seek)
+	a.monitorTransport(c, width, m.Playing(), m.Position(), m.Duration(), 30, !m.Ready(), false, p.toggleMonitor, m.Seek)
 	if !m.Ready() || m.Playing() {
 		c.After(33 * time.Millisecond)
 	}
@@ -466,7 +581,8 @@ func (a *NativeApp) sourceSurface(c *ui.Context, width float32) {
 
 // monitorTransport is an editor's transport: the scrub bar, then frame
 // steps around play, with the timecode at the side.
-func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool, pos, length time.Duration, fps frameRate, disabled bool, toggle func(), seek func(time.Duration)) {
+func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool, pos, length time.Duration, fps frameRate, disabled bool, isProgram bool, toggle func(), seek func(time.Duration)) {
+	p := &a.production
 	look := studioColors(c)
 	t := c.Theme()
 	ui.Column(c).Shrink(0).Padding(em(c, 10), em(c, 16), em(c, 12), em(c, 16)).Gap(em(c, 8)).Background(look.panel).Label(locales.A11yPlayerControls()).Children(func() {
@@ -523,6 +639,25 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 				}
 			}).Gap(em(c, 2)).Padding(0).AlignItems(ui.Center).JustifySelf(ui.Center)
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).JustifySelf(ui.End).Children(func() {
+				if isProgram {
+					loopLabel := locales.PlayerLoop()
+					if n := p.node(p.sequence); n != nil && n.RangeOut > n.RangeIn {
+						loopLabel = locales.StudioLoopRange()
+					}
+					lb := toolIcon(c, loopLabel, "repeat").OnClick(func() {
+						p.programLoop = !p.programLoop
+						if p.program != nil {
+							var ri, ro time.Duration
+							if n := p.node(p.sequence); n != nil {
+								ri, ro = time.Duration(n.RangeIn)*time.Millisecond, time.Duration(n.RangeOut)*time.Millisecond
+							}
+							p.program.SetLoop(p.programLoop, ri, ro)
+						}
+					})
+					if p.programLoop {
+						lb.Background(look.selected).TextColor(navigationInk(t))
+					}
+				}
 				label, glyph := locales.PlayerMute(), "volume-2"
 				if a.settings.Muted || a.settings.Volume == 0 {
 					label, glyph = locales.PlayerUnmute(), "volume-x"
@@ -552,12 +687,38 @@ func (a *NativeApp) programKeys(c *ui.Context) {
 	}
 	pos, fps := p.program.Position(), p.program.fps
 	switch {
+	case c.Shortcut(ui.Shift, ui.KeyLeft):
+		p.program.Pause()
+		a.seekProgram(fps.step(pos, -10))
+	case c.Shortcut(ui.Shift, ui.KeyRight):
+		p.program.Pause()
+		a.seekProgram(fps.step(pos, 10))
 	case c.Shortcut(0, ui.KeyLeft):
 		p.program.Pause()
 		a.seekProgram(fps.step(pos, -1))
 	case c.Shortcut(0, ui.KeyRight):
 		p.program.Pause()
 		a.seekProgram(fps.step(pos, 1))
+	case c.Shortcut(0, ui.KeyUp):
+		p.program.Pause()
+		a.seekProgram(p.jumpBoundary(pos, -1))
+		p.edit.Reveal(p.playhead)
+	case c.Shortcut(0, ui.KeyDown):
+		p.program.Pause()
+		a.seekProgram(p.jumpBoundary(pos, 1))
+		p.edit.Reveal(p.playhead)
+	case c.Shortcut(0, ui.KeyJ):
+		p.program.Pause()
+		a.seekProgram(max(0, pos-time.Second))
+		p.edit.Reveal(p.playhead)
+	case c.Shortcut(0, ui.KeyK):
+		p.program.Pause()
+	case c.Shortcut(0, ui.KeyL):
+		if !p.program.Playing() {
+			a.toggleProgram()
+		} else {
+			a.seekProgram(min(p.program.Duration(), pos+time.Second))
+		}
 	case c.Shortcut(0, ui.KeyHome):
 		a.seekProgram(0)
 	case c.Shortcut(0, ui.KeyEnd):

@@ -52,6 +52,11 @@ type flowNode struct {
 	Aspect   string                 `json:"aspect,omitempty" jsonschema:"sequence: frame 16:9, 9:16, 1:1 or 4:3; empty follows V1"`
 	FPS      int                    `json:"fps,omitempty" jsonschema:"sequence: frame rate 24, 25, 30 or 60; default 30"`
 	Look     string                 `json:"look,omitempty" jsonschema:"sequence: color style film, golden, coast, faded or mono; empty keeps the source"`
+	Adjust   *sequenceAdjust        `json:"adjust,omitempty" jsonschema:"sequence: global brightness, contrast, saturation, warmth and vignette"`
+	Markers  []sequenceMarker       `json:"markers,omitempty" jsonschema:"sequence: named timeline markers"`
+	RangeIn  int64                  `json:"range_in_ms,omitempty" jsonschema:"sequence: active range start in milliseconds"`
+	RangeOut int64                  `json:"range_out_ms,omitempty" jsonschema:"sequence: active range end in milliseconds"`
+	Tracks   []sequenceTrackState   `json:"tracks,omitempty" jsonschema:"sequence: per-lane hidden, muted and locked flags"`
 }
 
 type workflowInput struct {

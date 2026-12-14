@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"math"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -37,10 +37,39 @@ func isTitle(cl timeline.Clip) bool   { return cl.Input <= inputTitle }
 func isCaption(cl timeline.Clip) bool { return cl.Input == inputCaption }
 func titleIndex(cl timeline.Clip) int { return inputTitle - cl.Input }
 
-// sequenceEdit is one undo step of a timeline: its clips and its titles.
+// sequenceEdit is one undo step of a timeline: its clips, titles and metadata.
 type sequenceEdit struct {
-	clips  []sequenceClip
-	titles []sequenceTitle
+	label    string
+	clips    []sequenceClip
+	titles   []sequenceTitle
+	markers  []sequenceMarker
+	rangeIn  int64
+	rangeOut int64
+	look     string
+	adjust   *sequenceAdjust
+	tracks   []sequenceTrackState
+}
+
+func (p *productionState) noteEdit(label string) {
+	if label != "" {
+		p.pendingEditLabel = label
+	}
+}
+
+func (p *productionState) undoTooltip() string {
+	label := locales.EditorUndo()
+	if k := len(p.undo); k > 0 && p.undo[k-1].label != "" {
+		label = locales.StudioUndoAction(p.undo[k-1].label)
+	}
+	return tooltipWithShortcut(label, "Ctrl+Z")
+}
+
+func (p *productionState) redoTooltip() string {
+	label := locales.EditorRedo()
+	if k := len(p.redo); k > 0 && p.redo[k-1].label != "" {
+		label = locales.StudioRedoAction(p.redo[k-1].label)
+	}
+	return tooltipWithShortcut(label, "Ctrl+Y")
 }
 
 // Extract the same half-open interval from every track. A crossing clip
@@ -48,6 +77,9 @@ type sequenceEdit struct {
 func (p *productionState) ripple(start, end time.Duration) {
 	if start >= end {
 		return
+	}
+	if p.pendingEditLabel == "" {
+		p.noteEdit(locales.StudioRipple())
 	}
 	out := make([]timeline.Clip, 0, len(p.clips))
 	for _, cl := range p.clips {
@@ -72,12 +104,33 @@ func (p *productionState) ripple(start, end time.Duration) {
 				out = append(out, left)
 			}
 			if cl.End() > end {
-				cl.In += end - cl.Start
-				cl.Length = cl.End() - end
-				cl.Start = start
-				out = append(out, cl)
+				right := cl
+				if ex, ok := cl.Extra.(*sequenceClip); ok && ex != nil {
+					cp := cloneSequenceClip(*ex)
+					right.Extra = &cp
+				}
+				if !right.Freeze {
+					right.In += time.Duration(math.Round(float64(end-cl.Start) * cl.Rate()))
+				}
+				right.Length = cl.End() - end
+				right.Start = start
+				out = append(out, right)
 			}
 		}
+	}
+	if n := p.node(p.sequence); n != nil && len(n.Markers) > 0 {
+		sMs, eMs := start.Milliseconds(), end.Milliseconds()
+		var kept []sequenceMarker
+		for _, m := range n.Markers {
+			switch {
+			case m.At <= sMs:
+				kept = append(kept, m)
+			case m.At >= eMs:
+				m.At -= eMs - sMs
+				kept = append(kept, m)
+			}
+		}
+		n.Markers = kept
 	}
 	p.clips = out
 	p.edit.Select(-1)
@@ -91,9 +144,15 @@ func (p *productionState) ripple(start, end time.Duration) {
 
 func (p *productionState) joinTarget(i int) int {
 	left := p.clips[i]
+	if left.Freeze || left.Reverse || left.SpeedCurve != "" {
+		return -1
+	}
+	span := time.Duration(sourceSpanMs(left.Length.Milliseconds(), left.Speed, false)) * time.Millisecond
 	for j, right := range p.clips {
 		if right.Track == left.Track && right.Input == left.Input && right.Start == left.End() &&
-			right.In == left.In+left.Length && right.Gain == left.Gain {
+			!right.Freeze && !right.Reverse && right.SpeedCurve == "" &&
+			math.Abs(right.Rate()-left.Rate()) < 1e-4 &&
+			(right.In-(left.In+span)).Abs() <= 2*time.Millisecond && right.Gain == left.Gain && right.Muted == left.Muted {
 			return j
 		}
 	}
@@ -101,6 +160,7 @@ func (p *productionState) joinTarget(i int) int {
 }
 
 func (p *productionState) join(i, next int) {
+	p.noteEdit(locales.StudioJoin())
 	p.clips[i].Length += p.clips[next].Length
 	p.clips = slices.Delete(p.clips, next, next+1)
 	if next < i {
@@ -108,6 +168,448 @@ func (p *productionState) join(i, next int) {
 	}
 	p.edit.Select(i)
 	p.commitSequence()
+}
+
+func (p *productionState) isLaneLocked(lane int) bool {
+	if lane == laneCaption {
+		return true
+	}
+	if n := p.node(p.sequence); n != nil {
+		return trackLocked(n.Tracks, lane)
+	}
+	return false
+}
+
+// splitAtPlayhead splits the chosen clip when the playhead sits inside it,
+// or every unlocked clip under the playhead when nothing applicable is chosen.
+func (p *productionState) splitAtPlayhead() bool {
+	if i, ok := p.edit.Chosen(); ok && i < len(p.clips) && !isCaption(p.clips[i]) && !p.isLaneLocked(p.clips[i].Track) {
+		if p.playhead > p.clips[i].Start+50*time.Millisecond && p.playhead < p.clips[i].End()-50*time.Millisecond {
+			p.noteEdit(locales.StudioSplitShort())
+			if timeline.Split(&p.clips, i, p.playhead) {
+				p.splitTitles()
+				p.syncClipExtras()
+				p.commitSequence()
+				return true
+			}
+		}
+	}
+	did := false
+	for i := len(p.clips) - 1; i >= 0; i-- {
+		cl := p.clips[i]
+		if isCaption(cl) || p.isLaneLocked(cl.Track) {
+			continue
+		}
+		if p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond {
+			if timeline.Split(&p.clips, i, p.playhead) {
+				did = true
+			}
+		}
+	}
+	if did {
+		p.noteEdit(locales.StudioSplitShort())
+		p.splitTitles()
+		p.syncClipExtras()
+		p.commitSequence()
+	}
+	return did
+}
+
+func (p *productionState) canSplitAny() bool {
+	for _, cl := range p.clips {
+		if !isCaption(cl) && !p.isLaneLocked(cl.Track) &&
+			p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond {
+			return true
+		}
+	}
+	return false
+}
+
+// duplicateClip inserts a copy of clip i right after it, shifting later clips
+// on the same track forward so nothing overlaps.
+func (p *productionState) duplicateClip(i int) bool {
+	if i < 0 || i >= len(p.clips) || isCaption(p.clips[i]) || p.isLaneLocked(p.clips[i].Track) {
+		return false
+	}
+	orig := p.clips[i]
+	dup := orig
+	dup.Start = orig.End()
+	dup.Transition = ""
+	if isTitle(orig) {
+		k := titleIndex(orig)
+		if k < 0 || k >= len(p.titles) {
+			return false
+		}
+		p.titles = append(p.titles, p.titles[k])
+		dup.Input = inputTitle - (len(p.titles) - 1)
+	} else if ex, ok := orig.Extra.(*sequenceClip); ok && ex != nil {
+		cp := cloneSequenceClip(*ex)
+		cp.Transition = ""
+		dup.Extra = &cp
+	}
+	// Make room on the same track after orig.
+	for j := range p.clips {
+		if p.clips[j].Track == orig.Track && p.clips[j].Start >= orig.End() {
+			p.clips[j].Start += dup.Length
+		}
+	}
+	p.noteEdit(locales.StudioDuplicateClip())
+	p.clips = append(p.clips, dup)
+	p.edit.Select(len(p.clips) - 1)
+	p.commitSequence()
+	return true
+}
+
+// freezeAtPlayhead inserts a 3-second freeze frame of the top video clip at
+// the playhead, splitting it if needed and shifting later clips on its lane.
+func (p *productionState) freezeAtPlayhead() bool {
+	target := -1
+	if i, ok := p.edit.Chosen(); ok && i < len(p.clips) {
+		cl := p.clips[i]
+		if cl.Input >= 0 && cl.Track >= laneMedia && cl.Track < laneMedia+2 && !p.isLaneLocked(cl.Track) &&
+			p.playhead >= cl.Start && p.playhead <= cl.End() {
+			target = i
+		}
+	}
+	if target < 0 {
+		for _, lane := range []int{laneMedia, laneMedia + 1} {
+			if p.isLaneLocked(lane) {
+				continue
+			}
+			for i, cl := range p.clips {
+				if cl.Input >= 0 && cl.Track == lane && p.playhead >= cl.Start && p.playhead <= cl.End() {
+					target = i
+					break
+				}
+			}
+			if target >= 0 {
+				break
+			}
+		}
+	}
+	if target < 0 {
+		return false
+	}
+	const hold = 3 * time.Second
+	cl := p.clips[target]
+	at := max(cl.Start, min(p.playhead, cl.End()))
+	srcAt := cl.In
+	if !cl.Freeze {
+		srcAt += time.Duration(math.Round(float64(at-cl.Start) * cl.Rate()))
+	}
+	// Split if playhead is strictly inside the clip.
+	if at > cl.Start+50*time.Millisecond && at < cl.End()-50*time.Millisecond {
+		timeline.Split(&p.clips, target, at)
+		p.syncClipExtras()
+	}
+	// Shift clips on the same lane that start at or after the insertion point.
+	for j := range p.clips {
+		if p.clips[j].Track == cl.Track && p.clips[j].Start >= at {
+			p.clips[j].Start += hold
+		}
+	}
+	extra := cloneSequenceClip(*clipExtra(&cl))
+	extra.Freeze = true
+	extra.Speed = 1
+	extra.SpeedCurve = ""
+	extra.Reverse = false
+	extra.Transition = ""
+	extra.Keyframes = nil
+	frozen := timeline.Clip{
+		Input:   cl.Input,
+		Name:    cl.Name,
+		Track:   cl.Track,
+		Start:   at,
+		In:      srcAt,
+		Length:  hold,
+		Source:  cl.Source,
+		Gain:    1,
+		Speed:   1,
+		Freeze:  true,
+		Fill:    cl.Fill,
+		Opacity: cl.Opacity,
+		Extra:   &extra,
+	}
+	p.noteEdit(locales.StudioFreeze())
+	p.clips = append(p.clips, frozen)
+	p.edit.Select(len(p.clips) - 1)
+	p.commitSequence()
+	return true
+}
+
+// rippleTrimEdge trims the start (Q) or end (W) of the chosen clip—or the top
+// unlocked clip under the playhead—and closes the gap across all tracks.
+func (p *productionState) rippleTrimEdge(toStart bool) bool {
+	target := -1
+	if i, ok := p.edit.Chosen(); ok && i < len(p.clips) && p.clips[i].Input >= 0 && !p.isLaneLocked(p.clips[i].Track) {
+		cl := p.clips[i]
+		if p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond {
+			target = i
+		}
+	}
+	if target < 0 {
+		for _, lane := range []int{laneMedia + 1, laneMedia, laneMedia + 2, laneMedia + 3} {
+			if p.isLaneLocked(lane) {
+				continue
+			}
+			for i, cl := range p.clips {
+				if cl.Input >= 0 && cl.Track == lane && p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond {
+					target = i
+					break
+				}
+			}
+			if target >= 0 {
+				break
+			}
+		}
+	}
+	if target < 0 {
+		return false
+	}
+	cl := p.clips[target]
+	if toStart {
+		p.noteEdit(locales.StudioRippleIn())
+		p.ripple(cl.Start, p.playhead)
+	} else {
+		p.noteEdit(locales.StudioRippleOut())
+		p.ripple(p.playhead, cl.End())
+	}
+	return true
+}
+
+// setClipSpeed changes clip i's speed and rescales its timeline duration while
+// preserving the source span and preventing overlaps on its track.
+func (p *productionState) setClipSpeed(i int, speed float64) {
+	if i < 0 || i >= len(p.clips) || p.clips[i].Input < 0 || p.clips[i].Freeze {
+		return
+	}
+	cl := &p.clips[i]
+	next := effectiveSpeed(speed)
+	cur := cl.Rate()
+	if math.Abs(next-cur) < 1e-4 {
+		return
+	}
+	srcSpan := float64(cl.Length) * cur
+	newLen := max(100*time.Millisecond, time.Duration(math.Round(srcSpan/next)).Round(time.Millisecond))
+	delta := newLen - cl.Length
+	if delta > 0 {
+		oldEnd := cl.End()
+		for j := range p.clips {
+			if j != i && p.clips[j].Track == cl.Track && p.clips[j].Start >= oldEnd {
+				p.clips[j].Start += delta
+			}
+		}
+	}
+	cl.Speed = next
+	cl.Length = newLen
+	if cl.FadeIn > newLen {
+		cl.FadeIn = newLen
+	}
+	if cl.FadeOut > newLen {
+		cl.FadeOut = newLen
+	}
+	p.noteEdit(locales.StudioSpeed())
+	p.commitSequence()
+}
+
+func (p *productionState) addMarker(at time.Duration) {
+	n := p.node(p.sequence)
+	if n == nil {
+		return
+	}
+	ms := max(int64(0), at.Milliseconds())
+	p.pushNodeEdit(locales.StudioAddMarker())
+	n.Markers = append(n.Markers, sequenceMarker{At: ms, Label: fmt.Sprintf("%s %d", locales.StudioMarker(), len(n.Markers)+1), Color: "amber"})
+	p.edit.SelectMarker(len(n.Markers) - 1)
+	p.invalidateSequence()
+}
+
+func (p *productionState) deleteMarker(idx int) {
+	n := p.node(p.sequence)
+	if n == nil || idx < 0 || idx >= len(n.Markers) {
+		return
+	}
+	p.pushNodeEdit(locales.StudioRemove())
+	n.Markers = slices.Delete(n.Markers, idx, idx+1)
+	p.edit.SelectMarker(-1)
+	p.invalidateSequence()
+}
+
+func (p *productionState) setRangeIn(at time.Duration) {
+	n := p.node(p.sequence)
+	if n == nil {
+		return
+	}
+	ms := max(int64(0), at.Milliseconds())
+	p.pushNodeEdit(locales.StudioSetIn())
+	n.RangeIn = ms
+	if n.RangeOut > 0 && n.RangeOut < n.RangeIn {
+		n.RangeOut = n.RangeIn
+	}
+	p.invalidateSequence()
+}
+
+func (p *productionState) setRangeOut(at time.Duration) {
+	n := p.node(p.sequence)
+	if n == nil {
+		return
+	}
+	ms := max(int64(0), at.Milliseconds())
+	p.pushNodeEdit(locales.StudioSetOut())
+	n.RangeOut = ms
+	if n.RangeOut < n.RangeIn {
+		n.RangeIn = n.RangeOut
+	}
+	p.invalidateSequence()
+}
+
+func (p *productionState) clearRange() {
+	n := p.node(p.sequence)
+	if n == nil || (n.RangeIn == 0 && n.RangeOut == 0) {
+		return
+	}
+	p.pushNodeEdit(locales.StudioClearRange())
+	n.RangeIn, n.RangeOut = 0, 0
+	p.invalidateSequence()
+}
+
+func (p *productionState) rippleRange() {
+	n := p.node(p.sequence)
+	if n == nil || n.RangeOut <= n.RangeIn {
+		return
+	}
+	start, end := time.Duration(n.RangeIn)*time.Millisecond, time.Duration(n.RangeOut)*time.Millisecond
+	n.RangeIn, n.RangeOut = 0, 0
+	p.noteEdit(locales.StudioRippleRange())
+	p.ripple(start, end)
+}
+
+// jumpBoundary finds the nearest clip start/end, marker or range boundary in
+// direction dir (-1 previous, +1 next).
+func (p *productionState) jumpBoundary(pos time.Duration, dir int) time.Duration {
+	pts := []time.Duration{0, p.end()}
+	for _, cl := range p.clips {
+		pts = append(pts, cl.Start, cl.End())
+	}
+	if n := p.node(p.sequence); n != nil {
+		for _, m := range n.Markers {
+			pts = append(pts, time.Duration(m.At)*time.Millisecond)
+		}
+		if n.RangeOut > n.RangeIn {
+			pts = append(pts, time.Duration(n.RangeIn)*time.Millisecond, time.Duration(n.RangeOut)*time.Millisecond)
+		}
+	}
+	slices.Sort(pts)
+	const eps = 15 * time.Millisecond
+	if dir < 0 {
+		for i := len(pts) - 1; i >= 0; i-- {
+			if pts[i] < pos-eps {
+				return pts[i]
+			}
+		}
+		return 0
+	}
+	for _, t := range pts {
+		if t > pos+eps {
+			return t
+		}
+	}
+	return p.end()
+}
+
+func (p *productionState) toggleTrackHide(lane int) {
+	n := p.node(p.sequence)
+	if n == nil || lane < 0 || lane >= laneCount {
+		return
+	}
+	p.pushNodeEdit(locales.StudioTrackStates())
+	ensureTrackStates(&n.Tracks)
+	n.Tracks[lane].Hidden = !n.Tracks[lane].Hidden
+	p.invalidateSequence()
+}
+
+func (p *productionState) toggleTrackMute(lane int) {
+	n := p.node(p.sequence)
+	if n == nil || lane < 0 || lane >= laneCount {
+		return
+	}
+	p.pushNodeEdit(locales.StudioTrackStates())
+	ensureTrackStates(&n.Tracks)
+	n.Tracks[lane].Muted = !n.Tracks[lane].Muted
+	p.invalidateSequence()
+}
+
+func (p *productionState) toggleTrackLock(lane int) {
+	n := p.node(p.sequence)
+	if n == nil || lane <= laneCaption || lane >= laneCount {
+		return
+	}
+	p.pushNodeEdit(locales.StudioTrackStates())
+	ensureTrackStates(&n.Tracks)
+	n.Tracks[lane].Locked = !n.Tracks[lane].Locked
+	p.invalidateSequence()
+}
+
+func (p *productionState) toggleDissolve(i int) {
+	if i < 0 || i >= len(p.clips) || p.clips[i].Input < 0 || p.clips[i].Track >= laneMedia+2 {
+		return
+	}
+	p.noteEdit(locales.StudioToggleDissolve())
+	if p.clips[i].Transition == "dissolve" {
+		p.clips[i].Transition = ""
+	} else {
+		p.clips[i].Transition = "dissolve"
+		ex := clipExtra(&p.clips[i])
+		if ex.TransDur <= 0 {
+			ex.TransDur = 500
+		}
+	}
+	p.commitSequence()
+}
+
+func (p *productionState) copyGrade(i int) {
+	if i < 0 || i >= len(p.clips) || p.clips[i].Input < 0 || p.clips[i].Track >= laneMedia+2 {
+		return
+	}
+	ex := clipExtra(&p.clips[i])
+	p.copiedGrade = &gradeClipboard{
+		look:      ex.Look,
+		adjust:    cloneAdjust(ex.Adjust),
+		effect:    ex.Effect,
+		effectAmt: ex.EffectAmt,
+	}
+}
+
+func (p *productionState) pasteGrade(i int) {
+	if p.copiedGrade == nil || i < 0 || i >= len(p.clips) || p.clips[i].Input < 0 || p.clips[i].Track >= laneMedia+2 {
+		return
+	}
+	ex := clipExtra(&p.clips[i])
+	ex.Look = p.copiedGrade.look
+	ex.Adjust = cloneAdjust(p.copiedGrade.adjust)
+	ex.Effect = p.copiedGrade.effect
+	ex.EffectAmt = p.copiedGrade.effectAmt
+	p.noteEdit(locales.StudioPasteGrade())
+	p.commitSequence()
+}
+
+func (p *productionState) pushNodeEdit(label string) {
+	n := p.node(p.sequence)
+	if n == nil {
+		return
+	}
+	p.undo = append(p.undo[max(0, len(p.undo)-99):], sequenceEdit{
+		label:    label,
+		clips:    cloneSequenceClips(n.Clips),
+		titles:   slices.Clone(n.Titles),
+		markers:  slices.Clone(n.Markers),
+		rangeIn:  n.RangeIn,
+		rangeOut: n.RangeOut,
+		look:     n.Look,
+		adjust:   cloneAdjust(n.Adjust),
+		tracks:   slices.Clone(n.Tracks),
+	})
+	p.redo = nil
 }
 
 // timelineCaptions are the workbench's output subtitles moved with the V1
@@ -355,13 +857,20 @@ func (a *NativeApp) overlayFrame(w, h int, t time.Duration) *ui.Bitmap {
 	if n == nil || a.ffmpeg == "" {
 		return nil
 	}
-	captions := a.timelineCaptions()
-	if len(n.Titles) == 0 && len(captions) == 0 {
+	var captions []subtitle.Cue
+	if !trackHidden(n.Tracks, laneCaption) {
+		captions = a.timelineCaptions()
+	}
+	var titles []sequenceTitle
+	if !trackHidden(n.Tracks, laneTitle) {
+		titles = n.Titles
+	}
+	if len(titles) == 0 && len(captions) == 0 {
 		p.closeOverlay()
 		return nil
 	}
 	style := a.currentStyle
-	script := timelineASS(n.Titles, captions, style, w, h)
+	script := timelineASS(titles, captions, style, w, h)
 	if script != p.overlayScript {
 		p.closeOverlay()
 		r, err := subtitlerender.Open(context.Background(), filepath.Dir(a.ffmpeg), styles.Document{ASS: script, Style: style})
@@ -418,55 +927,6 @@ func (a *NativeApp) sequenceMeta() string {
 	return strings.Join(parts, " · ")
 }
 
-// projectInspector is what the inspector shows with no clip chosen: the
-// timeline's format first, then what it holds.
-func (a *NativeApp) projectInspector(c *ui.Context) {
-	p := &a.production
-	n := p.node(p.sequence)
-	if n == nil {
-		return
-	}
-	inspectorBlock(c, locales.StudioFormat(), nil, func() {
-		// Five shapes do not fit one segmented row at an inspector's width,
-		// so the aspect is a select naming each shape and its frame.
-		names := strings.Split(locales.StudioAspects(), "|")
-		aspects := []option{{"", names[0]}}
-		for i, id := range sequenceAspects {
-			w, h := sequenceFrame(id, 0, 0)
-			aspects = append(aspects, option{id, fmt.Sprintf("%s  %s · %d×%d", id, names[i+1], w, h)})
-		}
-		designField(c, locales.StudioAspect(), func() ui.Element {
-			return idSelect(c, &n.Aspect, aspects).Label(locales.StudioAspect()).Disabled(a.busy).OnChange(p.invalidateSequence)
-		})
-		rates := make([]string, len(sequenceRates))
-		for i, r := range sequenceRates {
-			rates[i] = strconv.Itoa(r)
-		}
-		rate := slices.Index(sequenceRates, sequenceFPS(n.FPS))
-		inspectorChoice(c, locales.StudioFrameRate(), &rate, rates, a.busy, func() {
-			n.FPS = sequenceRates[rate]
-			p.invalidateSequence()
-		})
-	})
-	inspectorBlock(c, locales.StudioContents(), nil, func() {
-		media, titles := 0, 0
-		for _, cl := range p.clips {
-			switch {
-			case cl.Input >= 0:
-				media++
-			case isTitle(cl):
-				titles++
-			}
-		}
-		ui.Column(c).Gap(em(c, 2)).Children(func() {
-			inspectorRow(c, locales.StudioClip(), strconv.Itoa(media))
-			inspectorRow(c, locales.StudioTitles(), strconv.Itoa(titles))
-			inspectorRow(c, locales.StudioCaptionLines(), strconv.Itoa(len(a.timelineCaptions())))
-			inspectorRow(c, locales.StudioLength(), timeline.Clock(p.end()))
-		})
-	})
-}
-
 // inspectorChoice is a labelled segmented choice on one inspector row.
 func inspectorChoice(c *ui.Context, label string, value *int, options []string, disabled bool, changed func()) {
 	ui.Column(c).Gap(em(c, 6)).Children(func() {
@@ -474,43 +934,6 @@ func inspectorChoice(c *ui.Context, label string, value *int, options []string, 
 		if segmentedFill(c, value, options...).Label(label).Disabled(disabled).Changed() {
 			changed()
 		}
-	})
-}
-
-// titleInspector edits a chosen title: its text where it is read, then its
-// preset and its time.
-func (a *NativeApp) titleInspector(c *ui.Context, i int) {
-	p := &a.production
-	cl := &p.clips[i]
-	k := titleIndex(*cl)
-	if k < 0 || k >= len(p.titles) {
-		return
-	}
-	t := &p.titles[k]
-	// The inspector's header already names the clip a title.
-	inspectorBlock(c, "", nil, func() {
-		lobeTextArea(c, &t.Text).Height(em(c, 96)).Label(locales.StudioTitleText()).Placeholder(locales.StudioTitleText()).Disabled(a.busy).OnChange(func() {
-			cl.Name = t.Text
-			if strings.TrimSpace(t.Text) != "" {
-				p.commitSequence()
-			}
-		})
-		var names []option
-		for _, preset := range titlePresets {
-			names = append(names, option{preset.id, titlePresetName(preset.id)})
-		}
-		preset := titlePresets[max(0, titlePresetIndex(t.Preset))].id
-		designField(c, locales.StudioTitlePreset(), func() ui.Element {
-			return idSelect(c, &preset, names).Label(locales.StudioTitlePreset()).Disabled(a.busy).OnChange(func() {
-				t.Preset = preset
-				p.commitSequence()
-			})
-		})
-		ui.Column(c).Gap(em(c, 2)).Children(func() {
-			inspectorRow(c, locales.StudioSourceTime(), timeline.Clock(cl.Start))
-			inspectorRow(c, locales.StudioLength(), timeline.Clock(cl.Length))
-		})
-		iconButton(c, locales.StudioRemove(), "trash-2").Disabled(a.busy).OnClick(func() { p.clips = slices.Delete(p.clips, i, i+1); p.edit.Select(-1) })
 	})
 }
 
@@ -663,7 +1086,7 @@ func (a *NativeApp) captionLibrary(c *ui.Context, look studio) {
 }
 
 // lookLibrary shows each colour style on a frame of the timeline's main
-// source, so a card is what the timeline will look like.
+// source, followed by global colour adjustment sliders.
 func (a *NativeApp) lookLibrary(c *ui.Context, look studio) {
 	p := &a.production
 	n := p.node(p.sequence)
@@ -672,21 +1095,61 @@ func (a *NativeApp) lookLibrary(c *ui.Context, look studio) {
 	if m := p.cutPreview(); m != nil && len(m.images) > 0 {
 		frame, frameKey = m.images[len(m.images)/3], m.path
 	}
-	libraryGrid(c, func() {
-		for _, l := range looks {
-			chosen := n != nil && n.Look == l.id
-			card := libraryCard(c.Key("look"+l.id), look, lookName(l.id), chosen, func() {
-				if frame == nil {
-					ui.Column(c).Fill().Center().Children(func() { icon(c, "palette").TextColor(ui.RGB(160, 164, 176)) })
-					return
+	width, _ := c.Size()
+	columns := []ui.Track{ui.Fr(1)}
+	if width >= em(c, 296) {
+		columns = append(columns, ui.Fr(1))
+	}
+	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
+		ui.Column(c).Padding(em(c, 12), em(c, 12)+scrollbarLane(c), em(c, 16), em(c, 12)).Gap(em(c, 18)).Children(func() {
+			ui.Grid(c).ColumnTracks(columns...).Gap(em(c, 10)).Children(func() {
+				for _, l := range looks {
+					chosen := n != nil && n.Look == l.id
+					card := libraryCard(c.Key("look"+l.id), look, lookName(l.id), chosen, func() {
+						if frame == nil {
+							ui.Column(c).Fill().Center().Children(func() { icon(c, "palette").TextColor(ui.RGB(160, 164, 176)) })
+							return
+						}
+						ui.Image(c, p.lookThumb(frameKey, frame, l.id)).Fill().Fit(ui.Cover)
+					})
+					if card.Clicked() && n != nil && !a.busy {
+						p.pushNodeEdit(locales.StudioClipLook())
+						n.Look = l.id
+						p.invalidateSequence()
+					}
 				}
-				ui.Image(c, p.lookThumb(frameKey, frame, l.id)).Fill().Fit(ui.Cover)
 			})
-			if card.Clicked() && n != nil && !a.busy {
-				n.Look = l.id
-				p.invalidateSequence()
+			if n != nil {
+				var adj sequenceAdjust
+				if n.Adjust != nil {
+					adj = *n.Adjust
+				}
+				ui.Column(c).Gap(em(c, 10)).PaddingTop(em(c, 8)).InsetShadow(0, 1, 0, 0, look.hairline).Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
+						ui.Text(c, locales.StudioAdjustments()).FontWeight(600).Grow(1).MinWidth(0)
+						quietIconButton(c, locales.StudioReset(), "rotate-cw").Disabled(a.busy || adjustIsZero(adj)).OnClick(func() {
+							p.pushNodeEdit(locales.StudioReset())
+							n.Adjust = nil
+							p.invalidateSequence()
+						})
+					})
+					applyAdj := func(next sequenceAdjust) {
+						if adjustIsZero(next) {
+							n.Adjust = nil
+						} else {
+							cp := next
+							n.Adjust = &cp
+						}
+						p.invalidateSequence()
+					}
+					adjustSliderRow(c, locales.StudioBrightness(), &adj.Brightness, -1, 1, a.busy, func() { applyAdj(adj) })
+					adjustSliderRow(c, locales.StudioContrast(), &adj.Contrast, -1, 1, a.busy, func() { applyAdj(adj) })
+					adjustSliderRow(c, locales.StudioSaturation(), &adj.Saturation, -1, 1, a.busy, func() { applyAdj(adj) })
+					adjustSliderRow(c, locales.StudioWarmth(), &adj.Warmth, -1, 1, a.busy, func() { applyAdj(adj) })
+					adjustSliderRow(c, locales.StudioVignette(), &adj.Vignette, 0, 1, a.busy, func() { applyAdj(adj) })
+				})
 			}
-		}
+		})
 	})
 }
 
