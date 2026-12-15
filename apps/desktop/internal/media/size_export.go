@@ -65,7 +65,7 @@ func sizeExportInfo(options ComposeOptions, info Info) (Info, error) {
 		(s.Codec != "h264" && s.Codec != "h265") ||
 		(s.Audio != "copy" && s.Audio != "aac" && s.Audio != "none") ||
 		(s.Subtitles != "copy" && s.Subtitles != "none") ||
-		(s.MaxHeight != 0 && s.MaxHeight != 1080 && s.MaxHeight != 720 && s.MaxHeight != 480) {
+		!ValidResolutionCap(s.MaxHeight) {
 		return Info{}, errors.New(locales.ErrSizeOptions())
 	}
 	if _, ok := CompressPresetFor(s.Quality); !ok {
@@ -199,20 +199,36 @@ func sizeEncodeArgs(options ComposeOptions, info Info, output, passlog string, p
 		return nil, err
 	}
 	s := options.Size
-	args := []string{"-hide_banner", "-nostdin", "-v", "error", "-i", options.Source, "-map", fmt.Sprintf("0:%d", plan.mainVideo.Index)}
+	args := []string{"-hide_banner", "-nostdin", "-v", "error", "-i", options.Source}
+	if pass == 2 && options.Mode == "soft" {
+		args = append(args, "-i", "render.ass")
+	}
+	args = append(args, "-map", fmt.Sprintf("0:%d", plan.mainVideo.Index))
 	if pass == 2 {
-		for _, streams := range [][]Stream{plan.covers, plan.audio, plan.subs, plan.attachments} {
+		for _, streams := range [][]Stream{plan.covers, plan.audio} {
+			for _, stream := range streams {
+				args = append(args, "-map", fmt.Sprintf("0:%d", stream.Index))
+			}
+		}
+		if options.Mode == "soft" {
+			args = append(args, "-map", "1:s:0")
+		}
+		for _, streams := range [][]Stream{plan.subs, plan.attachments} {
 			for _, stream := range streams {
 				args = append(args, "-map", fmt.Sprintf("0:%d", stream.Index))
 			}
 		}
 		args = append(args, "-map_metadata", "0", "-map_chapters", "0")
 	}
-	filter := "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0"
-	if s.MaxHeight > 0 {
-		long := s.MaxHeight * 16 / 9
-		filter = fmt.Sprintf("scale=w='if(gte(iw,ih),min(iw,%d),min(iw,%d))':h='if(gte(iw,ih),min(ih,%d),min(ih,%d))':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos", long, s.MaxHeight, s.MaxHeight, long)
+	var filters []string
+	if sf := resolutionScaleFilter(s.MaxHeight); sf != "" {
+		filters = append(filters, sf)
 	}
+	if options.Mode == "hard" {
+		filters = append(filters, "ass=render.ass:fontsdir=fonts")
+	}
+	filters = append(filters, "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0")
+	filter := strings.Join(filters, ",")
 	encoder := "libx264"
 	if s.Codec == "h265" {
 		encoder = "libx265"
@@ -231,6 +247,19 @@ func sizeEncodeArgs(options ComposeOptions, info Info, output, passlog string, p
 				args = append(args, fmt.Sprintf("-c:a:%d", i), "aac", fmt.Sprintf("-aac_coder:a:%d", i), "fast", fmt.Sprintf("-b:a:%d", i), strconv.Itoa(sizeAudioKbps(stream))+"k")
 			}
 		}
+		if options.Mode == "soft" {
+			if plan.ext == ".mp4" {
+				args = append(args, "-c:s:0", "mov_text")
+			} else {
+				args = append(args, "-c:s:0", "ass")
+			}
+			args = append(args, "-disposition:s:0", "default", "-metadata:s:s:0", "language="+containerLanguage(options.Language))
+			for i, sub := range plan.subs {
+				if sub.Disposition.Default != 0 {
+					args = append(args, fmt.Sprintf("-disposition:s:%d", i+1), "-default")
+				}
+			}
+		}
 		if plan.ext == ".mp4" {
 			args = append(args, mp4MuxArgs()...)
 		}
@@ -238,13 +267,16 @@ func sizeEncodeArgs(options ComposeOptions, info Info, output, passlog string, p
 	return append(args, "-avoid_negative_ts", "disabled", "-progress", "pipe:1", "-nostats", "-y", output), nil
 }
 
-func encodeSizeExport(ctx context.Context, ffmpeg, probe, scratch, partial string, options ComposeOptions, info Info, durationMs int64, progress func(ComposeProgress)) (*SizeExportReport, error) {
+func encodeSizeExport(ctx context.Context, ffmpeg, probe, scratch, partial string, options ComposeOptions, info Info, durationMs, extraFixedBytes int64, progress func(ComposeProgress)) (*SizeExportReport, error) {
 	s := *options.Size
 	report := &SizeExportReport{SizeExportOptions: s}
 	progress(ComposeProgress{Stage: StageAnalyze, Fraction: -1})
 	fixed, retainedMs, videoMs, err := sizeFixedBytes(ctx, probe, options.Source, info, s)
 	if err != nil {
 		return report, err
+	}
+	if options.Mode == "soft" && extraFixedBytes > 0 {
+		fixed += extraFixedBytes + 4096
 	}
 	report.DurationMs = retainedMs
 	bitrate, err := sizeVideoBitrate(s.TargetBytes, videoMs, fixed)
@@ -292,7 +324,7 @@ func encodeSizeExport(ctx context.Context, ffmpeg, probe, scratch, partial strin
 	}
 	preset, _ := CompressPresetFor(s.Quality)
 	report.TargetXPSNR = preset.TargetXPSNR
-	report.MeasuredXPSNR, err = measureSizeQuality(ctx, ffmpeg, options.Source, partial, videoMs, progress)
+	report.MeasuredXPSNR, err = measureSizeQuality(ctx, ffmpeg, scratch, options.Source, partial, options.Mode == "hard", videoMs, progress)
 	if err != nil {
 		return report, err
 	}
@@ -302,16 +334,23 @@ func encodeSizeExport(ctx context.Context, ffmpeg, probe, scratch, partial strin
 	return report, nil
 }
 
-func measureSizeQuality(ctx context.Context, ffmpeg, source, output string, durationMs int64, progress func(ComposeProgress)) (float64, error) {
+func measureSizeQuality(ctx context.Context, ffmpeg, scratch, source, output string, burnASS bool, durationMs int64, progress func(ComposeProgress)) (float64, error) {
 	windows := sampleWindows(durationMs, false)
 	var sum float64
+	refPrefix := ""
+	if burnASS {
+		refPrefix = "ass=render.ass:fontsdir=fonts,"
+	}
 	for i, w := range windows {
 		progress(ComposeProgress{Stage: StageSizeQuality, Fraction: float64(i) / float64(len(windows))})
 		at, length := strconv.FormatFloat(w.StartSec, 'f', 3, 64), strconv.FormatFloat(w.DurationSec, 'f', 3, 64)
 		// Compare at source dimensions so downscaling cannot earn a free score.
 		// Normalize only measurement to 8-bit to match the existing XPSNR path.
-		graph := "[0:V:0]setpts=PTS-STARTPTS,format=yuv420p[d];[1:V:0]crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0,setpts=PTS-STARTPTS,format=yuv420p[r];[d][r]scale2ref=flags=bicubic[a][b];[b][a]xpsnr=ts_sync_mode=nearest"
+		graph := fmt.Sprintf("[0:V:0]setpts=PTS-STARTPTS,format=yuv420p[d];[1:V:0]%scrop=trunc(iw/2)*2:trunc(ih/2)*2:0:0,setpts=PTS-STARTPTS,format=yuv420p[r];[d][r]scale2ref=flags=bicubic[a][b];[b][a]xpsnr=ts_sync_mode=nearest", refPrefix)
 		cmd := exec.Command(ffmpeg, "-hide_banner", "-nostdin", "-v", "info", "-ss", at, "-t", length, "-i", output, "-ss", at, "-t", length, "-i", source, "-filter_complex", graph, "-an", "-sn", "-dn", "-f", "null", "-")
+		if scratch != "" {
+			cmd.Dir = scratch
+		}
 		score, found := 0.0, false
 		err := jobs.RunLines(ctx, cmd, nil, func(line string) {
 			if n, ok := parseXPSNR(line); ok {

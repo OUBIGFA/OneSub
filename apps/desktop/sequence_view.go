@@ -911,7 +911,7 @@ func (p *productionState) strip(c *ui.Context, cl timeline.Clip, w, h float32) {
 	}
 	box.Children(func() {
 		if hasFrames {
-			num := max(1, min(128, int(math.Ceil(float64(w/(h*1.1))))))
+			num := max(1, min(128, int(math.Ceil(float64(w/max(16, h*1.1))))))
 			ui.Row(c).Fill().Children(func() {
 				for k := range num {
 					at := cl.In
@@ -1074,7 +1074,101 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 	p.edit.ZoomLabel = locales.StudioZoom()
 	fitRows := min(totalLanes, 6)
 	p.edit.LaneHeight = max(em(c, 30), (height-em(c, 54)-t.Space(9))/float32(fitRows))
+	p.edit.MinLaneHeight = em(c, 28)
+	p.edit.MaxLaneHeight = em(c, 220)
+	scaleUnit := em(c, 1)
+	if scaleUnit <= 0 {
+		scaleUnit = 1
+	}
+	if n != nil {
+		if cap(p.edit.LaneHeights) < totalLanes {
+			p.edit.LaneHeights = make([]float32, totalLanes)
+		} else {
+			p.edit.LaneHeights = p.edit.LaneHeights[:totalLanes]
+		}
+		for i := range totalLanes {
+			ch := trackCustomHeight(n.Tracks, i)
+			if ch > 0 {
+				p.edit.LaneHeights[i] = float32(ch) * scaleUnit
+			} else {
+				p.edit.LaneHeights[i] = 0
+			}
+		}
+	} else {
+		p.edit.LaneHeights = nil
+	}
+	applyTrackHeight := func(lane int, baseH float64, pushUndo bool) {
+		if n == nil || lane < 0 || lane >= totalLanes {
+			return
+		}
+		if pushUndo {
+			p.pushNodeEdit(locales.StudioResetTrackHeight())
+		}
+		ensureTrackStatesN(&n.Tracks, totalLanes)
+		if baseH <= 0 {
+			n.Tracks[lane].Height = 0
+		} else {
+			n.Tracks[lane].Height = math.Round(clampF(baseH, 28, 220))
+		}
+	}
+	p.edit.OnLaneResize = func(lane int, heightDIP float32, done bool) {
+		if a.busy || n == nil || lane < 0 || lane >= totalLanes {
+			return
+		}
+		if !p.trackResizePushed {
+			p.pushNodeEdit(locales.StudioResetTrackHeight())
+			p.trackResizePushed = true
+		}
+		baseH := float64(0)
+		if heightDIP > 0 {
+			baseH = float64(heightDIP / scaleUnit)
+		}
+		applyTrackHeight(lane, baseH, false)
+		if done {
+			p.trackResizePushed = false
+		}
+	}
+	p.edit.OnTrackHeader = func(c *ui.Context, lane int, el ui.Element) {
+		if n == nil || lane < 0 || lane >= totalLanes {
+			return
+		}
+		chosen := lobeOverlay.ContextMenu(c, el, lobeOverlay.DropdownMenuProps{
+			ItemsFunc: func() []lobeOverlay.MenuItem {
+				hasCustom := trackCustomHeight(n.Tracks, lane) > 0
+				anyCustom := false
+				for k := range totalLanes {
+					if trackCustomHeight(n.Tracks, k) > 0 {
+						anyCustom = true
+						break
+					}
+				}
+				return []lobeOverlay.MenuItem{
+					{Key: "compact", Label: locales.StudioTrackHeightCompact(), Disabled: a.busy},
+					{Key: "standard", Label: locales.StudioTrackHeightStandard(), Disabled: a.busy},
+					{Key: "tall", Label: locales.StudioTrackHeightTall(), Disabled: a.busy},
+					{Divider: true},
+					{Key: "reset", Label: locales.StudioResetTrackHeight(), Disabled: a.busy || !hasCustom},
+					{Key: "reset-all", Label: locales.StudioResetAllTrackHeights(), Disabled: a.busy || !anyCustom},
+				}
+			},
+		})
+		switch chosen {
+		case "compact":
+			applyTrackHeight(lane, 32, true)
+		case "standard", "reset":
+			applyTrackHeight(lane, 0, true)
+		case "tall":
+			applyTrackHeight(lane, 96, true)
+		case "reset-all":
+			p.pushNodeEdit(locales.StudioResetAllTrackHeights())
+			ensureTrackStatesN(&n.Tracks, totalLanes)
+			for k := range totalLanes {
+				n.Tracks[k].Height = 0
+			}
+		}
+	}
 	p.edit.TrackHeaderWidth = trackHeaderWidth(c)
+	p.edit.FormatPlayhead = func(d time.Duration) string { return stamp(d.Seconds()) }
 	p.edit.ResolveOverlap = insertTimelineClip
 	p.edit.TargetTrack = func(from, to int) int {
 		switch {
@@ -1155,8 +1249,11 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		}
 		p.edit.Markers = markers
 		p.edit.OnMarkerClick = func(k int) {
-			if k >= 0 && k < len(n.Markers) && p.program != nil {
-				a.seekProgram(time.Duration(n.Markers[k].At) * time.Millisecond)
+			if k >= 0 && k < len(n.Markers) {
+				a.showTimelineProgram()
+				if p.program != nil {
+					a.seekProgram(time.Duration(n.Markers[k].At) * time.Millisecond)
+				}
 			}
 		}
 	} else {
@@ -1361,6 +1458,24 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		}
 	}
 	program := p.program
+	maxPlayhead := p.activeSequenceDuration()
+	if program != nil {
+		maxPlayhead = program.Duration()
+	}
+	if p.edit.RangeOut > p.edit.RangeIn {
+		maxPlayhead = max(maxPlayhead, p.edit.RangeOut)
+	}
+	for _, mk := range p.edit.Markers {
+		maxPlayhead = max(maxPlayhead, mk.At)
+	}
+	p.edit.MaxPlayhead = maxPlayhead
+	p.edit.ClampPlayhead = true
+	p.edit.OnScrub = func(at time.Duration) {
+		a.showTimelineProgram()
+		if program != nil {
+			program.Seek(at)
+		}
+	}
 	canCut := p.cutShape() && p.cutSource() != nil
 	p.edit.Tools = func(c *ui.Context) {
 		i, ok := p.edit.Chosen()
@@ -1462,24 +1577,26 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 			OnClick(func() { p.edit.Fit(p.edit.Viewport, p.end()) })
 		ui.Box(c).Width(1).Height(em(c, 14)).Background(look.hairline).Margin(0, em(c, 2))
 	}
-	if program != nil && program.Playing() {
-		p.playhead = program.Position()
-		p.edit.Reveal(p.playhead)
-	}
 	for i := range p.clips {
 		if cl := &p.clips[i]; isTitle(*cl) && titleIndex(*cl) < len(p.titles) {
 			cl.Name = p.titles[titleIndex(*cl)].Text
 		}
 	}
 	before := p.playhead
+	chosenBefore, hadChosenBefore := p.edit.Chosen()
 	// The caption lane is rebuilt from the workbench's subtitles each frame
 	// and follows the edit; only media and titles belong to the timeline.
 	// Tools and gestures must mutate the same slice, including when a split
 	// reallocates it or undo replaces it during timeline.View.
 	p.clips = append(p.clips, a.captionClips(a.timelineCaptions())...)
+	var tlEl ui.Element
 	pane := ui.Themed(c, &t).Fill().Background(look.panel).Children(func() {
-		timeline.View(c, &p.edit, labels, &p.clips, &p.playhead).WidthPercent(100)
+		tlEl = timeline.View(c, &p.edit, labels, &p.clips, &p.playhead).WidthPercent(100)
 	})
+	chosenAfter, hadChosenAfter := p.edit.Chosen()
+	if (hadChosenAfter && (!hadChosenBefore || chosenAfter != chosenBefore)) || tlEl.Changed() {
+		a.showTimelineProgram()
+	}
 	px, py, over := pane.PointerPosition()
 	p.timelineHovered = over || pane.Hovered()
 	p.clips = slices.DeleteFunc(p.clips, isCaption)
@@ -1523,7 +1640,6 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 			tracks := placeTracks(m, target)
 			topY := p.edit.TopOffset()
 			scrollY := p.edit.ScrollY()
-			laneH := p.edit.LaneHeight
 			accent := c.Theme().Accent.Alpha(0.16)
 			pane.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 				for _, tr := range tracks {
@@ -1531,19 +1647,22 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 					if lane < laneMedia {
 						continue
 					}
-					ly := r.Y + topY + float32(lane)*laneH - scrollY
-					if ly+laneH < r.Y+topY || ly > r.Y+r.H {
+					lh := p.edit.TrackHeight(lane)
+					ly := r.Y + topY + p.edit.LaneTop(lane) - scrollY
+					if ly+lh < r.Y+topY || ly > r.Y+r.H {
 						continue
 					}
-					pt.Fill(ui.Rect{X: r.X, Y: ly, W: r.W, H: laneH}, accent, 0)
+					pt.Fill(ui.Rect{X: r.X, Y: ly, W: r.W, H: lh}, accent, 0)
 				}
 			})
 		}
 	}
 	p.edit.Tools, p.edit.RightTools = nil, nil
 	p.edit.OnClipContext, p.edit.OnRulerContext, p.edit.OnRazorSplit = nil, nil, nil
+	p.edit.OnLaneResize, p.edit.OnTrackHeader, p.edit.OnScrub = nil, nil, nil
 	p.commitSequence()
 	if before != p.playhead && program != nil {
+		a.showTimelineProgram()
 		program.Seek(p.playhead)
 	}
 	a.syncProgram()

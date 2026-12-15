@@ -1933,5 +1933,13 @@
   "studioPrevKeyframe": "Previous keyframe",
   "studioNextKeyframe": "Next keyframe",
   "studioPrevMarker": "Previous marker",
-  "studioNextMarker": "Next marker"
+  "studioNextMarker": "Next marker",
+  "studioResetTrackHeight": "Reset track height",
+  "studioResetAllTrackHeights": "Reset all track heights",
+  "studioTrackHeightCompact": "Compact height",
+  "studioTrackHeightStandard": "Standard height",
+  "studioTrackHeightTall": "Expanded height",
+  "composeVideoOnly": "Video only (no subtitles)",
+  "composeExportRangeOnly": "Export In–Out range only",
+  "composeRangeAll": "Full timeline"
 }

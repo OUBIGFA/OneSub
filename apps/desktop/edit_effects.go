@@ -33,12 +33,13 @@ type sequenceMarker struct {
 	Color string `json:"color,omitempty" jsonschema:"accent, amber, green, red or violet"`
 }
 
-// sequenceTrackState records per-lane visibility, mute and lock switches.
+// sequenceTrackState records per-lane visibility, mute, lock and custom height.
 type sequenceTrackState struct {
-	Hidden bool `json:"hidden,omitempty"`
-	Muted  bool `json:"muted,omitempty"`
-	Solo   bool `json:"solo,omitempty"`
-	Locked bool `json:"locked,omitempty"`
+	Hidden bool    `json:"hidden,omitempty"`
+	Muted  bool    `json:"muted,omitempty"`
+	Solo   bool    `json:"solo,omitempty"`
+	Locked bool    `json:"locked,omitempty"`
+	Height float64 `json:"height,omitempty"`
 }
 
 var (
@@ -1167,6 +1168,13 @@ func trackMuted(tracks []sequenceTrackState, lane int) bool {
 
 func trackLocked(tracks []sequenceTrackState, lane int) bool {
 	return lane >= 0 && lane < len(tracks) && tracks[lane].Locked
+}
+
+func trackCustomHeight(tracks []sequenceTrackState, lane int) float64 {
+	if lane >= 0 && lane < len(tracks) && tracks[lane].Height > 0 {
+		return tracks[lane].Height
+	}
+	return 0
 }
 
 func ensureTrackStates(tracks *[]sequenceTrackState) {

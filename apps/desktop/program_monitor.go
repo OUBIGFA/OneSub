@@ -533,8 +533,8 @@ type programMonitor struct {
 	started          time.Time
 }
 
-func newProgramMonitor(ff string, clips []programClip, w, h int, fps frameRate, wake func()) *programMonitor {
-	m := &programMonitor{fps: fps, clips: clips, w: w, h: h, ff: ff, wake: wake, free: make(chan *image.RGBA, 8), volume: 1}
+func newProgramMonitor(ff string, clips []programClip, w, h int, fps frameRate, minLength time.Duration, wake func()) *programMonitor {
+	m := &programMonitor{fps: fps, clips: clips, w: w, h: h, length: max(0, minLength), ff: ff, wake: wake, free: make(chan *image.RGBA, 8), volume: 1}
 	for _, c := range clips {
 		m.length = max(m.length, c.end())
 	}
@@ -691,6 +691,10 @@ func (m *programMonitor) Close() {
 	m.audio.Close()
 }
 
-func (m *programMonitor) same(clips []programClip, w, h int, look string, adj sequenceAdjust, fps frameRate) bool {
-	return m.fps == fps && m.w == w && m.h == h && m.look == look && m.adjust == adj && slices.EqualFunc(m.clips, clips, programClipEqual)
+func (m *programMonitor) same(clips []programClip, w, h int, look string, adj sequenceAdjust, fps frameRate, minLength time.Duration) bool {
+	wantLen := max(0, minLength)
+	for _, c := range clips {
+		wantLen = max(wantLen, c.end())
+	}
+	return m.fps == fps && m.w == w && m.h == h && m.length == wantLen && m.look == look && m.adjust == adj && slices.EqualFunc(m.clips, clips, programClipEqual)
 }

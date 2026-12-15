@@ -16,6 +16,8 @@ type nativePlayer struct {
 	audio       *audio.Player
 	decoder     *media.PCMDecoder
 	codedAspect float64 // available before the first native texture arrives
+	pausedAt    time.Duration
+	hasPausedAt bool
 }
 
 func openNativePlayer(path, ffmpeg string, info media.Info) (*nativePlayer, error) {
@@ -25,7 +27,8 @@ func openNativePlayer(path, ffmpeg string, info media.Info) (*nativePlayer, erro
 			return nil, err
 		}
 		v.Pause()
-		p := &nativePlayer{video: v}
+		v.Seek(0)
+		p := &nativePlayer{video: v, pausedAt: 0, hasPausedAt: true}
 		for _, stream := range info.Streams {
 			if stream.CodecType == "video" && stream.Disposition.AttachedPic == 0 && stream.Width > 0 && stream.Height > 0 {
 				p.codedAspect = float64(stream.Width) / float64(stream.Height)
@@ -40,6 +43,7 @@ func openNativePlayer(path, ffmpeg string, info media.Info) (*nativePlayer, erro
 
 func (p *nativePlayer) Play() {
 	if p.video != nil {
+		p.hasPausedAt = false
 		p.video.Play()
 	} else if p.audio != nil {
 		p.audio.Play()
@@ -47,7 +51,12 @@ func (p *nativePlayer) Play() {
 }
 func (p *nativePlayer) Pause() {
 	if p.video != nil {
+		wasPlaying := p.video.Playing()
 		p.video.Pause()
+		if wasPlaying {
+			p.pausedAt = p.video.Position()
+			p.hasPausedAt = true
+		}
 	} else if p.audio != nil {
 		p.audio.Pause()
 	}
@@ -59,7 +68,20 @@ func (p *nativePlayer) Playing() bool {
 	return p.audio != nil && p.audio.Playing()
 }
 func (p *nativePlayer) Seek(position time.Duration) {
+	position = max(0, position)
+	if d := p.Duration(); d > 0 && position > d {
+		position = d
+	}
 	if p.video != nil {
+		if !p.video.Playing() {
+			if p.hasPausedAt && p.video.Ready() && (position-p.pausedAt).Abs() < 500*time.Microsecond {
+				return
+			}
+			p.pausedAt = position
+			p.hasPausedAt = true
+		} else {
+			p.hasPausedAt = false
+		}
 		p.video.Seek(position)
 	} else if p.audio != nil {
 		p.audio.Seek(position)
@@ -67,6 +89,12 @@ func (p *nativePlayer) Seek(position time.Duration) {
 }
 func (p *nativePlayer) Position() time.Duration {
 	if p.video != nil {
+		if !p.video.Playing() && p.hasPausedAt {
+			if d := p.video.Duration(); d > 0 && p.pausedAt > d {
+				return d
+			}
+			return p.pausedAt
+		}
 		return p.video.Position()
 	}
 	if p.audio != nil {

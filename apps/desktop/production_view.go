@@ -80,6 +80,8 @@ type productionState struct {
 	monitorPlayer          *nativePlayer
 	monitorID, monitorPath string
 	program                *programMonitor
+	programPlaying         bool
+	trackResizePushed      bool
 	monitorMode            int
 	programRev             int
 	resultInfo             map[string]media.Info

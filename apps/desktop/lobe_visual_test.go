@@ -26,8 +26,8 @@ func TestLobeVisualAudit(t *testing.T) {
 		inLocale(t, language, func() {
 			pages := []string{
 				"workbench", "translate", "translate-split", "queue", "style-appearance", "style-layout",
-				"studio-cut", "studio-cut-clip", "studio-cut-list", "studio-cut-zoomout", "studio-cut-split", "studio-cut-titles", "studio-cut-styles", "studio-cut-captions", "studio-cut-audio", "studio-voice", "studio-voice-media", "studio-nodes", "studio-deliver",
-				"command-palette", "size-export",
+				"studio-cut", "studio-cut-track-heights", "studio-cut-clip", "studio-cut-list", "studio-cut-zoomout", "studio-cut-split", "studio-cut-titles", "studio-cut-styles", "studio-cut-captions", "studio-cut-audio", "studio-voice", "studio-voice-media", "studio-nodes", "studio-deliver",
+				"command-palette", "size-export", "edit-export", "deliver-export",
 				"settings-0", "settings-1", "settings-2", "settings-3", "settings-4", "settings-5", "settings-6", "settings-7", "settings-8",
 				"provider-connection", "compress", "audio", "compose", "export", "insert", "candidates", "model", "speakers", "find-replace", "review", "retranslation",
 			}
@@ -55,6 +55,17 @@ func TestLobeVisualAudit(t *testing.T) {
 					case "studio-cut", "studio-cut-clip", "studio-cut-list", "studio-cut-zoomout", "studio-cut-split", "studio-cut-titles", "studio-cut-styles", "studio-cut-captions", "studio-cut-audio", "studio-voice-media":
 						morningWalk(a)
 						studioMediaFixture(t, a, page)
+					case "studio-cut-track-heights":
+						morningWalk(a)
+						studioMediaFixture(t, a, "studio-cut")
+						if seq := a.production.node(a.production.sequence); seq != nil {
+							for len(seq.Tracks) < 6 {
+								seq.Tracks = append(seq.Tracks, sequenceTrackState{})
+							}
+							seq.Tracks[2].Height = 64
+							seq.Tracks[3].Height = 92
+							seq.Tracks[5].Height = 28
+						}
 					case "studio-nodes":
 						a.studioPage = 3
 						a.initProduction()
@@ -64,7 +75,19 @@ func TestLobeVisualAudit(t *testing.T) {
 					case "command-palette":
 						a.openCommandPalette()
 					case "size-export":
-						a.sizeExportOpen = true
+						a.composeOpen = true
+						a.settings.ComposeBySize = true
+					case "edit-export":
+						morningWalk(a)
+						studioMediaFixture(t, a, "studio-cut")
+						a.composeScope = composeScopeEdit
+						a.composeOpen = true
+					case "deliver-export":
+						morningWalk(a)
+						studioMediaFixture(t, a, "studio-cut")
+						a.studioPage = 4
+						a.composeScope = composeScopeDeliver
+						a.composeOpen = true
 					case "speakers":
 						a.speakers.open = true
 					case "find-replace":

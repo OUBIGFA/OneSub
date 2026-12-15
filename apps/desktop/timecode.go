@@ -95,6 +95,8 @@ func parseSeekInput(raw string, duration float64) (float64, bool) {
 type inlineSeekState struct {
 	editing  bool
 	draft    string
+	initial  string
+	dirty    bool
 	justOpen bool
 	wasFocus bool
 }
@@ -124,6 +126,9 @@ func editableTimecode(c *ui.Context, key string, seconds, duration float64, font
 				in.Focus()
 				st.justOpen = false
 			}
+			if in.Changed() {
+				st.dirty = true
+			}
 			cancel := false
 			in.OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEscape {
@@ -133,16 +138,21 @@ func editableTimecode(c *ui.Context, key string, seconds, duration float64, font
 				return false
 			})
 			commit := func() {
-				if target, ok := parseSeekInput(st.draft, duration); ok && onSeek != nil {
-					onSeek(target)
+				trimmed := strings.TrimSpace(st.draft)
+				if st.dirty && trimmed != st.initial {
+					if target, ok := parseSeekInput(trimmed, duration); ok && onSeek != nil && math.Abs(target-seconds) >= 0.0005 {
+						onSeek(target)
+					}
 				}
 				st.editing = false
 				st.wasFocus = false
+				st.dirty = false
 			}
 			switch {
 			case cancel:
 				st.editing = false
 				st.wasFocus = false
+				st.dirty = false
 			case in.Submitted():
 				commit()
 			case st.wasFocus && !in.Focused():
@@ -163,6 +173,8 @@ func editableTimecode(c *ui.Context, key string, seconds, duration float64, font
 			if btn.DoubleClicked() {
 				st.editing = true
 				st.draft = display
+				st.initial = display
+				st.dirty = false
 				st.justOpen = true
 				st.wasFocus = false
 			}

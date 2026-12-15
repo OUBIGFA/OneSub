@@ -113,6 +113,9 @@ type Settings struct {
 	ComposeQuality         string                 `json:"composeQuality"`
 	ComposeH264Quality     string                 `json:"composeH264Quality"`
 	ComposeEncoder         string                 `json:"composeEncoder"`
+	ComposeResolution      string                 `json:"composeResolution,omitempty"`
+	ComposeBySize          bool                   `json:"composeBySize,omitempty"`
+	ComposeRangeOnly       bool                   `json:"composeRangeOnly,omitempty"`
 	CompressionFormat      string                 `json:"compressionFormat"`
 	CompressionQuality     string                 `json:"compressionQuality"`
 	CompressionH264Quality string                 `json:"compressionH264Quality"`
@@ -226,6 +229,7 @@ func Default() Settings {
 		ComposeQuality:         videoencoding.QualityNearLossless,
 		ComposeH264Quality:     videoencoding.QualityCRF20,
 		ComposeEncoder:         videoencoding.EncoderCPU,
+		ComposeResolution:      "original",
 		CompressionFormat:      "mp4",
 		CompressionQuality:     videoencoding.QualityNearLossless,
 		CompressionH264Quality: videoencoding.QualityCRF23,
@@ -325,6 +329,12 @@ func Load(path string) (Settings, error) {
 		if !videoencoding.ValidQuality(videoencoding.EncoderCPUH264, *quality) {
 			*quality = fallback
 		}
+	}
+	if !ValidResolutionChoice(s.ComposeResolution) {
+		s.ComposeResolution = "original"
+	}
+	if !ValidResolutionChoice(s.SizeExport.Resolution) {
+		s.SizeExport.Resolution = "original"
 	}
 	if s.ModelPaths == nil {
 		s.ModelPaths = map[string]string{}

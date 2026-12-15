@@ -88,6 +88,8 @@ if ($CoreOnly) {
                 'SubtitleSelectionReachesRightEdge', 'TranslationSelectionKeepsEveryColumnReadable',
                 'RetranslationSelectionKeepsSecondaryTextReadable',
                 'DesignAlignment', 'InterfaceTextContrast', 'ViewsDoNotLayOutFromEarlierFrames', 'SizeExportForm', 'SizeExportEntryAndTextScaling',
+                'EditableTimecodeDoubleClickBlurNeverDriftsTime', 'TimelineTrackResizeAndStyleCardCenterAlignment',
+                'MonitorAndTimelineTimecodesStayIdentical', 'UnifiedComposePipelineExportsEditAndDeliverBySpecAndSize',
                 'ElapsedTimeUsesReadableUnits', 'TaskTimingExcludesPausedAndFinishedWait',
                 'FinishTaskFreezesPreviousModuleBeforeStartingNext',
                 'TaskFailuresKeepReasonInStatusBar', 'SuccessfulRetryClearsOnlyItsError', 'WorkspaceTabsAndWindowTitle',

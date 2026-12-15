@@ -1006,7 +1006,7 @@ func (a *NativeApp) sequenceMeta() string {
 	if w > 0 && h > 0 {
 		parts = append(parts, fmt.Sprintf("%d×%d", w, h))
 	}
-	parts = append(parts, fmt.Sprintf("%d fps", sequenceFPS(n.FPS)), timeline.Clock(p.end()))
+	parts = append(parts, fmt.Sprintf("%d fps", sequenceFPS(n.FPS)), stamp(p.activeSequenceDuration().Seconds()))
 	return strings.Join(parts, " · ")
 }
 
@@ -1063,7 +1063,7 @@ func libraryGrid(c *ui.Context, panelW float32, body func()) {
 // of a chosen card is inset from its neighbours by the grid's gap.
 func libraryCard(c *ui.Context, look studio, name string, chosen bool, face func()) ui.Element {
 	t := c.Theme()
-	card := ui.Column(c).Gap(em(c, 6)).Padding(em(c, 4)).Radius(em(c, 8)).MinWidth(0).Role(ui.RoleButton).Label(name).Focusable().Cursor(ui.CursorPointer)
+	card := ui.Column(c).Gap(em(c, 6)).Padding(em(c, 4)).Radius(em(c, 8)).MinWidth(0).AlignItems(ui.Center).Role(ui.RoleButton).Label(name).Focusable().Cursor(ui.CursorPointer)
 	switch {
 	case chosen:
 		ring := ui.Hex("#FFFFFF")
@@ -1077,8 +1077,8 @@ func libraryCard(c *ui.Context, look studio, name string, chosen bool, face func
 		card.Border(2, ui.Transparent)
 	}
 	card.Children(func() {
-		ui.Box(c).FillWidth().AspectRatio(16.0 / 9).Radius(em(c, 6)).Clip().Background(ui.RGB(0, 0, 0)).Children(face)
-		elidedText(c, name).FontSize(em(c, captionSize)).MinWidth(0).Tooltip(name)
+		ui.Box(c).FillWidth().AspectRatio(16.0 / 9).Radius(em(c, 6)).Clip().Background(ui.RGB(0, 0, 0)).Center().Children(face)
+		elidedText(c, name).FillWidth().TextAlign(ui.Center).FontSize(em(c, captionSize)).MinWidth(0)
 	})
 	return card
 }

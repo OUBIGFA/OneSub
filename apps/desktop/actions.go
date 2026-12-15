@@ -126,11 +126,44 @@ func (a *NativeApp) translate() {
 	a.startTranslation()
 }
 func (a *NativeApp) compose() {
-	if a.snapshot == nil {
+	if a.snapshot == nil || a.snapshot.Manifest.MediaPath == "" {
 		return
 	}
 	if !a.commitEdit(true) {
 		return
 	}
+	a.composeScope = composeScopeWorkbench
+	a.composeOpen = true
+}
+
+func (a *NativeApp) openEditExport() {
+	if a.busy || !a.commitEdit(true) {
+		return
+	}
+	a.initProduction()
+	a.composeScope = composeScopeEdit
+	a.composeOpen = true
+}
+
+func (a *NativeApp) deliverHasVideoTarget() bool {
+	p := &a.production
+	for _, id := range p.graph.Targets {
+		if n := p.node(id); n != nil && isVideoOutputNodeKind(n.Kind) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *NativeApp) openDeliverExport() {
+	if a.busy || !a.commitEdit(true) {
+		return
+	}
+	a.initProduction()
+	if !a.deliverHasVideoTarget() {
+		a.executeProduction(true)
+		return
+	}
+	a.composeScope = composeScopeDeliver
 	a.composeOpen = true
 }

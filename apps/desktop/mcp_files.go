@@ -466,6 +466,9 @@ type composeVideoIn struct {
 	Encoder         string `json:"encoder,omitempty" jsonschema:"hard mode only: cpu (SVT-AV1, default), cpu-h264 (fixed CRF H.264) or gpu (hardware acceleration)"`
 	Language        string `json:"language,omitempty" jsonschema:"subtitle language ID; omitted means und (undetermined)"`
 	Sample          bool   `json:"sample,omitempty" jsonschema:"true creates a five-second sample before a full export"`
+	maxHeight       int
+	size            *media.SizeExportOptions
+	onProgress      func(media.ComposeProgress)
 }
 type composeVideoOut struct {
 	VideoPath string              `json:"video_path"`
@@ -529,7 +532,20 @@ func (s mcpServer) composeVideo(ctx context.Context, req *mcp.CallToolRequest, i
 		return nil, composeVideoOut{}, err
 	}
 	events := 0
-	report, err := media.Compose(ctx, s.tools.ffmpeg, s.probePath(), s.tools.worker.Scratch, media.ComposeOptions{Source: in.MediaPath, Destination: in.OutputPath, Mode: in.Mode, Quality: in.Quality, Encoder: in.Encoder, Language: in.Language, Sample: in.Sample}, styled, func(p media.ComposeProgress) {
+	report, err := media.Compose(ctx, s.tools.ffmpeg, s.probePath(), s.tools.worker.Scratch, media.ComposeOptions{
+		Source:      in.MediaPath,
+		Destination: in.OutputPath,
+		Mode:        in.Mode,
+		Quality:     in.Quality,
+		Encoder:     in.Encoder,
+		MaxHeight:   in.maxHeight,
+		Size:        in.size,
+		Language:    in.Language,
+		Sample:      in.Sample,
+	}, styled, func(p media.ComposeProgress) {
+		if in.onProgress != nil {
+			in.onProgress(p)
+		}
 		events++
 		progress(ctx, req, float64(events), 0, composeStageLabel(p.Stage))
 	})

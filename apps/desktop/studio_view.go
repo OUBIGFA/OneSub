@@ -87,19 +87,27 @@ func (a *NativeApp) productionAction(c *ui.Context) {
 			check.Disabled(a.busy).OnClick(func() { a.executeProduction(false) })
 		}
 		run, glyph := locales.StudioRun(), "play"
+		action := func() { a.executeProduction(true) }
 		switch a.studioPage {
 		case 1:
 			run, glyph = locales.StudioGenerate(), "clapperboard"
+			action = a.openEditExport
 		case 2:
 			run, glyph = kindLabel(p.node(p.voiceNode).Kind), "audio-lines"
 		case 4:
 			run, glyph = locales.StudioExportTargets(), "file-down"
+			action = a.openDeliverExport
 		}
-		stylePrimaryDisabled(c, primaryPillButton(c, run, glyph), a.busy).OnClick(func() { a.executeProduction(true) })
+		disabled := a.busy
+		if (a.studioPage == 1 || a.studioPage == 4) && a.composeRunning && a.composeInBackground && !a.compressRunning && !a.audioExtractRunning {
+			run, disabled, action = locales.ComposeShowProgress(), false, a.showComposeProgress
+		}
+		stylePrimaryDisabled(c, primaryPillButton(c, run, glyph), disabled).OnClick(action)
 	})
 }
 
 func (a *NativeApp) productionView(c *ui.Context, look studio) {
+	a.syncProgramPlayhead()
 	p := &a.production
 	w, h := c.Size()
 	outer := float32(0)
@@ -510,7 +518,11 @@ func (a *NativeApp) deliveryInspector(c *ui.Context) {
 	})
 	inspectorStep(c, 3, locales.StudioPlan(), func() { a.planView(c) })
 	inspectorStep(c, 4, locales.StudioStepExport(), func() {
-		stylePrimaryDisabled(c, primaryIconButton(c, locales.StudioExportTargets(), "file-down").FillWidth().MinHeight(em(c, 36)), a.busy).OnClick(func() { a.executeProduction(true) })
+		if a.composeRunning && a.composeInBackground && !a.compressRunning && !a.audioExtractRunning {
+			primaryIconButton(c, locales.ComposeShowProgress(), "file-down").FillWidth().MinHeight(em(c, 36)).OnClick(a.showComposeProgress)
+			return
+		}
+		stylePrimaryDisabled(c, primaryIconButton(c, locales.StudioExportTargets(), "file-down").FillWidth().MinHeight(em(c, 36)), a.busy).OnClick(a.openDeliverExport)
 	})
 	if len(p.files) > 0 {
 		inspectorBlock(c, locales.StudioResults(), nil, func() {

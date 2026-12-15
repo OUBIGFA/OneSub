@@ -145,6 +145,78 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 	return clips, w, h
 }
 
+// activeSequenceDuration returns the active timeline end across enabled media
+// clips and visible titles so monitor duration, ruler clamp and export match.
+func (p *productionState) activeSequenceDuration() time.Duration {
+	var end time.Duration
+	n := p.node(p.sequence)
+	var tracks []sequenceTrackState
+	if n != nil {
+		tracks = n.Tracks
+	}
+	hideTitles := trackHidden(tracks, laneTitle)
+	for _, c := range p.clips {
+		if c.Disabled || isCaption(c) {
+			continue
+		}
+		if isTitle(c) && hideTitles {
+			continue
+		}
+		end = max(end, c.End())
+	}
+	if end == 0 && n != nil {
+		for _, c := range n.Clips {
+			if !c.Disabled {
+				end = max(end, time.Duration(c.Start+c.Length)*time.Millisecond)
+			}
+		}
+		if !hideTitles {
+			for _, t := range n.Titles {
+				end = max(end, time.Duration(t.Start+t.Length)*time.Millisecond)
+			}
+		}
+	}
+	return end
+}
+
+// syncProgramPlayhead samples the program monitor clock once per UI frame
+// (including the frame where playback stops or hits rangeOut) so monitor
+// timecode and timeline playhead always display the exact same timestamp.
+func (a *NativeApp) syncProgramPlayhead() {
+	p := &a.production
+	program := p.program
+	if program == nil {
+		p.programPlaying = false
+		return
+	}
+	playing := program.Playing()
+	if playing || p.programPlaying {
+		p.playhead = program.Position()
+		if playing {
+			p.edit.Reveal(p.playhead)
+		}
+	}
+	if dur := program.Duration(); p.playhead > dur {
+		p.playhead = dur
+	}
+	if p.playhead < 0 {
+		p.playhead = 0
+	}
+	p.programPlaying = playing
+}
+
+// showTimelineProgram switches a single monitor from Source view back to
+// Timeline view whenever the user directly scrubs or edits the timeline.
+func (a *NativeApp) showTimelineProgram() {
+	p := &a.production
+	if p.program == nil || p.splitMonitor || p.monitorMode == 0 {
+		return
+	}
+	p.monitorMode = 0
+	p.closeMonitor()
+	a.pausePlayback()
+}
+
 // syncProgram rebuilds the monitor whenever the edit changes, keeping the
 // playhead and whether it played. A drag in progress is not an edit yet.
 func (a *NativeApp) syncProgram() {
@@ -155,6 +227,10 @@ func (a *NativeApp) syncProgram() {
 	clips, w, h := p.programInput(a.settings.ProgramPreview)
 	if len(clips) == 0 {
 		p.closeProgram()
+		p.programPlaying = false
+		if p.activeSequenceDuration() == 0 {
+			p.playhead = 0
+		}
 		return
 	}
 	look := ""
@@ -170,9 +246,13 @@ func (a *NativeApp) syncProgram() {
 		rangeOut = time.Duration(n.RangeOut) * time.Millisecond
 		fps = frameRate(sequenceFPS(n.FPS))
 	}
-	if p.program != nil && p.program.same(clips, w, h, look, seqAdj, fps) {
+	minLen := p.activeSequenceDuration()
+	if p.program != nil && p.program.same(clips, w, h, look, seqAdj, fps, minLen) {
 		p.program.SetVolume(a.audibleVolume()/100, a.settings.Muted)
 		p.program.SetLoop(p.programLoop, rangeIn, rangeOut)
+		if dur := p.program.Duration(); p.playhead > dur {
+			p.playhead = dur
+		}
 		return
 	}
 	wake := func() {}
@@ -180,7 +260,7 @@ func (a *NativeApp) syncProgram() {
 		wake = a.win.Invalidate
 	}
 	old, playing := p.program, false
-	p.program = newProgramMonitor(a.ffmpeg, clips, w, h, fps, wake)
+	p.program = newProgramMonitor(a.ffmpeg, clips, w, h, fps, minLen, wake)
 	p.program.look = look
 	p.program.adjust = seqAdj
 	p.program.SetLoop(p.programLoop, rangeIn, rangeOut)
@@ -192,10 +272,12 @@ func (a *NativeApp) syncProgram() {
 	}
 	p.programRev++
 	p.program.SetVolume(a.audibleVolume()/100, a.settings.Muted)
+	p.playhead = max(0, min(p.playhead, p.program.Duration()))
 	p.program.Seek(p.playhead)
 	if playing {
 		p.program.Play()
 	}
+	p.programPlaying = p.program.Playing()
 	wake()
 }
 
@@ -369,6 +451,10 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 				}
 			}
 		})
+		if a.composeRunning && !a.composeInBackground {
+			a.composeProgressView(c)
+			return
+		}
 		switch {
 		case split:
 			// Source and timeline side by side, as an editor's two viewers:
@@ -547,7 +633,12 @@ func (a *NativeApp) openSourceMonitor() {
 func (a *NativeApp) programSurface(c *ui.Context, width float32, program *programMonitor) {
 	p := &a.production
 	bitmap := program.Present(c)
-	overlay := a.overlayFrame(program.w, program.h, program.Position())
+	if program.Playing() || p.programPlaying {
+		p.playhead = program.Position()
+		p.programPlaying = program.Playing()
+	}
+	pos := max(0, min(p.playhead, program.Duration()))
+	overlay := a.overlayFrame(program.w, program.h, pos)
 	aspect := ""
 	if n := p.node(p.sequence); n != nil {
 		aspect = n.Aspect
@@ -567,7 +658,7 @@ func (a *NativeApp) programSurface(c *ui.Context, width float32, program *progra
 	if surface.Clicked() {
 		a.toggleProgram()
 	}
-	a.monitorTransport(c, width, program.Playing(), program.Position(), program.Duration(), program.fps, false, true, a.toggleProgram, a.seekProgram)
+	a.monitorTransport(c, width, program.Playing(), pos, program.Duration(), program.fps, false, true, a.toggleProgram, a.seekProgram)
 }
 
 // drawSafeZones draws non-exported composition guides fitted to the actual

@@ -123,7 +123,7 @@ Selection requests send only the selected source cues. Standard translation send
 3. Edit and review cues in the subtitle list and editor panel.
 4. Click "Export subtitles", or click "Export video".
 
-Subtitles only: drop a subtitle file to edit and translate. Media only: click "Media tools" to compress video or extract audio. To limit the output file size, click "Export to size".
+Subtitles only: drop a subtitle file to edit and translate. Media only: click "Media tools" to compress video or extract audio. To limit the output file size, enable "Export to size" inside "Export video" (or "Export selected" in Deliver).
 
 ### Use Cohere Transcribe 2.0
 

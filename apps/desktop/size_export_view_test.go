@@ -9,20 +9,30 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The production form is rendered in memory; no native window is created.
+// Target-size export is merged into the unified video composition/export dialog
+// without shifting the dialog shell or footer actions when toggled.
 func TestSizeExportForm(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			for _, dark := range []bool{false, true} {
 				a := nativeForTest(t)
-				tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.sizeExportView(c) }, 900, 640)
+				tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.composeView(c) }, 900, 640)
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 				tt.SetDark(dark)
-				firstFrameSettled(t, tt, "size-export", func() { a.sizeExportOpen = true })
-				labels := []string{locales.SizeExportLimit(), locales.SizeExportCodec(), locales.SizeExportAudio(), locales.SizeExportSubtitles(), locales.SizeExportQuality(), locales.SizeExportStart()}
+				firstFrameSettled(t, tt, "size-export", func() { a.composeOpen = true })
+				action, found := tt.Find(locales.ComposeStart())
+				if !found {
+					t.Fatal("missing primary compose action")
+				}
+				if err := tt.Click(locales.SizeExportTitle()); err != nil || !a.settings.ComposeBySize {
+					t.Fatal("failed to toggle merged size export switch", err)
+				}
+				if after, _ := tt.Find(locales.ComposeStart()); after != action {
+					t.Fatal("toggling size export moved primary action", action, after)
+				}
+				labels := []string{locales.SizeExportLimit(), locales.SizeExportCodec(), locales.SizeExportResolution(), locales.SizeExportAudio(), locales.SizeExportSubtitles(), locales.SizeExportQuality(), locales.ComposeStart()}
 				visibleRedesign(t, tt, labels...)
-				insideRedesign(t, tt, locales.SizeExportTitle(), labels...)
-				action, _ := tt.Find(locales.SizeExportStart())
+				insideRedesign(t, tt, locales.ActionCompose(), labels...)
 				if err := tt.Click(locales.SizeExportAudio()); err != nil {
 					t.Fatal(err)
 				}
@@ -32,7 +42,7 @@ func TestSizeExportForm(t *testing.T) {
 				if a.settings.SizeExport.Audio != "aac" {
 					t.Fatal("audio choice not applied")
 				}
-				if after, _ := tt.Find(locales.SizeExportStart()); after != action {
+				if after, _ := tt.Find(locales.ComposeStart()); after != action {
 					t.Fatal("action moved", action, after)
 				}
 				if _, err := a.sizeExportOptions(); err != nil {
@@ -46,7 +56,7 @@ func TestSizeExportForm(t *testing.T) {
 				if !tt.HasText(locales.ErrSizeValue()) {
 					t.Fatal("invalid size lacks an in-place explanation")
 				}
-				if after, _ := tt.Find(locales.SizeExportStart()); after != action {
+				if after, _ := tt.Find(locales.ComposeStart()); after != action {
 					t.Fatal("validation resized the form", action, after)
 				}
 				a.settings.SizeExport.Value = "20"
@@ -64,18 +74,38 @@ func TestSizeExportEntryAndTextScaling(t *testing.T) {
 				a := nativeForTest(t)
 				a.snapshot = &project.Snapshot{Manifest: project.Manifest{MediaPath: "source.mp4"}}
 				tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.topBar(c, studioColors(c)) }, width, 80)
-				visibleRedesign(t, tt, locales.SizeExportTitle(), locales.ActionCompress(), locales.ActionCompose())
-				if err := tt.Click(locales.SizeExportTitle()); err != nil || !a.sizeExportOpen || a.compressOpen {
-					t.Fatal("independent entry failed", err)
+				if tt.HasText(locales.SizeExportTitle()) {
+					t.Fatal("standalone size export toolbar button should be removed")
+				}
+				visibleRedesign(t, tt, locales.ActionCompress(), locales.ActionCompose())
+				if err := tt.Click(locales.ActionCompose()); err != nil || !a.composeOpen || a.composeScope != composeScopeWorkbench || a.compressOpen {
+					t.Fatal("unified compose entry failed on subtitle-free video", err, a.composeOpen, a.composeScope)
+				}
+				a.composeOpen = false
+				a.studioPage = 1
+				tt.Frame()
+				if err := tt.Click(locales.StudioGenerate()); err != nil || !a.composeOpen || a.composeScope != composeScopeEdit {
+					t.Fatal("edit export entry did not open unified compose dialog", err, a.composeOpen, a.composeScope)
+				}
+				a.composeOpen = false
+				a.studioPage = 4
+				tt.Frame()
+				if err := tt.Click(locales.StudioExportTargets()); err != nil || !a.composeOpen || a.composeScope != composeScopeDeliver {
+					t.Fatal("deliver export entry did not open unified compose dialog", err, a.composeOpen, a.composeScope)
 				}
 			}
 			for _, scale := range []float32{1.5, 2} {
-				a := nativeForTest(t)
-				a.sizeExportOpen = true
-				tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.sizeExportView(c) }, int(900*scale), int(640*scale))
-				tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: scale})
-				tt.Frame()
-				insideRedesign(t, tt, locales.SizeExportTitle(), locales.SizeExportStart(), locales.SizeExportLimit(), locales.SizeExportAudio())
+				for _, scope := range []int{composeScopeWorkbench, composeScopeEdit, composeScopeDeliver} {
+					a := nativeForTest(t)
+					a.initProduction()
+					a.composeScope = scope
+					a.composeOpen = true
+					a.settings.ComposeBySize = true
+					tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.composeView(c) }, int(900*scale), int(640*scale))
+					tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: scale})
+					tt.Frame()
+					insideRedesign(t, tt, a.composeDialogTitle(), a.composePrimaryLabel(), locales.SizeExportLimit(), locales.SizeExportAudio())
+				}
 			}
 		})
 	}

@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/apperr"
@@ -17,6 +20,12 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/google/uuid"
+)
+
+const (
+	composeScopeWorkbench = iota
+	composeScopeEdit
+	composeScopeDeliver
 )
 
 // Compose choices are stored by ID in settings, so the dialog opens with the
@@ -61,18 +70,203 @@ func composeEncoders() []option {
 	return options
 }
 
+func composeResolutions() []option {
+	return []option{
+		{"original", locales.SizeExportOriginal()},
+		{"2160", "2160p"},
+		{"1080", "1080p"},
+		{"720", "720p"},
+		{"480", "480p"},
+	}
+}
+
+func composeContainers() []option {
+	return []option{
+		{"mp4", "MP4"},
+		{"mkv", "MKV"},
+	}
+}
+
+func (a *NativeApp) composeContainerExt() string {
+	if strings.HasSuffix(a.settings.ComposeMode, "mkv") {
+		return "mkv"
+	}
+	return "mp4"
+}
+
+func parseResolutionCap(choice string) (int, error) {
+	if choice == "" || choice == "original" {
+		return 0, nil
+	}
+	resolution, err := strconv.Atoi(choice)
+	if err != nil || !media.ValidResolutionCap(resolution) || resolution == 0 {
+		return 0, errors.New(locales.ErrSizeOptions())
+	}
+	return resolution, nil
+}
+
+func (a *NativeApp) sizeExportOptions() (*media.SizeExportOptions, error) {
+	s := a.settings.SizeExport
+	bytes, err := media.ParseSizeLimit(s.Value, s.Unit)
+	if err != nil {
+		return nil, err
+	}
+	resolution, err := parseResolutionCap(s.Resolution)
+	if err != nil {
+		return nil, err
+	}
+	if s.Format != "mp4" && s.Format != "mkv" {
+		return nil, errors.New(locales.ErrSizeOptions())
+	}
+	if s.Codec != "h264" && s.Codec != "h265" {
+		return nil, errors.New(locales.ErrSizeOptions())
+	}
+	if s.Audio != "copy" && s.Audio != "aac" && s.Audio != "none" {
+		return nil, errors.New(locales.ErrSizeOptions())
+	}
+	if s.Subtitles != "copy" && s.Subtitles != "none" {
+		return nil, errors.New(locales.ErrSizeOptions())
+	}
+	if _, ok := media.CompressPresetFor(s.Quality); !ok {
+		return nil, errors.New(locales.ErrComposeQuality())
+	}
+	return &media.SizeExportOptions{
+		TargetBytes: bytes,
+		Codec:       s.Codec,
+		MaxHeight:   resolution,
+		Audio:       s.Audio,
+		Subtitles:   s.Subtitles,
+		Quality:     s.Quality,
+	}, nil
+}
+
+func (a *NativeApp) composeDialogTitle() string {
+	switch a.composeScope {
+	case composeScopeEdit:
+		return locales.StudioGenerate()
+	case composeScopeDeliver:
+		return locales.StudioExportTargets()
+	default:
+		return locales.ActionCompose()
+	}
+}
+
+func (a *NativeApp) composePrimaryLabel() string {
+	if a.composeScope == composeScopeWorkbench {
+		return locales.ComposeStart()
+	}
+	return locales.SizeExportStart()
+}
+
+func (a *NativeApp) editExportPreflightError() error {
+	p := &a.production
+	seq := p.node(p.sequence)
+	if seq == nil || len(seq.Clips) == 0 {
+		return errors.New(locales.HintNeedsMedia())
+	}
+	check := *seq
+	if a.settings.ComposeRangeOnly && seq.RangeOut > seq.RangeIn {
+		check = trimSequenceToRange(check, seq.RangeIn, seq.RangeOut)
+	}
+	vCount, aCount := sequenceTrackCounts(&check)
+	hasActiveVideo := false
+	for _, cl := range check.Clips {
+		if cl.Disabled || !isVideoTrackID(cl.Track) {
+			continue
+		}
+		if !trackHidden(check.Tracks, trackIDToLane(cl.Track, vCount, aCount)) {
+			hasActiveVideo = true
+			break
+		}
+	}
+	if !hasActiveVideo {
+		return errors.New(locales.HintNeedsMedia())
+	}
+	return nil
+}
+
+func (a *NativeApp) deliverExportPreflightError() error {
+	p := &a.production
+	if len(p.graph.Targets) == 0 {
+		return errors.New(locales.HintNeedsMedia())
+	}
+	nodes := map[string]flowNode{}
+	for _, n := range p.graph.Nodes {
+		nodes[n.ID] = n
+	}
+	hasWorkbenchCues := len(a.activeDocument().Cues) > 0
+	visited := map[string]int{}
+	var check func(id string) error
+	check = func(id string) error {
+		if visited[id] == 1 {
+			return errors.New(locales.HintNeedsMedia())
+		}
+		if visited[id] == 2 {
+			return nil
+		}
+		n, ok := nodes[id]
+		if !ok {
+			return errors.New(locales.HintNeedsMedia())
+		}
+		visited[id] = 1
+		for _, dep := range n.Inputs {
+			if dep == "" {
+				return errors.New(locales.HintNeedsMedia())
+			}
+			if err := check(dep); err != nil {
+				return err
+			}
+		}
+		switch n.Kind {
+		case "media":
+			if strings.TrimSpace(n.Path) == "" {
+				return errors.New(locales.HintNeedsMedia())
+			}
+		case "subtitles":
+			if strings.TrimSpace(n.Path) == "" && !hasWorkbenchCues {
+				return errors.New(locales.HintNeedsSubtitles())
+			}
+		case "sequence":
+			vCount, aCount := sequenceTrackCounts(&n)
+			hasActiveVideo := false
+			for _, cl := range n.Clips {
+				if !cl.Disabled && isVideoTrackID(cl.Track) && !trackHidden(n.Tracks, trackIDToLane(cl.Track, vCount, aCount)) {
+					hasActiveVideo = true
+					break
+				}
+			}
+			if !hasActiveVideo {
+				return errors.New(locales.HintNeedsMedia())
+			}
+		}
+		visited[id] = 2
+		return nil
+	}
+	for _, id := range p.graph.Targets {
+		if err := check(id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Content, encoding and destination are separate decisions. Fixed geometry
 // and an anchored action row keep sample/export actions in the same place.
 func (a *NativeApp) composeView(c *ui.Context) {
 	var outputErr error
 	var issues []composeSubtitleIssue
-	fixedDialog(c, &a.composeOpen, locales.ActionCompose(), 740, 0, func() {
+	title := a.composeDialogTitle()
+	startLabel := a.composePrimaryLabel()
+	bySize := a.settings.ComposeBySize
+	hasWorkbenchSubtitles := a.composeScope == composeScopeWorkbench && (a.snapshot == nil || len(a.snapshot.Document.Cues) > 0)
+	fixedDialog(c, &a.composeOpen, title, 820, 0, func() {
 		hard := strings.HasPrefix(a.settings.ComposeMode, "hard")
 		modes := composeModes()
 		encoders := composeEncoders()
 		qualities := composeQualities(a.settings.ComposeEncoder)
+		resolutions := composeResolutions()
 		var potentialIssues []composeSubtitleIssue
-		if a.snapshot != nil {
+		if hasWorkbenchSubtitles && a.snapshot != nil {
 			options := a.settings.SubtitleOutput
 			issues = composeSubtitleIssues(*a.snapshot, options, a.problems.glyphs)
 			_, outputErr = subtitle.SelectOutput(a.snapshot.OutputDocument(options), options)
@@ -86,6 +280,18 @@ func (a *NativeApp) composeView(c *ui.Context) {
 				potentialIssues = composeSubtitleIssues(*a.snapshot, options, a.problems.glyphs)
 			}
 		}
+		if a.composeScope == composeScopeEdit && outputErr == nil {
+			outputErr = a.editExportPreflightError()
+		}
+		if a.composeScope == composeScopeDeliver && outputErr == nil {
+			outputErr = a.deliverExportPreflightError()
+		}
+		var sizeErr error
+		if bySize {
+			if _, sizeErr = a.sizeExportOptions(); sizeErr != nil && outputErr == nil {
+				outputErr = sizeErr
+			}
+		}
 		cpuNote := locales.ComposeCrfNote() + "\n" + locales.ComposeCrfRecommendation()
 		gpuNote := locales.ComposeGpuNote() + "\n" + locales.ComposeCrfRecommendation()
 		h264Note := locales.ComposeH264Note() + "\n" + locales.ComposeH264Recommendation()
@@ -95,41 +301,148 @@ func (a *NativeApp) composeView(c *ui.Context) {
 		} else if a.settings.ComposeEncoder == videoencoding.EncoderCPUH264 {
 			encodingTip = h264Note
 		}
-		if !hard {
+		if hasWorkbenchSubtitles && !hard {
 			encodingTip = locales.ComposeSoftNote()
+		}
+		if bySize {
+			encodingTip = locales.SizeExportNote()
 		}
 		note, warning := "", false
 		switch {
+		case bySize && sizeErr != nil && len(issues) == 0:
+			note, warning = sizeErr.Error(), true
 		case outputErr != nil && len(issues) == 0:
 			note, warning = outputErr.Error(), true
-		case a.settings.ComposeMode == "soft-mp4":
+		case hasWorkbenchSubtitles && a.settings.ComposeMode == "soft-mp4":
 			note, warning = locales.ComposeMovTextNote(), true
 		}
 		normalNote := func() {
-			stableDialogNote(c, note, warning, a.outputNoteVariants("", locales.ComposeMovTextNote())...)
+			variants := []string{"", locales.ComposeMovTextNote(), locales.ErrSizeValue(), locales.ErrSizeOptions(), locales.HintNeedsMedia(), locales.HintNeedsSubtitles()}
+			if hasWorkbenchSubtitles {
+				variants = a.outputNoteVariants(variants...)
+			}
+			stableDialogNote(c, note, warning, variants...)
 		}
-		dialogSection(c, locales.OutputTrackGroup(), nil, func() {
-			fields := a.outputFields(c, true)
-			ui.Grid(c).ColumnTracks(ui.Fr(1.4), ui.Fr(1), ui.Fr(1)).GapX(em(c, 16)).Children(func() {
-				fields[0]()
-				fields[1]()
-				fields[2]()
-			})
-		})
-		dialogSection(c, locales.ComposeEncodingGroup(), func() { infoHint(c, encodingTip) }, func() {
-			designField(c, locales.ComposeMode(), func() ui.Element {
-				return idSelect(c, &a.settings.ComposeMode, modes).Label(locales.ComposeMode()).OnChange(a.saveSettings)
-			})
-			ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, 12)).Children(func() {
-				designField(c, locales.ComposeEncoder(), func() ui.Element {
-					return idSelect(c, &a.settings.ComposeEncoder, encoders).Label(locales.ComposeEncoder()).Disabled(!hard).OnChange(a.saveSettings)
-				})
-				designField(c, locales.ComposeQuality(), func() ui.Element {
-					return idSelect(c, a.settings.VideoQuality(false), qualities).Label(locales.ComposeQuality()).Disabled(!hard).OnChange(a.saveSettings)
+		switch a.composeScope {
+		case composeScopeWorkbench:
+			dialogSection(c, locales.OutputTrackGroup(), nil, func() {
+				if !hasWorkbenchSubtitles {
+					muted(c, locales.ComposeVideoOnly())
+					return
+				}
+				fields := a.outputFields(c, true)
+				ui.Grid(c).ColumnTracks(ui.Fr(1.4), ui.Fr(1), ui.Fr(1)).GapX(em(c, 16)).Children(func() {
+					fields[0]()
+					fields[1]()
+					fields[2]()
 				})
 			})
+		case composeScopeEdit:
+			if seq := a.production.node(a.production.sequence); seq != nil && seq.RangeOut > seq.RangeIn {
+				dialogSection(c, locales.StudioRange(), func() {
+					inlineSwitch(c, &a.settings.ComposeRangeOnly, locales.ComposeExportRangeOnly()).OnChange(a.saveSettings)
+				}, func() {
+					rangeSummary := locales.ComposeRangeAll()
+					if a.settings.ComposeRangeOnly {
+						rangeSummary = fmt.Sprintf("%s – %s", stamp(float64(seq.RangeIn)/1000), stamp(float64(seq.RangeOut)/1000))
+					}
+					muted(c, rangeSummary)
+				})
+			}
+		}
+		sizeVariant := 0
+		if bySize {
+			sizeVariant = 1
+		}
+		s := &a.settings.SizeExport
+		encodeDisabled := hasWorkbenchSubtitles && !hard
+		dialogSection(c, locales.ComposeEncodingGroup(), func() {
+			ui.Row(c).Gap(em(c, 10)).AlignItems(ui.Center).Children(func() {
+				inlineSwitch(c, &a.settings.ComposeBySize, locales.SizeExportTitle()).OnChange(a.saveSettings)
+				infoHint(c, encodingTip)
+			})
+		}, func() {
+			stableVariants(c, sizeVariant, func() {
+				ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, 12)).Children(func() {
+					if hasWorkbenchSubtitles {
+						designField(c, locales.ComposeMode(), func() ui.Element {
+							return idSelect(c, &a.settings.ComposeMode, modes).Label(locales.ComposeMode()).OnChange(a.saveSettings)
+						})
+					} else {
+						container := a.composeContainerExt()
+						designField(c, locales.CompressFormat(), func() ui.Element {
+							return idSelect(c, &container, composeContainers()).Label(locales.CompressFormat()).OnChange(func() {
+								a.settings.ComposeMode = "hard-" + container
+								a.saveSettings()
+							})
+						})
+					}
+					designField(c, locales.SizeExportResolution(), func() ui.Element {
+						return idSelect(c, &a.settings.ComposeResolution, resolutions).Label(locales.SizeExportResolution()).Disabled(encodeDisabled).OnChange(a.saveSettings)
+					})
+					designField(c, locales.ComposeEncoder(), func() ui.Element {
+						return idSelect(c, &a.settings.ComposeEncoder, encoders).Label(locales.ComposeEncoder()).Disabled(encodeDisabled).OnChange(a.saveSettings)
+					})
+					designField(c, locales.ComposeQuality(), func() ui.Element {
+						return idSelect(c, a.settings.VideoQuality(false), qualities).Label(locales.ComposeQuality()).Disabled(encodeDisabled).OnChange(a.saveSettings)
+					})
+				})
+			}, func() {
+				ui.Column(c).MinWidth(0).Gap(em(c, 12)).Children(func() {
+					ui.Grid(c).ColumnTracks(ui.Fr(1.1), ui.Fr(1.35), ui.Fr(0.75)).GapX(em(c, 14)).Children(func() {
+						designField(c, locales.SizeExportLimit(), func() ui.Element {
+							var input ui.Element
+							ui.Row(c).Gap(em(c, 8)).Children(func() {
+								input = lobeTextInput(c, &s.Value).Grow(1).MinWidth(0).Label(locales.SizeExportLimit()).OnChange(a.saveSettings)
+								idSelect(c, &s.Unit, []option{{"KB", "KB"}, {"MB", "MB"}, {"GB", "GB"}}).Width(stableSelectWidth(c, []string{"KB", "MB", "GB"}, em(c, 76))).Label(locales.SizeExportUnit()).OnChange(a.saveSettings)
+							})
+							return input
+						})
+						if hasWorkbenchSubtitles {
+							designField(c, locales.ComposeMode(), func() ui.Element {
+								return idSelect(c, &a.settings.ComposeMode, modes).Label(locales.ComposeMode()).OnChange(a.saveSettings)
+							})
+						} else {
+							designField(c, locales.CompressFormat(), func() ui.Element {
+								return idSelect(c, &s.Format, []option{{"mkv", "MKV"}, {"mp4", "MP4"}}).Label(locales.CompressFormat()).OnChange(a.saveSettings)
+							})
+						}
+						designField(c, locales.SizeExportCodec(), func() ui.Element {
+							return idSelect(c, &s.Codec, []option{{"h264", "H.264"}, {"h265", "H.265"}}).Label(locales.SizeExportCodec()).OnChange(a.saveSettings)
+						})
+					})
+					if a.composeScope == composeScopeWorkbench {
+						ui.Grid(c).ColumnTracks(ui.Fr(1.10), ui.Fr(1.14), ui.Fr(0.93), ui.Fr(0.83)).GapX(em(c, 10)).Children(func() {
+							designField(c, locales.SizeExportResolution(), func() ui.Element {
+								return idSelect(c, &s.Resolution, resolutions).Label(locales.SizeExportResolution()).OnChange(a.saveSettings)
+							})
+							designField(c, locales.SizeExportQuality(), func() ui.Element {
+								return idSelect(c, &s.Quality, composeQualities("cpu")).Label(locales.SizeExportQuality()).OnChange(a.saveSettings)
+							})
+							designField(c, locales.SizeExportAudio(), func() ui.Element {
+								return idSelect(c, &s.Audio, []option{{"copy", locales.SizeExportAudioCopy()}, {"aac", locales.SizeExportAudioAAC()}, {"none", locales.SizeExportAudioNone()}}).Label(locales.SizeExportAudio()).OnChange(a.saveSettings)
+							})
+							designField(c, locales.SizeExportSubtitles(), func() ui.Element {
+								return idSelect(c, &s.Subtitles, []option{{"copy", locales.SizeExportSubtitlesCopy()}, {"none", locales.SizeExportSubtitlesNone()}}).Label(locales.SizeExportSubtitles()).OnChange(a.saveSettings)
+							})
+						})
+					} else {
+						ui.Grid(c).Columns(3).GapX(em(c, 14)).Children(func() {
+							designField(c, locales.SizeExportResolution(), func() ui.Element {
+								return idSelect(c, &s.Resolution, resolutions).Label(locales.SizeExportResolution()).OnChange(a.saveSettings)
+							})
+							designField(c, locales.SizeExportQuality(), func() ui.Element {
+								return idSelect(c, &s.Quality, composeQualities("cpu")).Label(locales.SizeExportQuality()).OnChange(a.saveSettings)
+							})
+							designField(c, locales.SizeExportAudio(), func() ui.Element {
+								return idSelect(c, &s.Audio, []option{{"copy", locales.SizeExportAudioCopy()}, {"aac", locales.SizeExportAudioAAC()}, {"none", locales.SizeExportAudioNone()}}).Label(locales.SizeExportAudio()).OnChange(a.saveSettings)
+							})
+						})
+					}
+				})
+			})
 		})
-		a.outputDestination(c)
+		a.composeDestination(c)
 		// Problems that block the export sit last, beside the action they
 		// block; their reserved room is spare space at rest, not a hole
 		// between groups.
@@ -144,9 +457,54 @@ func (a *NativeApp) composeView(c *ui.Context) {
 		}
 	}, func() {
 		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.composeOpen = false })
-		lobeButton(c, locales.ComposeSample()).Disabled(outputErr != nil).OnClick(func() { a.composeOpen = false; a.startCompose(true) })
-		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.ComposeStart()), outputErr != nil).OnClick(func() { a.composeOpen = false; a.startCompose(false) })
+		if a.composeScope != composeScopeDeliver {
+			lobeButton(c, locales.ComposeSample()).Disabled(outputErr != nil || bySize).OnClick(func() {
+				a.composeOpen = false
+				a.startScopedCompose(true)
+			})
+		}
+		stylePrimaryDisabled(c, lobePrimaryButton(c, startLabel), outputErr != nil).OnClick(func() {
+			a.composeOpen = false
+			a.startScopedCompose(false)
+		})
 	})
+}
+
+func (a *NativeApp) composeDestination(c *ui.Context) {
+	if a.composeScope == composeScopeDeliver {
+		var action func()
+		if _, h := c.Size(); h < em(c, 760) {
+			action = func() { inlineSwitch(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings) }
+		}
+		dir := a.production.graph.OutputDir
+		if dir == "" {
+			dir = a.settings.OutputDir
+		}
+		dialogSection(c, locales.RecognitionDirectory(), action, func() {
+			pathRow(c, dir, locales.RecognitionBesideMedia(), a.busy, false, func() {
+				a.run(locales.RecognitionChooseFolder(), func(context.Context) (func(), error) {
+					paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: locales.RecognitionChooseFolder(), Directory: true, DefaultPath: dir})
+					if err != nil || len(paths) == 0 {
+						return nil, err
+					}
+					return func() {
+						a.production.graph.OutputDir = paths[0]
+						a.settings.OutputDir = paths[0]
+						a.saveSettings()
+					}, nil
+				})
+			}, func() {
+				a.production.graph.OutputDir = ""
+				a.settings.OutputDir = ""
+				a.saveSettings()
+			})
+			if action == nil {
+				inlineSwitch(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings)
+			}
+		})
+		return
+	}
+	a.outputDestination(c)
 }
 
 // outputDestination reads in one direction: the heading, the folder in use
@@ -253,7 +611,28 @@ func composeFilename(source, extension string, sample bool) string {
 }
 
 func (a *NativeApp) startCompose(sample bool) {
+	if !sample && a.settings.ComposeBySize {
+		options, err := a.sizeExportOptions()
+		if err != nil {
+			a.composeOpen = true
+			a.showError(locales.ActionCompose(), err.Error())
+			return
+		}
+		a.startVideoExport(false, false, options)
+		return
+	}
 	a.startVideoExport(sample, false)
+}
+
+func (a *NativeApp) startScopedCompose(sample bool) {
+	switch a.composeScope {
+	case composeScopeEdit:
+		a.startSequenceExport(sample)
+	case composeScopeDeliver:
+		a.startDeliverExport()
+	default:
+		a.startCompose(sample)
+	}
 }
 
 // Exports freeze inputs and share atomic publication and cancellation.
@@ -267,9 +646,10 @@ func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*medi
 	}
 	state, style, mode, aspect := *a.snapshot, a.currentStyle, a.settings.ComposeMode, a.frameAspect
 	secondary, outputOptions := a.secondaryStyle, a.settings.SubtitleOutput
+	hasSubtitles := !compress && len(state.Document.Cues) > 0
 	// Composition cannot omit incomplete or broken subtitles. Check before
 	// starting a task or opening a file picker, including the sample path.
-	if !compress {
+	if hasSubtitles {
 		if err := composeSubtitleError(composeSubtitleIssues(state, outputOptions, a.problems.glyphs)); err != nil {
 			a.composeOpen = true
 			a.showError(locales.ActionCompose(), err.Error())
@@ -288,6 +668,12 @@ func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*medi
 		language = "mul"
 	}
 	quality, encoder, title := *a.settings.VideoQuality(false), a.settings.ComposeEncoder, locales.ActionCompose()
+	maxHeight := 0
+	if !compress {
+		if h, err := parseResolutionCap(a.settings.ComposeResolution); err == nil {
+			maxHeight = h
+		}
+	}
 	var size *media.SizeExportOptions
 	if len(sizeOptions) > 0 && sizeOptions[0] != nil {
 		frozen := *sizeOptions[0]
@@ -300,8 +686,10 @@ func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*medi
 	if audio {
 		mode, title = "audio-"+a.settings.AudioFormat, locales.MediaExtractAudio()
 	}
-	if size != nil {
+	if size != nil && !hasSubtitles {
 		mode, title = "size-"+a.settings.SizeExport.Format, locales.SizeExportTitle()
+	} else if size != nil {
+		title = locales.SizeExportTitle()
 	}
 	outputDir, askPath := a.settings.OutputDir, a.settings.ComposeAskPath
 	a.composeRunning, a.compressRunning = true, compress
@@ -320,7 +708,7 @@ func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*medi
 		}
 		var document styles.Document
 		var err error
-		if !compress {
+		if hasSubtitles {
 			progress(media.ComposeProgress{Stage: media.StagePrepare, Fraction: -1})
 			document, err = a.styledDocument(ctx, state, style, secondary, outputOptions, aspect)
 			if err != nil {
@@ -374,13 +762,23 @@ func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*medi
 		if size != nil {
 			subtitleMode = "size"
 		}
-		if !compress {
+		if hasSubtitles {
 			subtitleMode = "hard"
 			if strings.HasPrefix(mode, "soft") {
 				subtitleMode = "soft"
 			}
 		}
-		options := media.ComposeOptions{Source: state.Manifest.MediaPath, Destination: output, Mode: subtitleMode, Quality: quality, Encoder: encoder, Sample: sample, Language: language, Revision: state.Revision}
+		options := media.ComposeOptions{
+			Source:      state.Manifest.MediaPath,
+			Destination: output,
+			Mode:        subtitleMode,
+			Quality:     quality,
+			Encoder:     encoder,
+			MaxHeight:   maxHeight,
+			Sample:      sample,
+			Language:    language,
+			Revision:    state.Revision,
+		}
 		options.Size = size
 		report, err := media.Compose(ctx, a.ffmpeg, a.probe, filepath.Join(a.dataRoot, "cache", "worker"), options, document, progress)
 		if err != nil {
@@ -399,6 +797,650 @@ func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*medi
 				// The validated media is already published. Keep it reachable
 				// instead of reporting a failed encode and inviting a rerun.
 				a.showError("compose-report", locales.ErrComposeReport(reportErr.Error()))
+			} else {
+				a.clearError("compose-report")
+			}
+		}, nil
+	})
+}
+
+func (a *NativeApp) freezeProductionGraph(in *workflowInput) (captionText, trackText []subtitle.Cue) {
+	p := &a.production
+	doc := a.activeDocument()
+	trackText = slices.Clone(doc.Cues)
+	for i := range in.Nodes {
+		n := &in.Nodes[i]
+		if n.Kind != "dub" || len(n.Inputs) == 0 {
+			continue
+		}
+		source := p.node(n.Inputs[0])
+		if source == nil || source.Kind != "subtitles" || source.Path != "" {
+			continue
+		}
+		n.Speakers = map[string]string{}
+		for j, cue := range doc.Cues {
+			if role := singleRole(cue); role != "" {
+				n.Speakers[strconv.Itoa(j+1)] = role
+			}
+		}
+	}
+	style := a.currentStyle
+	for i := range in.Nodes {
+		n := &in.Nodes[i]
+		if n.Kind != "sequence" || n.Captions == nil {
+			continue
+		}
+		captions := *n.Captions
+		captions.Source, captions.Style = max(0, a.captionSource(p.node(n.ID))), &style
+		n.Captions = &captions
+		if a.snapshot != nil && captionText == nil {
+			captionText = slices.Clone(a.captionDocument().Cues)
+		}
+	}
+	return captionText, trackText
+}
+
+func materializeFrozenProductionSubtitles(scratch string, in *workflowInput, captionText, trackText []subtitle.Cue) (func(), error) {
+	var dirs []string
+	cleanup := func() {
+		for _, d := range dirs {
+			_ = os.RemoveAll(d)
+		}
+	}
+	if len(captionText) > 0 {
+		dir, err := os.MkdirTemp(scratch, "captions-")
+		if err != nil {
+			cleanup()
+			return nil, err
+		}
+		dirs = append(dirs, dir)
+		path := filepath.Join(dir, "captions.srt")
+		if err = projectLines(path, captionText, []flowSpan{{End: 1 << 62}}); err != nil {
+			cleanup()
+			return nil, err
+		}
+		for i := range in.Nodes {
+			if c := in.Nodes[i].Captions; c != nil {
+				c.Path = path
+			}
+		}
+	} else {
+		for i := range in.Nodes {
+			in.Nodes[i].Captions = nil
+		}
+	}
+	if len(trackText) > 0 {
+		var dir, path string
+		for i := range in.Nodes {
+			n := &in.Nodes[i]
+			if n.Kind == "subtitles" && n.Path == "" {
+				if path == "" {
+					var err error
+					dir, err = os.MkdirTemp(scratch, "track-")
+					if err != nil {
+						cleanup()
+						return nil, err
+					}
+					dirs = append(dirs, dir)
+					path = filepath.Join(dir, "track.srt")
+					if err = projectLines(path, trackText, []flowSpan{{End: 1 << 62}}); err != nil {
+						cleanup()
+						return nil, err
+					}
+				}
+				n.Path = path
+			}
+		}
+	}
+	return cleanup, nil
+}
+
+func (a *NativeApp) primaryGraphSourcePath(in workflowInput, seqID string) string {
+	nodes := map[string]flowNode{}
+	for _, n := range in.Nodes {
+		nodes[n.ID] = n
+	}
+	if seq, ok := nodes[seqID]; ok {
+		for _, id := range seq.Inputs {
+			if m, exists := nodes[id]; exists && m.Path != "" {
+				return m.Path
+			}
+		}
+	}
+	for _, n := range in.Nodes {
+		if n.Kind == "media" && n.Path != "" {
+			return n.Path
+		}
+	}
+	if a.mediaPath != "" {
+		return a.mediaPath
+	}
+	if a.snapshot != nil && a.snapshot.Manifest.MediaPath != "" {
+		return a.snapshot.Manifest.MediaPath
+	}
+	return filepath.Join(a.dataRoot, "timeline.mp4")
+}
+
+func (a *NativeApp) startSequenceExport(sample bool) {
+	if a.busy || !a.commitEdit(true) {
+		return
+	}
+	if err := a.editExportPreflightError(); err != nil {
+		a.composeScope = composeScopeEdit
+		a.composeOpen = true
+		a.showError(locales.StudioGenerate(), err.Error())
+		return
+	}
+	bySize := !sample && a.settings.ComposeBySize
+	var sizeOpts *media.SizeExportOptions
+	if bySize {
+		opts, err := a.sizeExportOptions()
+		if err != nil {
+			a.composeScope = composeScopeEdit
+			a.composeOpen = true
+			a.showError(locales.StudioGenerate(), err.Error())
+			return
+		}
+		frozen := *opts
+		sizeOpts = &frozen
+	}
+	maxHeight := 0
+	if !bySize {
+		if h, err := parseResolutionCap(a.settings.ComposeResolution); err == nil {
+			maxHeight = h
+		}
+	}
+	extension := a.composeContainerExt()
+	if bySize {
+		extension = a.settings.SizeExport.Format
+	}
+	quality, encoder := *a.settings.VideoQuality(false), a.settings.ComposeEncoder
+	rangeOnly := a.settings.ComposeRangeOnly
+	outputDir, askPath := a.settings.OutputDir, a.settings.ComposeAskPath
+	p := &a.production
+	if outputDir == "" {
+		outputDir = p.graph.OutputDir
+	}
+	in := p.snapshotGraph()
+	seqID := p.sequence
+	in.Targets = []string{seqID}
+	captionText, trackText := a.freezeProductionGraph(&in)
+	sourceRef := a.primaryGraphSourcePath(in, seqID)
+	projectPath := ""
+	var revision int64
+	if a.snapshot != nil {
+		projectPath = a.snapshot.Path
+		revision = a.snapshot.Revision
+	}
+	title := locales.StudioGenerate()
+	if bySize {
+		title = locales.SizeExportTitle()
+	}
+	a.composeRunning, a.compressRunning, a.audioExtractRunning = true, false, false
+	a.sizeExportRunning = bySize
+	a.composeInBackground = false
+	a.composeProgress = media.ComposeProgress{Stage: media.StageChooseOutput, Fraction: -1}
+	a.pausePlayback()
+	p.closeMonitor()
+	if p.program != nil {
+		p.program.Pause()
+	}
+	s := mcpServer{tools: a.toolset(), settings: filepath.Join(a.dataRoot, "settings.json")}
+	a.runTimed(timingCompose, false, title, func(ctx context.Context) (func(), error) {
+		progress := func(pr media.ComposeProgress) {
+			a.win.Update(func() { a.composeProgress = pr; a.status = composeStageLabel(pr.Stage) })
+		}
+		if err := os.MkdirAll(s.tools.worker.Scratch, 0700); err != nil {
+			return nil, err
+		}
+		cleanupSubs, err := materializeFrozenProductionSubtitles(s.tools.worker.Scratch, &in, captionText, trackText)
+		if err != nil {
+			return nil, err
+		}
+		defer cleanupSubs()
+		nodes, err := in.plan()
+		if err != nil {
+			return nil, err
+		}
+		name := composeFilename(sourceRef, extension, sample)
+		if bySize {
+			name = strings.TrimSuffix(name, "."+extension) + "-sized." + extension
+		}
+		output, err := uniqueVideoOutputPath(sourceRef, outputDir, name)
+		if err != nil {
+			return nil, err
+		}
+		if askPath {
+			resumeTiming := pauseTaskTiming(ctx)
+			output, err = a.saveDialog(mygo.SaveDialogOptions{Parent: a.win, Title: title, DefaultPath: output, Filters: []mygo.FileFilter{{Name: strings.ToUpper(extension), Extensions: []string{extension}}}})
+			resumeTiming()
+			if err != nil || output == "" {
+				return nil, err
+			}
+		}
+		if !strings.EqualFold(filepath.Ext(output), "."+extension) {
+			output += "." + extension
+		}
+		progress(media.ComposeProgress{Stage: media.StagePrepare, Fraction: -1})
+		workDir, err := os.MkdirTemp(s.tools.worker.Scratch, "seq-export-")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(workDir)
+		files := map[string]string{}
+		maps := map[string][]flowSpan{}
+		var targetNode flowNode
+		for _, n := range nodes {
+			if err = ctx.Err(); err != nil {
+				return nil, err
+			}
+			if n.ID == seqID {
+				targetNode = n
+				break
+			}
+			path, spans, stepErr := s.executeWorkflowStep(ctx, workDir, n, files, maps)
+			if stepErr != nil {
+				return nil, fmt.Errorf("%s (%s): %w", n.ID, n.Kind, stepErr)
+			}
+			files[n.ID] = path
+			if spans != nil {
+				maps[n.ID] = spans
+			}
+		}
+		if rangeOnly && targetNode.RangeOut > targetNode.RangeIn {
+			targetNode = trimSequenceToRange(targetNode, targetNode.RangeIn, targetNode.RangeOut)
+		}
+		var inputPaths []string
+		for _, id := range targetNode.Inputs {
+			inputPaths = append(inputPaths, files[id])
+		}
+		filterMaxH := maxHeight
+		if sizeOpts != nil {
+			filterMaxH = sizeOpts.MaxHeight
+		}
+		filter, err := s.sequenceFilter(ctx, workDir, inputPaths, targetNode, false, filterMaxH)
+		if err != nil {
+			return nil, apperr.Wrap(locales.ErrCompose(err.Error()), err)
+		}
+		mode := "hard"
+		if sizeOpts != nil {
+			mode = "size"
+		}
+		opts := media.ComposeOptions{
+			Source:      sourceRef,
+			Destination: output,
+			Mode:        mode,
+			Quality:     quality,
+			Encoder:     encoder,
+			MaxHeight:   maxHeight,
+			Size:        sizeOpts,
+			Filter:      &filter,
+			Sample:      sample,
+			Revision:    revision,
+		}
+		report, err := media.Compose(ctx, a.ffmpeg, a.probe, s.tools.worker.Scratch, opts, styles.Document{}, progress)
+		if err != nil {
+			return nil, apperr.Wrap(locales.ErrCompose(err.Error()), err)
+		}
+		outInfo, err := media.Probe(ctx, a.probe, output)
+		if err != nil {
+			return nil, err
+		}
+		var reportErr error
+		if projectPath != "" {
+			reportErr = saveComposeReport(projectPath, report)
+		}
+		return func() {
+			if !sample {
+				if p.files == nil {
+					p.files = map[string]string{}
+					p.resultInfo = map[string]media.Info{}
+				}
+				p.files[seqID] = output
+				p.resultInfo[seqID] = outInfo
+			}
+			a.lastOutput, a.status = output, locales.StatusExported(filepath.Base(output))
+			if reportErr != nil {
+				a.showError("compose-report", locales.ErrComposeReport(reportErr.Error()))
+			} else {
+				a.clearError("compose-report")
+			}
+		}, nil
+	})
+}
+
+func (s mcpServer) executeWorkflowStep(ctx context.Context, dir string, n flowNode, files map[string]string, maps map[string][]flowSpan) (string, []flowSpan, error) {
+	if n.Kind == "dub" && len(n.Inputs) == 2 {
+		n.Spans = maps[n.Inputs[1]]
+	}
+	var paths []string
+	for _, id := range n.Inputs {
+		paths = append(paths, files[id])
+	}
+	base := filepath.Join(dir, "node-"+n.ID)
+	switch n.Kind {
+	case "media", "subtitles":
+		return n.Path, nil, nil
+	case "transcribe":
+		_, sub, err := s.transcribe(ctx, nil, transcribeIn{MediaPath: paths[0], Language: n.Language, Format: "srt", OutputDir: dir})
+		return sub.SubtitlePath, nil, err
+	case "translate":
+		_, sub, err := s.translate(ctx, nil, translateIn{SubtitlePath: paths[0], TargetLanguage: n.Language, OutputPath: base + filepath.Ext(paths[0])})
+		return sub.SubtitlePath, nil, err
+	case "compose":
+		mode := n.Mode
+		if mode == "" {
+			mode = "soft"
+		}
+		outPath := base + ".mp4"
+		_, _, err := s.composeVideo(ctx, nil, composeVideoIn{MediaPath: paths[0], SubtitlePath: paths[1], OutputPath: outPath, Mode: mode})
+		return outPath, nil, err
+	case "project":
+		outPath := base + ".srt"
+		doc, _, err := s.readDocument(ctx, paths[0])
+		if err != nil {
+			return "", nil, err
+		}
+		return outPath, nil, projectLines(outPath, doc.Cues, maps[n.Inputs[1]])
+	default:
+		return s.renderNode(ctx, n, paths, base)
+	}
+}
+
+func copyPublishedArtifact(src, dst string) error {
+	if err := os.Link(src, dst); err == nil {
+		return nil
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return subtitle.Publish(dst, data)
+}
+
+func (a *NativeApp) startDeliverExport() {
+	if a.busy || !a.commitEdit(true) {
+		return
+	}
+	p := &a.production
+	if len(p.graph.Targets) == 0 {
+		return
+	}
+	bySize := a.settings.ComposeBySize
+	var sizeOpts *media.SizeExportOptions
+	if bySize {
+		opts, err := a.sizeExportOptions()
+		if err != nil {
+			a.composeScope = composeScopeDeliver
+			a.composeOpen = true
+			a.showError(locales.StudioExportTargets(), err.Error())
+			return
+		}
+		frozen := *opts
+		sizeOpts = &frozen
+	}
+	maxHeight := 0
+	if !bySize {
+		if h, err := parseResolutionCap(a.settings.ComposeResolution); err == nil {
+			maxHeight = h
+		}
+	}
+	extension := a.composeContainerExt()
+	if bySize {
+		extension = a.settings.SizeExport.Format
+	}
+	quality, encoder := *a.settings.VideoQuality(false), a.settings.ComposeEncoder
+	askPath := a.settings.ComposeAskPath
+	in := p.snapshotGraph()
+	in.Execute, in.AllowTranslation = true, p.paid
+	p.paid = false
+	outputDir := in.OutputDir
+	if outputDir == "" {
+		outputDir = a.settings.OutputDir
+	}
+	captionText, trackText := a.freezeProductionGraph(&in)
+	sourceRef := a.primaryGraphSourcePath(in, p.sequence)
+	if outputDir == "" {
+		outputDir = filepath.Dir(sourceRef)
+	}
+	projectPath := ""
+	var revision int64
+	if a.snapshot != nil {
+		projectPath = a.snapshot.Path
+		revision = a.snapshot.Revision
+	}
+	title := locales.StudioExportTargets()
+	if bySize {
+		title = locales.SizeExportTitle()
+	}
+	a.composeRunning, a.compressRunning, a.audioExtractRunning = true, false, false
+	a.sizeExportRunning = bySize
+	a.composeInBackground = false
+	a.composeProgress = media.ComposeProgress{Stage: media.StageChooseOutput, Fraction: -1}
+	a.pausePlayback()
+	p.closeMonitor()
+	if p.program != nil {
+		p.program.Pause()
+	}
+	s := mcpServer{tools: a.toolset(), settings: filepath.Join(a.dataRoot, "settings.json")}
+	a.runTimed(timingCompose, false, title, func(ctx context.Context) (func(), error) {
+		progress := func(pr media.ComposeProgress) {
+			a.win.Update(func() { a.composeProgress = pr; a.status = composeStageLabel(pr.Stage) })
+		}
+		if err := os.MkdirAll(s.tools.worker.Scratch, 0700); err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(outputDir, 0700); err != nil {
+			return nil, err
+		}
+		cleanupSubs, err := materializeFrozenProductionSubtitles(s.tools.worker.Scratch, &in, captionText, trackText)
+		if err != nil {
+			return nil, err
+		}
+		defer cleanupSubs()
+		nodes, err := in.plan()
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range nodes {
+			if n.Kind == "translate" && !in.AllowTranslation {
+				return nil, errors.New("translation requires allow_translation")
+			}
+		}
+		workDir, err := os.MkdirTemp(s.tools.worker.Scratch, "deliver-export-")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(workDir)
+		needFile := map[string]bool{}
+		targetSet := map[string]bool{}
+		for _, id := range in.Targets {
+			needFile[id] = true
+			targetSet[id] = true
+		}
+		// Track intermediate video nodes that feed a soundtrack copy-video step.
+		feedsSoundtrack := map[string]bool{}
+		for _, n := range nodes {
+			if n.Kind == "soundtrack" && len(n.Inputs) > 0 {
+				feedsSoundtrack[n.Inputs[0]] = true
+			}
+			for j, id := range n.Inputs {
+				if j != 1 || n.Kind != "dub" && n.Kind != "project" {
+					needFile[id] = true
+				}
+			}
+		}
+		files := map[string]string{}
+		published := map[string]string{}
+		infos := map[string]media.Info{}
+		maps := map[string][]flowSpan{}
+		var reportErrors []error
+		stem := strings.TrimSuffix(filepath.Base(sourceRef), filepath.Ext(sourceRef))
+		for _, n := range nodes {
+			if err = ctx.Err(); err != nil {
+				return nil, err
+			}
+			if n.Kind == "sequence" && !needFile[n.ID] {
+				maps[n.ID] = sequenceSpans(n.Clips)
+				continue
+			}
+			isTarget := targetSet[n.ID]
+			if isVideoOutputNodeKind(n.Kind) && (isTarget || (!bySize && feedsSoundtrack[n.ID])) {
+				var paths []string
+				for _, id := range n.Inputs {
+					paths = append(paths, files[id])
+				}
+				dest := filepath.Join(workDir, "node-"+n.ID+"."+extension)
+				if isTarget {
+					defaultName := fmt.Sprintf("%s-%s.%s", stem, n.ID, extension)
+					if len(in.Targets) == 1 && n.ID == p.sequence {
+						defaultName = composeFilename(sourceRef, extension, false)
+					}
+					if bySize {
+						defaultName = strings.TrimSuffix(defaultName, "."+extension) + "-sized." + extension
+					}
+					dest, err = uniqueVideoOutputPath(sourceRef, outputDir, defaultName)
+					if err != nil {
+						return nil, err
+					}
+					if askPath {
+						dialogTitle := title
+						if len(in.Targets) > 1 {
+							dialogTitle = title + " · " + kindLabel(n.Kind)
+						}
+						resumeTiming := pauseTaskTiming(ctx)
+						dest, err = a.saveDialog(mygo.SaveDialogOptions{Parent: a.win, Title: dialogTitle, DefaultPath: dest, Filters: []mygo.FileFilter{{Name: strings.ToUpper(extension), Extensions: []string{extension}}}})
+						resumeTiming()
+						if err != nil || dest == "" {
+							return nil, err
+						}
+						if !strings.EqualFold(filepath.Ext(dest), "."+extension) {
+							dest += "." + extension
+						}
+					}
+				}
+				var report media.ComposeReport
+				if n.Kind == "compose" {
+					mode := n.Mode
+					if mode == "" {
+						mode = "soft"
+					}
+					_, res, compErr := s.composeVideo(ctx, nil, composeVideoIn{
+						MediaPath:    paths[0],
+						SubtitlePath: paths[1],
+						OutputPath:   dest,
+						Mode:         mode,
+						Quality:      quality,
+						Encoder:      encoder,
+						maxHeight:    maxHeight,
+						size:         sizeOpts,
+						onProgress:   progress,
+					})
+					if compErr != nil {
+						return nil, fmt.Errorf("%s (%s): %w", n.ID, n.Kind, compErr)
+					}
+					report = res.Report
+				} else {
+					filterMaxH := maxHeight
+					var stepSize *media.SizeExportOptions
+					if isTarget && sizeOpts != nil {
+						filterMaxH = sizeOpts.MaxHeight
+						stepSize = sizeOpts
+					}
+					filter, spans, fErr := s.videoNodeFilter(ctx, workDir, n, paths, filterMaxH)
+					if fErr != nil {
+						return nil, fmt.Errorf("%s (%s): %w", n.ID, n.Kind, fErr)
+					}
+					maps[n.ID] = spans
+					mode := "hard"
+					if stepSize != nil {
+						mode = "size"
+					}
+					report, err = media.Compose(ctx, a.ffmpeg, a.probe, s.tools.worker.Scratch, media.ComposeOptions{
+						Source:      sourceRef,
+						Destination: dest,
+						Mode:        mode,
+						Quality:     quality,
+						Encoder:     encoder,
+						MaxHeight:   maxHeight,
+						Size:        stepSize,
+						Filter:      &filter,
+						Revision:    revision,
+					}, styles.Document{}, progress)
+					if err != nil {
+						return nil, fmt.Errorf("%s (%s): %w", n.ID, n.Kind, err)
+					}
+				}
+				files[n.ID] = dest
+				if isTarget {
+					published[n.ID] = dest
+					info, probeErr := media.Probe(ctx, a.probe, dest)
+					if probeErr != nil {
+						return nil, probeErr
+					}
+					infos[n.ID] = info
+					if projectPath != "" {
+						if rErr := saveComposeReport(projectPath, report); rErr != nil {
+							reportErrors = append(reportErrors, rErr)
+						}
+					}
+				}
+				continue
+			}
+			path, spans, stepErr := s.executeWorkflowStep(ctx, workDir, n, files, maps)
+			if stepErr != nil {
+				return nil, fmt.Errorf("%s (%s): %w", n.ID, n.Kind, stepErr)
+			}
+			files[n.ID] = path
+			if spans != nil {
+				maps[n.ID] = spans
+			}
+			if isTarget && n.Kind != "media" && n.Kind != "subtitles" {
+				ext := strings.TrimPrefix(filepath.Ext(path), ".")
+				if ext == "" {
+					ext = "dat"
+				}
+				dest, uErr := uniqueVideoOutputPath(sourceRef, outputDir, fmt.Sprintf("%s-%s.%s", stem, n.ID, ext))
+				if uErr != nil {
+					return nil, uErr
+				}
+				if cErr := copyPublishedArtifact(path, dest); cErr != nil {
+					return nil, cErr
+				}
+				published[n.ID] = dest
+				if ext == "mp4" || ext == "mkv" || ext == "wav" {
+					if info, pErr := media.Probe(ctx, a.probe, dest); pErr == nil {
+						infos[n.ID] = info
+					}
+				}
+			}
+		}
+		return func() {
+			if p.files == nil {
+				p.files = map[string]string{}
+				p.resultInfo = map[string]media.Info{}
+			}
+			for id, path := range published {
+				p.files[id] = path
+				if info, ok := infos[id]; ok {
+					p.resultInfo[id] = info
+				}
+			}
+			if a.studioPage != 0 && a.studioPage != 3 {
+				a.previewTargets(in.Targets)
+			}
+			last := ""
+			for _, id := range in.Targets {
+				if published[id] != "" {
+					last = published[id]
+				}
+			}
+			if last != "" {
+				a.lastOutput = last
+				a.status = locales.StatusExported(filepath.Base(last))
+			}
+			if len(reportErrors) > 0 {
+				a.showError("compose-report", locales.ErrComposeReport(reportErrors[0].Error()))
 			} else {
 				a.clearError("compose-report")
 			}

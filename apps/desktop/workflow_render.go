@@ -74,6 +74,128 @@ func (s mcpServer) ff(ctx context.Context, args ...string) error {
 	return jobs.Run(ctx, cmd, nil)
 }
 
+func isVideoOutputNodeKind(kind string) bool {
+	switch kind {
+	case "sequence", "story", "overlay", "autocut", "edit", "soundtrack", "compose":
+		return true
+	default:
+		return false
+	}
+}
+
+func (s mcpServer) videoNodeFilter(ctx context.Context, dir string, n flowNode, paths []string, maxHeight int) (media.FilterSource, []flowSpan, error) {
+	switch n.Kind {
+	case "sequence":
+		f, err := s.sequenceFilter(ctx, dir, paths, n, false, maxHeight)
+		return f, sequenceSpans(n.Clips), err
+	case "story":
+		voice, err := media.Probe(ctx, s.probePath(), paths[0])
+		if err != nil {
+			return media.FilterSource{}, nil, err
+		}
+		d := voice.DurationMs()
+		count := int64(len(paths) - 1)
+		var shots []flowSpan
+		for i := range count {
+			shots = append(shots, flowSpan{Source: int(i), End: d*(i+1)/count - d*i/count})
+		}
+		f, err := s.editFilter(ctx, dir, paths[1:], shots, paths[0], maxHeight)
+		return f, nil, err
+	case "overlay":
+		w := n.Width
+		if w == 0 {
+			w = 320
+		}
+		info, err := media.Probe(ctx, s.probePath(), paths[0])
+		if err != nil {
+			return media.FilterSource{}, nil, err
+		}
+		var bw, bh int
+		hasAudio := false
+		for _, st := range info.Streams {
+			if st.CodecType == "video" && st.Disposition.AttachedPic == 0 && bw == 0 {
+				bw, bh = st.Width/2*2, st.Height/2*2
+			}
+			if st.CodecType == "audio" {
+				hasAudio = true
+			}
+		}
+		ow, oh := capSequenceDimensions(bw, bh, maxHeight)
+		scaleBase := ""
+		pipW, pipX, pipY := w, n.X, n.Y
+		if maxHeight > 0 && bw > 0 && ow < bw {
+			ratio := float64(ow) / float64(bw)
+			pipW = max(2, int(math.Round(float64(w)*ratio))/2*2)
+			pipX = int(math.Round(float64(n.X) * ratio))
+			pipY = int(math.Round(float64(n.Y) * ratio))
+			scaleBase = fmt.Sprintf("[0:V:0]scale=%d:%d[bg];", ow, oh)
+		}
+		bgRef := "[0:V:0]"
+		if scaleBase != "" {
+			bgRef = "[bg]"
+		}
+		filter := fmt.Sprintf("%s[1:V:0]scale=%d:-2[pip];%s[pip]overlay=x=%d:y=%d:eof_action=pass[v]", scaleBase, pipW, bgRef, pipX, pipY)
+		audioMap := ""
+		if hasAudio {
+			audioMap = "0:a:0?"
+		}
+		return media.FilterSource{
+			Inputs:     []string{"-i", paths[0], "-i", paths[1]},
+			Inline:     filter,
+			VideoMap:   "[v]",
+			AudioMap:   audioMap,
+			Width:      ow,
+			Height:     oh,
+			DurationMs: info.DurationMs(),
+		}, nil, nil
+	case "autocut", "edit":
+		spans := n.Spans
+		srcPaths := paths
+		if n.Kind == "autocut" {
+			doc, _, err := s.readDocument(ctx, paths[1])
+			if err != nil {
+				return media.FilterSource{}, nil, err
+			}
+			spans = speechSpans(doc.Cues)
+			srcPaths = paths[:1]
+		}
+		f, err := s.editFilter(ctx, dir, srcPaths, spans, "", maxHeight)
+		return f, spans, err
+	case "soundtrack":
+		info, err := media.Probe(ctx, s.probePath(), paths[0])
+		if err != nil {
+			return media.FilterSource{}, nil, err
+		}
+		duration := info.DurationMs()
+		voice, err := media.Probe(ctx, s.probePath(), paths[1])
+		if err != nil {
+			return media.FilterSource{}, nil, err
+		}
+		if voice.DurationMs() > duration+50 {
+			return media.FilterSource{}, nil, errors.New("soundtrack exceeds video duration")
+		}
+		var bw, bh int
+		for _, st := range info.Streams {
+			if st.CodecType == "video" && st.Disposition.AttachedPic == 0 && bw == 0 {
+				bw, bh = st.Width/2*2, st.Height/2*2
+			}
+		}
+		ow, oh := capSequenceDimensions(bw, bh, maxHeight)
+		return media.FilterSource{
+			Inputs:     []string{"-i", paths[0], "-i", paths[1]},
+			VideoMap:   "0:V:0",
+			AudioMap:   "1:a:0",
+			ExtraArgs:  []string{"-af", "apad", "-t", seconds(duration)},
+			CopyVideo:  true,
+			Width:      ow,
+			Height:     oh,
+			DurationMs: duration,
+		}, nil, nil
+	default:
+		return media.FilterSource{}, nil, errors.New("not a video filter node")
+	}
+}
+
 func (s mcpServer) renderNode(ctx context.Context, n flowNode, paths []string, base string) (string, []flowSpan, error) {
 	dir, err := os.MkdirTemp(filepath.Dir(base), ".render-")
 	if err != nil {
@@ -84,63 +206,35 @@ func (s mcpServer) renderNode(ctx context.Context, n flowNode, paths []string, b
 	var args []string
 	ext := ".wav"
 	switch n.Kind {
-	case "sequence":
+	case "sequence", "story", "overlay", "autocut", "edit", "soundtrack":
 		ext = ".mp4"
-		args, duration, err = s.sequenceArgs(ctx, dir, paths, n)
-		n.Spans = sequenceSpans(n.Clips)
-	case "story":
-		// Divide narration time equally among the supplied shots. Missing
-		// footage is an error, never a silent freeze frame or a repeated shot.
-		ext = ".mp4"
-		voice, e := media.Probe(ctx, s.probePath(), paths[0])
-		if e != nil {
-			return "", nil, e
-		}
-		d := voice.DurationMs()
-		count := int64(len(paths) - 1)
-		var shots []flowSpan
-		for i := range count {
-			shots = append(shots, flowSpan{Source: int(i), End: d*(i+1)/count - d*i/count})
-		}
-		args, duration, err = s.editArgs(ctx, dir, paths[1:], shots, paths[0])
-	case "overlay":
-		ext = ".mp4"
-		if n.Width == 0 {
-			n.Width = 320
-		}
-		info, e := media.Probe(ctx, s.probePath(), paths[0])
-		if e != nil {
-			return "", nil, e
-		}
-		duration = info.DurationMs()
-		filter := fmt.Sprintf("[1:V:0]scale=%d:-2[pip];[0:V:0][pip]overlay=x=%d:y=%d:eof_action=pass[v]", n.Width, n.X, n.Y)
-		args = []string{"-i", paths[0], "-i", paths[1], "-filter_complex", filter, "-map", "[v]", "-map", "0:a:0?", "-c:v", "libx264", "-crf", "18", "-c:a", "aac"}
-	case "autocut", "edit":
-		if n.Kind == "autocut" {
-			doc, _, e := s.readDocument(ctx, paths[1])
-			if e != nil {
-				return "", nil, e
+		var f media.FilterSource
+		f, n.Spans, err = s.videoNodeFilter(ctx, dir, n, paths, 0)
+		if err == nil {
+			duration = f.DurationMs
+			args = append(args, f.Inputs...)
+			if f.ScriptPath != "" {
+				args = append(args, "-/filter_complex", f.ScriptPath)
+			} else if f.Inline != "" {
+				args = append(args, "-filter_complex", f.Inline)
 			}
-			n.Spans = speechSpans(doc.Cues)
-			paths = paths[:1]
+			args = append(args, "-map", f.VideoMap)
+			if f.AudioMap != "" {
+				args = append(args, "-map", f.AudioMap)
+			}
+			args = append(args, f.ExtraArgs...)
+			if f.FPS > 0 {
+				args = append(args, "-r", fmt.Sprint(f.FPS))
+			}
+			if f.CopyVideo {
+				args = append(args, "-c:v", "copy")
+			} else {
+				args = append(args, "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p")
+			}
+			if f.AudioMap != "" {
+				args = append(args, "-c:a", "aac")
+			}
 		}
-		ext = ".mp4"
-		args, duration, err = s.editArgs(ctx, dir, paths, n.Spans, "")
-	case "soundtrack":
-		ext = ".mp4"
-		info, e := media.Probe(ctx, s.probePath(), paths[0])
-		if e != nil {
-			return "", nil, e
-		}
-		duration = info.DurationMs()
-		voice, e := media.Probe(ctx, s.probePath(), paths[1])
-		if e != nil {
-			return "", nil, e
-		}
-		if voice.DurationMs() > duration+50 {
-			return "", nil, errors.New("soundtrack exceeds video duration")
-		}
-		args = []string{"-i", paths[0], "-i", paths[1], "-map", "0:V:0", "-map", "1:a:0", "-c:v", "copy", "-af", "apad", "-t", seconds(duration), "-c:a", "aac"}
 	case "mix":
 		var filters, labels strings.Builder
 		for i, path := range paths {
@@ -184,10 +278,21 @@ func (s mcpServer) renderNode(ctx context.Context, n flowNode, paths []string, b
 func seconds(ms int64) string { return fmt.Sprintf("%.3f", float64(ms)/1000) }
 
 func (s mcpServer) editArgs(ctx context.Context, dir string, paths []string, spans []flowSpan, narration string) ([]string, int64, error) {
-	if len(spans) == 0 {
-		return nil, 0, errors.New("no speech intervals")
+	f, err := s.editFilter(ctx, dir, paths, spans, narration, 0)
+	if err != nil {
+		return nil, 0, err
 	}
-	var args []string
+	args := append([]string{}, f.Inputs...)
+	args = append(args, "-/filter_complex", f.ScriptPath, "-map", f.VideoMap, "-map", f.AudioMap, "-c:v", "libx264", "-crf", "18", "-c:a", "aac")
+	return args, f.DurationMs, nil
+}
+
+func (s mcpServer) editFilter(ctx context.Context, dir string, paths []string, spans []flowSpan, narration string, maxHeight int) (media.FilterSource, error) {
+	if len(spans) == 0 {
+		return media.FilterSource{}, errors.New("no speech intervals")
+	}
+	var fInputs []string
+	inputCount := 0
 	var filters, join strings.Builder
 	var duration int64
 	var width, height int
@@ -195,13 +300,12 @@ func (s mcpServer) editArgs(ctx context.Context, dir string, paths []string, spa
 	for i, path := range paths {
 		info, err := media.Probe(ctx, s.probePath(), path)
 		if err != nil {
-			return nil, 0, err
+			return media.FilterSource{}, err
 		}
 		if !info.HasVideo() {
-			return nil, 0, fmt.Errorf("input %d has no video", i)
+			return media.FilterSource{}, fmt.Errorf("input %d has no video", i)
 		}
 		infos[i] = info
-		args = append(args, "-i", path)
 		if i == 0 {
 			for _, stream := range info.Streams {
 				if stream.CodecType == "video" && stream.Disposition.AttachedPic == 0 {
@@ -211,14 +315,21 @@ func (s mcpServer) editArgs(ctx context.Context, dir string, paths []string, spa
 			}
 		}
 	}
+	width, height = capSequenceDimensions(width, height, maxHeight)
 	for i, r := range spans {
 		info := infos[r.Source]
 		if r.Start < 0 || r.Start >= r.End || r.End > info.DurationMs() {
-			return nil, 0, fmt.Errorf("range %d outside source duration", i+1)
+			return media.FilterSource{}, fmt.Errorf("range %d outside source duration", i+1)
 		}
 		d := r.End - r.Start
 		duration += d
-		fmt.Fprintf(&filters, "[%d:V:0]trim=start=%s:end=%s,setpts=PTS-STARTPTS,scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v%d];\n", r.Source, seconds(r.Start), seconds(r.End), width, height, width, height, i)
+		inIdx := inputCount
+		inputCount++
+		if r.Start > 0 {
+			fInputs = append(fInputs, "-ss", seconds(r.Start))
+		}
+		fInputs = append(fInputs, "-t", seconds(d+50), "-i", paths[r.Source])
+		fmt.Fprintf(&filters, "[%d:V:0]trim=start=0:duration=%s,setpts=PTS-STARTPTS,scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v%d];\n", inIdx, seconds(d), width, height, width, height, i)
 		if narration != "" {
 			fmt.Fprintf(&join, "[v%d]", i)
 			continue
@@ -231,7 +342,7 @@ func (s mcpServer) editArgs(ctx context.Context, dir string, paths []string, spa
 			}
 		}
 		if audio {
-			fmt.Fprintf(&filters, "[%d:a:0]atrim=start=%s:end=%s,asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration=%s[a%d];\n", r.Source, seconds(r.Start), seconds(r.End), seconds(d), i)
+			fmt.Fprintf(&filters, "[%d:a:0]atrim=start=0:duration=%s,asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration=%s[a%d];\n", inIdx, seconds(d), seconds(d), i)
 		} else {
 			fmt.Fprintf(&filters, "anullsrc=r=48000:cl=stereo:d=%s[a%d];\n", seconds(d), i)
 		}
@@ -239,14 +350,24 @@ func (s mcpServer) editArgs(ctx context.Context, dir string, paths []string, spa
 	}
 	// Keep long timelines out of the Windows command line.
 	if narration != "" {
-		args = append(args, "-i", narration)
-		fmt.Fprintf(&filters, "%sconcat=n=%d:v=1:a=0[v];[%d:a:0]anull[a]", join.String(), len(spans), len(paths))
+		narIdx := inputCount
+		inputCount++
+		fInputs = append(fInputs, "-i", narration)
+		fmt.Fprintf(&filters, "%sconcat=n=%d:v=1:a=0[v];[%d:a:0]anull[a]", join.String(), len(spans), narIdx)
 	} else {
 		fmt.Fprintf(&filters, "%sconcat=n=%d:v=1:a=1[v][a]", join.String(), len(spans))
 	}
 	graph := filepath.Join(dir, "edit.txt")
 	if err := os.WriteFile(graph, []byte(filters.String()), 0600); err != nil {
-		return nil, 0, err
+		return media.FilterSource{}, err
 	}
-	return append(args, "-/filter_complex", graph, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "18", "-c:a", "aac"), duration, nil
+	return media.FilterSource{
+		Inputs:     fInputs,
+		ScriptPath: graph,
+		VideoMap:   "[v]",
+		AudioMap:   "[a]",
+		Width:      width,
+		Height:     height,
+		DurationMs: duration,
+	}, nil
 }

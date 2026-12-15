@@ -116,7 +116,6 @@ func (a *NativeApp) view(c *ui.Context) {
 	a.exportView(c)
 	a.composeView(c)
 	a.compressView(c)
-	a.sizeExportView(c)
 	a.translationView(c)
 	a.missingSaveView(c)
 	a.retranslationView(c)
@@ -487,8 +486,6 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 						Tooltip(actionTooltip(tooltipWithShortcut(locales.MenuExportSubtitles(), "Ctrl+E"), exportReason, a.busy || !hasCues)).OnClick(a.requestExport)
 					command(locales.ActionCompress(), "file-video").Disabled(a.busy || !hasMedia).
 						Tooltip(actionTooltip(locales.ActionCompress(), mediaReason, a.busy || !hasMedia)).OnClick(func() { a.compressOpen = true })
-					command(locales.SizeExportTitle(), "file-down").Disabled(a.busy || !hasMedia).
-						Tooltip(actionTooltip(locales.SizeExportTitle(), mediaReason, a.busy || !hasMedia)).OnClick(func() { a.sizeExportOpen = true })
 				}
 				if !compact && (!wide || width >= em(c, 1920)) && !a.composeInBackground {
 					label := locales.CommandPaletteTitle()
@@ -522,12 +519,12 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 				return
 			}
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
-				label, disabled, run := locales.ActionCompose(), a.busy || !hasMedia || !hasCues, a.compose
+				label, disabled, run := locales.ActionCompose(), a.busy || !hasMedia, a.compose
 				// Reopen a background export from the same place it started.
 				if a.composeRunning && a.composeInBackground && !a.compressRunning && !a.audioExtractRunning {
 					label, disabled, run = locales.ComposeShowProgress(), false, a.showComposeProgress
 				}
-				composeReason := locales.HintNeedsMediaAndSubtitles()
+				composeReason := locales.HintNeedsMedia()
 				if a.busy {
 					composeReason = locales.HintBusy()
 				}

@@ -41,7 +41,6 @@ func (a *NativeApp) anyModalOpen() bool {
 		a.exportOpen ||
 		a.composeOpen ||
 		a.compressOpen ||
-		a.sizeExportOpen ||
 		a.missingSaveOpen ||
 		(a.retranslation != nil && a.retranslation.open) ||
 		a.retranslationNext != nil ||
@@ -136,18 +135,13 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		},
 		{
 			ID: "compose-video", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionCompose(),
-			Detail: disabledReason(!hasMedia || !hasCues, locales.HintNeedsMediaAndSubtitles()), Keywords: "compose burn embed mp4 mkv 合成 压制 视频",
-			Icon: "clapperboard", Disabled: a.busy || !hasMedia || !hasCues, Run: a.compose,
+			Detail: disabledReason(!hasMedia, locales.HintNeedsMedia()), Keywords: "compose burn embed mp4 mkv size target mb 合成 压制 视频 按大小 导出",
+			Icon: "clapperboard", Disabled: a.busy || !hasMedia, Run: a.compose,
 		},
 		{
 			ID: "media-tools", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionCompress(),
 			Detail: disabledReason(!hasMedia, locales.HintNeedsMedia()), Keywords: "compress extract audio mp4 wav 压缩 音视频 提取",
 			Icon: "file-video", Disabled: a.busy || !hasMedia, Run: func() { a.compressOpen = true },
-		},
-		{
-			ID: "size-export", Group: locales.CommandPaletteGroupFile(), Label: locales.SizeExportTitle(),
-			Detail: disabledReason(!hasMedia, locales.HintNeedsMedia()), Keywords: "size target mb 导出 按大小",
-			Icon: "file-down", Disabled: a.busy || !hasMedia, Run: func() { a.sizeExportOpen = true },
 		},
 		{
 			ID: "clear-workbench", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionClearWorkbench(),

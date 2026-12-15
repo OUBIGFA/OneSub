@@ -548,7 +548,7 @@ index 5260be5..234b0d8 100644
  }
  
 diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
-index 84de838..1ac1d49 100644
+index 84de838..d1c3dfa 100644
 --- a/ui/timeline/timeline.go
 +++ b/ui/timeline/timeline.go
 @@ -14,6 +14,7 @@ import (
@@ -559,7 +559,7 @@ index 84de838..1ac1d49 100644
  	"time"
  
  	"github.com/egoist/mygo/ui"
-@@ -23,28 +24,116 @@ import (
+@@ -23,28 +24,128 @@ import (
  // and how long it plays, where in its source it starts, and how long the
  // source is, 0 for a source with no end, as a title.
  type Clip struct {
@@ -623,6 +623,10 @@ index 84de838..1ac1d49 100644
  // going on. Keep it in the app's state, one for each timeline.
  type State struct {
 +	LaneHeight       float32
++	LaneHeights      []float32
++	MinLaneHeight    float32
++	MaxLaneHeight    float32
++	OnLaneResize     func(track int, height float32, done bool)
 +	TrackHeaderWidth float32
 +	ResolveOverlap   func([]Clip, int, Clip, bool)
 +	TargetTrack      func(int, int) int
@@ -638,6 +642,10 @@ index 84de838..1ac1d49 100644
 +	OnClipContext    func(*ui.Context, ui.Element, int)
 +	OnRulerContext   func(*ui.Context, ui.Element, time.Duration)
 +	OnRazorSplit     func(clip int, at time.Duration) bool
++	OnScrub          func(time.Duration)
++	FormatPlayhead   func(time.Duration) string
++	MaxPlayhead      time.Duration
++	ClampPlayhead    bool
 +	TrackDim         func(int) bool
 +	TrackLocked      func(int) bool
 +	Palette          []ui.Color
@@ -678,7 +686,11 @@ index 84de838..1ac1d49 100644
 +	lastHeaderW  float32
 +	lastTopY     float32
 +	lastLaneH    float32
++	lastHeights  []float32
 +	lastToolbarH float32
++	resizingLane int
++	resizeStartH float32
++	resizeDY     float32
 +	razorHover   bool
 +	razorAt      time.Duration
 +	razorTrack   int
@@ -686,7 +698,7 @@ index 84de838..1ac1d49 100644
  }
  
  type part uint8
-@@ -69,6 +158,9 @@ type drag struct {
+@@ -69,6 +170,9 @@ type drag struct {
  // Chosen returns the index of the clip chosen.
  func (s *State) Chosen() (int, bool) { return s.chosen - 1, s.chosen > 0 }
  
@@ -696,7 +708,7 @@ index 84de838..1ac1d49 100644
  const minLength = 100 * time.Millisecond
  
  // Clock writes d as minutes, seconds and hundredths: 1:04.25.
-@@ -78,14 +170,28 @@ func Clock(d time.Duration) string {
+@@ -78,14 +182,28 @@ func Clock(d time.Duration) string {
  }
  
  // split splits clip i at t, when t is inside it.
@@ -727,7 +739,7 @@ index 84de838..1ac1d49 100644
  	(*clips)[i] = left
  	*clips = slices.Insert(*clips, i+1, right)
  	return true
-@@ -103,24 +209,224 @@ func overlaps(clips []Clip, i int) bool {
+@@ -103,24 +221,314 @@ func overlaps(clips []Clip, i int) bool {
  
  // View creates the timeline of *clips on tracks, the playhead at
  // *playhead.
@@ -810,19 +822,64 @@ index 84de838..1ac1d49 100644
 +	return time.Duration(float64(contentX) / zoom * float64(time.Second)).Round(time.Millisecond)
 +}
 +
++func (s *State) TrackHeight(lane int) float32 {
++	if lane >= 0 && lane < len(s.lastHeights) && s.lastHeights[lane] > 0 {
++		return s.lastHeights[lane]
++	}
++	if s.lastLaneH > 0 {
++		return s.lastLaneH
++	}
++	if s.LaneHeight > 0 {
++		return s.LaneHeight
++	}
++	return 44
++}
++
++func (s *State) LaneTop(lane int) float32 {
++	if lane <= 0 {
++		return 0
++	}
++	if len(s.lastHeights) > 0 {
++		var y float32
++		limit := min(lane, len(s.lastHeights))
++		for i := range limit {
++			y += s.lastHeights[i]
++		}
++		if lane > limit {
++			y += float32(lane-limit) * s.TrackHeight(-1)
++		}
++		return y
++	}
++	return float32(lane) * s.TrackHeight(-1)
++}
++
 +func (s *State) LaneAt(py float32) int {
-+	laneH := s.lastLaneH
-+	if laneH <= 0 {
-+		laneH = s.LaneHeight
-+	}
-+	if laneH <= 0 {
-+		return -1
-+	}
 +	y := py - s.lastTopY + s.scrollY
 +	if y < 0 {
 +		return -1
 +	}
++	if len(s.lastHeights) > 0 {
++		var acc float32
++		for i, h := range s.lastHeights {
++			if y < acc+h {
++				return i
++			}
++			acc += h
++		}
++		return len(s.lastHeights) - 1
++	}
++	laneH := s.TrackHeight(-1)
++	if laneH <= 0 {
++		return -1
++	}
 +	return int(math.Floor(float64(y / laneH)))
++}
++
++func (s *State) playheadText(d time.Duration) string {
++	if s.FormatPlayhead != nil {
++		return s.FormatPlayhead(d)
++	}
++	return Clock(d)
 +}
 +
 +func (s *State) TopOffset() float32 {
@@ -840,6 +897,7 @@ index 84de838..1ac1d49 100644
 +	}
 +}
 +func (s *State) Dragging() bool  { return s.drag.on }
++func (s *State) Resizing() bool  { return s.resizingLane > 0 }
 +func (s *State) Scrubbing() bool { return s.scrubbing }
 +func (s *State) Fit(width float32, end time.Duration) {
 +	s.scroll.X = 0
@@ -936,10 +994,54 @@ index 84de838..1ac1d49 100644
 +		nameW = s.TrackHeaderWidth
 +	}
 +	toolbarH := max(float32(32), t.Space(9))
++	minH := s.MinLaneHeight
++	if minH <= 0 {
++		minH = max(float32(26), t.Space(7.5))
++	}
++	maxH := s.MaxLaneHeight
++	if maxH < minH {
++		maxH = max(minH, float32(240))
++	}
 +	s.lastHeaderW = nameW
 +	s.lastToolbarH = toolbarH
 +	s.lastTopY = toolbarH + ruler
 +	s.lastLaneH = laneH
++	if cap(s.lastHeights) < len(tracks) {
++		s.lastHeights = make([]float32, len(tracks))
++	} else {
++		s.lastHeights = s.lastHeights[:len(tracks)]
++	}
++	var totalLanesH float32
++	for i := range tracks {
++		th := laneH
++		if i < len(s.LaneHeights) && s.LaneHeights[i] > 0 {
++			th = min(maxH, max(minH, s.LaneHeights[i]))
++		}
++		s.lastHeights[i] = th
++		totalLanesH += th
++	}
++	setLaneHeight := func(i int, next float32, done bool) {
++		if i < 0 || i >= len(tracks) {
++			return
++		}
++		if next > 0 {
++			next = min(maxH, max(minH, next))
++		}
++		if len(s.LaneHeights) < len(tracks) {
++			grown := make([]float32, len(tracks))
++			copy(grown, s.LaneHeights)
++			s.LaneHeights = grown
++		}
++		s.LaneHeights[i] = next
++		if next > 0 {
++			s.lastHeights[i] = next
++		} else {
++			s.lastHeights[i] = laneH
++		}
++		if s.OnLaneResize != nil {
++			s.OnLaneResize(i, next, done)
++		}
++	}
 +	s.razorHover = false
 +	root := ui.Column(c).Background(base)
  	if s.changed {
@@ -956,7 +1058,7 @@ index 84de838..1ac1d49 100644
  				s.changed = true
  			}
  		case root.Shortcut(0, ui.KeyBackspace), root.Shortcut(0, ui.KeyDelete):
-@@ -130,27 +436,84 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+@@ -130,27 +538,134 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
  		cs = *clips
  	}
  	root.Children(func() {
@@ -975,12 +1077,12 @@ index 84de838..1ac1d49 100644
 +			if s.RightTools != nil {
 +				s.RightTools(c)
 +				cs = *clips
- 			}
++			}
 +			zoomButton(c, s.ZoomOutIcon, "−", s.ZoomHint, func() { s.ZoomBy(1/1.35, *playhead) })
 +			z := math.Log2(max(s.zoom, 0.0001))
 +			if timelineZoomSlider(c, &z, -13, math.Log2(2000), s.ZoomLabel, s.ZoomHint).Width(t.Space(24)).Changed() {
 +				s.ZoomBy(math.Exp2(z)/s.zoom, *playhead)
-+			}
+ 			}
 +			zoomButton(c, s.ZoomInIcon, "+", s.ZoomHint, func() { s.ZoomBy(1.35, *playhead) })
  		})
 -		ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Start).Border(1, t.Border).Radius(t.Space(1.5)).Clip().Children(func() {
@@ -991,7 +1093,6 @@ index 84de838..1ac1d49 100644
 -						ui.Box(c).Size(t.Space(2), t.Space(2)).Radius(t.Space(1)).Background(hue(i))
 -						ui.Text(c, name).FontSize(t.FontSize - 1).PaddingStart(t.Space(2)).SingleLine().Shrink(1)
 +		bodyRow := ui.Row(c).Grow(1).MinHeight(0).AlignSelf(ui.Stretch).AlignItems(ui.Stretch).Clip()
-+		totalLanesH := float32(len(tracks)) * laneH
 +		availLanesH := max(float32(0), bodyRow.LayoutBounds().H-ruler)
 +		maxScrollY := max(float32(0), totalLanesH-availLanesH)
 +		if availLanesH > 0 {
@@ -1013,7 +1114,20 @@ index 84de838..1ac1d49 100644
 +				ui.Box(c).Grow(1).MinHeight(0).Clip().Children(func() {
 +					ui.Column(c).Absolute().Left(0).Right(0).Top(-s.scrollY).Children(func() {
 +						for i, name := range tracks {
-+							row := ui.Row(c.Key(i)).Height(laneH).Padding(0, t.Space(1.5), 0, t.Space(2)).Gap(t.Space(1)).AlignItems(ui.Center).InsetShadow(0, -1, 0, 0, line)
++							th := s.lastHeights[i]
++							row := ui.Row(c.Key(i)).Height(th).Padding(0, t.Space(1.5), 0, t.Space(2)).Gap(t.Space(1)).AlignItems(ui.Center).InsetShadow(0, -1, 0, 0, line)
++							row.HandleInput(func(ev ui.InputEvent) bool {
++								if ev.Kind == ui.InputScroll && ev.Mods == ui.Shift && ev.DY != 0 {
++									step := float32(-8)
++									if ev.DY < 0 {
++										step = 8
++									}
++									setLaneHeight(i, th+step, true)
++									s.changed = true
++									return true
++								}
++								return false
++							})
 +							row.Children(func() {
 +								code, rest, splitName := strings.Cut(strings.TrimSpace(name), " ")
 +								if !splitName {
@@ -1035,6 +1149,44 @@ index 84de838..1ac1d49 100644
 +						}
  					})
 -				}
++					var curTop float32
++					for i := range tracks {
++						th := s.lastHeights[i]
++						borderY := -s.scrollY + curTop + th
++						curTop += th
++						grip := ui.Box(c.Key(fmt.Sprintf("rz-%d", i))).Absolute().Left(0).Right(0).Top(borderY - 4).Height(8).Cursor(ui.CursorResizeNS)
++						if grip.Hovered() || s.resizingLane == i+1 {
++							accent := t.Accent
++							grip.Draw(func(pt *ui.Painter, r ui.Rect) {
++								cy := r.Y + r.H/2
++								pt.Fill(ui.Rect{X: r.X, Y: cy - 1, W: r.W, H: 2}, accent, 0)
++							})
++						}
++						if grip.DoubleClicked() {
++							s.resizingLane = 0
++							setLaneHeight(i, 0, true)
++							s.changed = true
++							continue
++						}
++						if _, dy, ok := grip.Dragged(); ok {
++							if s.resizingLane != i+1 {
++								s.resizingLane = i + 1
++								s.resizeStartH = th
++								s.resizeDY = 0
++							}
++							s.resizeDY += dy
++							setLaneHeight(i, s.resizeStartH+s.resizeDY, false)
++						}
++						if _, _, ended := grip.DragEnded(); ended && s.resizingLane == i+1 {
++							finalH := s.lastHeights[i]
++							if i < len(s.LaneHeights) && s.LaneHeights[i] > 0 {
++								finalH = s.LaneHeights[i]
++							}
++							s.resizingLane = 0
++							setLaneHeight(i, finalH, true)
++							s.changed = true
++						}
++					}
 +				})
  			})
 -			ui.Divider(c).Vertical().AlignSelf(ui.Stretch)
@@ -1056,7 +1208,7 @@ index 84de838..1ac1d49 100644
  			if w := sc.LayoutBounds().W; s.zoom == 0 && w > 0 {
  				s.zoom = float64(w) / end.Seconds()
  			}
-@@ -159,75 +522,294 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+@@ -159,75 +674,318 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
  				// Before the first layout there is no width to fit the cut to.
  				zoom = 40
  			}
@@ -1080,25 +1232,29 @@ index 84de838..1ac1d49 100644
 +				box := ui.Box(c).MinWidthPercent(100).Size(canvasW, visibleH).Clip()
  				box.Draw(func(p *ui.Painter, r ui.Rect) {
 +					p.Fill(r, base, 0)
++					var laneY float32
  					for i := range tracks {
 -						y := r.Y + ruler + float32(i)*laneH
 -						if i%2 == 1 {
 -							p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: laneH}, t.Text.Alpha(0.025), 0)
-+						y := r.Y + ruler + float32(i)*laneH - s.scrollY
-+						if y+laneH < r.Y+ruler || y > r.Y+r.H {
++						th := s.lastHeights[i]
++						y := r.Y + ruler + laneY - s.scrollY
++						laneY += th
++						if y+th < r.Y+ruler || y > r.Y+r.H {
 +							continue
- 						}
--						p.Line(r.X, y, r.X+r.W, y, 1, t.Border)
-+						p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: laneH - 1}, laneBg, 0)
-+						p.Line(r.X, y+laneH-0.5, r.X+r.W, y+laneH-0.5, 1, line)
++						}
++						p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: th - 1}, laneBg, 0)
++						p.Line(r.X, y+th-0.5, r.X+r.W, y+th-0.5, 1, line)
 +					}
 +					fullEnd := drawnEnd
 +					if zoom > 0 {
 +						need := time.Duration(min(float64(r.W+160)/float64(zoom), 365*24*3600) * float64(time.Second))
 +						if need > fullEnd {
 +							fullEnd = need
-+						}
-+					}
+ 						}
+-						p.Line(r.X, y, r.X+r.W, y, 1, t.Border)
+ 					}
+-					grid(p, t, r, end, zoom, ruler)
 +					grid(p, t, r, fullEnd, zoom, ruler, s.scroll.X, max(vp, r.W), base, line)
 +					if s.RangeOut > s.RangeIn {
 +						x0 := r.X + x(s.RangeIn)
@@ -1107,8 +1263,7 @@ index 84de838..1ac1d49 100644
 +						p.Fill(ui.Rect{X: x0, Y: r.Y + ruler, W: max(2, x1-x0), H: r.H - ruler}, t.Accent.Alpha(0.07), 0)
 +						p.Fill(ui.Rect{X: x0, Y: r.Y, W: 2, H: r.H}, t.Accent.Alpha(0.72), 0)
 +						p.Fill(ui.Rect{X: x1 - 2, Y: r.Y, W: 2, H: r.H}, t.Accent.Alpha(0.72), 0)
- 					}
--					grid(p, t, r, end, zoom, ruler)
++					}
  				})
  				box.DrawOver(func(p *ui.Painter, r ui.Rect) {
  					if s.drag.on && s.drag.snap >= 0 {
@@ -1126,8 +1281,9 @@ index 84de838..1ac1d49 100644
 +					}
 +					if s.Tool == ToolRazor && s.razorHover {
 +						rx := r.X + x(s.razorAt)
-+						ly := r.Y + ruler + float32(s.razorTrack)*laneH - s.scrollY
-+						p.Line(rx, max(r.Y+ruler, ly), rx, min(r.Y+r.H, ly+laneH), 1.5, t.Danger)
++						ly := r.Y + ruler + s.LaneTop(s.razorTrack) - s.scrollY
++						lh := s.TrackHeight(s.razorTrack)
++						p.Line(rx, max(r.Y+ruler, ly), rx, min(r.Y+r.H, ly+lh), 1.5, t.Danger)
 +					}
 +					for k, m := range s.Markers {
 +						mx := r.X + x(m.At)
@@ -1157,7 +1313,7 @@ index 84de838..1ac1d49 100644
 +						s.scrubSnap = -1
 +						if dragging && dx != 0 {
 +							s.scrubbing = true
- 						}
++						}
 +						if s.scrubbing && !s.SnapDisabled {
 +							reach := time.Duration(8 / float64(zoom) * float64(time.Second))
 +							best, ok := reach+1, false
@@ -1171,34 +1327,50 @@ index 84de838..1ac1d49 100644
 +								s.scrubSnap = next
 +							}
 +						}
++						if s.ClampPlayhead {
++							next = min(next, max(0, s.MaxPlayhead))
++							if s.scrubSnap > next {
++								s.scrubSnap = next
++							}
++						}
 +						*playhead = next
-+					}
-+					if _, _, ended := scrub.DragEnded(); ended || (!scrub.Pressed() && !dragging) {
-+						s.scrubbing = false
-+						s.scrubSnap = -1
++						if s.OnScrub != nil {
++							s.OnScrub(next)
+ 						}
  					}
 -					for i := range cs {
 -						s.clip(c.Key(i), clips, i, len(tracks), zoom, ruler, laneH, *playhead)
++					if _, _, ended := scrub.DragEnded(); ended || (!scrub.Pressed() && !dragging) {
++						s.scrubbing = false
++						s.scrubSnap = -1
++					}
 +					if s.OnRulerContext != nil {
 +						rpx, _, _ := scrub.PointerPosition()
 +						rat := max(0, time.Duration(float64(rpx/zoom)*float64(time.Second)).Round(time.Millisecond))
 +						s.OnRulerContext(c, scrub, rat)
- 					}
++					}
 +					for k, m := range s.Markers {
 +						mx := x(m.At)
 +						label := m.Label
 +						if label == "" {
-+							label = Clock(m.At)
++							label = s.playheadText(m.At)
 +						}
-+						pin := ui.Box(c.Key(fmt.Sprintf("mk-%d", k))).Absolute().Left(mx - 7).Top(ruler - 14).Size(14, 14).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label).Tooltip(label + " · " + Clock(m.At))
++						pin := ui.Box(c.Key(fmt.Sprintf("mk-%d", k))).Absolute().Left(mx - 7).Top(ruler - 14).Size(14, 14).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label).Tooltip(label + " · " + s.playheadText(m.At))
 +						if pin.Clicked() {
-+							*playhead = m.At
++							target := m.At
++							if s.ClampPlayhead {
++								target = min(target, max(0, s.MaxPlayhead))
++							}
++							*playhead = target
 +							s.SelectMarker(k)
++							if s.OnScrub != nil {
++								s.OnScrub(target)
++							}
 +							if s.OnMarkerClick != nil {
 +								s.OnMarkerClick(k)
 +							}
 +						}
-+					}
+ 					}
 +					lanesLayer := ui.Box(c).Absolute().Left(0).Top(ruler).Right(0).Bottom(0).Clip()
 +					lanesLayer.Children(func() {
 +						empty := ui.Box(c).Absolute().Left(0).Top(0).Size(canvasW, max(totalLanesH, availLanesH))
@@ -1228,13 +1400,13 @@ index 84de838..1ac1d49 100644
 +			}
 +			headColor := t.Accent
 +			p.Fill(ui.Rect{X: px - 1, Y: br.Y + ruler/2, W: 2, H: br.H - ruler/2}, headColor, 0)
-+			label := Clock(*playhead)
++			label := s.playheadText(*playhead)
 +			fontSize := max(float32(10.5), t.FontSize-2.5)
 +			layout := ui.ShapeText(label, ui.Font{Family: "monospace", Size: fontSize, Weight: 700, Features: "tnum"}, 0)
 +			labelW, labelH := layout.Size()
 +			pillW := labelW + 14
 +			pillH := min(ruler-4, float32(20))
-+			pillX := px - pillW/2
++			pillX := max(trackLeft-4, min(max(trackLeft-4, br.X+br.W-pillW-2), px-pillW/2))
 +			pillY := br.Y + (ruler-pillH)/2
 +			p.Fill(ui.Rect{X: pillX, Y: pillY, W: pillW, H: pillH}, headColor, 5)
 +			p.TextLayout(layout, pillX+7, pillY+(pillH-labelH)/2, t.AccentText)
@@ -1267,6 +1439,10 @@ index 84de838..1ac1d49 100644
  func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, laneH float32, playhead time.Duration) {
  	t := c.Theme()
  	cl := (*clips)[i]
++	trackH := s.TrackHeight(cl.Track)
++	padY := min(t.Space(1.5), max(float32(2), (trackH-18)/2))
++	clipTop := ruler + s.LaneTop(cl.Track) + padY
++	clipH := max(float32(16), trackH-2*padY-1)
  	x := float32(cl.Start.Seconds()) * zoom
  	w := max(4, float32(cl.Length.Seconds())*zoom)
 -	color := hue(cl.Track)
@@ -1284,15 +1460,13 @@ index 84de838..1ac1d49 100644
 +	dim := s.TrackDim != nil && s.TrackDim(cl.Track)
 +	if cl.Disabled {
 +		dim = true
- 	}
--	if dx, dy, ok := el.Dragged(); ok {
--		s.move(clips, i, body, dx, dy, zoom, laneH, tracks, playhead)
++	}
 +	locked := (s.Locked != nil && s.Locked(cl)) || (s.TrackLocked != nil && s.TrackLocked(cl.Track))
 +	if locked {
-+		box := ui.Box(c).Absolute().Left(x).Top(ruler+float32(cl.Track)*laneH+t.Space(1.5)).Size(w, laneH-t.Space(3)-1).
++		box := ui.Box(c).Absolute().Left(x).Top(clipTop).Size(w, clipH).
 +			Radius(6).Background(clipFill).Border(1, color.Mix(ui.RGB(255, 255, 255), 0.3).Alpha(0.5)).Clip().Label(cl.Name).Children(func() {
 +			if s.Content != nil {
-+				s.Content(c, cl, w, laneH-t.Space(3)-1)
++				s.Content(c, cl, w, clipH)
 +			}
 +		})
 +		if dim {
@@ -1307,7 +1481,7 @@ index 84de838..1ac1d49 100644
 +	case ToolHand:
 +		cursor = ui.CursorGrab
 +	}
-+	el := ui.Box(c).Absolute().Left(x).Top(ruler+float32(cl.Track)*laneH+t.Space(1.5)).Size(w, laneH-t.Space(3)-1).
++	el := ui.Box(c).Absolute().Left(x).Top(clipTop).Size(w, clipH).
 +		Radius(6).Background(clipFill).Border(1, color.Mix(ui.RGB(255, 255, 255), 0.3).Alpha(0.7)).Clip().Cursor(cursor).Role(ui.RoleButton).Label(cl.Name).Focusable()
 +	if dim {
 +		el.Opacity(0.42)
@@ -1354,7 +1528,9 @@ index 84de838..1ac1d49 100644
 +			s.move(clips, i, body, dx, dy, zoom, laneH, tracks, playhead)
 +		}
 +		s.end(clips, el)
-+	}
+ 	}
+-	if dx, dy, ok := el.Dragged(); ok {
+-		s.move(clips, i, body, dx, dy, zoom, laneH, tracks, playhead)
 +	if s.OnClipContext != nil {
 +		s.OnClipContext(c, el, i)
  	}
@@ -1366,7 +1542,7 @@ index 84de838..1ac1d49 100644
 -			ui.Text(c, Clock(cl.Length)).FontSize(t.FontSize - 3).FontFeatures("tnum").TextColor(white.Alpha(0.8)).SingleLine()
 -		})
 +		if s.Content != nil {
-+			s.Content(c, cl, w, laneH-t.Space(3)-1)
++			s.Content(c, cl, w, clipH)
 +		} else {
 +			ui.Column(c).Padding(t.Space(1.5), t.Space(2.5)).Gap(t.Space(0.5)).Children(func() {
 +				white := ui.RGB(255, 255, 255)
@@ -1380,11 +1556,11 @@ index 84de838..1ac1d49 100644
 +		}
  		for k, pt := range []part{head, tail} {
 -			e := ui.Box(c.Key(k)).Absolute().Top(0).Size(grip, laneH-t.Space(3)).Cursor(ui.CursorResizeEW)
-+			e := ui.Box(c.Key(k)).Absolute().Top(0).Size(grip, laneH-t.Space(3)-1).Cursor(ui.CursorResizeEW)
++			e := ui.Box(c.Key(k)).Absolute().Top(0).Size(grip, clipH).Cursor(ui.CursorResizeEW)
  			if pt == head {
  				e.Left(0).Label("Start of " + cl.Name)
  			} else {
-@@ -237,7 +819,7 @@ func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, l
+@@ -237,7 +995,7 @@ func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, l
  				e.Background(ui.RGB(255, 255, 255).Alpha(0.35))
  			}
  			if e.Pressed() {
@@ -1393,7 +1569,7 @@ index 84de838..1ac1d49 100644
  				el.Focus()
  			}
  			if dx, dy, ok := e.Dragged(); ok {
-@@ -263,11 +845,9 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -263,11 +1021,9 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  	s.drag.dy += dy
  	from := s.drag.from
  	delta := time.Duration(float64(s.drag.dx) / float64(zoom) * float64(time.Second)).Round(time.Millisecond)
@@ -1408,7 +1584,7 @@ index 84de838..1ac1d49 100644
  	}
  	reach := time.Duration(8 / float64(zoom) * float64(time.Second))
  	// nudge returns how far to move d to the edge nearest it within reach.
-@@ -282,6 +862,7 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -282,6 +1038,7 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  	}
  	s.drag.snap = -1
  	cl := &cs[i]
@@ -1416,10 +1592,27 @@ index 84de838..1ac1d49 100644
  	switch pt {
  	case body:
  		start := max(0, from.Start+delta)
-@@ -297,15 +878,30 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -296,16 +1053,46 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+ 			s.drag.snap = start + from.Length
  		}
  		cl.Start = max(0, start)
- 		cl.Track = max(0, min(tracks-1, from.Track+int(math.Round(float64(s.drag.dy/laneH)))))
+-		cl.Track = max(0, min(tracks-1, from.Track+int(math.Round(float64(s.drag.dy/laneH)))))
++		centerY := s.LaneTop(from.Track) + s.TrackHeight(from.Track)/2 + s.drag.dy
++		targetTrack := tracks - 1
++		if centerY <= 0 {
++			targetTrack = 0
++		} else {
++			var acc float32
++			for k := range tracks {
++				kh := s.TrackHeight(k)
++				if centerY < acc+kh {
++					targetTrack = k
++					break
++				}
++				acc += kh
++			}
++		}
++		cl.Track = max(0, min(tracks-1, targetTrack))
 +		if s.TargetTrack != nil {
 +			cl.Track = s.TargetTrack(from.Track, cl.Track)
 +		}
@@ -1449,7 +1642,7 @@ index 84de838..1ac1d49 100644
  	case tail:
  		e := from.End() + delta
  		if d, ok := nudge(e); ok {
-@@ -313,8 +909,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -313,8 +1100,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  			s.drag.snap = e
  		}
  		length := max(minLength, e-from.Start)
@@ -1463,7 +1656,7 @@ index 84de838..1ac1d49 100644
  		}
  		cl.Length = length
  	}
-@@ -326,7 +925,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -326,7 +1116,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  func (s *State) end(clips *[]Clip, e ui.Element) {
  	if _, _, ok := e.DragEnded(); ok && s.drag.on {
  		if s.drag.clip < len(*clips) && overlaps(*clips, s.drag.clip) {
@@ -1476,7 +1669,7 @@ index 84de838..1ac1d49 100644
  		}
  		s.drag = drag{}
  	}
-@@ -341,8 +944,8 @@ func abs(d time.Duration) time.Duration {
+@@ -341,8 +1135,8 @@ func abs(d time.Duration) time.Duration {
  
  // grid draws the ruler of times above the lanes of r, at zoom DIPs a
  // second, a label at least 80 DIPs from the next.
@@ -1487,7 +1680,7 @@ index 84de838..1ac1d49 100644
  	step := steps[len(steps)-1]
  	for _, st := range steps {
  		if float32(st)*zoom >= 80 {
-@@ -351,23 +954,62 @@ func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler
+@@ -351,23 +1145,62 @@ func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler
  		}
  	}
  	minor := step / 5

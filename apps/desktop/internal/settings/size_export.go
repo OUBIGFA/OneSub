@@ -16,3 +16,12 @@ type SizeExportPreferences struct {
 func defaultSizeExport() SizeExportPreferences {
 	return SizeExportPreferences{Value: "20", Unit: "MB", Format: "mkv", Codec: "h264", Resolution: "original", Audio: "copy", Subtitles: "copy", Quality: "compact"}
 }
+
+func ValidResolutionChoice(v string) bool {
+	switch v {
+	case "original", "2160", "1080", "720", "480":
+		return true
+	default:
+		return false
+	}
+}

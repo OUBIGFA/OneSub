@@ -126,11 +126,11 @@ type NativeApp struct {
 	exportLines                          string // all, upper or lower; export-only projection
 	quitAfterTask                        bool
 	composeOpen                          bool
+	composeScope                         int
 	exportSkipMissing                    bool
 	missingSaveOpen                      bool
 	missingSaveNext                      func()
 	compressOpen                         bool
-	sizeExportOpen                       bool
 	sizeExportRunning                    bool
 	compressRunning                      bool
 	audioExtractRunning                  bool
