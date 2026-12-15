@@ -122,7 +122,8 @@ if ($CoreOnly) {
                 'OrderedUpdateVersionKeepsTheProductAndComparesBuilds',
                 'AutomaticCheckScheduleStopsOnActualExit',
                 'ModelDownloadsShowProgressRunConcurrentlyAndSurviveClosingManager',
-                'SettingsNetworkProxyUIAndPersistence'
+                'SettingsNetworkProxyUIAndPersistence',
+                'BundledStaticFontsRenderTrueSemiBoldWithoutSyntheticBold'
             )
             & go test . -tags=mygo_nowebview -timeout=5m -run ('^Test(' + ($applicationTests -join '|') + ')$')
             if ($LASTEXITCODE -ne 0) { throw 'Application unit tests failed' }

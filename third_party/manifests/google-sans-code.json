@@ -7,7 +7,7 @@
                     "third_party/licenses/google-sans-code.txt"
                 ],
     "usage":  "Interface letters (Google Sans, Latin subset), digits (Google Sans Code, digits 0-9 subset) and fixed-width figures (Google Sans Code); embedded in the executable and registered for the OneSub process only, never installed into system font folders",
-    "modifications":  "GoogleSans-Latin-*: Basic Latin, Latin-1, Latin Extended-A/B, general punctuation, euro, trademark, arrows, minus; hinting removed; GoogleSansCode-Digits-*: U+0030-0039 only; GoogleSansCode-Mono-*: unmodified; made with fontTools subset from the static Regular, Medium, SemiBold and Bold faces",
+    "modifications":  "GoogleSans-Latin-*: Basic Latin, Latin-1, Latin Extended-A/B, general punctuation, euro, trademark, arrows, minus; hinting removed; GoogleSans-Latin-SemiBold.ttf adds the missing STAT Format 1 wght=600.0 AxisValue so Windows DirectWrite resolves true SemiBold without synthetic bold or fallback; GoogleSansCode-Digits-*: U+0030-0039 only; GoogleSansCode-Mono-*: unmodified; made with fontTools subset from the static Regular, Medium, SemiBold and Bold faces",
     "files":  [
                   {
                       "path":  "apps/desktop/fonts/GoogleSansCode-Digits-Bold.ttf",
@@ -66,8 +66,8 @@
                   },
                   {
                       "path":  "apps/desktop/fonts/GoogleSans-Latin-SemiBold.ttf",
-                      "sha256":  "2d1f1877334470e74dc7bd082107df1d45ce84143cfe116b44745093be04d9b6",
-                      "bytes":  91752
+                      "sha256":  "b9e9513fdfff5b3c1d6c6884189cdb12e8472c65c86f3efc6c96431978ce6fe8",
+                      "bytes":  91776
                   }
               ]
 }

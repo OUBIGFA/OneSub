@@ -34,7 +34,7 @@ APPROVED_BINARY = {
     "apps/desktop/fonts/GoogleSans-Latin-Bold.ttf": "a91a6669d302afbe37694feb1b1ff7df0f187b220386ced01b22074b471994f3",
     "apps/desktop/fonts/GoogleSans-Latin-Medium.ttf": "e5ef6d90d279ad9641da29277bc95658c33598fcefe2ad054ed50a8310c6ff22",
     "apps/desktop/fonts/GoogleSans-Latin-Regular.ttf": "df49394f261a1f34d8c1efbe9a8dfe294a17e5a47c188247c0f7304ad7f03131",
-    "apps/desktop/fonts/GoogleSans-Latin-SemiBold.ttf": "2d1f1877334470e74dc7bd082107df1d45ce84143cfe116b44745093be04d9b6",
+    "apps/desktop/fonts/GoogleSans-Latin-SemiBold.ttf": "b9e9513fdfff5b3c1d6c6884189cdb12e8472c65c86f3efc6c96431978ce6fe8",
 }
 CREDENTIAL = re.compile(
     r"(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,}"
