@@ -12,6 +12,8 @@
 - `ui-table-gutter.patch`：为原生 `ListState` 增加 `RowGutter`、`RowPadY` 与 `RowGap`，表格行区在滚动条一侧预留独立通道，首末行与表头、相邻行之间留出间距，使选中与悬停底色不被滚动条覆盖、也不互相贴合；不改变虚拟化、选择与键盘行为。
 - `production-ui.patch`：针对独立模块 [MyGo Native UI v0.4.0](../../manifests/mygo-native-ui.json) 的 `timeline` 和 `nodegraph`，开放选中、缩放、播放跟随、片段内容、端口与编辑操作，并以 `Locked` 显示只读参考片段（剪辑工作区的字幕轨）；时间线按 GoCut 形制绘制（轨道行与空白区分色、等宽标尺、时间码胶囊播放头、图标缩放），节点画布支持框选、加选、多选拖动、批量删除、平移工具、端口按类型着色与无投影卡片。`waveform` 直接使用上游实现。三者均为 MIT 许可，见 [mygo-native-ui.txt](../../licenses/mygo-native-ui.txt)。
 
+时间码与播放头竖线共用水平中心。左端复用轨道名上方的空白，右端按时间码宽度平移视图。拖动标尺时按固定面板坐标换算时间，扣除本次手势的自动平移量。
+
 | 范围 | 上游变化与处理 |
 | --- | --- |
 | 弹出菜单 DPI | 上游 `Backend.menuDPI`／`trackPopup` 已按弹出位置确定显示器 DPI；移除 OneSub 的 `menuLook.popupDPI`、构建时 DPI 注入和重复回归，保留上游实现与测试；大字体行高补丁仍保留 |

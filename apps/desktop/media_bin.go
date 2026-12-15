@@ -1040,15 +1040,18 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW flo
 	})
 }
 
-func (a *NativeApp) renderAssetThumbnail(c *ui.Context, look studio, id string, m *studioAsset, sounds, showOverlayBadges, showDetailBadges, showQuickAdd bool, thumbW float32) {
+func (a *NativeApp) renderAssetThumbnail(c *ui.Context, owner ui.Element, id string, m *studioAsset, sounds, showOverlayBadges, showDetailBadges, showQuickAdd bool, thumbW float32) {
 	p := &a.production
 	t := c.Theme()
 	face := ui.Box(c).Fill().Clip()
-	px, _, over := face.PointerPosition()
 	scrubIdx := 0
-	if over && len(m.frames) > 1 && thumbW > 4 {
-		frac := clampF32(px/thumbW, 0, 0.9999)
-		scrubIdx = min(len(m.frames)-1, max(0, int(frac*float32(len(m.frames)))))
+	scrubFrac := float32(-1)
+	if len(m.frames) > 1 && thumbW > 4 && face.Hovered() && !owner.Dragging() {
+		pointerX, pointerY, _ := owner.PointerPosition()
+		if localX, _, ok := face.WindowToLocal(owner.LocalToWindow(pointerX, pointerY)); ok {
+			scrubFrac = clampF32(localX/thumbW, 0, 1)
+			scrubIdx = min(len(m.frames)-1, int(scrubFrac*float32(len(m.frames))))
+		}
 	}
 	used := p.assetUsageCount(id)
 	face.Children(func() {
@@ -1115,11 +1118,7 @@ func (a *NativeApp) renderAssetThumbnail(c *ui.Context, look studio, id string, 
 			}
 		}
 	})
-	if (over && len(m.frames) > 1 && thumbW > 4) || m.hasSubclip() {
-		scrubFrac := float32(-1)
-		if over && len(m.frames) > 1 && thumbW > 4 {
-			scrubFrac = clampF32(px/thumbW, 0, 1)
-		}
+	if scrubFrac >= 0 || m.hasSubclip() {
 		hasSub := m.hasSubclip() && m.length > 0
 		inF, outF := float32(0), float32(0)
 		if hasSub {
@@ -1218,7 +1217,7 @@ func (a *NativeApp) binGridCard(c *ui.Context, look studio, id string, m *studio
 	thumbH := max(em(c, 28), thumbW*9/16)
 	card.Children(func() {
 		ui.Box(c).Width(thumbW).Height(thumbH).Radius(em(c, 5)).Clip().Background(ui.RGB(0, 0, 0)).Children(func() {
-			a.renderAssetThumbnail(c, look, id, m, sounds, true, large, hovered || chosen, thumbW)
+			a.renderAssetThumbnail(c, card, id, m, sounds, true, large, hovered || chosen, thumbW)
 		})
 		if renaming {
 			a.renderInlineRenameRow(c)
@@ -1271,7 +1270,7 @@ func (a *NativeApp) binListRow(c *ui.Context, look studio, id string, m *studioA
 	used := p.assetUsageCount(id)
 	row.Children(func() {
 		ui.Box(c).Size(thumbW, thumbH).Radius(em(c, 6)).Clip().Background(ui.RGB(0, 0, 0)).Shrink(0).Children(func() {
-			a.renderAssetThumbnail(c, look, id, m, sounds, false, false, false, thumbW)
+			a.renderAssetThumbnail(c, row, id, m, sounds, false, false, false, thumbW)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 2)).Children(func() {
 			if renaming {

@@ -559,7 +559,7 @@ index 84de838..d1c3dfa 100644
  	"time"
  
  	"github.com/egoist/mygo/ui"
-@@ -23,28 +24,128 @@ import (
+@@ -23,28 +24,129 @@ import (
  // and how long it plays, where in its source it starts, and how long the
  // source is, 0 for a source with no end, as a title.
  type Clip struct {
@@ -680,6 +680,7 @@ index 84de838..d1c3dfa 100644
 +	multiSel     map[int]bool
 +	drag         drag
 +	scrubbing    bool
++	scrubPan     float32
 +	scrubSnap    time.Duration
 +	scroll       ui.ScrollState
 +	scrollY      float32
@@ -1058,7 +1059,7 @@ index 84de838..d1c3dfa 100644
  				s.changed = true
  			}
  		case root.Shortcut(0, ui.KeyBackspace), root.Shortcut(0, ui.KeyDelete):
-@@ -130,27 +538,134 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+@@ -130,27 +539,135 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
  		cs = *clips
  	}
  	root.Children(func() {
@@ -1108,6 +1109,7 @@ index 84de838..d1c3dfa 100644
 +			return false
 +		})
 +		var activeZoom float32 = 40
++		var scrubHeld bool
 +		bodyRow.Children(func() {
 +			ui.Column(c).Width(nameW).Shrink(0).Background(base).Clip().Children(func() {
 +				ui.Box(c).Height(ruler).Shrink(0).InsetShadow(0, -1, 0, 0, line)
@@ -1208,7 +1210,7 @@ index 84de838..d1c3dfa 100644
  			if w := sc.LayoutBounds().W; s.zoom == 0 && w > 0 {
  				s.zoom = float64(w) / end.Seconds()
  			}
-@@ -159,75 +674,318 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+@@ -159,75 +676,330 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
  				// Before the first layout there is no width to fit the cut to.
  				zoom = 40
  			}
@@ -1218,7 +1220,7 @@ index 84de838..d1c3dfa 100644
 +			if lb := sc.LayoutBounds().W; lb > vp {
 +				vp = lb
 +			}
-+			canvasW := max(vp, x(end))
++			canvasW := max(vp, x(end), x(end-20*time.Second)+nameW/2)
 +			if maxScroll := max(float32(0), canvasW-vp); s.scroll.X > maxScroll {
 +				s.scroll.X = maxScroll
 +			}
@@ -1307,9 +1309,12 @@ index 84de838..d1c3dfa 100644
 -							*playhead = max(0, time.Duration(float64(px/zoom)*float64(time.Second)).Round(time.Millisecond))
 +					scrub := ui.Box(c).Absolute().Left(0).Top(0).Size(canvasW, ruler).Cursor(ui.CursorPointer).Label("Playhead").Focusable()
 +					dx, _, dragging := scrub.Dragged()
-+					if scrub.Pressed() || dragging {
-+						px, _, _ := scrub.PointerPosition()
-+						next := max(0, time.Duration(float64(px/zoom)*float64(time.Second)).Round(time.Millisecond))
++					scrubHeld = scrub.Pressed() || dragging
++					if scrubHeld {
++						px, _, _ := bodyRow.PointerPosition()
++						s.scroll.X = max(0, s.scroll.X-s.scrubPan)
++						s.scrubPan = 0
++						next := s.TimeAt(px)
 +						s.scrubSnap = -1
 +						if dragging && dx != 0 {
 +							s.scrubbing = true
@@ -1340,8 +1345,9 @@ index 84de838..d1c3dfa 100644
  					}
 -					for i := range cs {
 -						s.clip(c.Key(i), clips, i, len(tracks), zoom, ruler, laneH, *playhead)
-+					if _, _, ended := scrub.DragEnded(); ended || (!scrub.Pressed() && !dragging) {
++					if _, _, ended := scrub.DragEnded(); ended || !scrubHeld {
 +						s.scrubbing = false
++						s.scrubPan = 0
 +						s.scrubSnap = -1
 +					}
 +					if s.OnRulerContext != nil {
@@ -1392,21 +1398,29 @@ index 84de838..d1c3dfa 100644
  				})
  			})
  		})
++		label := s.playheadText(*playhead)
++		fontSize := max(float32(10.5), t.FontSize-2.5)
++		layout := ui.ShapeText(label, ui.Font{Family: "monospace", Size: fontSize, Weight: 700, Features: "tnum"}, 0)
++		labelW, labelH := layout.Size()
++		pillW := labelW + 14
++		headX := float32((*playhead).Seconds()) * activeZoom
++		if pos := headX - s.scroll.X; s.Viewport > 0 && pos <= s.Viewport+1 && pos+pillW/2 > s.Viewport {
++			shift := pos + pillW/2 - s.Viewport
++			s.scroll.X += shift
++			if scrubHeld {
++				s.scrubPan += shift
++			}
++		}
 +		bodyRow.DrawOver(func(p *ui.Painter, br ui.Rect) {
 +			trackLeft := br.X + nameW + 1
-+			px := trackLeft + float32((*playhead).Seconds())*activeZoom - s.scroll.X
++			px := trackLeft + headX - s.scroll.X
 +			if px < trackLeft-1 || px > br.X+br.W+1 {
 +				return
 +			}
 +			headColor := t.Accent
 +			p.Fill(ui.Rect{X: px - 1, Y: br.Y + ruler/2, W: 2, H: br.H - ruler/2}, headColor, 0)
-+			label := s.playheadText(*playhead)
-+			fontSize := max(float32(10.5), t.FontSize-2.5)
-+			layout := ui.ShapeText(label, ui.Font{Family: "monospace", Size: fontSize, Weight: 700, Features: "tnum"}, 0)
-+			labelW, labelH := layout.Size()
-+			pillW := labelW + 14
 +			pillH := min(ruler-4, float32(20))
-+			pillX := max(trackLeft-4, min(max(trackLeft-4, br.X+br.W-pillW-2), px-pillW/2))
++			pillX := px - pillW/2
 +			pillY := br.Y + (ruler-pillH)/2
 +			p.Fill(ui.Rect{X: pillX, Y: pillY, W: pillW, H: pillH}, headColor, 5)
 +			p.TextLayout(layout, pillX+7, pillY+(pillH-labelH)/2, t.AccentText)

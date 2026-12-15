@@ -97,6 +97,7 @@ if ($CoreOnly) {
                 'TranslationJournalRestoresCompletedAndDraftTextWithoutKeys',
                 'SubtitleIssueFilterUsesInterruptedLiveRows', 'SenseGroupStreamingAndPlainProgressStates', 'SenseGroupPreTableProgressStates',
                 'CompactWorkbenchKeepsSubtitlesReadable', 'UpdatedPaneOrderAndRatio', 'StudioTimelineZoom',
+                'StudioPlayheadCenter', 'StudioBinDragToTimeline',
                 'StorageRedirectedRoot', 'StorageRejectsEscapingAndLinkedParentPaths', 'StorageRefusesChangedDirectoryLinks',
                 'StudioPanelResize', 'StudioMediaDrag', 'StudioPackedTrackDrag', 'StudioComfySettings', 'StudioRippleAndJoin', 'VoiceTuning',
                 'StudioProgramFollowsEdits', 'StudioSplitMonitorSyncsAndResizes', 'PreviewFrame', 'StudioPreviewsSeekAndCache', 'ProgramPicture', 'ProgramPictureAcrossCuts', 'ProgramSound',

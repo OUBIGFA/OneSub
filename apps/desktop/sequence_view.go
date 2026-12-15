@@ -1632,8 +1632,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		}
 		p.place(v.id, target, dropAt)
 	}
-	if item, ok := ui.DragOver[binItem](pane); ok {
-		pane.Border(2, c.Theme().Accent)
+	if item, ok := ui.DragOver[binItem](pane); ok && !a.busy {
 		if m := p.assets[item.id]; m != nil {
 			dropLane := p.edit.LaneAt(py)
 			target := p.dropTargetForDynamicLane(m, dropLane, p.libraryTab == 1)

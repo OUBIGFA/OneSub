@@ -151,6 +151,124 @@ func TestStudioTimelineZoom(t *testing.T) {
 	captureRedesign(t, tt, "timeline")
 }
 
+func TestStudioPlayheadCenter(t *testing.T) {
+	app := nativeForTest(t)
+	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 3600, 1
+	view := settled(app.view, 1400, 880)
+	ruler, found := view.Find("Playhead")
+	if !found {
+		t.Fatal("missing ruler")
+	}
+	check := func(name string) {
+		t.Helper()
+		captureRedesign(t, view, "playhead-"+name)
+		frame := view.Image()
+		center := func(row int, minWidth, maxWidth int) int {
+			t.Helper()
+			left, right := frame.Rect.Max.X, -1
+			for column := range frame.Rect.Max.X {
+				pixel := frame.RGBAAt(column, row)
+				if int(pixel.B)-int(pixel.R) > 110 && pixel.B > 170 {
+					left, right = min(left, column), column
+				}
+			}
+			if width := right - left + 1; width < minWidth || width > maxWidth {
+				t.Fatalf("%s: unexpected playhead span %d..%d at row %d", name, left, right, row)
+			}
+			return (left + right + 1) / 2
+		}
+		block := center(int(ruler.Y+ruler.H/2), 80, 120)
+		line := center(int(ruler.Y+ruler.H+8), 1, 3)
+		if block < line-1 || block > line+1 {
+			t.Errorf("%s: timecode at %d, playhead at %d", name, block, line)
+		}
+	}
+	check("zero")
+	row := ruler.Y + ruler.H/2
+	view.Press(ruler.X+320, row)
+	check("middle")
+	view.Move(ruler.X+15, row)
+	check("near-start")
+	view.Move(ruler.X-10, row)
+	view.Release(ruler.X-10, row)
+	check("back-at-zero")
+	app.production.edit.Fit(app.production.edit.Viewport*1.1, time.Hour)
+	view.Frame()
+	view.Press(1394, row)
+	at := app.production.playhead
+	view.Frame()
+	view.Frame()
+	check("right")
+	if app.production.playhead != at {
+		t.Fatalf("holding the pointer moved the playhead from %v to %v", at, app.production.playhead)
+	}
+	view.Move(ruler.X, row)
+	view.Release(ruler.X, row)
+	check("right-to-zero")
+	if app.production.playhead != 0 {
+		t.Fatalf("dragging back to the origin stopped at %v", app.production.playhead)
+	}
+}
+
+func TestStudioBinDragToTimeline(t *testing.T) {
+	for mode, name := range []string{"large", "small", "details"} {
+		t.Run(name, func(t *testing.T) {
+			app := nativeForTest(t)
+			app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
+			app.settings.StudioBinView = mode
+			view := settled(app.view, 1400, 880)
+			studio := &app.production
+			asset := studio.source(0)
+			asset.video, asset.audio, asset.length = true, true, 12000
+			preview := image.NewGray(image.Rect(0, 0, 16, 9))
+			asset.frames = []*ui.Bitmap{ui.NewBitmap(preview)}
+			for index := range preview.Pix {
+				preview.Pix[index] = 255
+			}
+			asset.frames = append(asset.frames, ui.NewBitmap(preview))
+			asset.markIn, asset.markOut = 1000, 2500
+			studio.updateClipSources()
+			view.Frame()
+			card, found := view.Find("interview.mp4")
+			ruler, visible := view.Find("Playhead")
+			if !found || !visible {
+				t.Fatal("missing bin or timeline")
+			}
+			startX, startY := card.X+24, card.Y+24
+			dropX, dropY := ruler.X+240, laneMiddle(ruler, studio, laneMedia)
+			before := len(studio.clips)
+			view.Move(card.X+card.W*0.70, startY)
+			if mode == 0 && view.Image().RGBAAt(int(card.X+60), int(startY)).R < 240 {
+				t.Fatal("moving over the thumbnail did not preview the second frame")
+			}
+			view.Move(startX, startY)
+			if mode == 0 && view.Image().RGBAAt(int(card.X+60), int(startY)).R > 15 {
+				t.Fatal("moving back did not restore the first frame")
+			}
+			view.Press(startX, startY)
+			view.Move(startX+12, startY)
+			view.Move(dropX, dropY)
+			captureRedesign(t, view, "bin-drag-"+name)
+			if during, _ := view.Find("Playhead"); during != ruler {
+				t.Fatalf("drag moved the timeline: %v -> %v", ruler, during)
+			}
+			view.Release(dropX, dropY)
+			view.Frame()
+			if len(studio.clips) != before+1 {
+				t.Fatalf("drag from %v to V2 (%v, %v): %d clips, want %d", card, dropX, dropY, len(studio.clips), before+1)
+			}
+			added := studio.clips[before]
+			if added.Track != laneMedia || added.Start <= 0 || added.In != time.Second || added.Length != 1500*time.Millisecond {
+				t.Fatalf("incorrect dropped subclip: %+v", added)
+			}
+			view.Key(ui.Cmd, ui.KeyZ)
+			if len(studio.clips) != before {
+				t.Fatal("one undo must remove the dropped clip")
+			}
+		})
+	}
+}
+
 func TestStudioPackedTrackDrag(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 12, 1
