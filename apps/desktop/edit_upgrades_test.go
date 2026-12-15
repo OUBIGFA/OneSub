@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"image"
 	"image/color"
 	"math"
@@ -162,6 +163,207 @@ func TestEditWorkspaceActionsAndShortcuts(t *testing.T) {
 	}
 }
 
+func TestStudioDetachAndRelink(t *testing.T) {
+	app := nativeForTest(t)
+	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
+	view := settled(app.view, 1440, 960)
+	studio := &app.production
+	asset := studio.source(0)
+	asset.video, asset.audio, asset.length = true, true, 12000
+	studio.place(studio.assetID, 0, 12*time.Second)
+	studio.place(studio.assetID, 1, 0)
+	if studio.linkedPartner(4) != -1 || studio.linkedPartner(1) != 0 {
+		t.Fatal("a repeated overlay stole the main video's audio")
+	}
+	studio.edit.Select(0)
+	view.Frame()
+	if err := view.Click(locales.StudioDetachAudio()); err != nil {
+		t.Fatal(err)
+	}
+	if studio.unlinkMode || studio.linkedPartner(0) != -1 || studio.linkedPartner(2) != 3 || studio.detachAudio(0) {
+		t.Fatal("detaching one pair changed other links or duplicated its audio")
+	}
+	view.Key(ui.Cmd, ui.KeyZ)
+	if studio.linkedPartner(0) != 1 {
+		t.Fatal("undo did not restore the link")
+	}
+	view.Key(ui.Cmd, ui.KeyY)
+	data, err := json.Marshal(studio.node(studio.sequence))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved flowNode
+	if err := json.Unmarshal(data, &saved); err != nil {
+		t.Fatal(err)
+	}
+	studio.restoreTimeline(&saved)
+	if studio.linkedPartner(0) != -1 || studio.linkedPartner(2) != 3 || len(studio.clips) != 5 {
+		t.Fatal("saved edit lost local audio separation")
+	}
+}
+
+func TestStudioTrackToolsAfterAddingLanes(t *testing.T) {
+	app := nativeForTest(t)
+	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
+	view := settled(app.view, 1440, 960)
+	studio := &app.production
+	asset := studio.source(0)
+	asset.video, asset.audio, asset.length = true, true, 12000
+	for _, label := range []string{locales.StudioAddVideoTrack(), locales.StudioAddAudioTrack()} {
+		if err := view.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		view.Frame()
+	}
+	if videos, audios := studio.trackCounts(); videos != 3 || audios != 3 || studio.cutSource() != asset {
+		t.Fatalf("unexpected tracks or unavailable silence cut: %d video, %d audio", videos, audios)
+	}
+	studio.edit.Select(1)
+	view.Frame()
+	if _, found := view.Find(locales.StudioDuck()); found {
+		t.Fatal("A1 must not duck itself")
+	}
+	studio.place(studio.assetID, 2, 0)
+	view.Frame()
+	if err := view.Click(locales.StudioDuck()); err != nil {
+		t.Fatal(err)
+	}
+	sequence := studio.node(studio.sequence)
+	if !sequence.Clips[2].Duck || sequence.Clips[2].Track != audioTrackID(2) {
+		t.Fatal("ducking was not committed to A2")
+	}
+	studio.toggleTrackLock(studio.clips[2].Track)
+	view.Frame()
+	view.Key(0, ui.KeyDelete)
+	if !view.HasText(locales.StudioTrackLockedHint()) || len(sequence.Clips) != 3 {
+		t.Fatal("locked track allowed editing")
+	}
+}
+
+func TestStudioTimelineBoxSelection(t *testing.T) {
+	app := nativeForTest(t)
+	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
+	view := settled(app.view, 1440, 960)
+	studio := &app.production
+	view.Key(0, ui.KeyV)
+	if err := view.Click(locales.StudioLinkMode()); err != nil {
+		t.Fatal(err)
+	}
+	for _, dark := range []bool{false, true} {
+		view.SetDark(dark)
+		view.Frame()
+		ruler, _ := view.Find("Playhead")
+		top := laneMiddle(ruler, studio, laneMedia)
+		bottom := laneMiddle(ruler, studio, laneMedia+2)
+		view.Press(ruler.X+100, top)
+		view.Move(ruler.X+330, bottom)
+		captureRedesign(t, view, map[bool]string{false: "box-light", true: "box-dark"}[dark])
+		view.Release(ruler.X+330, bottom)
+		view.Frame()
+		if !studio.edit.IsSelected(0) || !studio.edit.IsSelected(1) {
+			t.Fatal("box did not select both tracks")
+		}
+		view.Key(0, ui.KeyDelete)
+		if len(studio.clips) != 0 {
+			t.Fatal("delete ignored the boxed clips")
+		}
+		view.Key(ui.Cmd, ui.KeyZ)
+		if len(studio.clips) != 2 {
+			t.Fatal("undo did not recover both clips")
+		}
+	}
+}
+
+func TestStudioTimelineTools(t *testing.T) {
+	app := nativeForTest(t)
+	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
+	view := settled(app.view, 1440, 960)
+	studio := &app.production
+	sequence := studio.node(studio.sequence)
+	click := func(label string) {
+		t.Helper()
+		if err := view.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ruler, _ := view.Find("Playhead")
+	videoRow := laneMiddle(ruler, studio, laneMedia+1)
+	view.ClickAt(ruler.X+300, ruler.Y+5)
+	at := studio.playhead.Milliseconds()
+	click(locales.StudioToolRazor())
+	view.ClickAt(ruler.X+304, videoRow)
+	if len(sequence.Clips) != 4 || sequence.Clips[0].Length != at || sequence.Clips[2].Length != at {
+		t.Fatal("razor did not split the linked tracks at the snapped time")
+	}
+	view.Key(ui.Cmd, ui.KeyZ)
+	click(locales.StudioSnap())
+	view.ClickAt(ruler.X+304, videoRow)
+	if len(sequence.Clips) != 4 || sequence.Clips[0].Length <= at || sequence.Clips[0].Length != sequence.Clips[2].Length {
+		t.Fatal("razor ignored the snap toggle or lost the paired split")
+	}
+	cut := sequence.Clips[0].Length
+	click(locales.StudioToolSelect())
+	click(locales.StudioRippleMode())
+	view.ClickAt(ruler.X+140, videoRow)
+	view.Key(0, ui.KeyDelete)
+	if len(sequence.Clips) != 2 || studio.end().Milliseconds() != 12000-cut || sequence.Clips[0].Start != 0 || sequence.Clips[1].Start != 0 {
+		t.Fatal("ripple mode failed to close the gap")
+	}
+	view.Key(ui.Cmd, ui.KeyZ)
+	view.Key(ui.Cmd, ui.KeyZ)
+	click(locales.StudioLinkMode())
+	view.Press(ruler.X+150, videoRow)
+	view.Move(ruler.X+250, videoRow)
+	view.Release(ruler.X+250, videoRow)
+	view.Frame()
+	offset := sequence.Clips[0].Start
+	if offset <= 0 || sequence.Clips[1].Start != 0 {
+		t.Fatal("unlinked move changed audio")
+	}
+	click(locales.StudioLinkMode())
+	view.Press(ruler.X+250, videoRow)
+	view.Move(ruler.X+350, videoRow)
+	view.Release(ruler.X+350, videoRow)
+	view.Frame()
+	if sequence.Clips[1].Start <= 0 || sequence.Clips[0].Start-sequence.Clips[1].Start != offset {
+		t.Fatal("relink did not preserve the adjusted offset")
+	}
+}
+
+func TestStudioRippleHistory(t *testing.T) {
+	app := nativeForTest(t)
+	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
+	view := settled(app.view, 1440, 960)
+	studio := &app.production
+	sequence := studio.node(studio.sequence)
+	studio.addMarker(3 * time.Second)
+	studio.addMarker(7 * time.Second)
+	studio.edit.SelectMarker(-1)
+	studio.setRangeIn(2 * time.Second)
+	studio.setRangeOut(4 * time.Second)
+	view.Frame()
+	if err := view.Click(locales.StudioRippleRange()); err != nil {
+		t.Fatal(err)
+	}
+	if studio.end() != 10*time.Second || len(sequence.Markers) != 1 || sequence.Markers[0].At != 5000 || sequence.RangeOut != 0 {
+		t.Fatal("ripple did not shift clips and markers together")
+	}
+	view.Key(ui.Cmd, ui.KeyZ)
+	if studio.end() != 12*time.Second || len(sequence.Markers) != 2 || sequence.Markers[1].At != 7000 || sequence.RangeIn != 2000 || sequence.RangeOut != 4000 {
+		t.Fatal("undo lost the original clips, range or markers")
+	}
+	view.Key(ui.Cmd, ui.KeyY)
+	if studio.end() != 10*time.Second || len(sequence.Markers) != 1 || sequence.RangeOut != 0 {
+		t.Fatal("redo lost the ripple edit")
+	}
+	view.Key(ui.Cmd, ui.KeyZ)
+	studio.toggleTrackLock(studio.clips[1].Track)
+	studio.rippleRange()
+	if len(sequence.Clips) != 3 || sequence.Clips[2].Length != 12000 || sequence.Clips[2].Start != 0 {
+		t.Fatal("ripple altered locked audio")
+	}
+}
+
 func TestEditEffectsMathAndComposite(t *testing.T) {
 	for _, curve := range fadeCurves {
 		if math.Abs(easeCurve(curve, 0)) > 1e-6 || math.Abs(easeCurve(curve, 1)-1) > 1e-6 {
@@ -197,6 +399,57 @@ func TestEditEffectsMathAndComposite(t *testing.T) {
 	px := dst.RGBAAt(8, 8)
 	if px.R < 90 || px.R > 110 || px.B < 90 || px.B > 110 {
 		t.Fatalf("50%% blend pixel = %+v, want ~{100,0,100}", px)
+	}
+}
+
+func TestStudioExportLayerEffects(t *testing.T) {
+	ffmpeg := os.Getenv("ONESUB_FFMPEG")
+	if ffmpeg == "" {
+		t.Skip("requires media tools")
+	}
+	ctx := context.Background()
+	dir := t.TempDir()
+	server := mcpServer{tools: toolset{ffmpeg: ffmpeg, dataRoot: dir}}
+	sequence := flowNode{ID: "seq", Kind: "sequence", Inputs: []string{"base", "layer"}, FPS: 30}
+	input := workflowInput{Targets: []string{"seq"}, OutputDir: dir, Execute: true}
+	for index, shade := range []string{"0x405080", "0xb0b0b0"} {
+		id := sequence.Inputs[index]
+		path := filepath.Join(dir, id+".mp4")
+		if output, err := jobs.CommandContext(ctx, ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color="+shade+":s=96x64:r=30:d=6", "-c:v", "libx264", path).CombinedOutput(); err != nil {
+			t.Fatal(err, string(output))
+		}
+		input.Nodes = append(input.Nodes, flowNode{ID: id, Kind: "media", Path: path})
+	}
+	sequence.Clips = []sequenceClip{{Track: 1, Length: 6000}}
+	for index, mode := range blendModes[1:] {
+		sequence.Clips = append(sequence.Clips, sequenceClip{Source: 1, Track: 0, Start: int64(index * 500), Length: 500, BlendMode: mode, MaskKind: "circle", MaskSize: 0.7})
+	}
+	sequence.Clips = append(sequence.Clips,
+		sequenceClip{Source: 1, Track: 0, Start: 3000, Length: 1000, Keyframes: []sequenceKeyframe{{Param: "opacity", At: 0, Value: 0}, {Param: "opacity", At: 1000, Value: 1}}},
+		sequenceClip{Source: 1, Track: 0, Start: 4000, Length: 1000, Keyframes: []sequenceKeyframe{{Param: "scale", At: 0, Value: 0.2}, {Param: "scale", At: 1000, Value: 1}}},
+		sequenceClip{Source: 1, Track: 0, Start: 5000, Length: 1000, Transition: "wipe-right", TransDur: 1000})
+	input.Nodes = append(input.Nodes, sequence)
+	_, output, err := server.runWorkflow(ctx, nil, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames, err := jobs.CommandContext(ctx, ffmpeg, "-v", "error", "-i", output.Files["seq"], "-vf", "fps=10,scale=96:64", "-pix_fmt", "rgb24", "-f", "rawvideo", "-").Output()
+	if err != nil || len(frames) < 60*96*64*3 {
+		t.Fatalf("decode: %v, %d bytes", err, len(frames))
+	}
+	red := func(frame, column int) byte { return frames[((frame*64+32)*96+column)*3] }
+	for index, mode := range blendModes[1:] {
+		frame := index*5 + 2
+		want := blendChannel(mode, 64, 176)
+		if absDiff(red(frame, 48), want) > 14 || absDiff(red(frame, 4), 64) > 14 {
+			t.Errorf("%s red: center=%d want %d, outside mask=%d want 64", mode, red(frame, 48), want, red(frame, 4))
+		}
+	}
+	for index, feature := range []string{"opacity", "scale", "wipe"} {
+		first := 31 + index*10
+		if red(first, 19) > 110 || red(first+7, 19) < 135 {
+			t.Errorf("%s did not animate: red=%d -> %d", feature, red(first, 19), red(first+7, 19))
+		}
 	}
 }
 

@@ -29,6 +29,7 @@ type sequenceClip struct {
 	In         int64              `json:"in_ms,omitempty"`
 	Gain       *float64           `json:"gain,omitempty" jsonschema:"audio only, linear gain 0..16"`
 	Muted      bool               `json:"muted,omitempty" jsonschema:"audio only, mute clip"`
+	Detached   bool               `json:"detached,omitempty" jsonschema:"audio edited independently from its video"`
 	Disabled   bool               `json:"disabled,omitempty" jsonschema:"skip clip in preview and export without deleting"`
 	Speed      float64            `json:"speed,omitempty" jsonschema:"playback speed 0.1..100, default 1"`
 	SpeedCurve string             `json:"speed_curve,omitempty" jsonschema:"video speed curve"`
@@ -120,13 +121,16 @@ func sequenceSpans(clips []sequenceClip) []flowSpan {
 	var spans []flowSpan
 	var cursor int64
 	for _, c := range sorted {
-		if c.Track != 1 {
+		if c.Track != 1 || c.Disabled {
 			continue
 		}
 		if c.Start > cursor {
 			spans = append(spans, flowSpan{Source: -1, End: c.Start - cursor})
 		}
-		if i := len(spans) - 1; i >= 0 && spans[i].Source == c.Source && spans[i].End == c.In {
+		if c.Freeze || c.Reverse || c.SpeedCurve != "" || effectiveSpeed(c.Speed) != 1 {
+			span := max(1, sourceSpanMs(c.Length, c.Speed, c.Freeze))
+			spans = append(spans, flowSpan{Source: c.Source, Start: c.In, End: c.In + span, timing: &c})
+		} else if i := len(spans) - 1; i >= 0 && spans[i].timing == nil && spans[i].Source == c.Source && spans[i].End == c.In {
 			spans[i].End += c.Length
 		} else {
 			spans = append(spans, flowSpan{Source: c.Source, Start: c.In, End: c.In + c.Length})
@@ -195,10 +199,14 @@ func trimSequenceToRange(n flowNode, inMs, outMs int64) flowNode {
 		}
 		cutLead := lo - c.Start
 		cp := cloneSequenceClip(c)
+		trimSource := cutLead
+		if cp.Reverse {
+			trimSource = c.Start + c.Length - hi
+		}
+		if trimSource > 0 && !cp.Freeze {
+			cp.In += sourceSpanMs(trimSource, cp.Speed, false)
+		}
 		if cutLead > 0 {
-			if !cp.Freeze {
-				cp.In += sourceSpanMs(cutLead, cp.Speed, false)
-			}
 			if len(cp.Keyframes) > 0 {
 				shifted := cp.Keyframes[:0]
 				for _, kf := range cp.Keyframes {
@@ -349,17 +357,32 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 			chain = append(chain, fmt.Sprintf("fps=%d,tpad=stop_mode=clone:stop_duration=0.100,trim=duration=%s,setpts=PTS-STARTPTS,format=yuv420p", fps, seconds(c.Length)))
 			return chain
 		}
-		scale := evalKeyframes(c.Keyframes, "scale", effectiveScale(c.Scale), c.Length/2)
+		scale := effectiveScale(c.Scale)
 		rot := evalKeyframes(c.Keyframes, "rotation", c.Rotation, c.Length/2)
-		op := evalKeyframes(c.Keyframes, "opacity", effectiveOpacity(c.Opacity), c.Length/2)
-		needAlpha := op < 0.999 || c.FadeIn > 0 || c.FadeOut > 0 || c.Transition != "" || c.MaskKind != "" || math.Abs(rot) >= 1e-4 || hasKeyframeParam(c.Keyframes, "rotation")
+		op := effectiveOpacity(c.Opacity)
+		transMs := effectiveTransDur(c.TransDur, c.Length)
+		if c.Transition == "blur" {
+			chain = append(chain, entryBlurFilter(transMs, 0))
+		}
+		animatedAlpha := hasKeyframeParam(c.Keyframes, "opacity")
+		needAlpha := animatedAlpha || op < 0.999 || c.FadeIn > 0 || c.FadeOut > 0 || c.Transition != "" || c.MaskKind != "" || math.Abs(rot) >= 1e-4 || hasKeyframeParam(c.Keyframes, "rotation")
 		if needAlpha {
 			chain = append(chain, "format=rgba")
 		}
 		if mf := maskAlphaFilter(c.MaskKind, c.MaskSize, c.MaskFeather, c.MaskInvert); mf != "" {
 			chain = append(chain, mf)
 		}
-		if math.Abs(scale-1) >= 1e-4 {
+		if hasKeyframeParam(c.Keyframes, "scale") || c.Transition == "zoom-in" || c.Transition == "zoom-out" {
+			factor := keyframeFFExpr(c.Keyframes, "scale", scale)
+			if c.Transition == "zoom-in" || c.Transition == "zoom-out" {
+				direction := 0.35
+				if c.Transition == "zoom-in" {
+					direction = -direction
+				}
+				factor = fmt.Sprintf("(%s)*(1%+.2f*max(0,1-t/%s))", factor, direction, seconds(transMs))
+			}
+			chain = append(chain, fmt.Sprintf("scale=w='max(2,2*round(iw*(%s)/2))':h='max(2,2*round(ih*(%s)/2))':eval=frame,setsar=1", factor, factor))
+		} else if math.Abs(scale-1) >= 1e-4 {
 			sw := max(2, int(math.Round(float64(width)*scale))/2*2)
 			sh := max(2, int(math.Round(float64(height)*scale))/2*2)
 			chain = append(chain, fmt.Sprintf("scale=%d:%d", sw, sh))
@@ -369,7 +392,10 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 		} else if math.Abs(rot) >= 1e-4 {
 			chain = append(chain, fmt.Sprintf("rotate=a=%.6f:fillcolor=none", rot*math.Pi/180))
 		}
-		if op < 0.999 {
+		if animatedAlpha {
+			alpha := keyframeExprAt(c.Keyframes, "opacity", op, "T")
+			chain = append(chain, fmt.Sprintf("geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*clip(%s,0,1)'", alpha))
+		} else if op < 0.999 {
 			chain = append(chain, fmt.Sprintf("colorchannelmixer=aa=%.4f", op))
 		}
 		fadeInMs := min(c.FadeIn, c.Length)
@@ -380,8 +406,10 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 		if fadeOutMs > 0 {
 			chain = append(chain, fmt.Sprintf("fade=t=out:st=%s:d=%s:alpha=1", seconds(max(0, c.Length-fadeOutMs)), seconds(fadeOutMs)))
 		}
-		transMs := effectiveTransDur(c.TransDur, c.Length)
 		switch c.Transition {
+		case "wipe-left", "wipe-right", "wipe-up", "wipe-down":
+			position := map[string]string{"wipe-left": "1-X/W", "wipe-right": "X/W", "wipe-up": "1-Y/H", "wipe-down": "Y/H"}[c.Transition]
+			chain = append(chain, fmt.Sprintf("geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*lte(%s,T/%s)'", position, seconds(transMs)))
 		case "dissolve", "zoom-in", "zoom-out", "blur", "glitch":
 			chain = append(chain, fmt.Sprintf("fade=t=in:st=0:d=%s:alpha=1", seconds(transMs)))
 		case "dip":
@@ -464,7 +492,20 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 			fmt.Fprintf(&f, "[%d:V:0]%s[shot%d];\n", inIdx, strings.Join(chain, ","), i)
 			ox := overlayCoordExpr("W", "w", c.Start, c.Keyframes, "x", c.PosX, c.Transition, transSec, true)
 			oy := overlayCoordExpr("H", "h", c.Start, c.Keyframes, "y", c.PosY, c.Transition, transSec, false)
-			fmt.Fprintf(&f, "[%s][shot%d]overlay=x='%s':y='%s':eof_action=pass:repeatlast=0:enable='gte(t,%s)*lt(t,%s)'[v%d];\n", video, i, ox, oy, seconds(c.Start), seconds(c.Start+c.Length), i)
+			overlay := fmt.Sprintf("overlay=x='%s':y='%s':eof_action=pass:repeatlast=0:enable='gte(t,%s)*lt(t,%s)'", ox, oy, seconds(c.Start), seconds(c.Start+c.Length))
+			if c.BlendMode == "" {
+				fmt.Fprintf(&f, "[%s][shot%d]%s[v%d];\n", video, i, overlay, i)
+			} else {
+				mode := c.BlendMode
+				if mode == "add" {
+					mode = "addition"
+				}
+				fmt.Fprintf(&f, "color=black@0:s=%dx%d:r=%d:d=%s,format=rgba[blank%d];\n", width, height, fps, seconds(duration), i)
+				fmt.Fprintf(&f, "[blank%d][shot%d]%s:format=rgb,format=rgba,split[layer%d][alpha%d];\n", i, i, overlay, i, i)
+				fmt.Fprintf(&f, "[alpha%d]alphaextract,format=gbrp[mask%d];[layer%d]format=gbrp[rgb%d];\n", i, i, i, i)
+				fmt.Fprintf(&f, "[%s]format=gbrp,split[original%d][below%d];[below%d][rgb%d]blend=all_mode=%s[blend%d];\n", video, i, i, i, i, mode, i)
+				fmt.Fprintf(&f, "[original%d][blend%d][mask%d]maskedmerge,format=yuv420p[v%d];\n", i, i, i, i)
+			}
 			video = fmt.Sprintf("v%d", i)
 		}
 	}
@@ -640,10 +681,7 @@ func overlayCoordExpr(dimBig, dimSmall string, startMs int64, kfs []sequenceKeyf
 	startSec := float64(startMs) / 1000
 	offset := strconv.FormatFloat(base, 'f', 4, 64)
 	if hasKeyframeParam(kfs, param) {
-		// Shift global overlay time t to clip-local time.
-		shifted := strings.ReplaceAll(keyframeFFExpr(kfs, param, base), "(t-", fmt.Sprintf("((t-%.4f)-", startSec))
-		shifted = strings.ReplaceAll(shifted, "lt(t,", fmt.Sprintf("lt(t-%.4f,", startSec))
-		offset = "(" + shifted + ")"
+		offset = "(" + keyframeExprAt(kfs, param, base, fmt.Sprintf("(t-%.4f)", startSec)) + ")"
 	}
 	slide := ""
 	if horizontal && transSec > 0 {
@@ -651,6 +689,9 @@ func overlayCoordExpr(dimBig, dimSmall string, startMs int64, kfs []sequenceKeyf
 			slide = fmt.Sprintf("+if(lt(t-%.4f,%.4f),%s*(1-(t-%.4f)/%.4f),0)", startSec, transSec, dimBig, startSec, transSec)
 		} else if trans == "slide-right" {
 			slide = fmt.Sprintf("-if(lt(t-%.4f,%.4f),%s*(1-(t-%.4f)/%.4f),0)", startSec, transSec, dimBig, startSec, transSec)
+		} else if trans == "glitch" {
+			progress := fmt.Sprintf("clip((t-%.4f)/%.4f,0,1)", startSec, transSec)
+			slide = fmt.Sprintf("+%s*0.08*sin(38*%s)*(1-%s)", dimBig, progress, progress)
 		}
 	}
 	if offset == "0.0000" && slide == "" {
@@ -707,7 +748,7 @@ func captionCues(cues []subtitle.Cue, clips []sequenceClip, source int) []subtit
 		default:
 			// Footage of another input keeps its room on the clock without
 			// borrowing this input's lines.
-			spans[i] = flowSpan{Source: -1, End: spans[i].End - spans[i].Start}
+			spans[i] = flowSpan{Source: -1, End: spans[i].duration()}
 		}
 	}
 	return projectedLines(cues, spans)

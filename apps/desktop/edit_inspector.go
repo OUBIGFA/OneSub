@@ -69,10 +69,6 @@ func (a *NativeApp) clipInspector(c *ui.Context) {
 	}
 	i, ok := p.edit.Chosen()
 	ok = ok && i < len(p.clips)
-	if ok && isTitle(p.clips[i]) {
-		a.titleInspector(c, i)
-		return
-	}
 	if !ok {
 		a.projectInspector(c)
 		return
@@ -82,6 +78,11 @@ func (a *NativeApp) clipInspector(c *ui.Context) {
 		ui.Row(c).Padding(em(c, 8), em(c, 12)).Gap(em(c, 6)).AlignItems(ui.Center).Background(look.warningSoft).InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
 			ui.Text(c, locales.StudioTrackLockedHint()).FontSize(em(c, captionSize)).TextColor(c.Theme().Warning).Grow(1).MinWidth(0)
 		})
+		return
+	}
+	if isTitle(p.clips[i]) {
+		a.titleInspector(c, i)
+		return
 	}
 	vCount, _ := p.trackCounts()
 	if isAudioLane(p.clips[i].Track, vCount) {
@@ -594,7 +595,8 @@ func (a *NativeApp) audioClipInspector(c *ui.Context, i int) {
 				p.commitSequence()
 			})
 		})
-		if cl.Track-laneMedia == 3 {
+		videoCount, audioCount := p.trackCounts()
+		if laneToTrackID(cl.Track, videoCount, audioCount) == audioTrackID(2) {
 			if inlineSwitch(c, &ex.Duck, locales.StudioDuck()).Disabled(a.busy).Changed() {
 				p.noteEdit(locales.StudioDuck())
 				p.commitSequence()
@@ -662,7 +664,7 @@ func (a *NativeApp) clipTimingAndActions(c *ui.Context, i int, isVideo bool) {
 			iconButton(c, locales.StudioRemove(), "trash-2").Tooltip(tooltipWithShortcut(locales.StudioRemove(), "Delete")).Grow(1).Disabled(locked).OnClick(func() { p.deleteSelected(false) })
 		})
 		if isVideo && p.source(cl.Input) != nil && p.source(cl.Input).audio {
-			lobeButton(c, locales.StudioDetachAudio()).FillWidth().Disabled(locked).OnClick(func() { p.detachAudio(i) })
+			lobeButton(c, locales.StudioDetachAudio()).FillWidth().Disabled(locked || !p.canDetachAudio(i)).OnClick(func() { p.detachAudio(i) })
 		}
 		next := p.joinTarget(i)
 		lobeButton(c, locales.StudioJoin()).FillWidth().Tooltip(locales.StudioJoinHint()).Disabled(locked || next < 0).OnClick(func() { p.join(i, next) })
@@ -790,12 +792,7 @@ func (a *NativeApp) titleInspector(c *ui.Context, i int) {
 		})
 		ui.Row(c).Gap(em(c, 8)).Children(func() {
 			iconButton(c, locales.StudioDuplicate(), "copy-check").Grow(1).Disabled(a.busy).OnClick(func() { p.duplicateClip(i) })
-			iconButton(c, locales.StudioRemove(), "trash-2").Grow(1).Disabled(a.busy).OnClick(func() {
-				p.noteEdit(locales.StudioRemove())
-				p.clips = slices.Delete(p.clips, i, i+1)
-				p.edit.Select(-1)
-				p.commitSequence()
-			})
+			iconButton(c, locales.StudioRemove(), "trash-2").Grow(1).Disabled(a.busy).OnClick(func() { p.deleteSelected(false) })
 		})
 	})
 }

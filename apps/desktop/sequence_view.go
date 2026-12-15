@@ -1170,6 +1170,8 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 	p.edit.TrackHeaderWidth = trackHeaderWidth(c)
 	p.edit.FormatPlayhead = func(d time.Duration) string { return stamp(d.Seconds()) }
 	p.edit.ResolveOverlap = insertTimelineClip
+	p.edit.LinkedClip = p.linkedPartner
+	p.edit.ExternalShortcuts = true
 	p.edit.TargetTrack = func(from, to int) int {
 		switch {
 		case from == laneTitle:
@@ -1364,9 +1366,9 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		locked := p.isLaneLocked(cl.Track)
 		isV := cl.Input >= 0 && isVideoLane(cl.Track, vCount)
 		canSplitHere := !locked && p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond
-		canDetach := !locked && isV && p.source(cl.Input) != nil && p.source(cl.Input).audio
 		chosen := lobeOverlay.ContextMenu(c, el, lobeOverlay.DropdownMenuProps{
 			ItemsFunc: func() []lobeOverlay.MenuItem {
+				canDetach := p.canDetachAudio(idx)
 				disableLbl := locales.StudioDisableClip()
 				if cl.Disabled {
 					disableLbl = locales.StudioEnableClip()
@@ -1536,12 +1538,12 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		toolIcon(c, locales.StudioRemove(), "trash-2").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioRemove(), "Delete")).Disabled(a.busy || !ok).OnClick(func() { p.deleteSelected(false) })
 		ui.Box(c).Width(1).Height(em(c, 14)).Background(look.hairline).Margin(0, em(c, 2))
 		if compact {
-			toolIcon(c, locales.StudioAddTitle(), "type").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioAddTitle(), "T")).Disabled(a.busy || n == nil).OnClick(func() { a.addTitle(0) })
+			toolIcon(c, locales.StudioAddTitle(), "type").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioAddTitle(), "T")).Disabled(a.busy || n == nil || p.isLaneLocked(laneTitle)).OnClick(func() { a.addTitle(0) })
 			toolIcon(c, locales.StudioAutoCaptions(), "subtitles").Size(em(c, 24), em(c, 24)).Disabled(a.busy || a.mediaPath == "").OnClick(a.autoCaptions)
 			toolIcon(c, locales.StudioRemoveSilence(), "soundwave").Size(em(c, 24), em(c, 24)).Tooltip(actionTooltip(locales.StudioRemoveSilenceHint(), locales.StudioRemoveSilenceUnavailable(), !canCut)).Disabled(a.busy || !canCut).OnClick(a.removeSilence)
 			toolIcon(c, locales.StudioMusic(), "music").Size(em(c, 24), em(c, 24)).Disabled(a.busy).OnClick(a.addMusic)
 		} else {
-			toolCommand(c, locales.StudioAddTitle(), "type", "T", a.busy || n == nil).OnClick(func() { a.addTitle(0) })
+			toolCommand(c, locales.StudioAddTitle(), "type", "T", a.busy || n == nil || p.isLaneLocked(laneTitle)).OnClick(func() { a.addTitle(0) })
 			toolCommand(c, locales.StudioAutoCaptions(), "subtitles", "", a.busy || a.mediaPath == "").OnClick(a.autoCaptions)
 			toolCommand(c, locales.StudioRemoveSilence(), "soundwave", "", a.busy || !canCut).Tooltip(actionTooltip(locales.StudioRemoveSilenceHint(), locales.StudioRemoveSilenceUnavailable(), !canCut)).OnClick(a.removeSilence)
 			toolCommand(c, locales.StudioMusic(), "music", "", a.busy).OnClick(a.addMusic)

@@ -10,7 +10,40 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
+	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 )
+
+func TestClipFrameMatching(t *testing.T) {
+	clip := timeline.Clip{Start: 4 * time.Second, In: 2 * time.Second, Length: 5 * time.Second, Speed: 2}
+	if got := clipSourceTime(clip, 6*time.Second); got != 6*time.Second {
+		t.Fatalf("2x source position: %v", got)
+	}
+	for _, curve := range speedCurves {
+		clip.SpeedCurve = curve
+		for _, reverse := range []bool{false, true} {
+			clip.Reverse = reverse
+			for step := 1; step < 100; step++ {
+				position := clip.Start + time.Duration(step)*50*time.Millisecond
+				source := clipSourceTime(clip, position)
+				back, ok := clipTimelineTime(clip, source, position)
+				if !ok || (back-position).Abs() > time.Millisecond {
+					t.Fatalf("curve %q reverse=%t: %v -> %v -> %v", curve, reverse, position, source, back)
+				}
+			}
+		}
+	}
+	clip.Freeze = true
+	if clipSourceTime(clip, 6*time.Second) != clip.In {
+		t.Fatal("freeze did not hold its source frame")
+	}
+	if back, ok := clipTimelineTime(clip, clip.In, 6*time.Second); !ok || back != 6*time.Second {
+		t.Fatal("matching a frozen frame moved the playhead")
+	}
+	trimmed := trimSequenceToRange(flowNode{Clips: []sequenceClip{{In: 2000, Length: 5000, Speed: 2, Reverse: true}}}, 500, 2000)
+	if trimmed.Clips[0].In != 8000 || trimmed.Clips[0].Length != 1500 {
+		t.Fatalf("reverse export used the wrong source interval: %+v", trimmed.Clips[0])
+	}
+}
 
 func programSources(t *testing.T) (string, string, string) {
 	t.Helper()
@@ -71,6 +104,13 @@ func TestProgramPicture(t *testing.T) {
 		if got := kind(frameAt(clips, x.at)); got != x.want {
 			t.Errorf("frame at %v: %s, want %s", x.at, got, x.want)
 		}
+	}
+	colors := filepath.Join(t.TempDir(), "two-colors.mp4")
+	if output, err := jobs.CommandContext(context.Background(), ff, "-v", "error", "-f", "lavfi", "-i", "color=red:s=64x36:r=30:d=1[red];color=blue:s=64x36:r=30:d=1[blue];[red][blue]concat=n=2:v=1:a=0", "-c:v", "libx264", colors).CombinedOutput(); err != nil {
+		t.Fatal(err, string(output))
+	}
+	if got := kind(frameAt([]programClip{{path: colors, track: 1, length: time.Second, reverse: true}}, 100*time.Millisecond)); got != "red" {
+		t.Fatalf("reverse preview read beyond the first second: %s", got)
 	}
 	clips[0].start, clips[1].start = 1500*time.Millisecond, 0
 	if got := kind(frameAt(clips, 200*time.Millisecond)); got != "red" {

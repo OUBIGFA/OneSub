@@ -524,8 +524,9 @@ func syncButton(c *ui.Context, label, reason string) ui.Element {
 // says why there is none.
 func (p *productionState) playheadClip() (timeline.Clip, string) {
 	best := -1
+	sequence := p.node(p.sequence)
 	for i, cl := range p.clips {
-		if cl.Input < 0 || cl.Track < laneMedia || p.source(cl.Input) == nil || p.playhead < cl.Start || p.playhead >= cl.End() {
+		if cl.Input < 0 || cl.Track < laneMedia || cl.Disabled || sequence == nil || trackHidden(sequence.Tracks, cl.Track) || p.source(cl.Input) == nil || p.playhead < cl.Start || p.playhead >= cl.End() {
 			continue
 		}
 		if best < 0 || cl.Track < p.clips[best].Track {
@@ -536,6 +537,37 @@ func (p *productionState) playheadClip() (timeline.Clip, string) {
 		return timeline.Clip{}, locales.StudioSyncNoClip()
 	}
 	return p.clips[best], ""
+}
+
+func clipSourceTime(clip timeline.Clip, position time.Duration) time.Duration {
+	if clip.Freeze || clip.Length <= 0 {
+		return clip.In
+	}
+	progress := float64(position-clip.Start) / float64(clip.Length)
+	if clip.Reverse {
+		progress = 1 - progress
+	}
+	span := time.Duration(math.Round(float64(clip.Length) * clip.Rate()))
+	offset := time.Duration(math.Round(sourceFraction(clip.SpeedCurve, progress) * float64(span)))
+	return clip.In + min(offset, max(0, span-time.Millisecond))
+}
+
+func clipTimelineTime(clip timeline.Clip, source, nearest time.Duration) (time.Duration, bool) {
+	if clip.Length <= 0 || source < clip.In {
+		return 0, false
+	}
+	if clip.Freeze {
+		return max(clip.Start, min(nearest, clip.End()-time.Millisecond)), source == clip.In
+	}
+	progress := float64(source-clip.In) / (float64(clip.Length) * clip.Rate())
+	if progress >= 1 {
+		return 0, false
+	}
+	position := timelineFraction(clip.SpeedCurve, progress)
+	if clip.Reverse {
+		position = 1 - position
+	}
+	return min(clip.End()-time.Millisecond, clip.Start+time.Duration(math.Round(position*float64(clip.Length)))), true
 }
 
 // sourceFrame is the file and the time the source viewer shows: the chosen
@@ -556,13 +588,18 @@ func (a *NativeApp) sourceFrame() (string, time.Duration, bool) {
 func (a *NativeApp) sourcePlacement() (time.Duration, string) {
 	p := &a.production
 	path, at, ok := a.sourceFrame()
+	sequence := p.node(p.sequence)
+	videoCount, _ := sequenceTrackCounts(sequence)
 	found, best := false, time.Duration(0)
 	for _, cl := range p.clips {
 		m := p.source(cl.Input)
-		if !ok || cl.Input < 0 || cl.Track < laneMedia || m == nil || !samePath(m.path, path) || at < cl.In || at >= cl.In+cl.Length {
+		if !ok || sequence == nil || cl.Input < 0 || cl.Track < laneMedia || cl.Disabled || trackHidden(sequence.Tracks, cl.Track) || m == nil || !samePath(m.path, path) || m.video && isAudioLane(cl.Track, videoCount) {
 			continue
 		}
-		t := cl.Start + at - cl.In
+		t, inside := clipTimelineTime(cl, at, p.playhead)
+		if !inside {
+			continue
+		}
 		if !found || (t-p.playhead).Abs() < (best-p.playhead).Abs() {
 			found, best = true, t
 		}
@@ -585,7 +622,7 @@ func (a *NativeApp) syncSourceToTimeline() {
 	}
 	id := p.node(p.sequence).Inputs[cl.Input]
 	m := p.assets[id]
-	at := cl.In + p.playhead - cl.Start
+	at := clipSourceTime(cl, p.playhead)
 	if p.program != nil {
 		p.program.Pause()
 	}

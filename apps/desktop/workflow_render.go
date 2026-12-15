@@ -37,22 +37,49 @@ func srtClock(ms int64) string {
 	return fmt.Sprintf("%02d:%02d:%02d,%03d", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
 }
 
+func (span flowSpan) duration() int64 {
+	if span.timing != nil {
+		return span.timing.Length
+	}
+	return span.End - span.Start
+}
+
+func (span flowSpan) timelineOffset(at int64) int64 {
+	if span.timing == nil {
+		return at - span.Start
+	}
+	progress := timelineFraction(span.timing.SpeedCurve, float64(at-span.Start)/float64(span.End-span.Start))
+	if span.timing.Reverse {
+		progress = 1 - progress
+	}
+	return int64(math.Round(progress * float64(span.timing.Length)))
+}
+
 func projectedLines(lines []subtitle.Cue, spans []flowSpan) []subtitle.Cue {
 	var result []subtitle.Cue
 	var offset int64
 	for _, r := range spans {
 		if r.Source == 0 {
+			first := len(result)
 			for index, line := range lines {
 				start, end := max(line.StartMs, r.Start), min(line.EndMs, r.End)
 				if start >= end {
 					continue
 				}
 				line.Position = index + 1
-				line.StartMs, line.EndMs = offset+start-r.Start, offset+end-r.Start
+				start, end = r.timelineOffset(start), r.timelineOffset(end)
+				if start == end {
+					continue
+				}
+				line.StartMs, line.EndMs = offset+min(start, end), offset+max(start, end)
 				result = append(result, line)
 			}
+			if r.timing != nil && r.timing.Reverse {
+				reversed := result[first:]
+				sort.SliceStable(reversed, func(left, right int) bool { return reversed[left].StartMs < reversed[right].StartMs })
+			}
 		}
-		offset += r.End - r.Start
+		offset += r.duration()
 	}
 	return result
 }

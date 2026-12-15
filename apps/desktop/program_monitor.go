@@ -198,7 +198,7 @@ func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h
 		args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(cl.in), "-i", cl.path, "-t", ffSeconds(rem)}
 	} else if cl.reverse || cl.speedCurve != "" {
 		srcLen := time.Duration(sourceSpanMs(cl.length.Milliseconds(), speed, false)) * time.Millisecond
-		filters = append(filters, videoPTSExpr(speed, cl.speedCurve, srcLen.Seconds(), cl.length.Seconds()))
+		filters = append(filters, "trim=duration="+ffSeconds(srcLen), videoPTSExpr(speed, cl.speedCurve, srcLen.Seconds(), cl.length.Seconds()))
 		if cl.reverse {
 			filters = append(filters, "reverse,setpts=PTS-STARTPTS")
 		}
@@ -206,7 +206,7 @@ func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h
 			filters = append(filters, fmt.Sprintf("trim=start=%s,setpts=PTS-STARTPTS", ffSeconds(rel)))
 		}
 		filters = append(filters, "fps="+strconv.Itoa(int(fps)))
-		args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(cl.in), "-i", cl.path, "-t", ffSeconds(srcLen + fps.at(2))}
+		args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(cl.in), "-t", ffSeconds(srcLen), "-i", cl.path, "-t", ffSeconds(rem)}
 	} else {
 		srcOffset := cl.in + time.Duration(math.Round(float64(rel)*speed))
 		srcRem := time.Duration(math.Round(float64(rem)*speed)) + fps.at(2)
@@ -214,7 +214,7 @@ func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h
 			filters = append(filters, videoPTSExpr(speed, "", 0, 0))
 		}
 		filters = append(filters, "fps="+strconv.Itoa(int(fps)))
-		args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(srcOffset), "-i", cl.path, "-t", ffSeconds(srcRem)}
+		args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(srcOffset), "-t", ffSeconds(srcRem), "-i", cl.path, "-t", ffSeconds(rem)}
 	}
 	if cl.fill {
 		filters = append(filters, fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1", w, h, w, h))
@@ -228,6 +228,12 @@ func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h
 	effAdj := mergeAdjust(&seqAdj, &cl.adjust)
 	if cf := videoColorFilters(effLook, effAdj, cl.effect, cl.effectAmt); cf != "" {
 		filters = append(filters, cf)
+	}
+	if cl.transition == "blur" {
+		duration := effectiveTransDur(cl.transDur.Milliseconds(), cl.length.Milliseconds())
+		if rel.Milliseconds() < duration {
+			filters = append(filters, entryBlurFilter(duration, rel.Milliseconds()))
+		}
 	}
 	filters = append(filters, "format=rgba")
 	args = append(args, "-map", "0:V:0", "-an", "-sn", "-dn", "-vf", strings.Join(filters, ","), "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1")
@@ -405,21 +411,21 @@ func (d *programAudio) Read(buf []float32) (int, error) {
 			var args []string
 			if c.reverse {
 				srcLen := time.Duration(sourceSpanMs(c.length.Milliseconds(), speed, false)) * time.Millisecond
-				af = append(af, "areverse,asetpts=PTS-STARTPTS")
+				af = append(af, "atrim=duration="+ffSeconds(srcLen)+",areverse,asetpts=PTS-STARTPTS")
 				if at := atempoChain(speed); at != "" {
 					af = append(af, at)
 				}
 				if relOut > 0 {
 					af = append(af, fmt.Sprintf("atrim=start=%s,asetpts=PTS-STARTPTS", ffSeconds(relOut)))
 				}
-				args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(c.in), "-i", c.path, "-t", ffSeconds(srcLen + 50*time.Millisecond)}
+				args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(c.in), "-t", ffSeconds(srcLen), "-i", c.path, "-t", ffSeconds(remOut)}
 			} else {
 				srcOffset := c.in + time.Duration(math.Round(float64(relOut)*speed))
 				srcRem := time.Duration(math.Round(float64(remOut)*speed)) + 50*time.Millisecond
 				if at := atempoChain(speed); at != "" {
 					af = append(af, at)
 				}
-				args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(srcOffset), "-i", c.path, "-t", ffSeconds(srcRem)}
+				args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(srcOffset), "-t", ffSeconds(srcRem), "-i", c.path, "-t", ffSeconds(remOut)}
 			}
 			if eq := eqFilter(c.eq); eq != "" {
 				af = append(af, eq)

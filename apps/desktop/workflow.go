@@ -20,6 +20,7 @@ type flowSpan struct {
 	Source int   `json:"source,omitempty"`
 	Start  int64 `json:"start_ms"`
 	End    int64 `json:"end_ms"`
+	timing *sequenceClip
 }
 
 type flowNode struct {

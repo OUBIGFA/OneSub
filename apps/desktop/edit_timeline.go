@@ -143,7 +143,7 @@ func (p *productionState) ripple(start, end time.Duration) {
 		switch {
 		case isCaption(cl):
 			continue // projected again from V1
-		case cl.End() <= start:
+		case p.isLaneLocked(cl.Track), cl.End() <= start:
 			out = append(out, cl)
 		case cl.Start >= end:
 			cl.Start -= end - start
@@ -158,6 +158,9 @@ func (p *productionState) ripple(start, end time.Duration) {
 			if cl.Start < start {
 				left := cl
 				left.Length = start - cl.Start
+				if cl.Reverse && !cl.Freeze {
+					left.In += time.Duration(math.Round(float64(cl.End()-start) * cl.Rate()))
+				}
 				out = append(out, left)
 			}
 			if cl.End() > end {
@@ -166,7 +169,7 @@ func (p *productionState) ripple(start, end time.Duration) {
 					cp := cloneSequenceClip(*ex)
 					right.Extra = &cp
 				}
-				if !right.Freeze {
+				if !right.Freeze && !right.Reverse {
 					right.In += time.Duration(math.Round(float64(end-cl.Start) * cl.Rate()))
 				}
 				right.Length = cl.End() - end
@@ -175,6 +178,15 @@ func (p *productionState) ripple(start, end time.Duration) {
 			}
 		}
 	}
+	p.clips = out
+	p.edit.Select(-1)
+	p.edit.SelectMarker(-1)
+	p.playhead = min(start, p.end())
+	p.edit.Reveal(p.playhead)
+	if p.program != nil {
+		p.program.Pause()
+	}
+	p.commitSequence()
 	if n := p.node(p.sequence); n != nil && len(n.Markers) > 0 {
 		sMs, eMs := start.Milliseconds(), end.Milliseconds()
 		var kept []sequenceMarker
@@ -189,14 +201,6 @@ func (p *productionState) ripple(start, end time.Duration) {
 		}
 		n.Markers = kept
 	}
-	p.clips = out
-	p.edit.Select(-1)
-	p.playhead = min(start, p.end())
-	p.edit.Reveal(p.playhead)
-	if p.program != nil {
-		p.program.Pause()
-	}
-	p.commitSequence()
 }
 
 func (p *productionState) joinTarget(i int) int {
@@ -345,10 +349,7 @@ func (p *productionState) freezeAtPlayhead() bool {
 	const hold = 3 * time.Second
 	cl := p.clips[target]
 	at := max(cl.Start, min(p.playhead, cl.End()))
-	srcAt := cl.In
-	if !cl.Freeze {
-		srcAt += time.Duration(math.Round(float64(at-cl.Start) * cl.Rate()))
-	}
+	srcAt := clipSourceTime(cl, at)
 	// Split if playhead is strictly inside the clip.
 	if at > cl.Start+50*time.Millisecond && at < cl.End()-50*time.Millisecond {
 		timeline.Split(&p.clips, target, at)
@@ -540,9 +541,9 @@ func (p *productionState) rippleRange() {
 		return
 	}
 	start, end := time.Duration(n.RangeIn)*time.Millisecond, time.Duration(n.RangeOut)*time.Millisecond
-	n.RangeIn, n.RangeOut = 0, 0
 	p.noteEdit(locales.StudioRippleRange())
 	p.ripple(start, end)
+	n.RangeIn, n.RangeOut = 0, 0
 }
 
 // jumpBoundary finds the nearest clip start/end, marker or range boundary in
@@ -746,7 +747,7 @@ func (a *NativeApp) captionClips(cues []subtitle.Cue) []timeline.Clip {
 // seconds long, and chooses it so its text can be typed at once.
 func (a *NativeApp) addTitle(preset int) {
 	p := &a.production
-	if p.node(p.sequence) == nil {
+	if p.node(p.sequence) == nil || p.isLaneLocked(laneTitle) {
 		return
 	}
 	start := p.playhead
@@ -822,12 +823,14 @@ func (p *productionState) cutShape() bool {
 			media = append(media, c)
 		}
 	}
-	if len(media) == 0 || len(media) > 2 || media[0].Track != laneMedia+1 {
+	if len(media) == 0 || len(media) > 2 {
 		return false
 	}
+	videoCount, audioCount := p.trackCounts()
 	first := media[0]
-	for i, c := range media {
-		if c.Input != first.Input || c.Start != 0 || c.In != 0 || c.Length != first.Length || c.Track != laneMedia+1+i {
+	for index, clip := range media {
+		if clip.Input != first.Input || clip.Start != 0 || clip.In != 0 || clip.Length != first.Length ||
+			laneToTrackID(clip.Track, videoCount, audioCount) != 1+index || p.isLaneLocked(clip.Track) {
 			return false
 		}
 	}
@@ -1101,13 +1104,12 @@ func (a *NativeApp) titleLibrary(c *ui.Context, look studio, panelW float32) {
 						}
 					})
 				})
-			}).Tooltip(locales.StudioAddTitle())
+			}).Tooltip(locales.StudioAddTitle()).Disabled(a.busy || p.isLaneLocked(laneTitle))
 			if card.Clicked() && !a.busy {
 				a.addTitle(i)
 			}
 		}
 	})
-	_ = p
 }
 
 // captionLibrary is where the workbench's subtitles meet the timeline:
@@ -1331,7 +1333,7 @@ func (p *productionState) canRemoveTrack(lane int) bool {
 	if tid < 0 {
 		return false
 	}
-	return videoTrackOrder(tid) >= 3 || audioTrackOrder(tid) >= 3
+	return !p.isLaneLocked(lane) && (videoTrackOrder(tid) >= 3 || audioTrackOrder(tid) >= 3)
 }
 
 func (p *productionState) removeTrack(lane int) bool {
@@ -1375,30 +1377,58 @@ func (p *productionState) removeTrack(lane int) bool {
 	return true
 }
 
-// linkedPartner finds the matching linked video/audio clip (same source and
-// identical Start/Length) when track linkage is active.
-func (p *productionState) linkedPartner(i int) int {
-	if p.unlinkMode || i < 0 || i >= len(p.clips) {
+func (p *productionState) matchingClip(i int) int {
+	if i < 0 || i >= len(p.clips) {
 		return -1
 	}
 	cl := p.clips[i]
-	if cl.Input < 0 {
+	if cl.Input < 0 || cl.Freeze {
 		return -1
 	}
 	vCount, _ := p.trackCounts()
 	wantAudio := isVideoLane(cl.Track, vCount)
+	mainVideo, mainAudio := laneMedia+vCount-1, laneMedia+vCount
+	best, bestScore := -1, 0
 	for j, other := range p.clips {
-		if j == i || other.Input != cl.Input {
+		if j == i || other.Input != cl.Input || other.Freeze || other.In != cl.In || (other.Length-cl.Length).Abs() > 2*time.Millisecond {
 			continue
 		}
 		if wantAudio != isAudioLane(other.Track, vCount) {
 			continue
 		}
-		if (other.Start-cl.Start).Abs() <= 2*time.Millisecond && (other.Length-cl.Length).Abs() <= 2*time.Millisecond {
-			return j
+		score := 0
+		if (other.Start-cl.Start).Abs() <= 2*time.Millisecond {
+			score += 2
+		}
+		if min(cl.Track, other.Track) == mainVideo && max(cl.Track, other.Track) == mainAudio {
+			score++
+		}
+		if score > bestScore {
+			best, bestScore = j, score
+		} else if score == bestScore {
+			best = -1
 		}
 	}
-	return -1
+	return best
+}
+
+func (p *productionState) pairedClip(index int) int {
+	peer := p.matchingClip(index)
+	if peer < 0 || p.matchingClip(peer) != index {
+		return -1
+	}
+	return peer
+}
+
+func (p *productionState) linkedPartner(index int) int {
+	if p.unlinkMode {
+		return -1
+	}
+	peer := p.pairedClip(index)
+	if peer < 0 || clipExtra(&p.clips[index]).Detached || clipExtra(&p.clips[peer]).Detached {
+		return -1
+	}
+	return peer
 }
 
 // splitClipAt splits clip i (and its linked partner when linkage is on) at at.
@@ -1411,17 +1441,25 @@ func (p *productionState) splitClipAt(i int, at time.Duration) bool {
 		return false
 	}
 	partner := p.linkedPartner(i)
-	p.noteEdit(locales.StudioSplitShort())
 	if partner >= 0 && !p.isLaneLocked(p.clips[partner].Track) {
-		first, second := i, partner
-		if first < second {
-			first, second = second, first
+		peer := p.clips[partner]
+		peerAt := peer.Start + (at - cl.Start)
+		if peerAt <= peer.Start+50*time.Millisecond || peerAt >= peer.End()-50*time.Millisecond {
+			return false
 		}
-		timeline.Split(&p.clips, first, at)
-		timeline.Split(&p.clips, second, at)
+		if partner > i {
+			timeline.Split(&p.clips, partner, peerAt)
+			timeline.Split(&p.clips, i, at)
+		} else {
+			timeline.Split(&p.clips, i, at)
+			timeline.Split(&p.clips, partner, peerAt)
+			i++
+		}
 	} else if !timeline.Split(&p.clips, i, at) {
 		return false
 	}
+	p.noteEdit(locales.StudioSplitShort())
+	p.edit.Select(i)
 	p.splitTitles()
 	p.syncClipExtras()
 	p.commitSequence()
@@ -1582,28 +1620,36 @@ func (p *productionState) toggleClipDisabled(i int) bool {
 	return true
 }
 
-// detachAudio extracts a standalone audio clip from a video clip with audio
-// onto a free audio lane (creating an audio track if needed) and enables
-// independent audio editing.
-func (p *productionState) detachAudio(i int) bool {
+func (p *productionState) canDetachAudio(i int) bool {
 	if i < 0 || i >= len(p.clips) || p.clips[i].Input < 0 || p.isLaneLocked(p.clips[i].Track) {
 		return false
 	}
-	vCount, aCount := p.trackCounts()
+	vCount, _ := p.trackCounts()
 	cl := p.clips[i]
-	if !isVideoLane(cl.Track, vCount) {
+	if !isVideoLane(cl.Track, vCount) || cl.Freeze {
 		return false
 	}
 	m := p.source(cl.Input)
 	if m == nil || !m.audio {
 		return false
 	}
-	// If already paired with a linked audio clip, unlink so the user can move/edit freely.
-	if partner := p.linkedPartner(i); partner >= 0 {
-		p.unlinkMode = true
+	partner := p.pairedClip(i)
+	return partner < 0 || (!p.isLaneLocked(p.clips[partner].Track) && !clipExtra(&p.clips[partner]).Detached)
+}
+
+func (p *productionState) detachAudio(i int) bool {
+	if !p.canDetachAudio(i) {
+		return false
+	}
+	if partner := p.pairedClip(i); partner >= 0 {
+		clipExtra(&p.clips[partner]).Detached = true
+		p.noteEdit(locales.StudioDetachAudio())
 		p.edit.Select(partner)
+		p.commitSequence()
 		return true
 	}
+	vCount, aCount := p.trackCounts()
+	cl := p.clips[i]
 	// Find an audio lane free at [cl.Start, cl.End()).
 	destLane := -1
 	for k := range aCount {
@@ -1630,7 +1676,7 @@ func (p *productionState) detachAudio(i int) bool {
 		vCount, aCount = p.trackCounts()
 		destLane = laneMedia + vCount + aCount - 1
 	}
-	extra := sequenceClip{Speed: cl.Speed, Reverse: cl.Reverse}
+	extra := sequenceClip{Speed: cl.Speed, Reverse: cl.Reverse, Detached: true}
 	audioClip := timeline.Clip{
 		Input:   cl.Input,
 		Name:    cl.Name,
@@ -1645,7 +1691,6 @@ func (p *productionState) detachAudio(i int) bool {
 		Opacity: 1,
 		Extra:   &extra,
 	}
-	p.unlinkMode = true
 	p.noteEdit(locales.StudioDetachAudio())
 	p.clips = append(p.clips, audioClip)
 	p.edit.Select(len(p.clips) - 1)

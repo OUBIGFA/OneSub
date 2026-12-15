@@ -559,7 +559,7 @@ index 84de838..d1c3dfa 100644
  	"time"
  
  	"github.com/egoist/mygo/ui"
-@@ -23,28 +24,129 @@ import (
+@@ -23,28 +24,135 @@ import (
  // and how long it plays, where in its source it starts, and how long the
  // source is, 0 for a source with no end, as a title.
  type Clip struct {
@@ -629,6 +629,8 @@ index 84de838..d1c3dfa 100644
 +	OnLaneResize     func(track int, height float32, done bool)
 +	TrackHeaderWidth float32
 +	ResolveOverlap   func([]Clip, int, Clip, bool)
++	LinkedClip       func(int) int
++	ExternalShortcuts bool
 +	TargetTrack      func(int, int) int
 +	ZoomLabel        string
 +	ZoomHint         string
@@ -678,7 +680,11 @@ index 84de838..d1c3dfa 100644
 +	chosen       int
 +	chosenMarker int
 +	multiSel     map[int]bool
++	boxStart     ui.Point
++	selecting    bool
 +	drag         drag
++	linked       int
++	linkedFrom   Clip
 +	scrubbing    bool
 +	scrubPan     float32
 +	scrubSnap    time.Duration
@@ -1050,7 +1056,7 @@ index 84de838..d1c3dfa 100644
  		s.changed = false
  	}
 -	if i, ok := s.Chosen(); ok && i < len(cs) {
-+	if i, ok := s.Chosen(); ok && i < len(cs) && !c.FocusTakesText() &&
++	if i, ok := s.Chosen(); !s.ExternalShortcuts && ok && i < len(cs) && !c.FocusTakesText() &&
 +		(s.Locked == nil || !s.Locked(cs[i])) && (s.TrackLocked == nil || !s.TrackLocked(cs[i].Track)) {
  		switch {
  		case root.Shortcut(0, ui.KeyS):
@@ -1210,7 +1216,7 @@ index 84de838..d1c3dfa 100644
  			if w := sc.LayoutBounds().W; s.zoom == 0 && w > 0 {
  				s.zoom = float64(w) / end.Seconds()
  			}
-@@ -159,75 +676,330 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+@@ -159,75 +676,354 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
  				// Before the first layout there is no width to fit the cut to.
  				zoom = 40
  			}
@@ -1380,6 +1386,7 @@ index 84de838..d1c3dfa 100644
 +					lanesLayer := ui.Box(c).Absolute().Left(0).Top(ruler).Right(0).Bottom(0).Clip()
 +					lanesLayer.Children(func() {
 +						empty := ui.Box(c).Absolute().Left(0).Top(0).Size(canvasW, max(totalLanesH, availLanesH))
++						var selection ui.Rect
 +						if s.Tool == ToolHand {
 +							empty.Cursor(ui.CursorGrab)
 +							if dx, dy, ok := empty.Dragged(); ok {
@@ -1388,11 +1395,34 @@ index 84de838..d1c3dfa 100644
 +									s.scrollY = max(0, min(maxScrollY, s.scrollY-dy))
 +								}
 +							}
-+						} else if empty.Clicked() {
++						} else if dx, dy, held := empty.Dragged(); held && s.Tool == ToolSelect {
++							pointerX, pointerY, _ := empty.PointerPosition()
++							if !s.selecting {
++								s.boxStart, s.selecting = ui.Point{X: pointerX-dx, Y: pointerY-dy}, true
++							}
++							left, right := min(s.boxStart.X, pointerX), max(s.boxStart.X, pointerX)
++							top, bottom := min(s.boxStart.Y, pointerY), max(s.boxStart.Y, pointerY)
++							selection = ui.Rect{X: left, Y: top, W: right-left, H: bottom-top}
 +							s.chosen, s.chosenMarker, s.multiSel = 0, 0, nil
++							if selection.W >= 3 || selection.H >= 3 {
++								for index, clip := range cs {
++									laneY := s.LaneTop(clip.Track) - s.scrollY
++									if x(clip.Start) <= right && x(clip.End()) >= left && laneY <= bottom && laneY+s.TrackHeight(clip.Track) >= top && (s.Locked == nil || !s.Locked(clip)) && (s.TrackLocked == nil || !s.TrackLocked(clip.Track)) {
++										s.ToggleSelect(index)
++									}
++								}
++							}
++						} else if s.Tool != ToolSelect && empty.Clicked() {
++							s.chosen, s.chosenMarker, s.multiSel = 0, 0, nil
++						}
++						if !empty.Pressed() {
++							s.selecting = false
 +						}
 +						for i := range cs {
 +							s.clip(c.Key(i), clips, i, len(tracks), zoom, -s.scrollY, laneH, *playhead)
++						}
++						if selection.W >= 3 && selection.H >= 3 {
++							ui.Box(c).Absolute().Left(selection.X).Top(selection.Y).Size(selection.W, selection.H).Border(1, t.Accent).Background(t.Accent.Alpha(0.12)).IgnoreInput(true)
 +						}
 +					})
  				})
@@ -1436,7 +1466,7 @@ index 84de838..d1c3dfa 100644
 +		edges = append(edges, playhead)
 +	}
 +	for j, o := range cs {
-+		if j != skip {
++		if j != skip && j+1 != s.linked {
 +			edges = append(edges, o.Start, o.End())
 +		}
 +	}
@@ -1583,7 +1613,18 @@ index 84de838..d1c3dfa 100644
  				el.Focus()
  			}
  			if dx, dy, ok := e.Dragged(); ok {
-@@ -263,11 +1021,9 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -258,16 +1033,20 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+ 	cs := *clips
+ 	if !s.drag.on || s.drag.clip != i || s.drag.part != pt {
+ 		s.drag = drag{on: true, clip: i, part: pt, from: cs[i]}
++		s.linked = 0
++		if pt == body && s.LinkedClip != nil {
++			if peer := s.LinkedClip(i); peer >= 0 && peer < len(cs) && (s.TrackLocked == nil || !s.TrackLocked(cs[peer].Track)) {
++				s.linked, s.linkedFrom = peer+1, cs[peer]
++			}
++		}
+ 	}
+ 	s.drag.dx += dx
  	s.drag.dy += dy
  	from := s.drag.from
  	delta := time.Duration(float64(s.drag.dx) / float64(zoom) * float64(time.Second)).Round(time.Millisecond)
@@ -1606,10 +1647,14 @@ index 84de838..d1c3dfa 100644
  	switch pt {
  	case body:
  		start := max(0, from.Start+delta)
-@@ -296,16 +1053,46 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -296,16 +1077,50 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  			s.drag.snap = start + from.Length
  		}
  		cl.Start = max(0, start)
++		if s.linked > 0 {
++			cl.Start = max(cl.Start, from.Start-s.linkedFrom.Start)
++			cs[s.linked-1].Start = s.linkedFrom.Start + cl.Start - from.Start
++		}
 -		cl.Track = max(0, min(tracks-1, from.Track+int(math.Round(float64(s.drag.dy/laneH)))))
 +		centerY := s.LaneTop(from.Track) + s.TrackHeight(from.Track)/2 + s.drag.dy
 +		targetTrack := tracks - 1
@@ -1670,17 +1715,33 @@ index 84de838..d1c3dfa 100644
  		}
  		cl.Length = length
  	}
-@@ -326,7 +1116,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -326,7 +1144,26 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  func (s *State) end(clips *[]Clip, e ui.Element) {
  	if _, _, ok := e.DragEnded(); ok && s.drag.on {
- 		if s.drag.clip < len(*clips) && overlaps(*clips, s.drag.clip) {
+-		if s.drag.clip < len(*clips) && overlaps(*clips, s.drag.clip) {
 -			(*clips)[s.drag.clip] = s.drag.from
-+			if s.ResolveOverlap != nil {
-+				s.ResolveOverlap(*clips, s.drag.clip, s.drag.from, s.drag.part == body)
-+			} else {
-+				(*clips)[s.drag.clip] = s.drag.from
++		cs, index, peer := *clips, s.drag.clip, s.linked-1
++		resolve := func(idx int, from Clip) {
++			if overlaps(cs, idx) {
++				if s.ResolveOverlap != nil {
++					s.ResolveOverlap(cs, idx, from, s.drag.part == body)
++				} else {
++					cs[idx] = from
++				}
 +			}
++		}
++		if index < len(cs) && peer >= 0 && peer < len(cs) && (overlaps(cs, index) || overlaps(cs, peer)) {
++			before := slices.Clone(cs)
++			resolve(index, s.drag.from)
++			resolve(peer, s.linkedFrom)
++			if cs[index].Start-s.drag.from.Start != cs[peer].Start-s.linkedFrom.Start {
++				copy(cs, before)
++				cs[index], cs[peer] = s.drag.from, s.linkedFrom
++			}
++		} else if index < len(cs) {
++			resolve(index, s.drag.from)
  		}
++		s.linked, s.linkedFrom = 0, Clip{}
  		s.drag = drag{}
  	}
 @@ -341,8 +1135,8 @@ func abs(d time.Duration) time.Duration {

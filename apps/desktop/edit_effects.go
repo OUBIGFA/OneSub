@@ -371,32 +371,62 @@ func atempoChain(speed float64) string {
 	return strings.Join(parts, ",")
 }
 
-// videoPTSExpr produces the FFmpeg setpts expression for a constant speed or
-// monotonic speed curve (ease-in, ease-out, hero, montage).
+func speedCurveShape(curve string) (amount, frequency float64) {
+	switch curve {
+	case "ease-in":
+		return 0.5, 0
+	case "ease-out":
+		return -0.5, 0
+	case "hero":
+		return -0.13, 2
+	case "montage":
+		return 0.13, 2
+	case "bullet":
+		return -0.08, 2
+	case "jumpcut":
+		return 0.075, 4
+	case "flashin":
+		return -0.65, 0
+	case "flashout":
+		return 0.65, 0
+	}
+	return 0, 0
+}
+
+func timelineFraction(curve string, source float64) float64 {
+	amount, frequency := speedCurveShape(curve)
+	if frequency != 0 {
+		return source + amount*math.Sin(frequency*math.Pi*source)
+	}
+	return source + amount*source*(1-source)
+}
+
+func sourceFraction(curve string, position float64) float64 {
+	if curve == "" || position <= 0 || position >= 1 {
+		return clampF(position, 0, 1)
+	}
+	low, high := 0.0, 1.0
+	for range 40 {
+		mid := (low + high) / 2
+		if timelineFraction(curve, mid) < position {
+			low = mid
+		} else {
+			high = mid
+		}
+	}
+	return (low + high) / 2
+}
+
 func videoPTSExpr(speed float64, curve string, srcSec, outSec float64) string {
 	speed = effectiveSpeed(speed)
 	if curve != "" && srcSec > 0.01 && outSec > 0.01 {
 		p := fmt.Sprintf("clip((PTS-STARTPTS)*TB/%.6f,0,1)", srcSec)
-		var mapped string
-		switch curve {
-		case "ease-in":
-			mapped = fmt.Sprintf("(1.5*%s-0.5*pow(%s,2))", p, p)
-		case "ease-out":
-			mapped = fmt.Sprintf("(0.5*%s+0.5*pow(%s,2))", p, p)
-		case "hero":
-			mapped = fmt.Sprintf("(%s-0.13*sin(2*PI*%s))", p, p)
-		case "montage":
-			mapped = fmt.Sprintf("(%s+0.13*sin(2*PI*%s))", p, p)
-		case "bullet":
-			mapped = fmt.Sprintf("(%s-0.16*sin(PI*%s)*cos(PI*%s))", p, p, p)
-		case "jumpcut":
-			mapped = fmt.Sprintf("(%s+0.10*sin(4*PI*%s))", p, p)
-		case "flashin":
-			mapped = fmt.Sprintf("(0.35*%s+0.65*pow(%s,2))", p, p)
-		case "flashout":
-			mapped = fmt.Sprintf("(1.65*%s-0.65*pow(%s,2))", p, p)
-		}
-		if mapped != "" {
+		amount, frequency := speedCurveShape(curve)
+		if amount != 0 {
+			mapped := fmt.Sprintf("(%s%+g*%s*(1-%s))", p, amount, p, p)
+			if frequency != 0 {
+				mapped = fmt.Sprintf("(%s%+g*sin(%g*PI*%s))", p, amount, frequency, p)
+			}
 			return fmt.Sprintf("setpts='(%s*%.6f)/TB'", mapped, outSec)
 		}
 	}
@@ -487,6 +517,10 @@ func hasKeyframeParam(kfs []sequenceKeyframe, param string) bool {
 // keyframeFFExpr builds a piecewise FFmpeg expression over local clip time t
 // (seconds) for an animated parameter.
 func keyframeFFExpr(kfs []sequenceKeyframe, param string, fallback float64) string {
+	return keyframeExprAt(kfs, param, fallback, "t")
+}
+
+func keyframeExprAt(kfs []sequenceKeyframe, param string, fallback float64, clock string) string {
 	var pts []sequenceKeyframe
 	for _, k := range kfs {
 		if k.Param == param {
@@ -516,7 +550,7 @@ func keyframeFFExpr(kfs []sequenceKeyframe, param string, fallback float64) stri
 		if t1 <= t0 {
 			continue
 		}
-		u := fmt.Sprintf("((t-%.4f)/%.4f)", t0, t1-t0)
+		u := fmt.Sprintf("((%s-%.4f)/%.4f)", clock, t0, t1-t0)
 		var eased string
 		switch b.Ease {
 		case "ease-in":
@@ -529,10 +563,10 @@ func keyframeFFExpr(kfs []sequenceKeyframe, param string, fallback float64) stri
 			eased = u
 		}
 		seg := fmt.Sprintf("(%.4f+(%.4f)*%s)", a.Value, b.Value-a.Value, eased)
-		expr = fmt.Sprintf("if(lt(t,%.4f),%s,%s)", t1, seg, expr)
+		expr = fmt.Sprintf("if(lt(%s,%.4f),%s,%s)", clock, t1, seg, expr)
 	}
 	tStart := float64(pts[0].At) / 1000
-	return fmt.Sprintf("if(lt(t,%.4f),%.4f,%s)", tStart, pts[0].Value, expr)
+	return fmt.Sprintf("if(lt(%s,%.4f),%.4f,%s)", clock, tStart, pts[0].Value, expr)
 }
 
 func adjustIsZero(a sequenceAdjust) bool {
@@ -553,6 +587,10 @@ func mergeAdjust(base, over *sequenceAdjust) sequenceAdjust {
 		out.Vignette = clampF(out.Vignette+over.Vignette, 0, 1)
 	}
 	return out
+}
+
+func entryBlurFilter(duration, elapsed int64) string {
+	return fmt.Sprintf("gblur=sigma=6:enable='lt(t,%s)',gblur=sigma=2:enable='between(t,%s,%s)'", seconds(duration/2-elapsed), seconds(duration/2-elapsed), seconds(duration-elapsed))
 }
 
 func videoColorFilters(lookID string, adj sequenceAdjust, effect string, effectAmt float64) string {
@@ -1090,6 +1128,7 @@ func clipEqual(a, b sequenceClip) bool {
 		a.In == b.In &&
 		floatPtrEqual(a.Gain, b.Gain, 1) &&
 		a.Muted == b.Muted &&
+		a.Detached == b.Detached &&
 		a.Disabled == b.Disabled &&
 		math.Abs(effectiveSpeed(a.Speed)-effectiveSpeed(b.Speed)) < 1e-6 &&
 		a.SpeedCurve == b.SpeedCurve &&

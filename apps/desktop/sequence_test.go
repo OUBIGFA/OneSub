@@ -269,6 +269,90 @@ func TestStudioBinDragToTimeline(t *testing.T) {
 	}
 }
 
+func TestStudioLinkControls(t *testing.T) {
+	for _, linked := range []bool{true, false} {
+		for _, lead := range []int{0, 1} {
+			t.Run(fmt.Sprintf("linked=%t/lead=%d", linked, lead), func(t *testing.T) {
+				app := nativeForTest(t)
+				app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
+				view := settled(app.view, 1440, 920)
+				studio := &app.production
+				sequence := studio.node(studio.sequence)
+				click := func(label string) {
+					t.Helper()
+					if err := view.Click(label); err != nil {
+						t.Fatal(err)
+					}
+				}
+				click(locales.StudioLinkMode())
+				if linked {
+					click(locales.StudioLinkMode())
+				}
+				if studio.unlinkMode == linked {
+					t.Fatal("link button did not switch modes")
+				}
+				ruler, _ := view.Find("Playhead")
+				start := ruler.X + 180
+				row := laneMiddle(ruler, studio, laneMedia+1+lead)
+				view.Press(start, row)
+				for _, offset := range []float32{32, 68, 97} {
+					view.Move(start+offset, row)
+					if studio.clips[lead].Start <= 0 || (studio.clips[lead].Start == studio.clips[1-lead].Start) != linked {
+						t.Errorf("during move: video %v, audio %v", studio.clips[0].Start, studio.clips[1].Start)
+					}
+				}
+				view.Release(start+97, row)
+				view.Frame()
+				moved := sequence.Clips[lead].Start
+				if moved <= 0 || (sequence.Clips[1-lead].Start == moved) != linked || len(studio.undo) != 1 {
+					t.Fatalf("move: video %d, audio %d, undo %d", sequence.Clips[0].Start, sequence.Clips[1].Start, len(studio.undo))
+				}
+				view.Key(ui.Cmd, ui.KeyZ)
+				if sequence.Clips[0].Start != 0 || sequence.Clips[1].Start != 0 {
+					t.Fatal("undo left a moved clip")
+				}
+				view.Key(ui.Cmd, ui.KeyY)
+				if sequence.Clips[lead].Start != moved || (sequence.Clips[1-lead].Start == moved) != linked {
+					t.Fatal("redo lost linkage")
+				}
+				view.ClickAt(ruler.X+470, ruler.Y+6)
+				view.ClickAt(start+97, row)
+				if lead == 0 {
+					click(locales.StudioSplit())
+				} else {
+					view.Key(0, ui.KeyS)
+				}
+				want := 3
+				if linked {
+					want = 4
+				}
+				if len(sequence.Clips) != want {
+					t.Fatalf("split: got %d clips, want %d", len(sequence.Clips), want)
+				}
+				chosen, selected := studio.edit.Chosen()
+				if !selected || studio.clips[chosen].Track != laneMedia+1+lead || studio.clips[chosen].In != 0 {
+					t.Fatal("split switched the selected track or half")
+				}
+				if lead == 0 {
+					view.Key(0, ui.KeyDelete)
+				} else {
+					view.Key(0, ui.KeyBackspace)
+				}
+				if len(sequence.Clips) != 2 {
+					t.Fatalf("delete: got %d clips", len(sequence.Clips))
+				}
+				if sequence.Clips[lead].In == 0 || (sequence.Clips[1-lead].In != 0) != linked {
+					t.Fatal("delete removed the wrong half")
+				}
+				view.Key(ui.Cmd, ui.KeyZ)
+				if len(sequence.Clips) != want {
+					t.Fatal("delete was not a single edit")
+				}
+			})
+		}
+	}
+}
+
 func TestStudioPackedTrackDrag(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 12, 1
@@ -278,6 +362,20 @@ func TestStudioPackedTrackDrag(t *testing.T) {
 	p.commitSequence()
 	tt.Frame()
 	r, _ := tt.Find("Playhead")
+	start, row := r.X+100, laneMiddle(r, p, laneMedia+1)
+	tt.Press(start, row)
+	tt.Move(start+250, row)
+	tt.Release(start+250, row)
+	tt.Frame()
+	for index, clip := range p.node("cut").Clips {
+		if (index < 2 && clip.Start != 3000) || (index >= 2 && clip.Start != 0) {
+			t.Fatalf("linked pair did not exchange places: index %d at %d", index, clip.Start)
+		}
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if err := tt.Click(locales.StudioLinkMode()); err != nil {
+		t.Fatal(err)
+	}
 	for i := range 2 {
 		x, y := r.X+100, laneMiddle(r, p, laneMedia+1+i)
 		tt.Press(x, y)
@@ -532,6 +630,27 @@ func TestStudioSequenceProjection(t *testing.T) {
 	voice := flowNode{Voice: "Default", Speakers: map[string]string{"3": "host", "1": "host"}, Roles: map[string]string{"host": "Host"}, Voices: map[string]string{"3": "Override"}}
 	if got[0].Position != 3 || got[1].Position != 1 || voice.lineVoice("3") != "Override" || voice.lineVoice("1") != "Host" || voice.lineVoice("2") != "Default" {
 		t.Fatal("source speaker and line overrides lost after cut", got)
+	}
+}
+
+func TestEditedSubtitleTiming(t *testing.T) {
+	clips := []sequenceClip{
+		{Track: 1, Length: 1000, Speed: 2},
+		{Track: 1, Start: 1000, Length: 2000, Reverse: true},
+		{Track: 1, Start: 3000, In: 1500, Length: 3000, Freeze: true},
+		{Track: 1, Start: 6000, Length: 1000, Disabled: true},
+		{Track: 1, Start: 7000, Length: 2000, SpeedCurve: "ease-in"},
+	}
+	lines := []subtitle.Cue{{StartMs: 0, EndMs: 1000}, {StartMs: 1000, EndMs: 2000}}
+	got := captionCues(lines, clips, 0)
+	want := [][3]int64{{0, 500, 1}, {500, 1000, 2}, {1000, 2000, 2}, {2000, 3000, 1}, {3000, 6000, 2}, {7000, 8250, 1}, {8250, 9000, 2}}
+	if len(got) != len(want) {
+		t.Fatalf("projected %d lines, expected %d", len(got), len(want))
+	}
+	for index, line := range got {
+		if [3]int64{line.StartMs, line.EndMs, int64(line.Position)} != want[index] {
+			t.Fatalf("line %d: %+v, expected %v", index, line, want[index])
+		}
 	}
 }
 
