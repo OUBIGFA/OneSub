@@ -2,6 +2,8 @@ package main
 
 import (
 	"embed"
+	"os"
+	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -11,21 +13,23 @@ import (
 // the system font folders. Letters come from Google Sans (Latin subset) and
 // digits from Google Sans Code (digit subset), which is listed first so it
 // wins for 0-9. The fixed-width Google Sans Code faces carry timecodes,
-// counters and paths. Characters none of them has, such as CJK, fall back to
-// the system's choice.
+// counters and paths. Chinese comes from Noto Sans SC (GB2312 subset), an
+// installer resource registered when present; characters none of them has
+// fall back to the system's choice.
 //
 //go:embed fonts/*.ttf
 var fontFiles embed.FS
 
 const (
 	digitFont = "OneSub Digits"
-	uiFont    = digitFont + ", OneSub Sans"
-	monoFont  = "OneSub Mono"
+	cjkFont   = "OneSub CJK"
+	uiFont    = digitFont + ", OneSub Sans, " + cjkFont
+	monoFont  = "OneSub Mono, " + cjkFont
 )
 
-func registerFonts() error {
+func registerFonts(resources string) error {
 	for _, face := range []struct{ family, file string }{
-		{digitFont, "GoogleSansCode-Digits"}, {"OneSub Sans", "GoogleSans-Latin"}, {monoFont, "GoogleSansCode-Mono"},
+		{digitFont, "GoogleSansCode-Digits"}, {"OneSub Sans", "GoogleSans-Latin"}, {"OneSub Mono", "GoogleSansCode-Mono"},
 	} {
 		for _, weight := range []string{"Regular", "Medium", "SemiBold", "Bold"} {
 			data, err := fontFiles.ReadFile("fonts/" + face.file + "-" + weight + ".ttf")
@@ -35,6 +39,18 @@ func registerFonts() error {
 			if err != nil {
 				return err
 			}
+		}
+	}
+	for _, weight := range []string{"Regular", "Medium", "Bold"} {
+		data, err := os.ReadFile(filepath.Join(resources, "fonts", "noto-sans-sc", "NotoSansSC-GB2312-"+weight+".ttf"))
+		if os.IsNotExist(err) {
+			break
+		}
+		if err == nil {
+			err = ui.RegisterFont(data, cjkFont)
+		}
+		if err != nil {
+			return err
 		}
 	}
 	return nil

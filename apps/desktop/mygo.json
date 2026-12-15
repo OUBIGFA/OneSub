@@ -18,6 +18,7 @@
     "../../build/output/style-core",
     "../../build/output/skill-tools",
     "../../build/output/media-tools",
+    "../../build/output/fonts",
     "../../build/output/oneasr",
     "../../build/output/sherpa-onnx",
     "../../build/output/transcribe-bundled/transcribe",

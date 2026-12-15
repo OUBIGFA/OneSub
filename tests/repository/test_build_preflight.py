@@ -145,6 +145,7 @@ class BuildPreflightTests(unittest.TestCase):
             "for name in ('ffmpeg', 'ffprobe'): shutil.copyfile(Path('bin') / (name + '.exe'), out / (name + '.exe'))\n",
             encoding="utf-8",
         )
+        (self.root / "tools/prepare_fonts.py").write_text("", encoding="utf-8")
         media = []
         for name in ("ffmpeg", "ffprobe"):
             tool = self.root / f"bin/{name}.exe"

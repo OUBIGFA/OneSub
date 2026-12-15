@@ -47,6 +47,8 @@ try {
     $media = Join-Path $root 'build/output/media-tools'
     & python (Join-Path $root 'tools/prepare_media.py')
     if ($LASTEXITCODE -ne 0) { throw 'Pinned media runtime preparation failed' }
+    & python (Join-Path $root 'tools/prepare_fonts.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Noto Sans SC font preparation failed' }
     # Keep the executable check tied to the reviewed lock when FFmpeg updates.
     $mediaManifest = Get-Content -LiteralPath (Join-Path $root 'third_party/manifests/media-runtime.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $expectedMediaVersion = ($mediaManifest.version -split '-', 2)[0]

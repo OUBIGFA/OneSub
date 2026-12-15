@@ -1,0 +1,27 @@
+{
+    "name":  "Noto Sans SC",
+    "repository":  "https://github.com/notofonts/noto-cjk",
+    "spdx":  "OFL-1.1",
+    "license":  "third_party/licenses/noto-sans-sc.txt",
+    "source":  "dist/Noto_Sans_SC",
+    "output":  "build/output/fonts/noto-sans-sc",
+    "usage":  "Chinese interface text; bundled as installer resources and registered for the OneSub process only, never installed into system font folders",
+    "modifications":  "GB2312 hanzi, symbols, CJK and fullwidth punctuation subset; hinting removed; subset by tools/prepare_fonts.py with fontTools; family name unchanged and the reserved name \"Source\" is not used",
+    "files":  [
+                  {
+                      "source":  "static/NotoSansSC-Regular.ttf",
+                      "sha256":  "d45f67f0a7c0ca3f256950777ce6a61cc7ce5f9696d02900cbbaac25f8aa7d16",
+                      "output":  "NotoSansSC-GB2312-Regular.ttf"
+                  },
+                  {
+                      "source":  "static/NotoSansSC-Medium.ttf",
+                      "sha256":  "b30853d205f3ecdde938b1488c735ee15a2e870d31331b992fdc53971e23ec4a",
+                      "output":  "NotoSansSC-GB2312-Medium.ttf"
+                  },
+                  {
+                      "source":  "static/NotoSansSC-Bold.ttf",
+                      "sha256":  "9a38ae0ab28cd5a256f9ea8e00dedc688aac17f7915fcb000572990afa956b96",
+                      "output":  "NotoSansSC-GB2312-Bold.ttf"
+                  }
+              ]
+}
