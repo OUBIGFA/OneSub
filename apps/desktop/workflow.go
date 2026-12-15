@@ -58,6 +58,8 @@ type flowNode struct {
 	RangeIn  int64                  `json:"range_in_ms,omitempty" jsonschema:"sequence: active range start in milliseconds"`
 	RangeOut int64                  `json:"range_out_ms,omitempty" jsonschema:"sequence: active range end in milliseconds"`
 	Tracks   []sequenceTrackState   `json:"tracks,omitempty" jsonschema:"sequence: per-lane hidden, muted and locked flags"`
+	VideoTracks int                 `json:"video_tracks,omitempty" jsonschema:"sequence: number of video tracks (>=2, default 2)"`
+	AudioTracks int                 `json:"audio_tracks,omitempty" jsonschema:"sequence: number of audio tracks (>=2, default 2)"`
 }
 
 type workflowInput struct {

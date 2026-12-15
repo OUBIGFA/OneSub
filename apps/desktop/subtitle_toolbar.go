@@ -26,7 +26,7 @@ func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) 
 	// Tight panes spend the gap between rows too, preserving list space when
 	// large text makes the always-labelled smart split entry occupy a new row.
 	ui.Column(c).Shrink(0).Label(locales.A11ySubtitleActions()).Children(func() {
-		ui.Row(c).Padding(em(c, 12), em(c, 16), em(c, 4), em(c, 16)).Gap(row1Gap).Wrap().AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(em(c, 8), em(c, 12), em(c, 3), em(c, 12)).Gap(row1Gap).Wrap().AlignItems(ui.Center).Children(func() {
 			ui.Toolbar(c, func() {
 				a.proofreadingButton(c, compact, proofIconOnly)
 				if compact {
@@ -38,7 +38,7 @@ func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) 
 			a.subtitleSearch(c, compact)
 			a.subtitleSaveActions(c, compact, hasCues)
 		})
-		ui.Row(c).Padding(em(c, 4), em(c, 16), em(c, 12), em(c, 16)).Gap(layout.spacing(c)).Wrap().AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(em(c, 3), em(c, 12), em(c, 8), em(c, 12)).Gap(layout.spacing(c)).Wrap().AlignItems(ui.Center).Children(func() {
 			selectionMode := a.subtitleSelectionMode()
 			// Group 1: Text search and formatting tools.
 			ui.Toolbar(c, func() {

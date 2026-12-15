@@ -48,6 +48,9 @@ type productionState struct {
 	showSafeZones          bool
 	programLoop            bool
 	copiedGrade            *gradeClipboard
+	copiedClips            []timeline.Clip
+	unlinkMode             bool
+	rippleMode             bool
 	pendingEditLabel       string
 	splitMonitor           bool
 	overlay                *subtitlerender.Renderer

@@ -289,7 +289,7 @@ func TestStudioEditingGestures(t *testing.T) {
 			t.Fatal(err)
 		}
 		n := p.node("cut")
-		if len(n.Clips) != 3 || n.Clips[1].In == 0 || n.Clips[1].In != n.Clips[0].Length {
+		if len(n.Clips) != 4 || n.Clips[1].In == 0 || n.Clips[1].In != n.Clips[0].Length {
 			t.Fatalf("split lost source offsets: %+v", n.Clips)
 		}
 		drag(r.X+150, laneMiddle(r, p, laneMedia+1), 0, -p.edit.LaneHeight)

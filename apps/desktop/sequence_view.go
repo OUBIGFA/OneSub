@@ -24,6 +24,8 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/lobehub/lobe-mygo/pkg/lucide"
+	lobeOverlay "github.com/lobehub/lobe-mygo/pkg/overlay"
 	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 )
 
@@ -58,7 +60,7 @@ func (m *studioAsset) hasSubclip() bool {
 }
 
 func (m *studioAsset) canPlace(track int) bool {
-	return m != nil && (track < 2 && m.video || track >= 2 && m.audio)
+	return m != nil && (isVideoTrackID(track) && m.video || isAudioTrackID(track) && m.audio)
 }
 
 func (p *productionState) recordAsset(id, path string, info media.Info) {
@@ -386,15 +388,20 @@ func keyframeTimes(kfs []sequenceKeyframe) []time.Duration {
 
 func (p *productionState) restoreTimeline(n *flowNode) {
 	p.clips, p.titles = nil, slices.Clone(n.Titles)
+	vCount, aCount := sequenceTrackCounts(n)
 	for _, cl := range n.Clips {
 		gain := 1.0
 		if cl.Gain != nil {
 			gain = *cl.Gain
 		}
+		lane := trackIDToLane(cl.Track, vCount, aCount)
+		if lane < laneMedia {
+			continue
+		}
 		cp := cloneSequenceClip(cl)
 		p.clips = append(p.clips, timeline.Clip{
 			Input:      cl.Source,
-			Track:      cl.Track + laneMedia,
+			Track:      lane,
 			Start:      time.Duration(cl.Start) * time.Millisecond,
 			In:         time.Duration(cl.In) * time.Millisecond,
 			Length:     time.Duration(cl.Length) * time.Millisecond,
@@ -404,6 +411,7 @@ func (p *productionState) restoreTimeline(n *flowNode) {
 			Reverse:    cl.Reverse,
 			Freeze:     cl.Freeze,
 			Muted:      cl.Muted,
+			Disabled:   cl.Disabled,
 			Fill:       cl.Fill,
 			Opacity:    effectiveOpacity(cl.Opacity),
 			FadeIn:     time.Duration(cl.FadeIn) * time.Millisecond,
@@ -434,7 +442,7 @@ func trackHeaderWidth(c *ui.Context) float32 {
 	if _, h := c.Size(); h < em(c, 760) {
 		t.Spacing = em(c, 3)
 	}
-	return max(t.Space(32), t.FontSize*8.8)
+	return max(em(c, 146), t.FontSize*11.2)
 }
 
 func timelineViewport(c *ui.Context, w float32) float32 {
@@ -500,6 +508,7 @@ func (p *productionState) commitSequence() {
 	if n == nil {
 		return
 	}
+	vCount, aCount := sequenceTrackCounts(n)
 	var clips []sequenceClip
 	var titles []sequenceTitle
 	for _, c := range p.clips {
@@ -514,11 +523,12 @@ func (p *productionState) commitSequence() {
 		if c.Input < 0 {
 			continue
 		}
-		track := c.Track - laneMedia
+		track := laneToTrackID(c.Track, vCount, aCount)
 		if m := p.source(c.Input); track < 0 || m != nil && m.length > 0 && !m.canPlace(track) {
 			p.restoreTimeline(n)
 			return
 		}
+		isAudio := isAudioTrackID(track)
 		cl := cloneSequenceClip(*clipExtra(&c))
 		cl.Source = c.Input
 		cl.Track = track
@@ -526,31 +536,33 @@ func (p *productionState) commitSequence() {
 		cl.Length = c.Length.Milliseconds()
 		cl.In = c.In.Milliseconds()
 		cl.Gain = nil
-		if track >= 2 && c.Gain != 1 {
+		if isAudio && c.Gain != 1 {
 			gain := c.Gain
 			cl.Gain = &gain
 		}
-		cl.Muted = track >= 2 && c.Muted
+		cl.Muted = isAudio && c.Muted
+		cl.Disabled = c.Disabled
 		if spd := effectiveSpeed(c.Speed); math.Abs(spd-1) >= 1e-4 {
 			cl.Speed = spd
 		} else {
 			cl.Speed = 0
 		}
 		cl.SpeedCurve = ""
-		if track < 2 {
+		if !isAudio {
 			cl.SpeedCurve = c.SpeedCurve
 		}
 		cl.Reverse = c.Reverse
-		cl.Freeze = track < 2 && c.Freeze
+		cl.Freeze = !isAudio && c.Freeze
 		cl.FadeIn = min(max(int64(0), c.FadeIn.Milliseconds()), cl.Length)
 		cl.FadeOut = min(max(int64(0), c.FadeOut.Milliseconds()), cl.Length)
-		cl.Fill = track < 2 && c.Fill
-		if track >= 2 {
+		cl.Fill = !isAudio && c.Fill
+		if isAudio {
 			cl.Opacity = nil
 			cl.Scale, cl.PosX, cl.PosY, cl.Rotation = 0, 0, 0, 0
 			cl.FlipH, cl.FlipV = false, false
 			cl.Look, cl.Adjust, cl.Effect, cl.EffectAmt = "", nil, "", 0
 			cl.Transition, cl.TransDur = "", 0
+			cl.BlendMode, cl.MaskKind, cl.MaskSize, cl.MaskFeather, cl.MaskInvert = "", "", 0, 0, false
 		} else {
 			cl.Transition = c.Transition
 			if cl.Transition == "" {
@@ -576,6 +588,8 @@ func (p *productionState) commitSequence() {
 		look:       n.Look,
 		adjust:     cloneAdjust(n.Adjust),
 		tracks:     slices.Clone(n.Tracks),
+		vTracks:    n.VideoTracks,
+		aTracks:    n.AudioTracks,
 		inputs:     slices.Clone(n.Inputs),
 		mediaNodes: p.snapshotMediaNodes(),
 	})
@@ -610,6 +624,8 @@ func (p *productionState) history(redo bool) {
 		look:       n.Look,
 		adjust:     cloneAdjust(n.Adjust),
 		tracks:     slices.Clone(n.Tracks),
+		vTracks:    n.VideoTracks,
+		aTracks:    n.AudioTracks,
 		inputs:     slices.Clone(n.Inputs),
 		mediaNodes: p.snapshotMediaNodes(),
 	})
@@ -620,6 +636,7 @@ func (p *productionState) history(redo bool) {
 	n.Look = last.look
 	n.Adjust = cloneAdjust(last.adjust)
 	n.Tracks = slices.Clone(last.tracks)
+	n.VideoTracks, n.AudioTracks = last.vTracks, last.aTracks
 	if last.inputs != nil {
 		n.Inputs = slices.Clone(last.inputs)
 	}
@@ -633,6 +650,12 @@ func (p *productionState) history(redo bool) {
 // picture on V1 and its sound on A1, as one linked edit.
 func placeTracks(m *studioAsset, target int) []int {
 	if m == nil || m.length <= 0 {
+		return nil
+	}
+	if target >= 100 {
+		if m.canPlace(target) {
+			return []int{target}
+		}
 		return nil
 	}
 	switch {
@@ -670,13 +693,15 @@ func (p *productionState) clipPlacementSpan(m *studioAsset) (inDur, clipLen, src
 func (p *productionState) placementPreview(m *studioAsset, target int, at time.Duration) (dest time.Duration, appended, ok bool) {
 	tracks := placeTracks(m, target)
 	_, d, _ := p.clipPlacementSpan(m)
-	if len(tracks) == 0 || d <= 0 || p.node(p.sequence) == nil {
+	n := p.node(p.sequence)
+	if len(tracks) == 0 || d <= 0 || n == nil {
 		return 0, false, false
 	}
+	vCount, aCount := sequenceTrackCounts(n)
 	end := time.Duration(0)
 	free := at >= 0
 	for _, c := range p.clips {
-		if c.Input >= 0 && slices.Contains(tracks, c.Track-laneMedia) {
+		if c.Input >= 0 && slices.Contains(tracks, laneToTrackID(c.Track, vCount, aCount)) {
 			end = max(end, c.End())
 			if free && c.Start < at+d && at < c.End() {
 				free = false
@@ -708,8 +733,13 @@ func (p *productionState) place(id string, target int, at time.Duration) {
 		return
 	}
 	name := p.assetName(id)
+	vCount, aCount := sequenceTrackCounts(n)
 	for _, track := range tracks {
-		p.clips = append(p.clips, timeline.Clip{Input: input, Name: name, Track: track + laneMedia, Start: dest, In: inDur, Length: d, Source: srcTotal, Gain: 1, Speed: 1, Opacity: 1, Extra: &sequenceClip{}})
+		lane := trackIDToLane(track, vCount, aCount)
+		if lane < laneMedia {
+			continue
+		}
+		p.clips = append(p.clips, timeline.Clip{Input: input, Name: name, Track: lane, Start: dest, In: inDur, Length: d, Source: srcTotal, Gain: 1, Speed: 1, Opacity: 1, Extra: &sequenceClip{}})
 	}
 	p.noteEdit(locales.StudioPlace())
 	p.edit.Select(len(p.clips) - len(tracks))
@@ -774,15 +804,65 @@ func (a *NativeApp) addStudioMedia(paths []string) {
 type binItem struct{ id string }
 
 func inspectorRow(c *ui.Context, label, value string) {
-	ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).MinHeight(em(c, 26)).Children(func() {
+	ui.Row(c).Gap(em(c, 10)).AlignItems(ui.Center).MinHeight(em(c, 22)).Children(func() {
 		muted(c, label).Grow(1).MinWidth(0)
 		ui.Text(c, value).Font(monoFont).FontFeatures("tnum").Shrink(0)
 	})
 }
 
-// trackLabel names a lane: its code, then what it holds.
+// trackLabelDynamic names any lane across dynamically added video and audio tracks.
+func trackLabelDynamic(lane, vCount, aCount int) string {
+	base := strings.Split(locales.StudioTracks(), "|")
+	if lane == laneCaption {
+		return "CC  " + base[0]
+	}
+	if lane == laneTitle {
+		return "T  " + base[1]
+	}
+	tid := laneToTrackID(lane, vCount, aCount)
+	if o := videoTrackOrder(tid); o > 0 {
+		if o == 1 && len(base) > 3 {
+			return "V1  " + base[3]
+		}
+		if o == 2 && len(base) > 2 {
+			return "V2  " + base[2]
+		}
+		return fmt.Sprintf("V%d", o)
+	}
+	if o := audioTrackOrder(tid); o > 0 {
+		if o == 1 && len(base) > 4 {
+			return "A1  " + base[4]
+		}
+		if o == 2 && len(base) > 5 {
+			return "A2  " + base[5]
+		}
+		return fmt.Sprintf("A%d", o)
+	}
+	return ""
+}
+
 func trackLabel(lane int) string {
-	return [...]string{"CC", "T", "V2", "V1", "A1", "A2"}[lane] + "  " + strings.Split(locales.StudioTracks(), "|")[lane]
+	return trackLabelDynamic(lane, 2, 2)
+}
+
+func trackControlBadge(c *ui.Context, key, code, tip string, active bool, activeColor ui.Color, disabled bool, click func()) ui.Element {
+	t := c.Theme()
+	look := studioColors(c)
+	b := ui.ButtonBase(c.Key(key)).Size(em(c, 18), em(c, 18)).Radius(em(c, 4)).Center().
+		Cursor(ui.CursorPointer).Label(tip).Tooltip(tip).Disabled(disabled).OnClick(click)
+	bg := look.well
+	fg := t.TextMuted
+	if active {
+		bg = activeColor.Alpha(0.22)
+		fg = activeColor
+	} else if b.Hovered() && !disabled {
+		bg = t.SurfaceHover
+		fg = t.Text
+	}
+	b.Background(bg).TextColor(fg).Children(func() {
+		ui.Text(c, code).Font(monoFont).FontSize(em(c, 10)).FontWeight(700).SingleLine()
+	})
+	return b
 }
 
 func (p *productionState) strip(c *ui.Context, cl timeline.Clip, w, h float32) {
@@ -799,14 +879,17 @@ func (p *productionState) strip(c *ui.Context, cl timeline.Clip, w, h float32) {
 		return
 	}
 	m := p.source(cl.Input)
-	track := cl.Track - laneMedia
+	vCount, aCount := p.trackCounts()
+	track := laneToTrackID(cl.Track, vCount, aCount)
+	isV := isVideoTrackID(track)
+	isA := isAudioTrackID(track)
 	box := ui.Box(c).Fill().PassThrough().Clip()
-	hasFrames := m != nil && cl.Source > 0 && track < 2 && len(m.frames) > 0
-	hasWave := m != nil && cl.Source > 0 && track >= 2 && m.wave != nil
+	hasFrames := m != nil && cl.Source > 0 && isV && len(m.frames) > 0
+	hasWave := m != nil && cl.Source > 0 && isA && m.wave != nil
 	if !hasFrames && !hasWave {
 		seed := float64(cl.Input*31 + int(cl.Start.Milliseconds()/200) + len(cl.Name)*7)
 		box.Draw(func(pt *ui.Painter, r ui.Rect) {
-			if track < 2 {
+			if isV {
 				step := max(float32(36), r.H*1.35)
 				for fx := r.X + step; fx < r.X+r.W-4; fx += step {
 					pt.Line(fx, r.Y+1, fx, r.Y+r.H-1, 1, ui.RGB(0, 0, 0).Alpha(0.24))
@@ -954,31 +1037,55 @@ func insertTimelineClip(clips []timeline.Clip, i int, from timeline.Clip, moving
 func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float32) {
 	p := &a.production
 	t := *c.Theme()
-	t.Spacing = em(c, 4)
+	t.Spacing = em(c, 3.5)
 	if h < em(c, 760) {
 		t.Spacing = em(c, 3)
 	}
-	labels := make([]string, laneCount)
+	n := p.node(p.sequence)
+	vCount, aCount := sequenceTrackCounts(n)
+	totalLanes := laneMedia + vCount + aCount
+	labels := make([]string, totalLanes)
+	palette := make([]ui.Color, totalLanes)
+	palette[laneCaption] = look.trackSlate
+	palette[laneTitle] = look.trackRose
 	for i := range labels {
-		labels[i] = trackLabel(i)
+		labels[i] = trackLabelDynamic(i, vCount, aCount)
+		if i >= laneMedia {
+			tid := laneToTrackID(i, vCount, aCount)
+			if o := videoTrackOrder(tid); o > 0 {
+				if o == 1 {
+					palette[i] = look.trackSteel
+				} else if o%2 == 0 {
+					palette[i] = look.trackViolet
+				} else {
+					palette[i] = look.trackViolet.Mix(look.trackSteel, 0.45)
+				}
+			} else if o := audioTrackOrder(tid); o > 0 {
+				if o == 1 {
+					palette[i] = look.trackTeal
+				} else if o%2 == 0 {
+					palette[i] = look.trackAmber
+				} else {
+					palette[i] = look.trackTeal.Mix(look.trackAmber, 0.45)
+				}
+			}
+		}
 	}
 	p.edit.ZoomLabel = locales.StudioZoom()
-	p.edit.LaneHeight = max(em(c, 28), (height-em(c, 58)-t.Space(11))/laneCount)
+	fitRows := min(totalLanes, 6)
+	p.edit.LaneHeight = max(em(c, 30), (height-em(c, 54)-t.Space(9))/float32(fitRows))
 	p.edit.TrackHeaderWidth = trackHeaderWidth(c)
 	p.edit.ResolveOverlap = insertTimelineClip
-	// Pictures stay on the video lanes, sounds on the audio lanes and
-	// titles on theirs; the caption lane only follows the cut.
 	p.edit.TargetTrack = func(from, to int) int {
 		switch {
 		case from == laneTitle:
 			return laneTitle
-		case from < laneMedia+2:
-			return min(laneMedia+1, max(laneMedia, to))
+		case isVideoLane(from, vCount):
+			return min(laneMedia+vCount-1, max(laneMedia, to))
 		}
-		return max(laneMedia+2, to)
+		return min(totalLanes-1, max(laneMedia+vCount, to))
 	}
 	p.edit.Locked = isCaption
-	n := p.node(p.sequence)
 	p.edit.TrackLocked = func(lane int) bool {
 		return n != nil && trackLocked(n.Tracks, lane)
 	}
@@ -986,8 +1093,8 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		if n == nil {
 			return false
 		}
-		if lane >= laneMedia+2 {
-			return trackMuted(n.Tracks, lane)
+		if isAudioLane(lane, vCount) {
+			return audioTrackEffectiveMuted(n.Tracks, lane, vCount, aCount)
 		}
 		return trackHidden(n.Tracks, lane)
 	}
@@ -995,34 +1102,49 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		if n == nil {
 			return
 		}
-		roleTip := trackRoleTip(lane)
-		if lane >= laneMedia+2 {
-			muted := trackMuted(n.Tracks, lane)
-			glyph, tip := "volume-2", locales.StudioTrackMute()
-			if muted {
-				glyph, tip = "volume-x", locales.StudioTrackUnmute()
+		ui.Row(c).Gap(em(c, 3)).AlignItems(ui.Center).Shrink(0).Children(func() {
+			if isAudioLane(lane, vCount) {
+				muted := trackMuted(n.Tracks, lane)
+				solo := trackSolo(n.Tracks, lane)
+				locked := trackLocked(n.Tracks, lane)
+				mTip := locales.StudioTrackMute()
+				if muted {
+					mTip = locales.StudioTrackUnmute()
+				}
+				sTip := locales.StudioTrackSolo()
+				if solo {
+					sTip = locales.StudioTrackUnsolo()
+				}
+				lTip := locales.StudioTrackLock()
+				if locked {
+					lTip = locales.StudioTrackUnlock()
+				}
+				trackControlBadge(c, fmt.Sprintf("tm-%d", lane), "M", mTip, muted, c.Theme().Danger, a.busy, func() { p.toggleTrackMute(lane) })
+				trackControlBadge(c, fmt.Sprintf("ts-%d", lane), "S", sTip, solo, c.Theme().Warning, a.busy, func() { p.toggleTrackSolo(lane) })
+				trackControlBadge(c, fmt.Sprintf("tl-%d", lane), "L", lTip, locked, c.Theme().Accent, a.busy, func() { p.toggleTrackLock(lane) })
+				if p.canRemoveTrack(lane) {
+					trackControlBadge(c, fmt.Sprintf("tr-%d", lane), "×", locales.StudioRemoveTrack(), false, c.Theme().Danger, a.busy, func() { p.removeTrack(lane) })
+				}
+				return
 			}
-			if roleTip != "" {
-				tip += " · " + roleTip
-			}
-			b := toolIcon(c.Key(fmt.Sprintf("tm-%d", lane)), tip, glyph).Size(em(c, 22), em(c, 22)).Disabled(a.busy).OnClick(func() { p.toggleTrackMute(lane) })
-			if muted {
-				b.TextColor(c.Theme().Danger)
-			}
-		} else {
 			hidden := trackHidden(n.Tracks, lane)
-			glyph, tip := "eye", locales.StudioTrackHide()
+			hTip := locales.StudioTrackHide()
 			if hidden {
-				glyph, tip = "eye-off", locales.StudioTrackShow()
+				hTip = locales.StudioTrackShow()
 			}
-			if roleTip != "" {
-				tip += " · " + roleTip
+			trackControlBadge(c, fmt.Sprintf("th-%d", lane), "H", hTip, hidden, c.Theme().TextMuted, a.busy, func() { p.toggleTrackHide(lane) })
+			if lane > laneCaption {
+				locked := trackLocked(n.Tracks, lane)
+				lTip := locales.StudioTrackLock()
+				if locked {
+					lTip = locales.StudioTrackUnlock()
+				}
+				trackControlBadge(c, fmt.Sprintf("tl-%d", lane), "L", lTip, locked, c.Theme().Accent, a.busy, func() { p.toggleTrackLock(lane) })
 			}
-			b := toolIcon(c.Key(fmt.Sprintf("th-%d", lane)), tip, glyph).Size(em(c, 22), em(c, 22)).Disabled(a.busy).OnClick(func() { p.toggleTrackHide(lane) })
-			if hidden {
-				b.TextColor(c.Theme().TextMuted.Alpha(0.55))
+			if p.canRemoveTrack(lane) {
+				trackControlBadge(c, fmt.Sprintf("tr-%d", lane), "×", locales.StudioRemoveTrack(), false, c.Theme().Danger, a.busy, func() { p.removeTrack(lane) })
 			}
-		}
+		})
 	}
 	if n != nil {
 		p.edit.RangeIn = time.Duration(n.RangeIn) * time.Millisecond
@@ -1049,6 +1171,26 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 			hasChosen = hasChosen && chosenIdx < len(p.clips) && !isCaption(p.clips[chosenIdx]) && !p.isLaneLocked(p.clips[chosenIdx].Track)
 			mkIdx, hasMk := p.edit.ChosenMarker()
 			switch {
+			case c.Shortcut(0, ui.KeyV):
+				p.edit.Tool = timeline.ToolSelect
+			case c.Shortcut(0, ui.KeyB):
+				if p.edit.Tool == timeline.ToolRazor {
+					p.edit.Tool = timeline.ToolSelect
+				} else {
+					p.edit.Tool = timeline.ToolRazor
+				}
+			case c.Shortcut(0, ui.KeyH):
+				if p.edit.Tool == timeline.ToolHand {
+					p.edit.Tool = timeline.ToolSelect
+				} else {
+					p.edit.Tool = timeline.ToolHand
+				}
+			case c.Shortcut(ui.Cmd, ui.KeyA):
+				p.edit.SelectAll(p.clips, isCaption)
+			case c.Shortcut(ui.Cmd, ui.KeyC):
+				p.copySelectedClips()
+			case c.Shortcut(ui.Cmd, ui.KeyV):
+				p.pasteClipsAtPlayhead()
 			case c.Shortcut(ui.Cmd, ui.KeyB), c.Shortcut(0, ui.KeyS):
 				p.splitAtPlayhead()
 			case hasChosen && c.Shortcut(ui.Cmd, ui.KeyD):
@@ -1060,14 +1202,9 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 			case c.Shortcut(0, ui.KeyW):
 				p.rippleTrimEdge(false)
 			case hasChosen && c.Shortcut(ui.Shift, ui.KeyDelete), hasChosen && c.Shortcut(ui.Shift, ui.KeyBackspace):
-				cl := p.clips[chosenIdx]
-				p.noteEdit(locales.StudioRipple())
-				p.ripple(cl.Start, cl.End())
+				p.deleteSelected(true)
 			case hasChosen && (c.Shortcut(0, ui.KeyDelete) || c.Shortcut(0, ui.KeyBackspace)):
-				p.noteEdit(locales.StudioRemove())
-				p.clips = slices.Delete(p.clips, chosenIdx, chosenIdx+1)
-				p.edit.Select(-1)
-				p.commitSequence()
+				p.deleteSelected(false)
 			case hasMk && (c.Shortcut(0, ui.KeyDelete) || c.Shortcut(0, ui.KeyBackspace)):
 				p.deleteMarker(mkIdx)
 			case hasChosen && c.Shortcut(0, ui.KeyD):
@@ -1076,6 +1213,16 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 				p.edit.SnapDisabled = !p.edit.SnapDisabled
 			case c.Shortcut(0, ui.KeyM):
 				p.addMarker(p.playhead)
+			case c.Shortcut(0, ui.KeyBracketLeft):
+				if target, ok := p.jumpMarker(p.playhead, -1); ok {
+					a.seekProgram(target)
+					p.edit.Reveal(target)
+				}
+			case c.Shortcut(0, ui.KeyBracketRight):
+				if target, ok := p.jumpMarker(p.playhead, 1); ok {
+					a.seekProgram(target)
+					p.edit.Reveal(target)
+				}
 			case (p.timelineHovered || p.monitorMode == 0 || p.splitMonitor) && c.Shortcut(0, ui.KeyI):
 				p.setRangeIn(p.playhead)
 			case (p.timelineHovered || p.monitorMode == 0 || p.splitMonitor) && c.Shortcut(0, ui.KeyO):
@@ -1103,9 +1250,116 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		}
 	}
 	p.edit.Content = p.strip
-	p.edit.Palette = []ui.Color{look.trackSlate, look.trackRose, look.trackViolet, look.trackSteel, look.trackTeal, look.trackAmber}
+	p.edit.Palette = palette
 	p.edit.Base, p.edit.Lane, p.edit.Line = look.lane, look.panel, look.hairline
 	p.edit.ZoomOutIcon, p.edit.ZoomInIcon = icons["zoom-out"], icons["zoom-in"]
+	p.edit.OnRazorSplit = func(clipIdx int, at time.Duration) bool {
+		if a.busy {
+			return false
+		}
+		return p.splitClipAt(clipIdx, at)
+	}
+	p.edit.OnClipContext = func(c *ui.Context, el ui.Element, idx int) {
+		if idx < 0 || idx >= len(p.clips) || isCaption(p.clips[idx]) {
+			return
+		}
+		cl := p.clips[idx]
+		locked := p.isLaneLocked(cl.Track)
+		isV := cl.Input >= 0 && isVideoLane(cl.Track, vCount)
+		canSplitHere := !locked && p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond
+		canDetach := !locked && isV && p.source(cl.Input) != nil && p.source(cl.Input).audio
+		chosen := lobeOverlay.ContextMenu(c, el, lobeOverlay.DropdownMenuProps{
+			ItemsFunc: func() []lobeOverlay.MenuItem {
+				disableLbl := locales.StudioDisableClip()
+				if cl.Disabled {
+					disableLbl = locales.StudioEnableClip()
+				}
+				items := []lobeOverlay.MenuItem{
+					{Key: "split", Label: locales.StudioSplit(), Icon: lucide.Scissors(), Extra: "S", Disabled: a.busy || !canSplitHere},
+					{Key: "trim-l", Label: locales.StudioRippleIn(), Extra: "Q", Disabled: a.busy || !canSplitHere},
+					{Key: "trim-r", Label: locales.StudioRippleOut(), Extra: "W", Disabled: a.busy || !canSplitHere},
+					{Divider: true},
+					{Key: "copy", Label: locales.StudioCopyClip(), Icon: lucide.Copy(), Extra: "Ctrl+C", Disabled: a.busy},
+					{Key: "paste", Label: locales.StudioPasteClip(), Icon: lucide.Clipboard(), Extra: "Ctrl+V", Disabled: a.busy || len(p.copiedClips) == 0},
+					{Key: "dup", Label: locales.StudioDuplicateClip(), Extra: "Ctrl+D", Disabled: a.busy || locked},
+				}
+				if isV {
+					items = append(items,
+						lobeOverlay.MenuItem{Divider: true},
+						lobeOverlay.MenuItem{Key: "detach", Label: locales.StudioDetachAudio(), Icon: lucide.Unlink(), Disabled: a.busy || !canDetach},
+						lobeOverlay.MenuItem{Key: "freeze", Label: locales.StudioFreeze(), Extra: "F", Disabled: a.busy || locked || p.playhead < cl.Start || p.playhead > cl.End()},
+						lobeOverlay.MenuItem{Key: "dissolve", Label: locales.StudioToggleDissolve(), Extra: "D", Disabled: a.busy || locked},
+					)
+				}
+				if cl.Input >= 0 {
+					items = append(items, lobeOverlay.MenuItem{Key: "disable", Label: disableLbl, Disabled: a.busy || locked})
+				}
+				items = append(items,
+					lobeOverlay.MenuItem{Divider: true},
+					lobeOverlay.MenuItem{Key: "del", Label: locales.StudioRemove(), Icon: lucide.Trash2(), Extra: "Del", Danger: true, Disabled: a.busy || locked},
+					lobeOverlay.MenuItem{Key: "rdel", Label: locales.StudioRippleDelete(), Icon: lucide.Trash2(), Extra: "Shift+Del", Danger: true, Disabled: a.busy || locked},
+				)
+				return items
+			},
+		})
+		switch chosen {
+		case "split":
+			p.edit.Select(idx)
+			p.splitClipAt(idx, p.playhead)
+		case "trim-l":
+			p.edit.Select(idx)
+			p.rippleTrimEdge(true)
+		case "trim-r":
+			p.edit.Select(idx)
+			p.rippleTrimEdge(false)
+		case "copy":
+			p.edit.Select(idx)
+			p.copySelectedClips()
+		case "paste":
+			p.pasteClipsAtPlayhead()
+		case "dup":
+			p.duplicateClip(idx)
+		case "detach":
+			p.detachAudio(idx)
+		case "freeze":
+			p.edit.Select(idx)
+			p.freezeAtPlayhead()
+		case "dissolve":
+			p.toggleDissolve(idx)
+		case "disable":
+			p.toggleClipDisabled(idx)
+		case "del":
+			p.edit.Select(idx)
+			p.deleteSelected(false)
+		case "rdel":
+			p.edit.Select(idx)
+			p.deleteSelected(true)
+		}
+	}
+	p.edit.OnRulerContext = func(c *ui.Context, el ui.Element, at time.Duration) {
+		chosen := lobeOverlay.ContextMenu(c, el, lobeOverlay.DropdownMenuProps{
+			ItemsFunc: func() []lobeOverlay.MenuItem {
+				hasRange := n != nil && n.RangeOut > n.RangeIn
+				return []lobeOverlay.MenuItem{
+					{Key: "marker", Label: locales.StudioAddMarker(), Icon: lucide.Bookmark(), Extra: "M", Disabled: a.busy || n == nil},
+					{Divider: true},
+					{Key: "in", Label: locales.StudioSetIn(), Extra: "I", Disabled: a.busy || n == nil},
+					{Key: "out", Label: locales.StudioSetOut(), Extra: "O", Disabled: a.busy || n == nil},
+					{Key: "clear", Label: locales.StudioClearRange(), Extra: "Alt+X", Disabled: a.busy || !hasRange},
+				}
+			},
+		})
+		switch chosen {
+		case "marker":
+			p.addMarker(at)
+		case "in":
+			p.setRangeIn(at)
+		case "out":
+			p.setRangeOut(at)
+		case "clear":
+			p.clearRange()
+		}
+	}
 	program := p.program
 	canCut := p.cutShape() && p.cutSource() != nil
 	p.edit.Tools = func(c *ui.Context) {
@@ -1116,62 +1370,97 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		if program != nil && program.Playing() {
 			label, glyph = locales.PlayerPause(), "pause"
 		}
-		compact := w < em(c, 1220)
-		// One recessed group holds the transport and history, as GoCut's
-		// tool group; the edit commands follow, then what adds to the cut.
+		compact := w < em(c, 1340)
+		// GoCut-style recessed tool mode selector: Select (V) / Razor (B) / Hand (H).
 		toolGroup(c, func() {
-			toolIcon(c, label, glyph).Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(label, "Space")).Disabled(program == nil).OnClick(a.toggleProgram)
-			toolIcon(c, locales.EditorUndo(), "undo-2").Size(em(c, 28), em(c, 28)).Tooltip(p.undoTooltip()).Disabled(len(p.undo) == 0).OnClick(func() { p.history(false) })
-			toolIcon(c, locales.EditorRedo(), "redo-2").Size(em(c, 28), em(c, 28)).Tooltip(p.redoTooltip()).Disabled(len(p.redo) == 0).OnClick(func() { p.history(true) })
+			selBtn := svgToolIcon(c, locales.StudioToolSelect(), lucide.MousePointer(), em(c, 24)).
+				Tooltip(tooltipWithShortcut(locales.StudioToolSelect(), "V")).
+				OnClick(func() { p.edit.Tool = timeline.ToolSelect })
+			if p.edit.Tool == timeline.ToolSelect {
+				selBtn.Background(look.selected).TextColor(navigationInk(c.Theme()))
+			}
+			razBtn := svgToolIcon(c, locales.StudioToolRazor(), lucide.Scissors(), em(c, 24)).
+				Tooltip(tooltipWithShortcut(locales.StudioToolRazor()+" · "+locales.StudioToolRazorHint(), "B")).
+				OnClick(func() { p.edit.Tool = timeline.ToolRazor })
+			if p.edit.Tool == timeline.ToolRazor {
+				razBtn.Background(look.selected).TextColor(navigationInk(c.Theme()))
+			}
+			handBtn := svgToolIcon(c, locales.StudioToolPan(), lucide.Hand(), em(c, 24)).
+				Tooltip(tooltipWithShortcut(locales.StudioToolPan(), "H")).
+				OnClick(func() { p.edit.Tool = timeline.ToolHand })
+			if p.edit.Tool == timeline.ToolHand {
+				handBtn.Background(look.selected).TextColor(navigationInk(c.Theme()))
+			}
 		})
-		ui.Box(c).Width(em(c, 4))
-		if compact {
-			toolIcon(c, locales.StudioSplit(), "scissors").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S / Ctrl+B")).Disabled(a.busy || !canSplit).OnClick(func() { p.splitAtPlayhead() })
-			toolIcon(c, locales.StudioDuplicateClip(), "copy-check").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioDuplicateClip(), "Ctrl+D")).Disabled(a.busy || !ok).OnClick(func() { p.duplicateClip(i) })
-			toolIcon(c, locales.StudioFreeze(), "pause").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioFreezeHint(), "F")).Disabled(a.busy || len(p.clips) == 0).OnClick(func() { p.freezeAtPlayhead() })
-			toolIcon(c, locales.StudioRemove(), "trash-2").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioRemove(), "Delete")).Disabled(a.busy || !ok).OnClick(func() {
-				p.noteEdit(locales.StudioRemove())
-				p.clips = slices.Delete(p.clips, i, i+1)
-				p.edit.Select(-1)
-				p.commitSequence()
-			})
-		} else {
-			toolCommand(c, locales.StudioSplitShort(), "scissors", "S", a.busy || !canSplit).Label(locales.StudioSplit()).Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S / Ctrl+B")).OnClick(func() { p.splitAtPlayhead() })
-			toolIcon(c, locales.StudioDuplicateClip(), "copy-check").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioDuplicateClip(), "Ctrl+D")).Disabled(a.busy || !ok).OnClick(func() { p.duplicateClip(i) })
-			toolIcon(c, locales.StudioFreeze(), "pause").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioFreezeHint(), "F")).Disabled(a.busy || len(p.clips) == 0).OnClick(func() { p.freezeAtPlayhead() })
-			toolCommand(c, locales.StudioRemove(), "trash-2", "Delete", a.busy || !ok).OnClick(func() {
-				p.noteEdit(locales.StudioRemove())
-				p.clips = slices.Delete(p.clips, i, i+1)
-				p.edit.Select(-1)
-				p.commitSequence()
+		// GoCut-style +V / +A track add buttons + M marker right beside tool group.
+		addTrackBtn := func(key, code, tip string, tint ui.Color, disabled bool, click func()) {
+			b := ui.ButtonBase(c.Key(key)).Height(em(c, 24)).Padding(0, em(c, 6)).Radius(em(c, 5)).
+				Center().Cursor(ui.CursorPointer).Label(tip).Tooltip(tip).Disabled(disabled).OnClick(click)
+			if b.Hovered() && !disabled {
+				b.Background(c.Theme().SurfaceHover)
+			}
+			b.Children(func() {
+				ink := tint
+				if disabled {
+					ink = c.Theme().TextMuted.Alpha(0.5)
+				}
+				ui.Text(c, code).Font(monoFont).FontSize(em(c, 11.5)).FontWeight(700).TextColor(ink).SingleLine()
 			})
 		}
-		ui.Box(c).Width(1).Height(em(c, 18)).Background(look.hairline).Margin(0, em(c, 4))
+		addTrackBtn("add-v", "+V", locales.StudioAddVideoTrack(), look.trackSteel.Mix(c.Theme().Text, 0.35), a.busy || n == nil || vCount >= maxVideoTracks, func() { p.addVideoTrack() })
+		addTrackBtn("add-a", "+A", locales.StudioAddAudioTrack(), look.trackTeal.Mix(c.Theme().Text, 0.35), a.busy || n == nil || aCount >= maxAudioTracks, func() { p.addAudioTrack() })
+		svgToolIcon(c, locales.StudioAddMarker(), lucide.Bookmark(), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioAddMarker(), "M")).Disabled(a.busy || n == nil).OnClick(func() { p.addMarker(p.playhead) })
+		ui.Box(c).Width(1).Height(em(c, 14)).Background(look.hairline).Margin(0, em(c, 2))
+		toolIcon(c, label, glyph).Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(label, "Space")).Disabled(program == nil).OnClick(a.toggleProgram)
+		toolIcon(c, locales.EditorUndo(), "undo-2").Size(em(c, 24), em(c, 24)).Tooltip(p.undoTooltip()).Disabled(len(p.undo) == 0).OnClick(func() { p.history(false) })
+		toolIcon(c, locales.EditorRedo(), "redo-2").Size(em(c, 24), em(c, 24)).Tooltip(p.redoTooltip()).Disabled(len(p.redo) == 0).OnClick(func() { p.history(true) })
+		ui.Box(c).Width(1).Height(em(c, 14)).Background(look.hairline).Margin(0, em(c, 2))
+		toolIcon(c, locales.StudioSplit(), "scissors").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S / Ctrl+B")).Disabled(a.busy || !canSplit).OnClick(func() { p.splitAtPlayhead() })
+		toolIcon(c, locales.StudioDuplicateClip(), "copy-check").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioDuplicateClip(), "Ctrl+D")).Disabled(a.busy || !ok).OnClick(func() { p.duplicateClip(i) })
+		toolIcon(c, locales.StudioFreeze(), "pause").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioFreezeHint(), "F")).Disabled(a.busy || len(p.clips) == 0).OnClick(func() { p.freezeAtPlayhead() })
+		toolIcon(c, locales.StudioRemove(), "trash-2").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioRemove(), "Delete")).Disabled(a.busy || !ok).OnClick(func() { p.deleteSelected(false) })
+		ui.Box(c).Width(1).Height(em(c, 14)).Background(look.hairline).Margin(0, em(c, 2))
 		if compact {
-			toolIcon(c, locales.StudioAddTitle(), "type").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioAddTitle(), "T")).Disabled(a.busy || p.node(p.sequence) == nil).OnClick(func() { a.addTitle(0) })
-			toolIcon(c, locales.StudioAddMarker(), "info").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioAddMarker(), "M")).Disabled(a.busy || p.node(p.sequence) == nil).OnClick(func() { p.addMarker(p.playhead) })
-			toolIcon(c, locales.StudioAutoCaptions(), "subtitles").Size(em(c, 28), em(c, 28)).Disabled(a.busy || a.mediaPath == "").OnClick(a.autoCaptions)
-			toolIcon(c, locales.StudioRemoveSilence(), "soundwave").Size(em(c, 28), em(c, 28)).Tooltip(actionTooltip(locales.StudioRemoveSilenceHint(), locales.StudioRemoveSilenceUnavailable(), !canCut)).Disabled(a.busy || !canCut).OnClick(a.removeSilence)
-			toolIcon(c, locales.StudioMusic(), "music").Size(em(c, 28), em(c, 28)).Disabled(a.busy).OnClick(a.addMusic)
+			toolIcon(c, locales.StudioAddTitle(), "type").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioAddTitle(), "T")).Disabled(a.busy || n == nil).OnClick(func() { a.addTitle(0) })
+			toolIcon(c, locales.StudioAutoCaptions(), "subtitles").Size(em(c, 24), em(c, 24)).Disabled(a.busy || a.mediaPath == "").OnClick(a.autoCaptions)
+			toolIcon(c, locales.StudioRemoveSilence(), "soundwave").Size(em(c, 24), em(c, 24)).Tooltip(actionTooltip(locales.StudioRemoveSilenceHint(), locales.StudioRemoveSilenceUnavailable(), !canCut)).Disabled(a.busy || !canCut).OnClick(a.removeSilence)
+			toolIcon(c, locales.StudioMusic(), "music").Size(em(c, 24), em(c, 24)).Disabled(a.busy).OnClick(a.addMusic)
 		} else {
-			toolCommand(c, locales.StudioAddTitle(), "type", "T", a.busy || p.node(p.sequence) == nil).OnClick(func() { a.addTitle(0) })
-			toolIcon(c, locales.StudioAddMarker(), "info").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioAddMarker(), "M")).Disabled(a.busy || p.node(p.sequence) == nil).OnClick(func() { p.addMarker(p.playhead) })
+			toolCommand(c, locales.StudioAddTitle(), "type", "T", a.busy || n == nil).OnClick(func() { a.addTitle(0) })
 			toolCommand(c, locales.StudioAutoCaptions(), "subtitles", "", a.busy || a.mediaPath == "").OnClick(a.autoCaptions)
 			toolCommand(c, locales.StudioRemoveSilence(), "soundwave", "", a.busy || !canCut).Tooltip(actionTooltip(locales.StudioRemoveSilenceHint(), locales.StudioRemoveSilenceUnavailable(), !canCut)).OnClick(a.removeSilence)
 			toolCommand(c, locales.StudioMusic(), "music", "", a.busy).OnClick(a.addMusic)
 		}
-		ui.Box(c).Width(1).Height(em(c, 18)).Background(look.hairline).Margin(0, em(c, 4))
-		snapBtn := toolIcon(c, locales.StudioSnap(), "locate-fixed").Size(em(c, 28), em(c, 28)).
+	}
+	// GoCut-style right toolbar group right before the zoom slider: Linkage, Ripple, Magnet Snap, Fit.
+	p.edit.RightTools = func(c *ui.Context) {
+		linkGlyph := lucide.Link2()
+		if p.unlinkMode {
+			linkGlyph = lucide.Unlink()
+		}
+		linkBtn := svgToolIcon(c, locales.StudioLinkMode(), linkGlyph, em(c, 24)).
+			Tooltip(locales.StudioLinkMode() + " · " + locales.StudioLinkModeHint()).
+			OnClick(func() { p.unlinkMode = !p.unlinkMode })
+		if !p.unlinkMode {
+			linkBtn.Background(look.selected).TextColor(navigationInk(c.Theme()))
+		}
+		rippleBtn := toolIcon(c, locales.StudioRippleMode(), "fold-horizontal").Size(em(c, 24), em(c, 24)).
+			Tooltip(locales.StudioRippleMode() + " · " + locales.StudioRippleModeHint()).
+			OnClick(func() { p.rippleMode = !p.rippleMode })
+		if p.rippleMode {
+			rippleBtn.Background(look.selected).TextColor(navigationInk(c.Theme()))
+		}
+		// Magnet snap button positioned directly left of the zoom controls, matching GoCut.
+		snapBtn := svgToolIcon(c, locales.StudioSnap(), lucide.Magnet(), em(c, 24)).
 			Tooltip(tooltipWithShortcut(locales.StudioSnap()+" · "+locales.StudioSnapHint(), "N")).
 			OnClick(func() { p.edit.SnapDisabled = !p.edit.SnapDisabled })
 		if !p.edit.SnapDisabled {
 			snapBtn.Background(look.selected).TextColor(navigationInk(c.Theme()))
 		}
-		if w >= em(c, 1360) {
-			toolCommand(c, locales.StudioFit(), "maximize", "Ctrl+0", false).OnClick(func() { p.edit.Fit(p.edit.Viewport, p.end()) })
-		} else {
-			toolIcon(c, locales.StudioFit(), "maximize").Size(em(c, 28), em(c, 28)).Tooltip(tooltipWithShortcut(locales.StudioFit(), "Ctrl+0")).OnClick(func() { p.edit.Fit(p.edit.Viewport, p.end()) })
-		}
+		toolIcon(c, locales.StudioFit(), "maximize").Size(em(c, 24), em(c, 24)).
+			Tooltip(tooltipWithShortcut(locales.StudioFit(), "Ctrl+0")).
+			OnClick(func() { p.edit.Fit(p.edit.Viewport, p.end()) })
+		ui.Box(c).Width(1).Height(em(c, 14)).Background(look.hairline).Margin(0, em(c, 2))
 	}
 	if program != nil && program.Playing() {
 		p.playhead = program.Position()
@@ -1216,27 +1505,43 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 	if v, ok := ui.Drop[binItem](pane); ok && !a.busy {
 		p.assetID = v.id
 		m := p.assets[v.id]
-		target := p.dropTargetForLane(m, py, t.Space(11)+t.Space(7), p.edit.LaneHeight, p.libraryTab == 1)
-		_ = px
-		p.place(v.id, target, p.playhead)
+		dropLane := p.edit.LaneAt(py)
+		target := p.dropTargetForDynamicLane(m, dropLane, p.libraryTab == 1)
+		dropAt := p.edit.TimeAt(px)
+		if !p.edit.SnapDisabled {
+			if (dropAt - p.playhead).Abs() <= 200*time.Millisecond {
+				dropAt = p.playhead
+			}
+		}
+		p.place(v.id, target, dropAt)
 	}
 	if item, ok := ui.DragOver[binItem](pane); ok {
 		pane.Border(2, c.Theme().Accent)
 		if m := p.assets[item.id]; m != nil {
-			target := p.dropTargetForLane(m, py, t.Space(11)+t.Space(7), p.edit.LaneHeight, p.libraryTab == 1)
+			dropLane := p.edit.LaneAt(py)
+			target := p.dropTargetForDynamicLane(m, dropLane, p.libraryTab == 1)
 			tracks := placeTracks(m, target)
-			topY := t.Space(11) + t.Space(7)
+			topY := p.edit.TopOffset()
+			scrollY := p.edit.ScrollY()
 			laneH := p.edit.LaneHeight
 			accent := c.Theme().Accent.Alpha(0.16)
 			pane.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 				for _, tr := range tracks {
-					ly := r.Y + topY + float32(tr+laneMedia)*laneH
+					lane := trackIDToLane(tr, vCount, aCount)
+					if lane < laneMedia {
+						continue
+					}
+					ly := r.Y + topY + float32(lane)*laneH - scrollY
+					if ly+laneH < r.Y+topY || ly > r.Y+r.H {
+						continue
+					}
 					pt.Fill(ui.Rect{X: r.X, Y: ly, W: r.W, H: laneH}, accent, 0)
 				}
 			})
 		}
 	}
-	p.edit.Tools = nil
+	p.edit.Tools, p.edit.RightTools = nil, nil
+	p.edit.OnClipContext, p.edit.OnRulerContext, p.edit.OnRazorSplit = nil, nil, nil
 	p.commitSequence()
 	if before != p.playhead && program != nil {
 		program.Seek(p.playhead)

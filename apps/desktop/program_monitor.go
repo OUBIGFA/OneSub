@@ -51,6 +51,11 @@ type programClip struct {
 	effectAmt         float64
 	transition        string
 	transDur          time.Duration
+	blendMode         string
+	maskKind          string
+	maskSize          float64
+	maskFeather       float64
+	maskInvert        bool
 	eq                string
 	duck              bool
 	keyframes         []sequenceKeyframe
@@ -86,6 +91,11 @@ func programClipEqual(a, b programClip) bool {
 		a.effectAmt == b.effectAmt &&
 		a.transition == b.transition &&
 		a.transDur == b.transDur &&
+		a.blendMode == b.blendMode &&
+		a.maskKind == b.maskKind &&
+		a.maskSize == b.maskSize &&
+		a.maskFeather == b.maskFeather &&
+		a.maskInvert == b.maskInvert &&
 		a.eq == b.eq &&
 		a.duck == b.duck &&
 		slices.Equal(a.keyframes, b.keyframes)
@@ -252,9 +262,16 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 			img = image.NewRGBA(image.Rect(0, 0, w, h))
 		}
 		copy(img.Pix, black.Pix)
-		// Draw V1 background first, then composite V2 foreground on top so
-		// opacity, fades, transforms and transitions blend cleanly over V1.
-		for _, track := range []int{1, 0} {
+		// Draw video tracks bottom-up (V1, V2, V3...) so opacity, blend modes,
+		// masks, transforms and transitions composite cleanly.
+		maxOrder := 2
+		for _, cl := range clips {
+			if o := videoTrackOrder(cl.track); o > maxOrder {
+				maxOrder = o
+			}
+		}
+		for order := 1; order <= maxOrder; order++ {
+			track := videoTrackID(order)
 			i := activeClip(clips, track, t)
 			if i < 0 {
 				continue
@@ -291,7 +308,7 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 					transProg = easeCurve(cl.fadeCurve, float64(relMs)/float64(td))
 				}
 			}
-			compositeClipRGBA(img, scratch, sc, px, py, rot, cl.flipH, cl.flipV, op*env, cl.transition, transProg)
+			compositeClipRGBAStyled(img, scratch, sc, px, py, rot, cl.flipH, cl.flipV, op*env, cl.transition, transProg, cl.blendMode, cl.maskKind, cl.maskSize, cl.maskFeather, cl.maskInvert)
 		}
 		for i, l := range lanes {
 			if l.k >= l.end {
@@ -300,7 +317,7 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 			}
 		}
 		for i, cl := range clips {
-			if ks := fps.ceil(cl.start); cl.track < 2 && ks > k && ks <= k+int64(fps) && lanes[i] == nil {
+			if ks := fps.ceil(cl.start); isVideoTrackID(cl.track) && ks > k && ks <= k+int64(fps) && lanes[i] == nil {
 				lanes[i] = openVideoLane(ctx, ff, cl, ks, w, h, look, seqAdj, fps)
 			}
 		}
@@ -340,7 +357,7 @@ func newProgramAudio(ff string, clips []programClip, length time.Duration) *prog
 	var sound []programClip
 	var a1Spans [][2]int64
 	for _, c := range clips {
-		if c.track >= 2 && !c.muted {
+		if isAudioTrackID(c.track) && !c.muted {
 			sound = append(sound, c)
 			if c.track == 2 {
 				a1Spans = append(a1Spans, [2]int64{audioFrame(c.start), audioFrame(c.end())})

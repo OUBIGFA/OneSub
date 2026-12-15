@@ -68,7 +68,7 @@ func menuButtonWithVariant(c *ui.Context, label, glyph string, compact bool, var
 	props.ItemsFunc = func() []lobeOverlay.MenuItem { commands = build(); return menuProps(commands, nil).Items }
 	chosen := lobeOverlay.DropdownMenu(c, open, props, func(t ui.Element) {
 		if compact {
-			trigger = lobeAction.StyleActionIcon(c, t, icons[glyph], lobeAction.ActionIconProps{Title: label, IconLabel: locales.A11yIconOf(label)}).Size(em(c, 32), em(c, 32))
+			trigger = lobeAction.StyleActionIcon(c, t, icons[glyph], lobeAction.ActionIconProps{Title: label, IconLabel: locales.A11yIconOf(label)}).Size(em(c, 26), em(c, 26))
 		} else {
 			trigger = lobeAction.StyleButton(c, t, "", lobeAction.ButtonProps{Variant: variant}).Label(label).Children(func() {
 				if glyph != "" && glyph != "chevron-down" {

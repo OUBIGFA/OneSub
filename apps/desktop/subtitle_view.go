@@ -474,7 +474,7 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 			// Cue number and duration sit at opposite corners as compact
 			// capsules; speaker sits centered between them above timing.
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Justify(ui.SpaceBetween).Shrink(0).Children(func() {
-				metaPill(c, locales.EditorCueNumber(cue.Position+1), pillNeutral)
+				metaPill(c, locales.EditorCueNumber(cue.Position+1), pillNeutral).Label(locales.EditorCueNumber(cue.Position+1))
 				if !cue.ReadOnly {
 					assigned := speakerText(cue, a.activeDocument().Speakers)
 					speaker := lobeQuietButton(c, locales.SpeakerTitle()).Height(em(c, 22)).Padding(0, em(c, 8)).Radius(em(c, 6)).FontSize(em(c, captionSize)).Disabled(a.busy).OnClick(a.openSpeakers).Tooltip(assigned)

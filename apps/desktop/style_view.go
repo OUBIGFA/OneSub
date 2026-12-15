@@ -75,7 +75,7 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 			}
 			ui.SplitPercent(c, &shown, func() {
 				ui.Scroll(c).Fill().Background(leftBg).TrackScroll(contentScroll).Children(func() {
-					ui.Column(c).Padding(em(c, 12), em(c, 16)).Gap(em(c, 12)).Children(func() {
+					ui.Column(c).Padding(em(c, 8), em(c, 12)).Gap(em(c, 8)).Children(func() {
 						if bilingual {
 							segmentedFill(c, &a.styleLayer, locales.StylePrimaryLayer(), locales.StyleSecondaryLayer()).Label(locales.A11yStyleLayers())
 						}

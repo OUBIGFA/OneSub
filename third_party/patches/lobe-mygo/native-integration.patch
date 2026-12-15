@@ -1,4 +1,5 @@
 diff --git a/pkg/action/actionicon.go b/pkg/action/actionicon.go
+index 5831ba5..9a8d9ea 100644
 --- a/pkg/action/actionicon.go
 +++ b/pkg/action/actionicon.go
 @@ -32,6 +32,8 @@ type ActionIconProps struct {
@@ -10,7 +11,7 @@ diff --git a/pkg/action/actionicon.go b/pkg/action/actionicon.go
  }
  
  func ActionIcon(c *ui.Context, svg *ui.SVG, p ActionIconProps) ui.Element {
-@@ -66,7 +68,10 @@ func StyleActionIcon(c *ui.Context, b ui.Element, svg *ui.SVG, p ActionIconProps
+@@ -66,18 +68,21 @@ func StyleActionIcon(c *ui.Context, b ui.Element, svg *ui.SVG, p ActionIconProps
  	}
  	b.Background(bg).Border(1, border).TextColor(actionIconGlyphColor(tk, p.Danger, state))
  
@@ -22,17 +23,36 @@ diff --git a/pkg/action/actionicon.go b/pkg/action/actionicon.go
  	return b
  }
  
+ func actionIconSize(s theme.Size) (box, radius, glyph float32) {
+ 	switch s {
+ 	case theme.Small:
+-		return 24, 4, 14
++		return 22, 5, 13
+ 	case theme.Large:
+-		return 44, 8, 24
++		return 34, 7, 18
+ 	}
+-	return 36, 6, 20
++	return 28, 6, 14
+ }
+ 
+ func actionIconSurface(v ActionIconVariant) ButtonVariant {
 diff --git a/pkg/action/button.go b/pkg/action/button.go
+index 2fee192..40f2a43 100644
 --- a/pkg/action/button.go
 +++ b/pkg/action/button.go
-@@ -46,11 +46,15 @@ func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.El
+@@ -45,12 +45,19 @@ func Button(c *ui.Context, label string, p ButtonProps) ui.Element {
+ func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.Element {
  	tk := theme.TokensOf(c)
  	m, radius := buttonSize(tk, p.Size)
++	scale := tk.FontSize / 13
++	fontSize := m.fontSize * scale
++	height := max(m.height*scale, fontSize+8)
  
 -	b.Height(m.height).PaddingX(m.paddingX).Gap(6).Radius(radius).
 -		FontSize(m.fontSize).FontWeight(500).
-+	b.MinHeight(m.height).Padding(4, m.paddingX).Gap(6).Radius(radius).
-+		FontSize(tk.FontSize).FontWeight(500).
++	b.MinHeight(height).Padding(3, m.paddingX).Gap(5).Radius(radius).
++		FontSize(fontSize).FontWeight(500).
  		Cursor(ui.CursorPointer).Transition(buttonTransition)
  
  	bg, border, fg := buttonColors(tk, p.Variant, stateOf(b))
@@ -43,7 +63,7 @@ diff --git a/pkg/action/button.go b/pkg/action/button.go
  	b.Background(bg).Border(1, border).TextColor(fg)
  	switch p.Variant {
  	case Dashed:
-@@ -60,7 +64,7 @@ func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.El
+@@ -60,7 +67,7 @@ func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.El
  	}
  
  	if label != "" {
@@ -52,16 +72,22 @@ diff --git a/pkg/action/button.go b/pkg/action/button.go
  	}
  	return b
  }
-@@ -72,7 +76,7 @@ func buttonSize(tk *theme.Tokens, s theme.Size) (buttonMetrics, float32) {
+@@ -68,11 +75,11 @@ func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.El
+ func buttonSize(tk *theme.Tokens, s theme.Size) (buttonMetrics, float32) {
+ 	switch s {
+ 	case theme.Small:
+-		return buttonMetrics{24, 8, 12}, tk.BorderRadiusSM
++		return buttonMetrics{22, 7, 11.5}, tk.BorderRadiusSM
  	case theme.Large:
- 		return buttonMetrics{40, 16, 14}, tk.BorderRadius
+-		return buttonMetrics{40, 16, 14}, tk.BorderRadius
++		return buttonMetrics{34, 14, 14}, tk.BorderRadius
  	default:
 -		return buttonMetrics{32, 14, 13}, tk.BorderRadiusSM
-+		return buttonMetrics{32, 14, 13}, tk.BorderRadius
++		return buttonMetrics{28, 10, 13}, tk.BorderRadius
  	}
  }
  
-@@ -115,10 +119,10 @@ func buttonColors(tk *theme.Tokens, v ButtonVariant, s buttonState) (bg, border,
+@@ -115,10 +122,10 @@ func buttonColors(tk *theme.Tokens, v ButtonVariant, s buttonState) (bg, border,
  	case Link:
  		return ui.Transparent, ui.Transparent, pick(tk.Primary, tk.PrimaryHover, tk.PrimaryHover)
  	default:
@@ -75,6 +101,7 @@ diff --git a/pkg/action/button.go b/pkg/action/button.go
  		return bg, border, tk.Text
  	}
 diff --git a/pkg/action/segmented.go b/pkg/action/segmented.go
+index cabeb73..27d78d7 100644
 --- a/pkg/action/segmented.go
 +++ b/pkg/action/segmented.go
 @@ -23,6 +23,8 @@ type SegmentedProps struct {
@@ -86,23 +113,31 @@ diff --git a/pkg/action/segmented.go b/pkg/action/segmented.go
  }
  
  type segmentedMatch struct{ selected *int }
-@@ -31,12 +33,12 @@ var segmentPress = ui.Animation{Duration: 120 * time.Millisecond, Ease: motion.E
+@@ -31,17 +33,19 @@ var segmentPress = ui.Animation{Duration: 120 * time.Millisecond, Ease: motion.E
  
  func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps) ui.Element {
  	tk := theme.TokensOf(c)
 -	height, padding, fontSize := float32(32), float32(12), float32(13)
-+	height, padding := float32(32), float32(12)
++	height, padding, fontSize := float32(28), float32(10), float32(12.5)
  	switch p.Size {
  	case theme.Small:
 -		height, padding, fontSize = 26, 10, 12
-+		height, padding = 26, 10
++		height, padding, fontSize = 26, 9, 12
  	case theme.Large:
 -		height, padding, fontSize = 36, 16, 14
-+		height, padding = 36, 16
++		height, padding, fontSize = 32, 14, 13
  	}
++	fontSize *= tk.FontSize / 13
++	height = max(height, fontSize+6)
  
  	indicator := tk.BgElevated
-@@ -52,12 +54,14 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
+ 	parts := ui.SegmentedBase(c, selected, len(options))
+-	track := parts.Track.Padding(3).Gap(4).Radius(tk.BorderRadiusLG)
++	track := parts.Track.Padding(2).Gap(2).Radius(tk.BorderRadius)
+ 	if p.Variant == SegmentedOutlined {
+ 		track.Border(1, tk.BorderSecondary)
+ 		indicator = tk.FillSecondary
+@@ -52,11 +56,13 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
  		track.AlignSelf(ui.Stretch)
  	}
  
@@ -114,26 +149,27 @@ diff --git a/pkg/action/segmented.go b/pkg/action/segmented.go
  	track.Children(func() {
  		for i, option := range options {
 -			seg := parts.Segment(i).Height(height).PaddingX(padding).Radius(tk.BorderRadius).
--				FontSize(fontSize).FontWeight(500).Cursor(ui.CursorPointer)
-+			seg := parts.Segment(i).Label(option).MinHeight(height).Padding(4, padding).Radius(tk.BorderRadius).
-+				FontSize(tk.FontSize).FontWeight(500).Cursor(ui.CursorPointer)
++			seg := parts.Segment(i).Label(option).MinHeight(height).Padding(2, padding).Radius(tk.BorderRadiusSM).
+ 				FontSize(fontSize).FontWeight(500).Cursor(ui.CursorPointer)
  			if p.Block {
  				seg.Grow(1).Basis(0)
- 			}
-@@ -72,7 +76,11 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
+@@ -72,8 +78,12 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
  			seg.TextColor(text).AnimatePose(pose, segmentPress)
  			seg.Children(func() {
  				if i == *selected {
 -					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+-						Radius(tk.BorderRadius).Background(indicator).ZIndex(-1).Transition(slide)
 +					ui.Box(c).IgnoreInput(true).Absolute().Top(0).Left(0).Right(0).Bottom(0).
- 						Radius(tk.BorderRadius).Background(indicator).ZIndex(-1).Transition(slide)
- 				}
-+				if i < len(p.Icons) && p.Icons[i] != nil {
-+					seg.Gap(6)
-+					ui.Icon(c, p.Icons[i]).Size(tk.FontSize+2, tk.FontSize+2).Shrink(0)
++						Radius(tk.BorderRadiusSM).Background(indicator).ZIndex(-1).Transition(slide)
 +				}
++				if i < len(p.Icons) && p.Icons[i] != nil {
++					seg.Gap(5)
++					ui.Icon(c, p.Icons[i]).Size(fontSize+1.5, fontSize+1.5).Shrink(0)
+ 				}
  				ui.Text(c, option).SingleLine()
+ 			})
 diff --git a/pkg/choice/checkbox.go b/pkg/choice/checkbox.go
+index 280956e..8503b7c 100644
 --- a/pkg/choice/checkbox.go
 +++ b/pkg/choice/checkbox.go
 @@ -45,6 +45,9 @@ func Checkbox(c *ui.Context, checked *bool, label string, p CheckboxProps) ui.El
@@ -156,6 +192,7 @@ diff --git a/pkg/choice/checkbox.go b/pkg/choice/checkbox.go
  			switch state {
  			case ui.CheckOn:
 diff --git a/pkg/choice/slider.go b/pkg/choice/slider.go
+index 7d45395..419b481 100644
 --- a/pkg/choice/slider.go
 +++ b/pkg/choice/slider.go
 @@ -18,10 +18,7 @@ type SliderProps struct {
@@ -219,6 +256,7 @@ diff --git a/pkg/choice/slider.go b/pkg/choice/slider.go
  	return s
  }
 diff --git a/pkg/feedback/modal.go b/pkg/feedback/modal.go
+index 87c498f..0f3db95 100644
 --- a/pkg/feedback/modal.go
 +++ b/pkg/feedback/modal.go
 @@ -22,6 +22,11 @@ type ModalProps struct {
@@ -275,6 +313,7 @@ diff --git a/pkg/feedback/modal.go b/pkg/feedback/modal.go
  }
  
 diff --git a/pkg/feedback/progress.go b/pkg/feedback/progress.go
+index 8cd2031..994c2a2 100644
 --- a/pkg/feedback/progress.go
 +++ b/pkg/feedback/progress.go
 @@ -66,6 +66,11 @@ var (
@@ -290,6 +329,7 @@ diff --git a/pkg/feedback/progress.go b/pkg/feedback/progress.go
  	fill := p.Color
  	if fill == (ui.Color{}) {
 diff --git a/pkg/field/autocomplete.go b/pkg/field/autocomplete.go
+index 89538ff..919888b 100644
 --- a/pkg/field/autocomplete.go
 +++ b/pkg/field/autocomplete.go
 @@ -4,6 +4,7 @@ import (
@@ -372,6 +412,17 @@ diff --git a/pkg/field/autocomplete.go b/pkg/field/autocomplete.go
  		}
  	})
  	styleField(root, tk, p.Variant, false, input.Focused())
+@@ -75,8 +99,8 @@ func AutoComplete(c *ui.Context, value *string, p AutoCompleteProps) ui.Element
+ }
+ 
+ func completeOption(c *ui.Context, tk *theme.Tokens, cb ui.ComboboxParts, o AutoCompleteOption) {
+-	item := cb.Item(o.Value).Disabled(o.Disabled).Padding(6, 12).MinHeight(32).AlignItems(ui.Center).
+-		Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).FontSize(14).TextColor(tk.Text).Transition(optionTransition)
++	item := cb.Item(o.Value).Disabled(o.Disabled).Padding(4, 10).MinHeight(26).AlignItems(ui.Center).
++		Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).FontSize(tk.FontSize).TextColor(tk.Text).Transition(optionTransition)
+ 	switch {
+ 	case o.Disabled:
+ 		item.TextColor(tk.TextDisabled).Cursor(ui.CursorNotAllowed)
 @@ -89,5 +113,5 @@ func completeOption(c *ui.Context, tk *theme.Tokens, cb ui.ComboboxParts, o Auto
  	if label == "" {
  		label = o.Value
@@ -380,6 +431,7 @@ diff --git a/pkg/field/autocomplete.go b/pkg/field/autocomplete.go
 +	item.Label(label).Children(func() { ChoiceLabel(c, label).Grow(1) })
  }
 diff --git a/pkg/field/input.go b/pkg/field/input.go
+index c72f1da..69f1cd7 100644
 --- a/pkg/field/input.go
 +++ b/pkg/field/input.go
 @@ -41,6 +41,8 @@ type TextAreaProps struct {
@@ -428,17 +480,28 @@ diff --git a/pkg/field/input.go b/pkg/field/input.go
  	return area
  }
  
-@@ -137,6 +146,7 @@ func styleFieldRow(e ui.Element, tk *theme.Tokens, size theme.Size) ui.Element {
+@@ -130,13 +139,14 @@ func fieldRow(c *ui.Context, tk *theme.Tokens, size theme.Size) ui.Element {
+ }
+ 
+ func styleFieldRow(e ui.Element, tk *theme.Tokens, size theme.Size) ui.Element {
+-	minHeight, fontSize, radius, padding := float32(32), float32(14), tk.BorderRadius, float32(12)
++	minHeight, fontSize, radius, padding := float32(28), float32(13), tk.BorderRadius, float32(9)
+ 	switch size {
+ 	case theme.Small:
+-		minHeight, fontSize, radius, padding = 24, 12, tk.BorderRadiusSM, 8
++		minHeight, fontSize, radius, padding = 22, 11.5, tk.BorderRadiusSM, 7
  	case theme.Large:
- 		minHeight, fontSize, radius = 40, 16, tk.BorderRadiusLG
+-		minHeight, fontSize, radius = 40, 16, tk.BorderRadiusLG
++		minHeight, fontSize, radius, padding = 34, 14, tk.BorderRadiusLG, 11
  	}
 -	return e.MinHeight(minHeight).PaddingX(padding).Radius(radius).AlignItems(ui.Center).
 -		FontSize(fontSize).TextColor(tk.Text).Cursor(ui.CursorText).Transition(fieldTransition)
-+	scale := tk.FontSize / 14
++	scale := tk.FontSize / 13
 +	return e.MinHeight(minHeight * scale).PaddingX(padding * scale).Radius(radius).AlignItems(ui.Center).
 +		FontSize(fontSize * scale).TextColor(tk.Text).Cursor(ui.CursorText).Transition(fieldTransition)
  }
 diff --git a/pkg/field/number.go b/pkg/field/number.go
+index b27efa4..f520a3a 100644
 --- a/pkg/field/number.go
 +++ b/pkg/field/number.go
 @@ -26,6 +26,12 @@ type InputNumberProps struct {
@@ -510,6 +573,7 @@ diff --git a/pkg/field/number.go b/pkg/field/number.go
  					draft.text = format(*value)
  				}
 diff --git a/pkg/field/searchbar.go b/pkg/field/searchbar.go
+index 8ae55f3..ffe07a7 100644
 --- a/pkg/field/searchbar.go
 +++ b/pkg/field/searchbar.go
 @@ -26,6 +26,12 @@ type SearchBarProps struct {
@@ -555,6 +619,7 @@ diff --git a/pkg/field/searchbar.go b/pkg/field/searchbar.go
  			clear.Children(func() { ui.Icon(c, lucide.CircleX()).FontSize(14) })
  		case p.ShortKey != "" && !input.Focused():
 diff --git a/pkg/field/select.go b/pkg/field/select.go
+index 491f68f..c1506f1 100644
 --- a/pkg/field/select.go
 +++ b/pkg/field/select.go
 @@ -31,6 +31,10 @@ type SelectProps struct {
@@ -568,16 +633,30 @@ diff --git a/pkg/field/select.go b/pkg/field/select.go
  }
  
  var (
-@@ -50,6 +54,8 @@ func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
+@@ -43,15 +47,18 @@ var (
+ // trigger.
+ func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
+ 	tk := theme.TokensOf(c)
+-	minHeight, fontSize, radius, padX, padY := float32(32), float32(14), tk.BorderRadius, float32(11), float32(4)
++	minHeight, fontSize, radius, padX, padY, arrowSize := float32(28), float32(13), tk.BorderRadius, float32(9), float32(3), float32(13)
+ 	switch p.Size {
+ 	case theme.Small:
+-		minHeight, fontSize, radius, padX, padY = 24, 12, tk.BorderRadiusSM, 8, 0
++		minHeight, fontSize, radius, padX, padY, arrowSize = 22, 11.5, tk.BorderRadiusSM, 7, 0, 12
  	case theme.Large:
- 		minHeight, fontSize, radius, padX, padY = 40, 16, tk.BorderRadiusLG, 12, 6
+-		minHeight, fontSize, radius, padX, padY = 40, 16, tk.BorderRadiusLG, 12, 6
++		minHeight, fontSize, radius, padX, padY, arrowSize = 34, 14, tk.BorderRadiusLG, 11, 5, 15
  	}
-+	fontSize *= tk.FontSize / 14
-+	minHeight = max(minHeight, fontSize+2*padY+2)
++	scale := tk.FontSize / 13
++	fontSize *= scale
++	minHeight = max(minHeight*scale, fontSize+2*padY+2)
  	sel := ui.SelectBase(c, selected)
- 	tr := sel.Trigger.MinHeight(minHeight).Padding(padY, padX).Gap(8).Radius(radius).FontSize(fontSize).
+-	tr := sel.Trigger.MinHeight(minHeight).Padding(padY, padX).Gap(8).Radius(radius).FontSize(fontSize).
++	tr := sel.Trigger.MinHeight(minHeight).Padding(padY, padX).Gap(6).Radius(radius).FontSize(fontSize).
  		AlignItems(ui.Center).TextColor(tk.Text).Cursor(ui.CursorPointer).Unselectable().Transition(fieldTransition)
-@@ -64,14 +70,19 @@ func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
+ 	if p.Disabled {
+ 		tr.Disabled(true).Cursor(ui.CursorNotAllowed).TextColor(tk.TextDisabled)
+@@ -64,14 +71,19 @@ func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
  			current = &p.Options[i]
  		}
  	}
@@ -598,7 +677,12 @@ diff --git a/pkg/field/select.go b/pkg/field/select.go
  			default:
  				ui.Text(c, p.Placeholder).TextColor(tk.TextPlaceholder).SingleLine()
  			}
-@@ -84,25 +95,30 @@ func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
+@@ -80,29 +92,34 @@ func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
+ 		if sel.Open() {
+ 			turn = 180
+ 		}
+-		arrow := ui.Icon(c, lucide.ChevronDown()).FontSize(16).TextColor(tk.TextSecondary).Shrink(0)
++		arrow := ui.Icon(c, lucide.ChevronDown()).FontSize(arrowSize).TextColor(tk.TextSecondary).Shrink(0)
  		arrow.Rotate(arrow.AnimateTo("turn", turn, arrowTurn))
  	})
  
@@ -632,12 +716,12 @@ diff --git a/pkg/field/select.go b/pkg/field/select.go
 -	item := sel.Item(o.Value).Disabled(o.Disabled).Padding(6, 12).MinHeight(32).Gap(8).AlignItems(ui.Center).
 -		Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).FontSize(14).TextColor(tk.Text).Transition(optionTransition)
 +func selectOption(c *ui.Context, tk *theme.Tokens, sel ui.SelectParts[string], o SelectOption, chosen bool, render func(SelectOption)) {
-+	item := sel.Item(o.Value).Label(o.Label).Disabled(o.Disabled).Padding(6, 12).MinHeight(32).Gap(8).AlignItems(ui.Center).
++	item := sel.Item(o.Value).Label(o.Label).Disabled(o.Disabled).Padding(4, 10).MinHeight(26).Gap(6).AlignItems(ui.Center).
 +		Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).FontSize(tk.FontSize).TextColor(tk.Text).Transition(optionTransition)
  	switch {
  	case o.Disabled:
  		item.TextColor(tk.TextDisabled).Cursor(ui.CursorNotAllowed)
-@@ -115,9 +131,22 @@ func selectOption(c *ui.Context, tk *theme.Tokens, sel ui.SelectParts[string], o
+@@ -115,9 +132,22 @@ func selectOption(c *ui.Context, tk *theme.Tokens, sel ui.SelectParts[string], o
  		if o.Icon != nil {
  			ui.Icon(c, o.Icon).FontSize(14).TextColor(tk.TextSecondary)
  		}
@@ -648,7 +732,8 @@ diff --git a/pkg/field/select.go b/pkg/field/select.go
 +			ChoiceLabel(c, o.Label).Grow(1)
 +		}
  		if chosen {
- 			ui.Icon(c, lucide.Check()).FontSize(14).TextColor(tk.Primary).Margin(0, 0, 0, 8)
+-			ui.Icon(c, lucide.Check()).FontSize(14).TextColor(tk.Primary).Margin(0, 0, 0, 8)
++			ui.Icon(c, lucide.Check()).FontSize(13).TextColor(tk.Primary).Margin(0, 0, 0, 8)
  		}
  	})
  }
@@ -662,6 +747,7 @@ diff --git a/pkg/field/select.go b/pkg/field/select.go
 +    return label
 +}
 diff --git a/pkg/form/group.go b/pkg/form/group.go
+index e2fceba..014550b 100644
 --- a/pkg/form/group.go
 +++ b/pkg/form/group.go
 @@ -37,7 +37,7 @@ func Group(c *ui.Context, f Host, p GroupProps, content func()) ui.Element {
@@ -678,11 +764,12 @@ diff --git a/pkg/form/group.go b/pkg/form/group.go
  				ui.Icon(c, p.Icon).FontSize(size).TextColor(tk.Text)
  			}
 -			ui.Text(c, p.Title).FontSize(size).FontWeight(700).TextColor(tk.Text)
-+			ui.Text(c, p.Title).FontSize(size * tk.FontSize / 14).FontWeight(500).TextColor(tk.Text)
++			ui.Text(c, p.Title).FontSize(size * tk.FontSize / 13).FontWeight(500).TextColor(tk.Text)
  		})
  		if p.Desc != "" {
  			ui.Text(c, p.Desc).FontSize(12).TextColor(tk.TextDescription)
 diff --git a/pkg/nav/tabs.go b/pkg/nav/tabs.go
+index e02bc1d..6abd2d5 100644
 --- a/pkg/nav/tabs.go
 +++ b/pkg/nav/tabs.go
 @@ -49,37 +49,41 @@ var (
@@ -814,6 +901,7 @@ diff --git a/pkg/nav/tabs.go b/pkg/nav/tabs.go
  	}
  }
 diff --git a/pkg/overlay/dropdown.go b/pkg/overlay/dropdown.go
+index f8ecad0..00a7ee7 100644
 --- a/pkg/overlay/dropdown.go
 +++ b/pkg/overlay/dropdown.go
 @@ -5,6 +5,7 @@ import (
@@ -854,7 +942,7 @@ diff --git a/pkg/overlay/dropdown.go b/pkg/overlay/dropdown.go
  	chosen := ""
  	m.Popup(func(panel ui.Element) {
 -		panel.Margin(6, 0, 0, 0).Padding(4).Radius(tk.BorderRadius).MinWidth(220).
-+		panel.Margin(6, 0, 0, 0).Padding(4).Radius(tk.BorderRadiusLG).MinWidth(220).Border(1, tk.Border).
++		panel.Margin(4, 0, 0, 0).Padding(4).Radius(tk.BorderRadiusLG).Border(1, tk.Border).
  			Background(tk.BgElevated).Transition(motion.Popup()).AttachedOrigin()
  		tk.Elevate(panel, theme.BoxShadowSecondary)
 -		panel.Children(func() { menuRows(c, tk, m, p.Items, &chosen) })
@@ -866,6 +954,8 @@ diff --git a/pkg/overlay/dropdown.go b/pkg/overlay/dropdown.go
  
  func menuItem(c *ui.Context, tk *theme.Tokens, m ui.MenuParts, it MenuItem) ui.Element {
 -	item := m.Item().Disabled(it.Disabled).
+-		PaddingY(6).PaddingX(12).MinHeight(32).Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).
+-		FontSize(14).Transition(menuItemTransition)
 +	var item ui.Element
 +	if it.Checkable {
 +		item = m.CheckItem(it.Checked)
@@ -873,23 +963,38 @@ diff --git a/pkg/overlay/dropdown.go b/pkg/overlay/dropdown.go
 +		item = m.Item()
 +	}
 +	item.Disabled(it.Disabled).Label(it.Label).Tooltip(it.Tooltip).
- 		PaddingY(6).PaddingX(12).MinHeight(32).Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).
--		FontSize(14).Transition(menuItemTransition)
++		PaddingY(4).PaddingX(10).MinHeight(26).Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).
 +		FontSize(tk.FontSize).Transition(menuItemTransition)
  	fg, icon := tk.Text, tk.TextSecondary
  	if it.Danger {
  		fg, icon = tk.Error, tk.Error
-@@ -80,6 +99,9 @@ func menuItem(c *ui.Context, tk *theme.Tokens, m ui.MenuParts, it MenuItem) ui.E
- 				ui.Icon(c, it.Icon).FontSize(14).TextColor(icon).Margin(0, 12, 0, 0)
+@@ -75,18 +94,19 @@ func menuItem(c *ui.Context, tk *theme.Tokens, m ui.MenuParts, it MenuItem) ui.E
+ 	}
+ 	item.TextColor(fg)
+ 	item.Children(func() {
+-		ui.Row(c).Grow(1).Children(func() {
++		ui.Row(c).Grow(1).AlignItems(ui.Center).Children(func() {
+ 			if it.Icon != nil {
+-				ui.Icon(c, it.Icon).FontSize(14).TextColor(icon).Margin(0, 12, 0, 0)
++				ui.Icon(c, it.Icon).FontSize(13).TextColor(icon).Margin(0, 8, 0, 0)
  			}
  			ui.Text(c, it.Label).Grow(1).SingleLine()
 +			if it.Checkable && it.Checked {
-+				ui.Icon(c, lucide.Check()).FontSize(tk.FontSize).TextColor(tk.Primary).Shrink(0)
++				ui.Icon(c, lucide.Check()).FontSize(13).TextColor(tk.Primary).Margin(0, 0, 0, 10).Shrink(0)
 +			}
  			if it.Extra != "" {
- 				ui.Text(c, it.Extra).Font("monospace").FontSize(12).TextColor(tk.TextTertiary).Padding(0, 0, 0, 16).SingleLine()
+-				ui.Text(c, it.Extra).Font("monospace").FontSize(12).TextColor(tk.TextTertiary).Padding(0, 0, 0, 16).SingleLine()
++				ui.Text(c, it.Extra).Font("monospace").FontSize(11).TextColor(tk.TextTertiary).Padding(0, 0, 0, 12).SingleLine()
  			}
-@@ -100,20 +122,29 @@ func ContextMenu(c *ui.Context, target ui.Element, p DropdownMenuProps) string {
+ 			if it.Hotkey != "" {
+-				// The cap sits 5 DIPs from the row's top, bottom and end alike, so its glyphs line up
+-				// with the icon's 12 DIP inset; the negative margins keep it from growing the 32 DIP row.
+-				display.Hotkey(c, it.Hotkey, display.HotkeyProps{Compact: true}).Margin(-2, -7, -2, 16)
++				display.Hotkey(c, it.Hotkey, display.HotkeyProps{Compact: true}).Margin(-2, -4, -2, 12)
+ 			}
+ 		})
+ 	})
+@@ -100,20 +120,29 @@ func ContextMenu(c *ui.Context, target ui.Element, p DropdownMenuProps) string {
  	tk := theme.TokensOf(c)
  	open := ui.Local(target, "contextMenu", func() bool { return false })
  	m := ui.ContextMenuBase(c, target, open)
@@ -899,7 +1004,7 @@ diff --git a/pkg/overlay/dropdown.go b/pkg/overlay/dropdown.go
  	chosen := ""
  	m.Popup(func(panel ui.Element) {
 -		panel.Padding(4).Radius(tk.BorderRadius).MinWidth(220).
-+		panel.Padding(4).Radius(tk.BorderRadiusLG).MinWidth(220).Border(1, tk.Border).
++		panel.Padding(4).Radius(tk.BorderRadiusLG).Border(1, tk.Border).
  			Background(tk.BgElevated).Transition(motion.Popup()).AttachedOrigin()
  		tk.Elevate(panel, theme.BoxShadowSecondary)
 -		panel.Children(func() { menuRows(c, tk, m, p.Items, &chosen) })
@@ -923,6 +1028,7 @@ diff --git a/pkg/overlay/dropdown.go b/pkg/overlay/dropdown.go
  		}
  		if menuItem(c, tk, m, it).Clicked() && !it.Disabled {
 diff --git a/pkg/overlay/tooltip.go b/pkg/overlay/tooltip.go
+index c847aea..87f3c20 100644
 --- a/pkg/overlay/tooltip.go
 +++ b/pkg/overlay/tooltip.go
 @@ -39,7 +39,13 @@ func Tooltip(c *ui.Context, anchor ui.Element, text string, p TooltipProps) ui.E
@@ -941,6 +1047,7 @@ diff --git a/pkg/overlay/tooltip.go b/pkg/overlay/tooltip.go
  			ui.Row(c.Key(text)).Gap(6).Transition(tipContentTransition).Children(func() {
  				ui.Text(c, text)
 diff --git a/pkg/theme/apply.go b/pkg/theme/apply.go
+index bb148ab..a9e3466 100644
 --- a/pkg/theme/apply.go
 +++ b/pkg/theme/apply.go
 @@ -70,10 +70,39 @@ func Apply(c *ui.Context) { defaults.Apply(c) }

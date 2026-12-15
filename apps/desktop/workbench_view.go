@@ -399,9 +399,9 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 	}
 	command := func(label, name string) ui.Element {
 		if !wide {
-			return toolIcon(c, label, name).Size(em(c, 32), em(c, 32))
+			return toolIcon(c, label, name).Size(em(c, 26), em(c, 26))
 		}
-		btn := quietIconButton(c, label, name).MinHeight(em(c, 30)).Padding(em(c, 4), em(c, 10))
+		btn := quietIconButton(c, label, name).MinHeight(em(c, 26)).Height(em(c, 26)).Padding(0, em(c, 8)).FontSize(em(c, 12.5))
 		if !btn.Hovered() {
 			btn.TextColor(c.Theme().TextMuted)
 		}

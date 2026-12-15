@@ -188,17 +188,31 @@ func (p *productionState) activeTargetFor(m *studioAsset, sounds bool) int {
 func (p *productionState) dropTargetForLane(m *studioAsset, py, topY, laneH float32, sounds bool) int {
 	if m != nil && laneH > 0 && py >= topY {
 		lane := int(math.Floor(float64((py - topY) / laneH)))
-		switch {
-		case lane == laneMedia && m.video:
-			return 1
-		case lane == laneMedia+1 && m.video:
-			return 0
-		case lane == laneMedia+2 && m.audio && !m.video:
-			return 3
-		case lane == laneMedia+2 && m.video && m.audio:
-			return 0
-		case lane == laneMedia+3 && m.audio:
-			return 2
+		return p.dropTargetForDynamicLane(m, lane, sounds)
+	}
+	return p.activeTargetFor(m, sounds)
+}
+
+func (p *productionState) dropTargetForDynamicLane(m *studioAsset, lane int, sounds bool) int {
+	if m != nil && lane >= laneMedia {
+		vCount, aCount := p.trackCounts()
+		tid := laneToTrackID(lane, vCount, aCount)
+		if tid >= 0 && m.canPlace(tid) {
+			switch tid {
+			case 1:
+				return 0
+			case 0:
+				return 1
+			case 2:
+				if m.video && m.audio {
+					return 0
+				}
+				return 3
+			case 3:
+				return 2
+			default:
+				return tid
+			}
 		}
 	}
 	return p.activeTargetFor(m, sounds)
@@ -207,18 +221,39 @@ func (p *productionState) dropTargetForLane(m *studioAsset, py, topY, laneH floa
 func (a *NativeApp) binZoom() float64 {
 	z := a.settings.StudioBinZoom
 	if z <= 0 {
-		return 0.5
+		if a.settings.StudioBinView == 1 {
+			return 0.25
+		}
+		return 0.72
 	}
-	return min(1.0, max(0.05, z))
+	return min(1.0, max(0.02, z))
 }
 
 func (a *NativeApp) setBinZoom(z float64, now time.Time) {
-	clamped := min(1.0, max(0.05, z))
+	clamped := min(1.0, max(0.02, z))
 	if math.Abs(clamped-a.binZoom()) < 1e-4 {
 		return
 	}
 	a.settings.StudioBinZoom = clamped
 	a.prefsSaveDue = now.Add(400 * time.Millisecond)
+}
+
+// binCardWidth computes a continuously interpolated card width in DIPs so
+// dragging the zoom slider smoothly resizes thumbnails at 1 DIP granularity
+// without snapping to column count plateaus, while Large and Small views keep
+// clearly distinct scale ranges and metadata density.
+func binCardWidth(c *ui.Context, viewMode int, zoom float64, availW float32) float32 {
+	z := float32(min(1.0, max(0.0, zoom)))
+	if viewMode == 1 {
+		// Small thumbnails: compact 62..126 DIP range, fitting 3-5 per row.
+		hi := min(em(c, 126), max(em(c, 74), (availW-em(c, 12))/2))
+		lo := min(hi, em(c, 62))
+		return lo + z*(hi-lo)
+	}
+	// Large thumbnails: spacious 136..max(availW, 136) DIP range with rich metadata.
+	hi := max(em(c, 160), min(availW, em(c, 320)))
+	lo := min(hi, em(c, 136))
+	return lo + z*(hi-lo)
 }
 
 func (a *NativeApp) activeSourceID() string {
@@ -917,9 +952,17 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW flo
 					{2, locales.StudioViewList(), lucide.List()},
 				}
 				for _, v := range views {
-					b := svgToolIcon(c.Key(v.mode), v.label, v.svg, em(c, 26)).OnClick(func() {
-						a.settings.StudioBinView = v.mode
-						a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+					b := svgToolIcon(c.Key(v.mode), v.label, v.svg, em(c, 24)).OnClick(func() {
+						if a.settings.StudioBinView != v.mode {
+							a.settings.StudioBinView = v.mode
+							switch v.mode {
+							case 0:
+								a.settings.StudioBinZoom = 0.72
+							case 1:
+								a.settings.StudioBinZoom = 0.28
+							}
+							a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+						}
 					})
 					if viewMode == v.mode {
 						b.Background(look.selected).TextColor(navigationInk(t))
@@ -927,7 +970,7 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW flo
 				}
 			})
 			z := zoom
-			if lobeSlider(c, &z, 0.05, 1.0).Grow(1).MinWidth(em(c, 44)).Label(locales.StudioBinZoom()).Tooltip(locales.StudioBinZoomHint()).Changed() {
+			if lobeSlider(c, &z, 0.02, 1.0).Grow(1).MinWidth(em(c, 44)).Label(locales.StudioBinZoom()).Tooltip(locales.StudioBinZoomHint()).Changed() {
 				a.setBinZoom(z, c.Now())
 				zoom = z
 			}
@@ -980,19 +1023,12 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW flo
 					})
 					return
 				}
-				gap := em(c, 10)
-				targetW := em(c, 88+float32(zoom)*112)
+				gap := em(c, 8)
 				if viewMode == 1 {
-					gap = em(c, 8)
-					targetW = em(c, 58+float32(zoom)*54)
+					gap = em(c, 6)
 				}
-				cols := max(1, min(5, int((availW+gap)/(targetW+gap))))
-				tracks := make([]ui.Track, cols)
-				for i := range cols {
-					tracks[i] = ui.Fr(1)
-				}
-				cardW := (availW - float32(cols-1)*gap) / float32(cols)
-				ui.Grid(c).ColumnTracks(tracks...).Gap(gap).Padding(em(c, 10), em(c, 12)+scrollbarLane(c), em(c, 12), em(c, 12)).Children(func() {
+				cardW := min(availW, binCardWidth(c, viewMode, zoom, availW))
+				ui.Row(c).Wrap().Gap(gap).AlignItems(ui.Start).Padding(em(c, 8), em(c, 10)+scrollbarLane(c), em(c, 10), em(c, 10)).Children(func() {
 					for _, id := range filteredIDs {
 						a.binGridCard(c.Key(id), look, id, p.assets[id], sounds, viewMode == 0, cardW)
 					}
@@ -1159,32 +1195,44 @@ func (a *NativeApp) binGridCard(c *ui.Context, look studio, id string, m *studio
 	name := p.assetName(id)
 	chosen := id == p.assetID
 	renaming := p.renamingAsset == id
-	card := ui.Column(c).Gap(em(c, 5)).Padding(em(c, 4)).Radius(em(c, 8)).MinWidth(0)
+	pad := em(c, 4)
+	gap := em(c, 4)
+	if !large {
+		pad = em(c, 2.5)
+		gap = em(c, 3)
+	}
+	card := ui.Column(c).Width(cardW).Shrink(0).Gap(gap).Padding(pad).Radius(em(c, 7)).MinWidth(0)
 	if !renaming {
 		card.Role(ui.RoleButton).Label(name).Focusable().Cursor(ui.CursorPointer).Drag(binItem{id})
 	}
 	hovered := card.Hovered()
 	switch {
 	case chosen:
-		ring := ui.Hex("#FFFFFF")
-		if !t.Dark {
-			ring = t.Accent
-		}
-		card.Background(look.rowSelected).Border(2, ring)
+		card.Background(look.rowSelected).Border(1.5, t.Accent)
 	case hovered:
-		card.Background(t.SurfaceHover).Border(2, ui.Transparent)
+		card.Background(t.SurfaceHover).Border(1.5, ui.Transparent)
 	default:
-		card.Border(2, ui.Transparent)
+		card.Border(1.5, ui.Transparent)
 	}
-	thumbW := max(em(c, 48), cardW-em(c, 8))
+	thumbW := max(em(c, 48), cardW-2*pad)
+	thumbH := max(em(c, 28), thumbW*9/16)
 	card.Children(func() {
-		ui.Box(c).FillWidth().AspectRatio(16.0 / 9).Radius(em(c, 6)).Clip().Background(ui.RGB(0, 0, 0)).Children(func() {
+		ui.Box(c).Width(thumbW).Height(thumbH).Radius(em(c, 5)).Clip().Background(ui.RGB(0, 0, 0)).Children(func() {
 			a.renderAssetThumbnail(c, look, id, m, sounds, true, large, hovered || chosen, thumbW)
 		})
 		if renaming {
 			a.renderInlineRenameRow(c)
 		} else {
-			elidedText(c, name).FontSize(em(c, captionSize)).MinWidth(0)
+			titleSize := em(c, captionSize)
+			if !large {
+				titleSize = em(c, 11)
+			}
+			elidedText(c, name).FontSize(titleSize).FontWeight(500).MinWidth(0)
+			if large {
+				if meta := assetSummaryMeta(m); meta != "" {
+					elidedText(c, meta).Font(monoFont).FontSize(em(c, 10.5)).FontFeatures("tnum").TextColor(t.TextMuted).MinWidth(0)
+				}
+			}
 		}
 	})
 	if !renaming {
@@ -1360,7 +1408,7 @@ func (a *NativeApp) binPlacementDock(c *ui.Context, look studio, sounds bool) {
 					ui.Icon(c, lucide.Plus()).Size(em(c, 15), em(c, 15)).Shrink(0).Label(locales.A11yIconOf(locales.StudioPlace()))
 					elidedText(c, btnLabel).FontWeight(500).MinWidth(0)
 				})
-			svgToolIcon(c, locales.StudioAppendEnd(), lucide.ListEnd(), em(c, 32)).Shrink(0).
+			svgToolIcon(c, locales.StudioAppendEnd(), lucide.ListEnd(), em(c, 28)).Shrink(0).
 				Tooltip(tooltipWithShortcut(locales.StudioAppendEnd(), "Shift+E")).
 				Disabled(a.busy || !canPlace).
 				OnClick(func() { p.place(p.assetID, activeTarget, -1) })

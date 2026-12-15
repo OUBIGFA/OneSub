@@ -37,20 +37,173 @@ type sequenceMarker struct {
 type sequenceTrackState struct {
 	Hidden bool `json:"hidden,omitempty"`
 	Muted  bool `json:"muted,omitempty"`
+	Solo   bool `json:"solo,omitempty"`
 	Locked bool `json:"locked,omitempty"`
 }
 
 var (
 	fadeCurves      = []string{"", "ease-in", "ease-out", "ease-in-out"}
-	speedCurves     = []string{"", "ease-in", "ease-out", "hero", "montage"}
-	clipEffects     = []string{"", "blur", "grain", "sharpen", "vignette", "bw"}
-	clipTransitions = []string{"", "dissolve", "dip", "wipe-left", "wipe-right", "wipe-up", "wipe-down", "slide-left", "slide-right", "zoom-in"}
+	speedCurves     = []string{"", "ease-in", "ease-out", "hero", "montage", "bullet", "jumpcut", "flashin", "flashout"}
+	clipEffects     = []string{"", "blur", "grain", "sharpen", "vignette", "bw", "rgbsplit", "vhs", "glow", "letterbox"}
+	clipTransitions = []string{"", "dissolve", "dip", "flash", "wipe-left", "wipe-right", "wipe-up", "wipe-down", "slide-left", "slide-right", "zoom-in", "zoom-out", "blur", "glitch"}
+	blendModes      = []string{"", "multiply", "screen", "overlay", "darken", "lighten", "add"}
+	maskKinds       = []string{"", "linear", "mirror", "circle", "rect"}
 	eqPresets       = []string{"", "voice", "podcast", "music", "bass"}
 	titleAnimsIn    = []string{"", "fade", "pop", "slide-up", "slide-down"}
 	titleAnimsOut   = []string{"", "fade", "slide-down"}
 	markerColors    = []string{"accent", "amber", "green", "red", "violet"}
 	keyframeParams  = []string{"scale", "x", "y", "rotation", "opacity", "volume"}
 )
+
+const (
+	maxVideoTracks = 12
+	maxAudioTracks = 12
+)
+
+// Track ID layout keeps legacy IDs intact (0=V2, 1=V1, 2=A1, 3=A2) while
+// supporting dynamically added tracks: V3+=100+k, A3+=200+k.
+func videoTrackID(order int) int {
+	switch order {
+	case 1:
+		return 1
+	case 2:
+		return 0
+	default:
+		return 100 + (order - 3)
+	}
+}
+
+func audioTrackID(order int) int {
+	switch order {
+	case 1:
+		return 2
+	case 2:
+		return 3
+	default:
+		return 200 + (order - 3)
+	}
+}
+
+func isVideoTrackID(trackID int) bool {
+	return trackID == 0 || trackID == 1 || (trackID >= 100 && trackID < 100+maxVideoTracks)
+}
+
+func isAudioTrackID(trackID int) bool {
+	return trackID == 2 || trackID == 3 || (trackID >= 200 && trackID < 200+maxAudioTracks)
+}
+
+func videoTrackOrder(trackID int) int {
+	switch {
+	case trackID == 1:
+		return 1
+	case trackID == 0:
+		return 2
+	case trackID >= 100 && trackID < 100+maxVideoTracks:
+		return 3 + (trackID - 100)
+	default:
+		return 0
+	}
+}
+
+func audioTrackOrder(trackID int) int {
+	switch {
+	case trackID == 2:
+		return 1
+	case trackID == 3:
+		return 2
+	case trackID >= 200 && trackID < 200+maxAudioTracks:
+		return 3 + (trackID - 200)
+	default:
+		return 0
+	}
+}
+
+func sequenceTrackCounts(n *flowNode) (vCount, aCount int) {
+	vCount, aCount = 2, 2
+	if n == nil {
+		return vCount, aCount
+	}
+	if n.VideoTracks > vCount {
+		vCount = min(maxVideoTracks, n.VideoTracks)
+	}
+	if n.AudioTracks > aCount {
+		aCount = min(maxAudioTracks, n.AudioTracks)
+	}
+	for _, cl := range n.Clips {
+		if o := videoTrackOrder(cl.Track); o > vCount {
+			vCount = min(maxVideoTracks, o)
+		}
+		if o := audioTrackOrder(cl.Track); o > aCount {
+			aCount = min(maxAudioTracks, o)
+		}
+	}
+	return vCount, aCount
+}
+
+// laneToTrackID maps a visual timeline lane index (after CC=0 and T=1) to its
+// persistent sequenceClip.Track ID. Lanes are ordered top-down: Vn..V2, V1, A1..An.
+func laneToTrackID(lane, vCount, aCount int) int {
+	if lane < laneMedia {
+		return -1
+	}
+	idx := lane - laneMedia
+	if idx < vCount {
+		order := vCount - idx
+		return videoTrackID(order)
+	}
+	aIdx := idx - vCount
+	if aIdx >= 0 && aIdx < aCount {
+		return audioTrackID(aIdx + 1)
+	}
+	return -1
+}
+
+func trackIDToLane(trackID, vCount, aCount int) int {
+	if o := videoTrackOrder(trackID); o > 0 && o <= vCount {
+		return laneMedia + (vCount - o)
+	}
+	if o := audioTrackOrder(trackID); o > 0 && o <= aCount {
+		return laneMedia + vCount + (o - 1)
+	}
+	return -1
+}
+
+func isAudioLane(lane, vCount int) bool {
+	return lane >= laneMedia+vCount
+}
+
+func isVideoLane(lane, vCount int) bool {
+	return lane >= laneMedia && lane < laneMedia+vCount
+}
+
+func trackSolo(tracks []sequenceTrackState, lane int) bool {
+	return lane >= 0 && lane < len(tracks) && tracks[lane].Solo
+}
+
+func hasAnyAudioSolo(tracks []sequenceTrackState, vCount, aCount int) bool {
+	for k := range aCount {
+		if trackSolo(tracks, laneMedia+vCount+k) {
+			return true
+		}
+	}
+	return false
+}
+
+func audioTrackEffectiveMuted(tracks []sequenceTrackState, lane, vCount, aCount int) bool {
+	if trackMuted(tracks, lane) {
+		return true
+	}
+	if hasAnyAudioSolo(tracks, vCount, aCount) && !trackSolo(tracks, lane) {
+		return true
+	}
+	return false
+}
+
+func ensureTrackStatesN(tracks *[]sequenceTrackState, count int) {
+	for len(*tracks) < count {
+		*tracks = append(*tracks, sequenceTrackState{})
+	}
+}
 
 func clampF(v, lo, hi float64) float64 {
 	if v < lo {
@@ -66,7 +219,58 @@ func effectiveSpeed(s float64) float64 {
 	if s <= 0 {
 		return 1
 	}
-	return clampF(s, 0.25, 4)
+	return clampF(s, 0.1, 100)
+}
+
+// CapCut-style piecewise logarithmic speed slider mapping over [0.1x, 100x]:
+//   0.00 -> 0.1x, 0.35 -> 1.0x, 0.65 -> 4.0x, 0.85 -> 10.0x, 1.00 -> 100.0x
+func speedToSlider(speed float64) float64 {
+	s := effectiveSpeed(speed)
+	switch {
+	case s <= 1:
+		return 0.35 * (math.Log(s/0.1) / math.Log(10))
+	case s <= 4:
+		return 0.35 + 0.30*(math.Log(s)/math.Log(4))
+	case s <= 10:
+		return 0.65 + 0.20*(math.Log(s/4)/math.Log(2.5))
+	default:
+		return 0.85 + 0.15*(math.Log(s/10)/math.Log(10))
+	}
+}
+
+func sliderToSpeed(u float64) float64 {
+	u = clampF(u, 0, 1)
+	var s float64
+	switch {
+	case u <= 0.35:
+		s = 0.1 * math.Pow(10, u/0.35)
+	case u <= 0.65:
+		s = math.Pow(4, (u-0.35)/0.30)
+	case u <= 0.85:
+		s = 4 * math.Pow(2.5, (u-0.65)/0.20)
+	default:
+		s = 10 * math.Pow(10, (u-0.85)/0.15)
+	}
+	switch {
+	case s < 2:
+		return math.Round(s*20) / 20
+	case s < 10:
+		return math.Round(s*10) / 10
+	default:
+		return math.Round(s)
+	}
+}
+
+func formatSpeedLabel(s float64) string {
+	s = effectiveSpeed(s)
+	switch {
+	case s >= 10:
+		return fmt.Sprintf("%.0f×", s)
+	case math.Abs(s-math.Round(s)) < 0.01:
+		return fmt.Sprintf("%.0f×", s)
+	default:
+		return strconv.FormatFloat(math.Round(s*100)/100, 'f', -1, 64) + "×"
+	}
 }
 
 func effectiveOpacity(op *float64) float64 {
@@ -145,8 +349,8 @@ func ffmpegFadeCurve(kind string) string {
 	}
 }
 
-// atempoChain decomposes any speed in [0.25, 4] into chained FFmpeg atempo
-// filters, each within FFmpeg's [0.5, 2.0] range.
+// atempoChain decomposes any speed in [0.1, 100] into chained FFmpeg atempo
+// filters, each within FFmpeg's [0.5, 2.0] safe range.
 func atempoChain(speed float64) string {
 	speed = effectiveSpeed(speed)
 	if math.Abs(speed-1) < 1e-4 {
@@ -182,6 +386,14 @@ func videoPTSExpr(speed float64, curve string, srcSec, outSec float64) string {
 			mapped = fmt.Sprintf("(%s-0.13*sin(2*PI*%s))", p, p)
 		case "montage":
 			mapped = fmt.Sprintf("(%s+0.13*sin(2*PI*%s))", p, p)
+		case "bullet":
+			mapped = fmt.Sprintf("(%s-0.16*sin(PI*%s)*cos(PI*%s))", p, p, p)
+		case "jumpcut":
+			mapped = fmt.Sprintf("(%s+0.10*sin(4*PI*%s))", p, p)
+		case "flashin":
+			mapped = fmt.Sprintf("(0.35*%s+0.65*pow(%s,2))", p, p)
+		case "flashout":
+			mapped = fmt.Sprintf("(1.65*%s-0.65*pow(%s,2))", p, p)
 		}
 		if mapped != "" {
 			return fmt.Sprintf("setpts='(%s*%.6f)/TB'", mapped, outSec)
@@ -377,6 +589,17 @@ func videoColorFilters(lookID string, adj sequenceAdjust, effect string, effectA
 		vig = max(vig, amt)
 	case "bw":
 		parts = append(parts, fmt.Sprintf("hue=s=%.4f", clampF(1-amt, 0, 1)))
+	case "rgbsplit":
+		shift := max(2, int(math.Round(2+amt*10)))
+		parts = append(parts, fmt.Sprintf("rgbashift=rh=%d:bh=%d", shift, -shift))
+	case "vhs":
+		strength := int(math.Round(8 + amt*24))
+		parts = append(parts, fmt.Sprintf("eq=saturation=%.3f:contrast=%.3f,noise=alls=%d:allf=t", 0.72+0.12*(1-amt), 1.08+0.12*amt, strength))
+	case "glow":
+		parts = append(parts, fmt.Sprintf("eq=brightness=%.3f:contrast=%.3f,gblur=sigma=%.2f", 0.05*amt, 1+0.1*amt, 0.8+amt*3.5))
+	case "letterbox":
+		bar := clampF(0.06+amt*0.12, 0.04, 0.22)
+		parts = append(parts, fmt.Sprintf("drawbox=x=0:y=0:w=iw:h=ih*%.4f:color=black@1:t=fill,drawbox=x=0:y=ih*(1-%.4f):w=iw:h=ih*%.4f:color=black@1:t=fill", bar, bar, bar))
 	}
 	if vig >= 0.01 {
 		angle := 0.25 + vig*1.05
@@ -399,13 +622,27 @@ func applyColorAndEffectRGBA(img *image.RGBA, lookID string, adj sequenceAdjust,
 	if effect == "vignette" {
 		vig = max(vig, amt)
 	}
-	hasAdj := !adjustIsZero(adj) || effect == "bw" || effect == "grain" || vig >= 0.01
+	hasAdj := !adjustIsZero(adj) || effect == "bw" || effect == "grain" || effect == "vhs" || effect == "glow" || vig >= 0.01
 	w, h := img.Rect.Dx(), img.Rect.Dy()
 	if effect == "blur" && amt > 0.01 && w > 2 && h > 2 {
 		radius := max(1, int(math.Round(1+amt*6)))
 		boxBlurRGBA(img, radius)
 	} else if effect == "sharpen" && amt > 0.01 && w > 2 && h > 2 {
 		sharpenRGBA(img, amt)
+	} else if effect == "rgbsplit" && amt > 0.01 && w > 4 && h > 2 {
+		rgbSplitRGBA(img, max(1, int(math.Round(1+amt*8))))
+	} else if effect == "glow" && amt > 0.01 && w > 2 && h > 2 {
+		boxBlurRGBA(img, max(1, int(math.Round(1+amt*2))))
+	} else if effect == "letterbox" && w > 2 && h > 4 {
+		barH := max(1, int(math.Round(float64(h)*clampF(0.06+amt*0.12, 0.04, 0.22))))
+		for y := 0; y < barH && y < h; y++ {
+			for x := range w {
+				p := y*img.Stride + x*4
+				img.Pix[p], img.Pix[p+1], img.Pix[p+2] = 0, 0, 0
+				q := (h-1-y)*img.Stride + x*4
+				img.Pix[q], img.Pix[q+1], img.Pix[q+2] = 0, 0, 0
+			}
+		}
 	}
 	if !hasAdj {
 		return
@@ -416,11 +653,20 @@ func applyColorAndEffectRGBA(img *image.RGBA, lookID string, adj sequenceAdjust,
 	if effect == "bw" {
 		st *= clampF(1-amt, 0, 1)
 	}
+	if effect == "vhs" {
+		st *= 0.72 + 0.12*(1-amt)
+		ct *= 1.08 + 0.12*amt
+	}
+	if effect == "glow" {
+		br += amt * 14
+	}
 	rr := clampF(1+adj.Warmth*0.18, 0.5, 1.5)
 	bb := clampF(1-adj.Warmth*0.18, 0.5, 1.5)
 	grainAmp := 0.0
 	if effect == "grain" {
 		grainAmp = 8 + amt*42
+	} else if effect == "vhs" {
+		grainAmp = 10 + amt*28
 	}
 	cx, cy := float64(w)/2, float64(h)/2
 	invR2 := 1.0 / max(1, cx*cx+cy*cy)
@@ -533,9 +779,122 @@ func sharpenRGBA(img *image.RGBA, amt float64) {
 	}
 }
 
+func rgbSplitRGBA(img *image.RGBA, shift int) {
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	orig := make([]byte, len(img.Pix))
+	copy(orig, img.Pix)
+	stride := img.Stride
+	for y := range h {
+		row := y * stride
+		for x := range w {
+			xr := min(w-1, max(0, x-shift))
+			xb := min(w-1, max(0, x+shift))
+			img.Pix[row+x*4] = orig[row+xr*4]
+			img.Pix[row+x*4+2] = orig[row+xb*4+2]
+		}
+	}
+}
+
+func blendChannel(mode string, d, s uint8) uint8 {
+	df, sf := float64(d)/255, float64(s)/255
+	var out float64
+	switch mode {
+	case "multiply":
+		out = df * sf
+	case "screen":
+		out = 1 - (1-df)*(1-sf)
+	case "overlay":
+		if df < 0.5 {
+			out = 2 * df * sf
+		} else {
+			out = 1 - 2*(1-df)*(1-sf)
+		}
+	case "darken":
+		out = min(df, sf)
+	case "lighten":
+		out = max(df, sf)
+	case "add":
+		out = min(1, df+sf)
+	default:
+		return s
+	}
+	return uint8(clampF(math.Round(out*255), 0, 255))
+}
+
+func effectiveMaskSize(s float64) float64 {
+	if s <= 0 {
+		return 0.5
+	}
+	return clampF(s, 0.05, 1)
+}
+
+func maskAlphaAt(kind string, size, feather float64, invert bool, u, v float64) float64 {
+	if kind == "" {
+		return 1
+	}
+	sz := effectiveMaskSize(size)
+	f := clampF(feather, 0, 0.5)
+	var dist float64
+	switch kind {
+	case "linear":
+		dist = v - sz
+	case "mirror":
+		dist = math.Abs(v-0.5) - sz*0.5
+	case "circle":
+		dx, dy := u-0.5, v-0.5
+		dist = math.Hypot(dx, dy) - sz*0.5
+	case "rect":
+		dist = max(math.Abs(u-0.5), math.Abs(v-0.5)) - sz*0.5
+	default:
+		return 1
+	}
+	var a float64
+	if f <= 0.002 {
+		if dist <= 0 {
+			a = 1
+		}
+	} else {
+		a = clampF(0.5-dist/(2*f), 0, 1)
+	}
+	if invert {
+		a = 1 - a
+	}
+	return a
+}
+
+func maskAlphaFilter(kind string, size, feather float64, invert bool) string {
+	if kind == "" {
+		return ""
+	}
+	sz := effectiveMaskSize(size)
+	f := clampF(feather, 0.004, 0.5)
+	var distExpr string
+	switch kind {
+	case "linear":
+		distExpr = fmt.Sprintf("(Y/H-%.4f)", sz)
+	case "mirror":
+		distExpr = fmt.Sprintf("(abs(Y/H-0.5)-%.4f)", sz*0.5)
+	case "circle":
+		distExpr = fmt.Sprintf("(hypot(X/W-0.5,Y/H-0.5)-%.4f)", sz*0.5)
+	case "rect":
+		distExpr = fmt.Sprintf("(max(abs(X/W-0.5),abs(Y/H-0.5))-%.4f)", sz*0.5)
+	default:
+		return ""
+	}
+	aExpr := fmt.Sprintf("clip(0.5-%s/%.4f,0,1)", distExpr, 2*f)
+	if invert {
+		aExpr = fmt.Sprintf("(1-%s)", aExpr)
+	}
+	return fmt.Sprintf("geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*(%s)'", aExpr)
+}
+
 // compositeClipRGBA draws src onto dst with transform, opacity, fades and
 // entry transition. Identity full-opacity frames copy directly.
 func compositeClipRGBA(dst, src *image.RGBA, scale, posX, posY, rotDeg float64, flipH, flipV bool, alpha float64, trans string, transProgress float64) {
+	compositeClipRGBAStyled(dst, src, scale, posX, posY, rotDeg, flipH, flipV, alpha, trans, transProgress, "", "", 0.5, 0, false)
+}
+
+func compositeClipRGBAStyled(dst, src *image.RGBA, scale, posX, posY, rotDeg float64, flipH, flipV bool, alpha float64, trans string, transProgress float64, blendMode, maskKind string, maskSize, maskFeather float64, maskInvert bool) {
 	alpha = clampF(alpha, 0, 1)
 	if alpha <= 0.001 {
 		return
@@ -554,6 +913,12 @@ func compositeClipRGBA(dst, src *image.RGBA, scale, posX, posY, rotDeg float64, 
 		}
 		darkenRGBA(dst, 0)
 		alpha *= (p - 0.5) * 2
+	case "flash":
+		if p < 0.5 {
+			lightenRGBA(dst, p*2)
+			return
+		}
+		alpha *= (p - 0.5) * 2
 	case "slide-left":
 		posX += 1 - p
 	case "slide-right":
@@ -561,10 +926,23 @@ func compositeClipRGBA(dst, src *image.RGBA, scale, posX, posY, rotDeg float64, 
 	case "zoom-in":
 		scale *= 0.65 + 0.35*p
 		alpha *= p
+	case "zoom-out":
+		scale *= 1.35 - 0.35*p
+		alpha *= p
+	case "blur":
+		if p < 0.99 {
+			alpha *= p
+		}
+	case "glitch":
+		if p < 0.99 {
+			posX += math.Sin(p*38) * (1 - p) * 0.08
+			alpha *= 0.4 + 0.6*p
+		}
 	}
 	w, h := dst.Rect.Dx(), dst.Rect.Dy()
 	identity := math.Abs(scale-1) < 1e-4 && math.Abs(posX) < 1e-4 && math.Abs(posY) < 1e-4 &&
-		math.Abs(rotDeg) < 1e-4 && !flipH && !flipV && !strings.HasPrefix(trans, "wipe-")
+		math.Abs(rotDeg) < 1e-4 && !flipH && !flipV && !strings.HasPrefix(trans, "wipe-") &&
+		blendMode == "" && maskKind == ""
 	if identity {
 		if alpha >= 0.999 {
 			copy(dst.Pix, src.Pix)
@@ -586,8 +964,6 @@ func compositeClipRGBA(dst, src *image.RGBA, scale, posX, posY, rotDeg float64, 
 	invScale := 1.0 / max(0.05, scale)
 	rad := -rotDeg * math.Pi / 180
 	cosR, sinR := math.Cos(rad), math.Sin(rad)
-	a := uint32(math.Round(alpha * 256))
-	ia := 256 - a
 	dp, sp := dst.Pix, src.Pix
 	dStride, sStride := dst.Stride, src.Stride
 	wipeX := int(math.Round(p * float64(w)))
@@ -603,6 +979,7 @@ func compositeClipRGBA(dst, src *image.RGBA, scale, posX, posY, rotDeg float64, 
 				continue
 			}
 		}
+		vNorm := float64(y) / float64(max(1, h-1))
 		dy := float64(y) - cy - ty
 		dRow := y * dStride
 		for x := range w {
@@ -613,6 +990,14 @@ func compositeClipRGBA(dst, src *image.RGBA, scale, posX, posY, rotDeg float64, 
 				}
 			case "wipe-left":
 				if x < w-wipeX {
+					continue
+				}
+			}
+			pixAlpha := alpha
+			if maskKind != "" {
+				uNorm := float64(x) / float64(max(1, w-1))
+				pixAlpha *= maskAlphaAt(maskKind, maskSize, maskFeather, maskInvert, uNorm, vNorm)
+				if pixAlpha <= 0.001 {
 					continue
 				}
 			}
@@ -632,15 +1017,34 @@ func compositeClipRGBA(dst, src *image.RGBA, scale, posX, posY, rotDeg float64, 
 			}
 			di := dRow + x*4
 			si := sy*sStride + sx*4
+			sr, sg, sb := sp[si], sp[si+1], sp[si+2]
+			if blendMode != "" {
+				sr = blendChannel(blendMode, dp[di], sr)
+				sg = blendChannel(blendMode, dp[di+1], sg)
+				sb = blendChannel(blendMode, dp[di+2], sb)
+			}
+			a := uint32(math.Round(pixAlpha * 256))
+			ia := 256 - a
 			if a >= 256 {
-				dp[di], dp[di+1], dp[di+2], dp[di+3] = sp[si], sp[si+1], sp[si+2], 255
+				dp[di], dp[di+1], dp[di+2], dp[di+3] = sr, sg, sb, 255
 			} else {
-				dp[di] = uint8((uint32(dp[di])*ia + uint32(sp[si])*a) >> 8)
-				dp[di+1] = uint8((uint32(dp[di+1])*ia + uint32(sp[si+1])*a) >> 8)
-				dp[di+2] = uint8((uint32(dp[di+2])*ia + uint32(sp[si+2])*a) >> 8)
+				dp[di] = uint8((uint32(dp[di])*ia + uint32(sr)*a) >> 8)
+				dp[di+1] = uint8((uint32(dp[di+1])*ia + uint32(sg)*a) >> 8)
+				dp[di+2] = uint8((uint32(dp[di+2])*ia + uint32(sb)*a) >> 8)
 				dp[di+3] = 255
 			}
 		}
+	}
+}
+
+func lightenRGBA(img *image.RGBA, factor float64) {
+	f := clampF(factor, 0, 1)
+	p := img.Pix
+	for i := 0; i+3 < len(p); i += 4 {
+		p[i] = uint8(float64(p[i]) + (255-float64(p[i]))*f)
+		p[i+1] = uint8(float64(p[i+1]) + (255-float64(p[i+1]))*f)
+		p[i+2] = uint8(float64(p[i+2]) + (255-float64(p[i+2]))*f)
+		p[i+3] = 255
 	}
 }
 
@@ -685,6 +1089,7 @@ func clipEqual(a, b sequenceClip) bool {
 		a.In == b.In &&
 		floatPtrEqual(a.Gain, b.Gain, 1) &&
 		a.Muted == b.Muted &&
+		a.Disabled == b.Disabled &&
 		math.Abs(effectiveSpeed(a.Speed)-effectiveSpeed(b.Speed)) < 1e-6 &&
 		a.SpeedCurve == b.SpeedCurve &&
 		a.Reverse == b.Reverse &&
@@ -706,6 +1111,11 @@ func clipEqual(a, b sequenceClip) bool {
 		math.Abs(a.EffectAmt-b.EffectAmt) < 1e-6 &&
 		a.Transition == b.Transition &&
 		a.TransDur == b.TransDur &&
+		a.BlendMode == b.BlendMode &&
+		a.MaskKind == b.MaskKind &&
+		math.Abs(a.MaskSize-b.MaskSize) < 1e-6 &&
+		math.Abs(a.MaskFeather-b.MaskFeather) < 1e-6 &&
+		a.MaskInvert == b.MaskInvert &&
 		a.EQ == b.EQ &&
 		a.Duck == b.Duck &&
 		slices.Equal(a.Keyframes, b.Keyframes)

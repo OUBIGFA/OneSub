@@ -29,8 +29,9 @@ type sequenceClip struct {
 	In         int64              `json:"in_ms,omitempty"`
 	Gain       *float64           `json:"gain,omitempty" jsonschema:"audio only, linear gain 0..16"`
 	Muted      bool               `json:"muted,omitempty" jsonschema:"audio only, mute clip"`
-	Speed      float64            `json:"speed,omitempty" jsonschema:"playback speed 0.25..4, default 1"`
-	SpeedCurve string             `json:"speed_curve,omitempty" jsonschema:"video speed curve: ease-in, ease-out, hero or montage"`
+	Disabled   bool               `json:"disabled,omitempty" jsonschema:"skip clip in preview and export without deleting"`
+	Speed      float64            `json:"speed,omitempty" jsonschema:"playback speed 0.1..100, default 1"`
+	SpeedCurve string             `json:"speed_curve,omitempty" jsonschema:"video speed curve"`
 	Reverse    bool               `json:"reverse,omitempty" jsonschema:"reverse playback"`
 	Freeze     bool               `json:"freeze,omitempty" jsonschema:"video only, hold single frame at in_ms"`
 	FadeIn     int64              `json:"fade_in_ms,omitempty" jsonschema:"fade in duration in ms"`
@@ -50,6 +51,11 @@ type sequenceClip struct {
 	EffectAmt  float64            `json:"effect_amount,omitempty" jsonschema:"video only, effect intensity 0..1"`
 	Transition string             `json:"transition,omitempty" jsonschema:"video only, entry transition"`
 	TransDur   int64              `json:"transition_ms,omitempty" jsonschema:"video only, transition duration in ms"`
+	BlendMode  string             `json:"blend_mode,omitempty" jsonschema:"video only, blend mode"`
+	MaskKind   string             `json:"mask_kind,omitempty" jsonschema:"video only, mask shape"`
+	MaskSize   float64            `json:"mask_size,omitempty" jsonschema:"video only, mask size 0.05..1"`
+	MaskFeather float64           `json:"mask_feather,omitempty" jsonschema:"video only, mask feather 0..0.5"`
+	MaskInvert bool               `json:"mask_invert,omitempty" jsonschema:"video only, invert mask"`
 	EQ         string             `json:"eq,omitempty" jsonschema:"audio only, voice, podcast, music or bass"`
 	Duck       bool               `json:"duck,omitempty" jsonschema:"audio only, duck background audio during A1 speech"`
 	Keyframes  []sequenceKeyframe `json:"keyframes,omitempty" jsonschema:"animated parameter keyframes"`
@@ -59,14 +65,15 @@ func validateSequence(clips []sequenceClip, ports string) error {
 	if len(clips) == 0 || len(clips) > 4096 {
 		return errors.New("sequence needs 1..4096 clips")
 	}
-	var ends [4]int64
+	ends := map[int]int64{}
 	sorted := slices.Clone(clips)
 	const maxMS = 1 << 40
 	for i, c := range clips {
-		if c.Source < 0 || c.Source >= len(ports) || c.Track < 0 || c.Track >= len(ends) || c.Track < 2 && ports[c.Source] == 'A' ||
+		isV, isA := isVideoTrackID(c.Track), isAudioTrackID(c.Track)
+		if c.Source < 0 || c.Source >= len(ports) || (!isV && !isA) || isV && ports[c.Source] == 'A' ||
 			c.Start < 0 || c.In < 0 || c.Length <= 0 || max(c.Start, c.In, c.Length) > maxMS ||
-			c.Gain != nil && (c.Track < 2 || *c.Gain < 0 || *c.Gain > 16) ||
-			c.Speed != 0 && (c.Speed < 0.25 || c.Speed > 4) ||
+			c.Gain != nil && (!isA || *c.Gain < 0 || *c.Gain > 16) ||
+			c.Speed != 0 && (c.Speed < 0.1 || c.Speed > 100) ||
 			c.SpeedCurve != "" && !slices.Contains(speedCurves, c.SpeedCurve) ||
 			c.FadeIn < 0 || c.FadeOut < 0 || c.FadeIn > maxMS || c.FadeOut > maxMS ||
 			c.FadeCurve != "" && !slices.Contains(fadeCurves, c.FadeCurve) ||
@@ -77,6 +84,8 @@ func validateSequence(clips []sequenceClip, ports string) error {
 			c.Look != "" && lookIndex(c.Look) < 0 ||
 			c.Effect != "" && !slices.Contains(clipEffects, c.Effect) ||
 			c.Transition != "" && !slices.Contains(clipTransitions, c.Transition) ||
+			c.BlendMode != "" && !slices.Contains(blendModes, c.BlendMode) ||
+			c.MaskKind != "" && !slices.Contains(maskKinds, c.MaskKind) ||
 			c.EQ != "" && !slices.Contains(eqPresets, c.EQ) {
 			return fmt.Errorf("invalid sequence clip %d", i+1)
 		}
@@ -87,13 +96,17 @@ func validateSequence(clips []sequenceClip, ports string) error {
 		}
 	}
 	slices.SortFunc(sorted, func(a, b sequenceClip) int { return int(a.Start - b.Start) })
+	hasVideo := false
 	for _, c := range sorted {
 		if ends[c.Track] > c.Start {
 			return fmt.Errorf("overlap on track %d", c.Track)
 		}
 		ends[c.Track] = c.Start + c.Length
+		if isVideoTrackID(c.Track) {
+			hasVideo = true
+		}
 	}
-	if ends[0]+ends[1] == 0 {
+	if !hasVideo {
 		return errors.New("sequence requires a video clip")
 	}
 	return nil
@@ -144,6 +157,9 @@ func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []strin
 		args = append(args, "-i", path)
 	}
 	for i, c := range clips {
+		if c.Disabled {
+			continue
+		}
 		info := infos[c.Source]
 		span := sourceSpanMs(c.Length, c.Speed, c.Freeze)
 		if c.Freeze {
@@ -154,7 +170,7 @@ func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []strin
 			return nil, 0, fmt.Errorf("clip %d exceeds source duration", i+1)
 		}
 		duration = max(duration, c.Start+c.Length)
-		if c.Track < 2 {
+		if isVideoTrackID(c.Track) {
 			if !info.HasVideo() {
 				return nil, 0, fmt.Errorf("clip %d has no video", i+1)
 			}
@@ -179,12 +195,15 @@ func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []strin
 	var f, mix strings.Builder
 	fmt.Fprintf(&f, "color=black:s=%dx%d:r=%d:d=%s[base];\n", width, height, fps, seconds(duration))
 	video := "base"
-	for _, track := range []int{1, 0} {
-		if trackHidden(n.Tracks, track+laneMedia) {
+	vCount, aCount := sequenceTrackCounts(&n)
+	for order := 1; order <= vCount; order++ {
+		track := videoTrackID(order)
+		lane := trackIDToLane(track, vCount, aCount)
+		if trackHidden(n.Tracks, lane) {
 			continue
 		}
 		for i, c := range clips {
-			if c.Track != track {
+			if c.Disabled || c.Track != track {
 				continue
 			}
 			info := infos[c.Source]
@@ -226,9 +245,12 @@ func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []strin
 			scale := evalKeyframes(c.Keyframes, "scale", effectiveScale(c.Scale), c.Length/2)
 			rot := evalKeyframes(c.Keyframes, "rotation", c.Rotation, c.Length/2)
 			op := evalKeyframes(c.Keyframes, "opacity", effectiveOpacity(c.Opacity), c.Length/2)
-			needAlpha := op < 0.999 || c.FadeIn > 0 || c.FadeOut > 0 || c.Transition != "" || math.Abs(rot) >= 1e-4 || hasKeyframeParam(c.Keyframes, "rotation")
+			needAlpha := op < 0.999 || c.FadeIn > 0 || c.FadeOut > 0 || c.Transition != "" || c.MaskKind != "" || math.Abs(rot) >= 1e-4 || hasKeyframeParam(c.Keyframes, "rotation")
 			if needAlpha {
 				chain = append(chain, "format=rgba")
+			}
+			if mf := maskAlphaFilter(c.MaskKind, c.MaskSize, c.MaskFeather, c.MaskInvert); mf != "" {
+				chain = append(chain, mf)
 			}
 			if math.Abs(scale-1) >= 1e-4 {
 				sw := max(2, int(math.Round(float64(width)*scale))/2*2)
@@ -254,10 +276,12 @@ func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []strin
 			transMs := effectiveTransDur(c.TransDur, c.Length)
 			transSec := float64(transMs) / 1000
 			switch c.Transition {
-			case "dissolve", "zoom-in":
+			case "dissolve", "zoom-in", "zoom-out", "blur", "glitch":
 				chain = append(chain, fmt.Sprintf("fade=t=in:st=0:d=%s:alpha=1", seconds(transMs)))
 			case "dip":
 				chain = append(chain, fmt.Sprintf("fade=t=in:st=0:d=%s:color=black", seconds(transMs)))
+			case "flash":
+				chain = append(chain, fmt.Sprintf("fade=t=in:st=0:d=%s:color=white", seconds(transMs)))
 			}
 			chain = append(chain, fmt.Sprintf("setpts=PTS-STARTPTS+%s/TB", seconds(c.Start)))
 			fmt.Fprintf(&f, "[%d:V:0]%s[shot%d];\n", c.Source, strings.Join(chain, ","), i)
@@ -292,14 +316,19 @@ func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []strin
 	}
 	fmt.Fprintf(&f, "anullsrc=r=48000:cl=stereo:d=%s[bed];\n", seconds(duration))
 	var a1Spans [][2]int64
+	a1Lane := trackIDToLane(2, vCount, aCount)
 	for _, c := range clips {
-		if c.Track == 2 && !c.Muted && !trackMuted(n.Tracks, laneMedia+2) {
+		if !c.Disabled && c.Track == 2 && !c.Muted && !audioTrackEffectiveMuted(n.Tracks, a1Lane, vCount, aCount) {
 			a1Spans = append(a1Spans, [2]int64{c.Start, c.Start + c.Length})
 		}
 	}
 	count := 1
 	for i, c := range clips {
-		if c.Track < 2 || c.Muted || trackMuted(n.Tracks, c.Track+laneMedia) {
+		if c.Disabled || !isAudioTrackID(c.Track) || c.Muted {
+			continue
+		}
+		lane := trackIDToLane(c.Track, vCount, aCount)
+		if audioTrackEffectiveMuted(n.Tracks, lane, vCount, aCount) {
 			continue
 		}
 		info := infos[c.Source]

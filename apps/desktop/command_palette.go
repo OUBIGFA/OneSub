@@ -407,7 +407,8 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		p := &a.production
 		chosenIdx, hasChosen := p.edit.Chosen()
 		hasChosen = hasChosen && chosenIdx < len(p.clips) && !isCaption(p.clips[chosenIdx]) && !p.isLaneLocked(p.clips[chosenIdx].Track)
-		hasVideoChosen := hasChosen && p.clips[chosenIdx].Input >= 0 && p.clips[chosenIdx].Track < laneMedia+2
+		vCount, _ := p.trackCounts()
+		hasVideoChosen := hasChosen && p.clips[chosenIdx].Input >= 0 && isVideoLane(p.clips[chosenIdx].Track, vCount)
 		n := p.node(p.sequence)
 		hasRange := n != nil && n.RangeOut > n.RangeIn
 		editCmds := []paletteCommand{

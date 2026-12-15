@@ -86,46 +86,45 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 	disabled := !a.playbackAvailable()
 	look := studioColors(c)
 	t := c.Theme()
-	ui.Column(c).Padding(em(c, 10), em(c, 16), em(c, 12), em(c, 16)).Gap(em(c, 8)).Shrink(0).Background(look.panel).Label(locales.A11yPlayerControls()).Children(func() {
-		ui.Row(c).Gap(em(c, 10)).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).Padding(em(c, 8), em(c, 14), em(c, 10), em(c, 14)).Gap(em(c, 6)).Shrink(0).Background(look.panel).Label(locales.A11yPlayerControls()).Children(func() {
+		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			posColor := t.TextMuted
 			if a.playbackAvailable() {
 				posColor = t.Text
 			}
-			ui.Text(c, stamp(a.position)).Font(monoFont).FontSize(em(c, 17)).FontFeatures("tnum").FontWeight(700).TextColor(posColor).NoWrap().Shrink(0)
+			editableTimecode(c, "wb-pos", a.position, a.duration, em(c, 15), 600, posColor, disabled, a.seekPlayback)
 			value := a.position
 			lobeSlider(c, &value, 0, math.Max(a.duration, .001)).Grow(1).MinWidth(0).Label(locales.PlayerPosition()).Disabled(disabled).OnChange(func() { a.seekPlayback(value) })
-			ui.Text(c, stamp(a.duration)).Font(monoFont).FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.85)).NoWrap().Shrink(0)
+			ui.Text(c, stamp(a.duration)).Font(monoFont).FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.75)).NoWrap().Shrink(0)
 		})
 		compact := width < em(c, 640)
-		commands := ui.Grid(c).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Gap(em(c, 8)).AlignItems(ui.Center)
+		commands := ui.Grid(c).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Gap(em(c, 6)).AlignItems(ui.Center)
 		if compact {
 			commands.ColumnTracks(ui.FitContent(), ui.Fr(1))
 		}
 		commands.Children(func() {
 			transport := ui.Toolbar(c, func() {
-				toolIcon(c, locales.PlayerStart(), "skip-back").Disabled(disabled).OnClick(a.seekStart)
-				toolIcon(c, locales.PlayerBack(), "rewind").Tooltip(tooltipWithShortcut(locales.PlayerBack(), "Alt+←")).Disabled(disabled).OnClick(func() { a.seekBy(-15) })
-				toolIcon(c, locales.PlayerPreviousCue(), "chevron-left").Tooltip(tooltipWithShortcut(locales.PlayerPreviousCue(), "Alt+↑")).Disabled(a.adjacentPlayerCue(-1) < 0).OnClick(func() { a.stepPlayerCue(-1) })
+				toolIcon(c, locales.PlayerStart(), "skip-back").Size(em(c, 26), em(c, 26)).Disabled(disabled).OnClick(a.seekStart)
+				toolIcon(c, locales.PlayerBack(), "rewind").Size(em(c, 26), em(c, 26)).Tooltip(tooltipWithShortcut(locales.PlayerBack(), "Alt+←")).Disabled(disabled).OnClick(func() { a.seekBy(-15) })
+				toolIcon(c, locales.PlayerPreviousCue(), "chevron-left").Size(em(c, 26), em(c, 26)).Tooltip(tooltipWithShortcut(locales.PlayerPreviousCue(), "Alt+↑")).Disabled(a.adjacentPlayerCue(-1) < 0).OnClick(func() { a.stepPlayerCue(-1) })
 				label, name := locales.PlayerPlay(), "play"
 				if !a.paused {
 					label, name = locales.PlayerPause(), "pause"
 				}
-				playBtn := toolIcon(c, label, name).Size(em(c, 40), em(c, 40)).Radius(em(c, 20)).Tooltip(locales.PlayerSpaceShortcut()).Disabled(disabled).OnClick(a.togglePlayback)
+				playBtn := toolIcon(c, label, name).Size(em(c, 30), em(c, 30)).Radius(em(c, 6)).Tooltip(locales.PlayerSpaceShortcut()).Disabled(disabled).OnClick(a.togglePlayback)
 				if !c.Preferences().HighContrast {
-					bg := t.SurfaceHover
 					ink := t.Text
 					if disabled {
-						bg = t.Surface
 						ink = t.TextMuted
-					} else if playBtn.Hovered() {
-						bg = t.SurfacePressed
 					}
-					playBtn.Background(bg).Border(0, ui.Transparent).TextColor(ink)
+					playBtn.Border(0, ui.Transparent).TextColor(ink)
+					if !playBtn.Hovered() && !playBtn.Pressed() {
+						playBtn.Background(ui.Transparent)
+					}
 				}
-				toolIcon(c, locales.PlayerNextCue(), "chevron-right").Tooltip(tooltipWithShortcut(locales.PlayerNextCue(), "Alt+↓")).Disabled(a.adjacentPlayerCue(1) < 0).OnClick(func() { a.stepPlayerCue(1) })
-				toolIcon(c, locales.PlayerForward(), "fast-forward").Tooltip(tooltipWithShortcut(locales.PlayerForward(), "Alt+→")).Disabled(disabled).OnClick(func() { a.seekBy(15) })
-				toolIcon(c, locales.PlayerEnd(), "skip-forward").Disabled(disabled || a.duration <= 0).OnClick(a.seekEnd)
+				toolIcon(c, locales.PlayerNextCue(), "chevron-right").Size(em(c, 26), em(c, 26)).Tooltip(tooltipWithShortcut(locales.PlayerNextCue(), "Alt+↓")).Disabled(a.adjacentPlayerCue(1) < 0).OnClick(func() { a.stepPlayerCue(1) })
+				toolIcon(c, locales.PlayerForward(), "fast-forward").Size(em(c, 26), em(c, 26)).Tooltip(tooltipWithShortcut(locales.PlayerForward(), "Alt+→")).Disabled(disabled).OnClick(func() { a.seekBy(15) })
+				toolIcon(c, locales.PlayerEnd(), "skip-forward").Size(em(c, 26), em(c, 26)).Disabled(disabled || a.duration <= 0).OnClick(a.seekEnd)
 			}).Gap(em(c, 2)).Padding(0).AlignItems(ui.Center).JustifySelf(ui.Center).ColumnStart(2).RowStart(1)
 			sideRow, audioColumn := 1, 3
 			if compact {
@@ -137,12 +136,12 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 				for i, rate := range playbackRates {
 					rates[i] = menuCommand{Label: rateLabel(rate), Checkable: true, Checked: rate == a.playbackRate(), Run: func() { a.setPlaybackRate(rate) }}
 				}
-				lobeMenuButton(c, rateLabel(a.playbackRate()), "", false, func() []menuCommand { return rates }).MinHeight(em(c, 32)).Padding(em(c, 4), em(c, 10)).Label(locales.PlayerSpeed()).Tooltip(locales.PlayerSpeed()).Disabled(disabled).FontFeatures("tnum")
-				loop := lobeToggle(c, &a.loop, "").Size(em(c, 32), em(c, 32)).Padding(0).Label(locales.PlayerLoop()).Tooltip(locales.PlayerLoop()).Disabled(disabled)
+				quietMenuButton(c, rateLabel(a.playbackRate()), "", false, func() []menuCommand { return rates }).MinHeight(em(c, 24)).Height(em(c, 24)).Padding(0, em(c, 7)).FontSize(em(c, captionSize)).Label(locales.PlayerSpeed()).Tooltip(locales.PlayerSpeed()).Disabled(disabled).FontFeatures("tnum")
+				loop := lobeToggle(c, &a.loop, "").Size(em(c, 26), em(c, 26)).Padding(0).Label(locales.PlayerLoop()).Tooltip(locales.PlayerLoop()).Disabled(disabled)
 				if a.loop {
-					loop.Background(studioColors(c).selected).TextColor(c.Theme().Accent).Border(1, c.Theme().Accent.Alpha(0.4))
+					loop.Background(studioColors(c).selected).TextColor(c.Theme().Accent).Border(0, ui.Transparent)
 				} else {
-					loop.Background(ui.Transparent).Border(1, ui.Transparent)
+					loop.Background(ui.Transparent).Border(0, ui.Transparent)
 					if loop.Hovered() && !disabled {
 						loop.Background(c.Theme().SurfaceHover)
 					}
@@ -156,16 +155,16 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 				if a.settings.Muted || a.settings.Volume == 0 {
 					muteLabel, muteIcon = locales.PlayerUnmute(), "volume-x"
 				}
-				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
-					ui.Toolbar(c, func() { toolIcon(c, muteLabel, muteIcon).Tooltip(tooltipWithShortcut(muteLabel, "Alt+M")).OnClick(func() { a.toggleMute(c.Now()) }) }).Padding(0)
+				ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Shrink(0).Children(func() {
+					ui.Toolbar(c, func() { toolIcon(c, muteLabel, muteIcon).Size(em(c, 26), em(c, 26)).Tooltip(tooltipWithShortcut(muteLabel, "Alt+M")).OnClick(func() { a.toggleMute(c.Now()) }) }).Padding(0)
 					volume := a.audibleVolume()
-					lobeSlider(c, &volume, 0, 100).Width(em(c, 88)).Label(locales.PlayerVolume()).Tooltip(locales.PlayerVolumeValue(int(math.Round(volume)))).OnChange(func() { a.setVolume(volume, false, c.Now()) })
+					lobeSlider(c, &volume, 0, 100).Width(em(c, 76)).Label(locales.PlayerVolume()).Tooltip(locales.PlayerVolumeValue(int(math.Round(volume)))).OnChange(func() { a.setVolume(volume, false, c.Now()) })
 				})
 				label, glyph := locales.PlayerFullscreen(), "maximize"
 				if a.playerFullscreen {
 					label, glyph = locales.PlayerExitFullscreen(), "minimize"
 				}
-				toolIcon(c, label, glyph).Tooltip(label + " · F11").Disabled(!a.playerFullscreen && disabled).OnClick(func() { a.setPlayerFullscreen(!a.playerFullscreen) })
+				toolIcon(c, label, glyph).Size(em(c, 26), em(c, 26)).Tooltip(label + " · F11").Disabled(!a.playerFullscreen && disabled).OnClick(func() { a.setPlayerFullscreen(!a.playerFullscreen) })
 			})
 		})
 	})
@@ -174,21 +173,21 @@ func (a *NativeApp) transportBar(c *ui.Context, width float32) {
 // Share the monitor's short controls on displays too narrow for the full
 // transport. Fullscreen still exposes all playback and volume controls.
 func (a *NativeApp) compactTransport(c *ui.Context, width float32) {
-	ui.Row(c).Height(em(c, 48)).Shrink(0).PaddingX(em(c, 12)).Gap(em(c, 8)).AlignItems(ui.Center).Label(locales.A11yPlayerControls()).Children(func() {
+	ui.Row(c).Height(em(c, 42)).Shrink(0).PaddingX(em(c, 10)).Gap(em(c, 6)).AlignItems(ui.Center).Label(locales.A11yPlayerControls()).Children(func() {
 		name, glyph := locales.PlayerPlay(), "play"
 		if !a.paused {
 			name, glyph = locales.PlayerPause(), "pause"
 		}
-		toolIcon(c, name, glyph).Disabled(!a.playbackAvailable()).OnClick(a.togglePlayback)
+		toolIcon(c, name, glyph).Size(em(c, 26), em(c, 26)).Disabled(!a.playbackAvailable()).OnClick(a.togglePlayback)
 		if width >= em(c, 260) {
-			muted(c, stamp(a.position)).FontFeatures("tnum")
+			editableTimecode(c, "wb-compact-pos", a.position, a.duration, em(c, captionSize), 500, c.Theme().TextMuted, !a.playbackAvailable(), a.seekPlayback)
 		}
 		at := a.position
 		lobeSlider(c, &at, 0, max(.001, a.duration)).Grow(1).MinWidth(0).Label(locales.PlayerPosition()).Disabled(!a.playbackAvailable()).OnChange(func() { a.seekPlayback(at) })
 		if width >= em(c, 460) {
 			muted(c, stamp(a.duration)).FontFeatures("tnum")
 		}
-		toolIcon(c, locales.PlayerFullscreen(), "maximize").Disabled(!a.playbackAvailable()).OnClick(func() { a.setPlayerFullscreen(true) })
+		toolIcon(c, locales.PlayerFullscreen(), "maximize").Size(em(c, 26), em(c, 26)).Disabled(!a.playbackAvailable()).OnClick(func() { a.setPlayerFullscreen(true) })
 	})
 }
 

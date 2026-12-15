@@ -12,6 +12,8 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
+	lobeField "github.com/lobehub/lobe-mygo/pkg/field"
+	lobeTheme "github.com/lobehub/lobe-mygo/pkg/theme"
 	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 	"github.com/xingkaixin/mygo-native-ui/ui/waveform"
 )
@@ -62,19 +64,24 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 	var clips []programClip
 	var w, h int
 	var tracks []sequenceTrackState
-	if n := p.node(p.sequence); n != nil {
+	n := p.node(p.sequence)
+	vCount, aCount := sequenceTrackCounts(n)
+	if n != nil {
 		tracks = n.Tracks
 	}
 	for _, c := range p.clips {
-		track := c.Track - laneMedia
+		if c.Disabled {
+			continue
+		}
+		track := laneToTrackID(c.Track, vCount, aCount)
 		m := p.source(c.Input)
-		if c.Input < 0 || m == nil || m.path == "" || m.length <= 0 || !m.canPlace(track) {
+		if c.Input < 0 || track < 0 || m == nil || m.path == "" || m.length <= 0 || !m.canPlace(track) {
 			continue
 		}
-		if track < 2 && trackHidden(tracks, c.Track) {
+		if isVideoTrackID(track) && trackHidden(tracks, c.Track) {
 			continue
 		}
-		muted := c.Muted || (track >= 2 && trackMuted(tracks, c.Track))
+		muted := c.Muted || (isAudioTrackID(track) && audioTrackEffectiveMuted(tracks, c.Track, vCount, aCount))
 		extra := clipExtra(&c)
 		var adj sequenceAdjust
 		if extra.Adjust != nil {
@@ -114,11 +121,16 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 			effectAmt:  extra.EffectAmt,
 			transition: c.Transition,
 			transDur:   time.Duration(effectiveTransDur(extra.TransDur, c.Length.Milliseconds())) * time.Millisecond,
+			blendMode:  extra.BlendMode,
+			maskKind:   extra.MaskKind,
+			maskSize:   extra.MaskSize,
+			maskFeather: extra.MaskFeather,
+			maskInvert: extra.MaskInvert,
 			eq:         extra.EQ,
 			duck:       extra.Duck,
 			keyframes:  slices.Clone(extra.Keyframes),
 		})
-		if track < 2 && (w == 0 || track == 1) {
+		if isVideoTrackID(track) && (w == 0 || track == 1) {
 			for _, s := range m.info.Streams {
 				if s.CodecType == "video" && s.Disposition.AttachedPic == 0 && s.Width > 0 && s.Height > 0 {
 					w, h = s.Width, s.Height
@@ -315,20 +327,26 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 			}
 		}, func() {
 			if program != nil && (split || mode == 0) {
-				// The choice names itself: "Auto" alone does not say what it sets.
-				if width >= em(c, 680) {
-					muted(c, locales.StudioPreviewQuality()).FontSize(em(c, captionSize)).SingleLine().Shrink(0).IgnoreInput(true)
+				// Compact GoCut-style mini pill selector that stays visually quiet beside the canvas.
+				opts := previewResolutions()
+				curLabel := opts[0].Label
+				for _, o := range opts {
+					if o.ID == a.settings.ProgramPreview {
+						curLabel = o.Label
+						break
+					}
 				}
-				selectW := em(c, 92)
-				if width < em(c, 480) {
-					selectW = em(c, 80)
-				}
-				idSelect(c, &a.settings.ProgramPreview, previewResolutions()).Width(selectW).Shrink(0).
+				lblW, _ := c.MeasureText(0, ui.Span{Text: curLabel, Size: em(c, 11.5)})
+				selectW := max(em(c, 64), float32(math.Ceil(float64(lblW)))+em(c, 42))
+				idSelectWithProps(c, &a.settings.ProgramPreview, opts, lobeField.SelectProps{
+					Size:    lobeTheme.Small,
+					Variant: lobeField.InputFilled,
+				}).Width(selectW).Height(em(c, 22)).Shrink(0).
 					Label(locales.StudioPreviewQuality()).Tooltip(locales.StudioPreviewQuality() + "\n" + locales.StudioPreviewHint()).OnChange(func() {
 					a.saveSettings()
 					a.syncProgram()
 				})
-				safe := toolIcon(c, locales.StudioSafeZones(), "ruler").Tooltip(locales.StudioSafeZonesHint()).OnClick(func() {
+				safe := toolIcon(c, locales.StudioSafeZones(), "ruler").Size(em(c, 24), em(c, 24)).Tooltip(locales.StudioSafeZonesHint()).OnClick(func() {
 					p.showSafeZones = !p.showSafeZones
 				})
 				if p.showSafeZones {
@@ -340,7 +358,7 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 				if p.splitMonitor {
 					label = locales.StudioSingleView()
 				}
-				b := toolIcon(c, label, "columns-2").OnClick(func() {
+				b := toolIcon(c, label, "columns-2").Size(em(c, 24), em(c, 24)).OnClick(func() {
 					p.splitMonitor = !p.splitMonitor
 					if p.splitMonitor {
 						a.openSourceMonitor()
@@ -621,7 +639,7 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 	look := studioColors(c)
 	t := c.Theme()
 	srcAsset := a.activeSourceAsset()
-	ui.Column(c).Shrink(0).Padding(em(c, 10), em(c, 16), em(c, 12), em(c, 16)).Gap(em(c, 8)).Background(look.panel).Label(locales.A11yPlayerControls()).Children(func() {
+	ui.Column(c).Shrink(0).Padding(em(c, 8), em(c, 14), em(c, 10), em(c, 14)).Gap(em(c, 6)).Background(look.panel).Label(locales.A11yPlayerControls()).Children(func() {
 		at := pos.Seconds()
 		scrubRow := ui.Box(c).FillWidth()
 		scrubRow.Children(func() {
@@ -641,24 +659,28 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 			})
 		}
 		ui.Grid(c).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-			clock := stamp(pos.Seconds())
+			seekKey := "mon-src-pos"
+			if isProgram {
+				seekKey = "mon-prog-pos"
+			}
+			onSeekSec := func(sec float64) { seek(time.Duration(math.Round(sec * float64(time.Second)))) }
 			if width >= em(c, 700) {
-				ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).MinWidth(0).JustifySelf(ui.Start).Children(func() {
-					ui.Text(c, clock).Font(monoFont).FontSize(em(c, 20)).FontFeatures("tnum").FontWeight(700).TextColor(t.Text).NoWrap()
+				ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).MinWidth(0).JustifySelf(ui.Start).Children(func() {
+					editableTimecode(c, seekKey, pos.Seconds(), length.Seconds(), em(c, 17), 700, t.Text, disabled, onSeekSec)
 					ui.Text(c, "/").Font(monoFont).FontSize(em(c, captionSize)).TextColor(t.TextMuted.Alpha(0.75)).NoWrap()
 					ui.Text(c, stamp(length.Seconds())).Font(monoFont).FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.85)).NoWrap()
 				})
 			} else {
-				ui.Text(c, clock).Font(monoFont).FontSize(em(c, 15)).FontFeatures("tnum").FontWeight(600).TextColor(t.Text).NoWrap().MinWidth(0).JustifySelf(ui.Start)
+				editableTimecode(c, seekKey, pos.Seconds(), length.Seconds(), em(c, 14), 600, t.Text, disabled, onSeekSec).JustifySelf(ui.Start)
 			}
 			ui.Toolbar(c, func() {
 				// A narrow viewer keeps the frame steps and play; the ends move
 				// with Home and End.
 				narrow := width < em(c, 420)
 				if !narrow {
-					toolIcon(c, locales.PlayerStart(), "skip-back").Tooltip(tooltipWithShortcut(locales.PlayerStart(), "Home")).Disabled(disabled).OnClick(func() { seek(0) })
+					toolIcon(c, locales.PlayerStart(), "skip-back").Size(em(c, 26), em(c, 26)).Tooltip(tooltipWithShortcut(locales.PlayerStart(), "Home")).Disabled(disabled).OnClick(func() { seek(0) })
 				}
-				toolIcon(c, locales.StudioPreviousFrame(), "chevron-left").Tooltip(tooltipWithShortcut(locales.StudioPreviousFrame(), "←")).Disabled(disabled).OnClick(func() {
+				toolIcon(c, locales.StudioPreviousFrame(), "chevron-left").Size(em(c, 26), em(c, 26)).Tooltip(tooltipWithShortcut(locales.StudioPreviousFrame(), "←")).Disabled(disabled).OnClick(func() {
 					if playing {
 						toggle()
 					}
@@ -668,26 +690,25 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 				if playing {
 					label, glyph = locales.PlayerPause(), "pause"
 				}
-				playBtn := toolIcon(c, label, glyph).Size(em(c, 40), em(c, 40)).Radius(em(c, 20)).Tooltip(tooltipWithShortcut(label, "Space")).Disabled(disabled).OnClick(toggle)
+				playBtn := toolIcon(c, label, glyph).Size(em(c, 30), em(c, 30)).Radius(em(c, 6)).Tooltip(tooltipWithShortcut(label, "Space")).Disabled(disabled).OnClick(toggle)
 				if !c.Preferences().HighContrast {
-					bg := t.SurfaceHover
 					ink := t.Text
 					if disabled {
-						bg = t.Surface
 						ink = t.TextMuted
-					} else if playBtn.Hovered() {
-						bg = t.SurfacePressed
 					}
-					playBtn.Background(bg).Border(0, ui.Transparent).TextColor(ink)
+					playBtn.Border(0, ui.Transparent).TextColor(ink)
+					if !playBtn.Hovered() && !playBtn.Pressed() {
+						playBtn.Background(ui.Transparent)
+					}
 				}
-				toolIcon(c, locales.StudioNextFrame(), "chevron-right").Tooltip(tooltipWithShortcut(locales.StudioNextFrame(), "→")).Disabled(disabled).OnClick(func() {
+				toolIcon(c, locales.StudioNextFrame(), "chevron-right").Size(em(c, 26), em(c, 26)).Tooltip(tooltipWithShortcut(locales.StudioNextFrame(), "→")).Disabled(disabled).OnClick(func() {
 					if playing {
 						toggle()
 					}
 					seek(min(length, fps.step(pos, 1)))
 				})
 				if !narrow {
-					toolIcon(c, locales.PlayerEnd(), "skip-forward").Tooltip(tooltipWithShortcut(locales.PlayerEnd(), "End")).Disabled(disabled).OnClick(func() { seek(length) })
+					toolIcon(c, locales.PlayerEnd(), "skip-forward").Size(em(c, 26), em(c, 26)).Tooltip(tooltipWithShortcut(locales.PlayerEnd(), "End")).Disabled(disabled).OnClick(func() { seek(length) })
 				}
 			}).Gap(em(c, 2)).Padding(0).AlignItems(ui.Center).JustifySelf(ui.Center)
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).JustifySelf(ui.End).Children(func() {
@@ -699,7 +720,7 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 					if n := p.node(p.sequence); n != nil && n.RangeOut > n.RangeIn {
 						loopLabel = locales.StudioLoopRange()
 					}
-					lb := toolIcon(c, loopLabel, "repeat").OnClick(func() {
+					lb := toolIcon(c, loopLabel, "repeat").Size(em(c, 26), em(c, 26)).OnClick(func() {
 						p.programLoop = !p.programLoop
 						if p.program != nil {
 							var ri, ro time.Duration
@@ -717,10 +738,10 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 				if a.settings.Muted || a.settings.Volume == 0 {
 					label, glyph = locales.PlayerUnmute(), "volume-x"
 				}
-				toolIcon(c, label, glyph).OnClick(func() { a.toggleMute(c.Now()) })
+				toolIcon(c, label, glyph).Size(em(c, 26), em(c, 26)).OnClick(func() { a.toggleMute(c.Now()) })
 				if width >= em(c, 480) {
 					volume := a.audibleVolume()
-					lobeSlider(c, &volume, 0, 100).Width(em(c, 80)).Label(locales.PlayerVolume()).Tooltip(locales.PlayerVolumeValue(int(math.Round(volume)))).OnChange(func() { a.setVolume(volume, false, c.Now()) })
+					lobeSlider(c, &volume, 0, 100).Width(em(c, 72)).Label(locales.PlayerVolume()).Tooltip(locales.PlayerVolumeValue(int(math.Round(volume)))).OnChange(func() { a.setVolume(volume, false, c.Now()) })
 				}
 			})
 		})

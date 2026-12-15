@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
@@ -34,6 +36,143 @@ func parseTimecode(text string) (float64, bool) {
 	return float64(hours*3600000+remainder) / 1000, true
 }
 
+// parseSeekInput parses user-typed playback jump inputs:
+// HH:MM:SS(.mmm), MM:SS(.mmm), or plain seconds (e.g. "90", "12.5").
+func parseSeekInput(raw string, duration float64) (float64, bool) {
+	s := strings.TrimSpace(strings.ReplaceAll(raw, ",", "."))
+	if s == "" {
+		return 0, false
+	}
+	var total float64
+	if strings.Contains(s, ":") {
+		parts := strings.Split(s, ":")
+		if len(parts) < 2 || len(parts) > 3 {
+			return 0, false
+		}
+		var h, m float64
+		var sec float64
+		var err error
+		if len(parts) == 3 {
+			h, err = strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
+			if err != nil || h < 0 {
+				return 0, false
+			}
+			m, err = strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+			if err != nil || m < 0 {
+				return 0, false
+			}
+			sec, err = strconv.ParseFloat(strings.TrimSpace(parts[2]), 64)
+			if err != nil || sec < 0 {
+				return 0, false
+			}
+		} else {
+			m, err = strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
+			if err != nil || m < 0 {
+				return 0, false
+			}
+			sec, err = strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+			if err != nil || sec < 0 {
+				return 0, false
+			}
+		}
+		total = h*3600 + m*60 + sec
+	} else {
+		v, err := strconv.ParseFloat(s, 64)
+		if err != nil || v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+			return 0, false
+		}
+		total = v
+	}
+	if math.IsNaN(total) || math.IsInf(total, 0) || total < 0 {
+		return 0, false
+	}
+	if duration > 0 && total > duration {
+		total = duration
+	}
+	return total, true
+}
+
+type inlineSeekState struct {
+	editing  bool
+	draft    string
+	justOpen bool
+	wasFocus bool
+}
+
+// editableTimecode renders a tabular monospace playback clock that enters an
+// inline numeric input on double-click so users can type a timestamp or seconds
+// and press Enter to seek directly without moving layout.
+func editableTimecode(c *ui.Context, key string, seconds, duration float64, fontSize float32, weight int, color ui.Color, disabled bool, onSeek func(float64)) ui.Element {
+	t := c.Theme()
+	look := studioColors(c)
+	display := stamp(seconds)
+	measuredW, _ := c.MeasureText(0, ui.Span{Text: display, Font: monoFont, Size: fontSize, Weight: weight, Features: "tnum"})
+	boxW := float32(math.Ceil(float64(measuredW))) + em(c, 10)
+	boxH := max(em(c, 22), fontSize+em(c, 6))
+	host := ui.Box(c.Key(key)).MinWidth(boxW).Height(boxH).AlignItems(ui.Center).Justify(ui.Start).Shrink(0)
+	st := ui.Local(host, "inline-seek", func() inlineSeekState { return inlineSeekState{} })
+	if disabled {
+		st.editing = false
+	}
+	host.Children(func() {
+		if st.editing {
+			in := ui.TextInputBase(c, &st.draft).Width(boxW).Height(boxH).Padding(em(c, 2), em(c, 4)).
+				Radius(em(c, 5)).Background(look.well).Border(1, t.Accent).FocusRing(false).
+				Font(monoFont).FontSize(fontSize).FontWeight(weight).FontFeatures("tnum").TextColor(t.Text).
+				NoWrap().Label(locales.PlayerTimeSeekHint())
+			if st.justOpen {
+				in.Focus()
+				st.justOpen = false
+			}
+			cancel := false
+			in.OnTextKey(func(k ui.TextKey) bool {
+				if k.Key == ui.KeyEscape {
+					cancel = true
+					return true
+				}
+				return false
+			})
+			commit := func() {
+				if target, ok := parseSeekInput(st.draft, duration); ok && onSeek != nil {
+					onSeek(target)
+				}
+				st.editing = false
+				st.wasFocus = false
+			}
+			switch {
+			case cancel:
+				st.editing = false
+				st.wasFocus = false
+			case in.Submitted():
+				commit()
+			case st.wasFocus && !in.Focused():
+				commit()
+			}
+			if st.editing && in.Focused() {
+				st.wasFocus = true
+			}
+			return
+		}
+		btn := ui.Box(c).FillWidth().FillHeight().PaddingX(em(c, 4)).Radius(em(c, 5)).AlignItems(ui.Center).Justify(ui.Start).
+			Role(ui.RoleButton).Label(fmt.Sprintf("%s · %s", display, locales.PlayerTimeSeekHint()))
+		if !disabled {
+			btn.Cursor(ui.CursorText).Tooltip(locales.PlayerTimeSeekHint())
+			if btn.Hovered() {
+				btn.Background(t.SurfaceHover.Alpha(0.65))
+			}
+			if btn.DoubleClicked() {
+				st.editing = true
+				st.draft = display
+				st.justOpen = true
+				st.wasFocus = false
+			}
+		}
+		btn.Children(func() {
+			ui.Text(c, display).Font(monoFont).FontSize(fontSize).FontFeatures("tnum").FontWeight(weight).TextColor(color).NoWrap()
+		})
+	})
+	return host
+}
 type timecodeHold struct {
 	down, cancelled, stepped bool
 	started, next            time.Time

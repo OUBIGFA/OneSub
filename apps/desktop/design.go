@@ -19,23 +19,23 @@ import (
 // Shared native typography: controls stay compact; subtitle content and the
 // editor carry the larger reading sizes, as the work rather than the chrome.
 const (
-	bodySize         = 14 // compact studio chrome body text
-	captionSize      = 12 // metadata, units, status bar, hints
-	groupHeadingSize = 13 // inspector parameter group headings (level 3)
-	headingSize      = 14 // panel titles and dialog section headings (level 2)
-	titleSize        = 18 // dialog titles (level 1)
-	headerSize       = 42 // common panel navigation/title row
+	bodySize         = 13   // GoCut-grade compact studio chrome body text
+	captionSize      = 11.5 // metadata, units, status bar, hints
+	groupHeadingSize = 12   // inspector parameter group headings (level 3)
+	headingSize      = 13   // panel titles and dialog section headings (level 2)
+	titleSize        = 16   // dialog titles (level 1)
+	headerSize       = 40   // common panel navigation/title row (matches MyGo split fold clamp)
 	workbenchInset   = 0  // panels sit flush against the dark gutters between them
 	panelGap         = 3  // dark gutter between workspace panels, as GoCut's
-	panelPad         = 16 // balanced breathing room around inspector content
-	iconSize         = 15 // refined linear icon beside 13–14 studio text
-	subtitleSize     = 16.5
-	editSize         = 18.5
-	controlGap       = 8
-	fieldGap         = 14
-	sectionGap       = 20
-	groupGap         = 28 // between unrelated groups: over twice the 12 inside one
-	formInset        = 20
+	panelPad         = 12 // refined breathing room around inspector content
+	iconSize         = 14 // refined linear icon beside 12–13 studio text
+	subtitleSize     = 16
+	editSize         = 18
+	controlGap       = 6
+	fieldGap         = 10
+	sectionGap       = 16
+	groupGap         = 24 // between unrelated groups: over twice the 10 inside one
+	formInset        = 16
 )
 
 // studio holds the colors the theme has no field for.
@@ -108,26 +108,26 @@ func commandButton(c *ui.Context, label, name string, variant lobeAction.ButtonV
 // primaryPillButton renders the top bar's single high-contrast pill action
 // button, matching the studio benchmark's clean pill silhouette.
 func primaryPillButton(c *ui.Context, label, name string) ui.Element {
-	return primaryIconButton(c, label, name).MinHeight(em(c, 32)).Height(em(c, 32)).Padding(0, em(c, 14)).Radius(em(c, 16))
+	return primaryIconButton(c, label, name).MinHeight(em(c, 28)).Height(em(c, 28)).Padding(0, em(c, 12)).Radius(em(c, 14))
 }
 
 // toolIcon is an icon-only native button, square and with the icon in its
 // middle; the tooltip and the accessible name carry the action.
 func toolIcon(c *ui.Context, label, name string) ui.Element {
-	return lobeAction.ActionIcon(c, icons[name], lobeAction.ActionIconProps{Size: lobeTheme.Middle, IconLabel: locales.A11yIconOf(label)}).Label(label).Tooltip(label).Size(em(c, 32), em(c, 32))
+	return lobeAction.ActionIcon(c, icons[name], lobeAction.ActionIconProps{Size: lobeTheme.Middle, IconLabel: locales.A11yIconOf(label)}).Label(label).Tooltip(label).Size(em(c, 26), em(c, 26))
 }
 
 // toolGroup is GoCut's recessed group of icon tools: one quiet well with a
 // hairline edge, its tools flush inside it.
 func toolGroup(c *ui.Context, tools func()) ui.Element {
 	look := studioColors(c)
-	return ui.Row(c).Gap(em(c, 2)).Padding(em(c, 2)).Radius(em(c, 8)).Background(look.stage).Border(1, look.hairline).AlignItems(ui.Center).Shrink(0).Children(tools)
+	return ui.Row(c).Gap(em(c, 2)).Padding(em(c, 2)).Radius(em(c, 6)).Background(look.stage).Border(1, look.hairline).AlignItems(ui.Center).Shrink(0).Children(tools)
 }
 
 // toolCommand is a labeled quiet toolbar command: icon and short label in
 // the muted ink, the shortcut in its tooltip.
 func toolCommand(c *ui.Context, label, glyph, shortcut string, disabled bool) ui.Element {
-	b := quietIconButton(c, label, glyph).MinHeight(em(c, 30)).Height(em(c, 30)).Padding(0, em(c, 10)).Shrink(0).
+	b := quietIconButton(c, label, glyph).MinHeight(em(c, 24)).Height(em(c, 24)).Padding(0, em(c, 8)).FontSize(em(c, 12)).Shrink(0).
 		Tooltip(tooltipWithShortcut(label, shortcut)).Disabled(disabled)
 	if !b.Hovered() && !disabled {
 		b.TextColor(c.Theme().Text.Mix(c.Theme().TextMuted, 0.35))
@@ -243,7 +243,7 @@ func lobeCheckbox(c *ui.Context, checked *bool, label string) ui.Element {
 // LabelledBy preserves label clicks, keyboard focus and the accessible name.
 func preferenceSwitch(c *ui.Context, checked *bool, label string) ui.Element {
 	var control ui.Element
-	ui.Row(c).MinHeight(em(c, 36)).Gap(em(c, fieldGap)).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).MinHeight(em(c, 30)).Gap(em(c, fieldGap)).AlignItems(ui.Center).Children(func() {
 		caption := ui.Text(c, label).Grow(1).MinWidth(0)
 		control = ui.Switch(c, checked).LabelledBy(caption).Shrink(0)
 	})
@@ -254,7 +254,7 @@ func preferenceSwitch(c *ui.Context, checked *bool, label string) ui.Element {
 // among other controls in a row rather than on a settings row of its own.
 func inlineSwitch(c *ui.Context, checked *bool, label string) ui.Element {
 	var control ui.Element
-	ui.Row(c).MinHeight(em(c, 32)).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
+	ui.Row(c).MinHeight(em(c, 26)).Gap(em(c, 6)).AlignItems(ui.Center).Shrink(0).Children(func() {
 		control = ui.Switch(c, checked)
 		caption := ui.Text(c, label).SingleLine()
 		control.LabelledBy(caption)
@@ -418,7 +418,7 @@ func lobeProgress(c *ui.Context, fraction float64) ui.Element {
 }
 
 func lobeBadge(c *ui.Context, text string) ui.Element {
-	return lobeDisplay.Tag(c, text, lobeDisplay.TagProps{}).Height(em(c, 24)).Padding(em(c, 4), em(c, 8)).FontSize(em(c, captionSize)).AlignItems(ui.Center)
+	return lobeDisplay.Tag(c, text, lobeDisplay.TagProps{}).Height(em(c, 20)).Padding(em(c, 2), em(c, 6)).FontSize(em(c, captionSize)).AlignItems(ui.Center)
 }
 
 type pillTone int
@@ -444,7 +444,7 @@ func metaPill(c *ui.Context, text string, tone pillTone) ui.Element {
 	look := studioColors(c)
 	t := c.Theme()
 	highContrast := c.Preferences().HighContrast
-	pill := ui.Box(c).Height(em(c, 22)).Padding(0, em(c, 8)).Radius(em(c, 6)).Center().Shrink(0)
+	pill := ui.Box(c).Height(em(c, 20)).Padding(0, em(c, 6)).Radius(em(c, 5)).Center().Shrink(0)
 	var bg, fg, border ui.Color
 	weight := 400
 	switch tone {
@@ -493,7 +493,7 @@ func metaPill(c *ui.Context, text string, tone pillTone) ui.Element {
 // stay out of the primary reading path while remaining one hover away.
 func infoHint(c *ui.Context, tip string) ui.Element {
 	t := c.Theme()
-	box := ui.Box(c).Size(em(c, 24), em(c, 24)).Radius(em(c, 6)).Center().Shrink(0).
+	box := ui.Box(c).Size(em(c, 20), em(c, 20)).Radius(em(c, 5)).Center().Shrink(0).
 		Tooltip(tip).Label(tip).Cursor(ui.CursorPointer)
 	ink := t.TextMuted
 	if box.Hovered() {
@@ -510,7 +510,7 @@ func infoHint(c *ui.Context, tip string) ui.Element {
 // without a resting fill box, revealing a soft hover surface only on pointer hover.
 func dialogCloseButton(c *ui.Context, onClose func()) ui.Element {
 	t := c.Theme()
-	btn := ui.ButtonBase(c).Size(em(c, 32), em(c, 32)).Radius(em(c, 8)).Center().Shrink(0).
+	btn := ui.ButtonBase(c).Size(em(c, 26), em(c, 26)).Radius(em(c, 6)).Center().Shrink(0).
 		Cursor(ui.CursorPointer).Background(ui.Transparent).Border(0, ui.Transparent).
 		Label(locales.ActionClose()).Tooltip(tooltipWithShortcut(locales.ActionClose(), "Esc")).
 		OnClick(onClose)
@@ -523,7 +523,7 @@ func dialogCloseButton(c *ui.Context, onClose func()) ui.Element {
 		ink = t.Text
 	}
 	btn.Children(func() {
-		ui.Icon(c, lucide.X()).Size(em(c, 16), em(c, 16)).TextColor(ink).Label(locales.A11yIconOf(locales.ActionClose()))
+		ui.Icon(c, lucide.X()).Size(em(c, 14), em(c, 14)).TextColor(ink).Label(locales.A11yIconOf(locales.ActionClose()))
 	})
 	return btn
 }
@@ -596,7 +596,7 @@ func (a *NativeApp) panelDisclosure(c *ui.Context, collapsed *bool, height float
 	// The editor's undo toolbar disappears when folded. Keep this identity
 	// stable so its keyboard focus survives that sibling being removed.
 	disclosure := ui.CollapsibleBase(c.Key("panel-disclosure"), &open)
-	trigger := disclosure.Trigger.Size(em(c, 32), em(c, 32)).Center().Radius(c.Theme().Radius).Label(label).Tooltip(label).OnChange(func() {
+	trigger := disclosure.Trigger.Size(em(c, 26), em(c, 26)).Center().Radius(c.Theme().Radius).Label(label).Tooltip(label).OnChange(func() {
 		if open && !wasCollapsed {
 			// A title-only ratio saved before disclosures has no expanded
 			// height to restore. Reopen it at the existing default ratio.
@@ -676,7 +676,7 @@ func fixedDialogShell(c *ui.Context, open *bool, title string, width, height flo
 			}
 			content.Children(body)
 			if actions != nil {
-				ui.Row(c).Padding(em(c, edge-4), em(c, formInset), em(c, edge), em(c, formInset)).Gap(em(c, controlGap)).Justify(ui.End).AlignItems(ui.Center).Shrink(0).Background(look.panel).Children(actions)
+				ui.Row(c).Padding(em(c, edge-4), em(c, formInset), em(c, edge), em(c, formInset)).Gap(em(c, 8)).Justify(ui.End).AlignItems(ui.Center).Shrink(0).Background(look.panel).Children(actions)
 			}
 		})
 	}}, nil)
@@ -820,11 +820,11 @@ func inspectorScroll(c *ui.Context, body func()) {
 // Blocks, not lines between fields, separate unrelated groups.
 func inspectorBlock(c *ui.Context, title string, action, body func()) ui.Element {
 	look := studioColors(c)
-	return ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Padding(em(c, 18), em(c, panelPad)).Gap(em(c, 12)).
+	return ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Padding(em(c, 12), em(c, panelPad)).Gap(em(c, 8)).
 		InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
 		if title != "" {
-			ui.Row(c).MinWidth(0).MinHeight(em(c, 24)).Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
-				designHeading(c, title, headingSize, 3).Grow(1).MinWidth(0)
+			ui.Row(c).MinWidth(0).MinHeight(em(c, 20)).Gap(em(c, controlGap)).AlignItems(ui.Center).Children(func() {
+				designHeading(c, title, groupHeadingSize, 3).Grow(1).MinWidth(0)
 				if action != nil {
 					action()
 				}
@@ -933,13 +933,13 @@ func designFieldError(c *ui.Context, label, errText string, content func() ui.El
 // the surface, not lines, tells which controls belong together. Surfaces
 // are never nested.
 func settingsSurface(c *ui.Context, content func()) ui.Element {
-	return ui.Column(c).MinWidth(0).Gap(em(c, 16)).Padding(em(c, 16)).Radius(em(c, 10)).Background(studioColors(c).well).Children(content)
+	return ui.Column(c).MinWidth(0).Gap(em(c, 12)).Padding(em(c, 14)).Radius(em(c, 8)).Background(studioColors(c).well).Children(content)
 }
 
 // settingsListSurface is settingsSurface for label and control rows, which
 // hairlines inside the surface divide.
 func settingsListSurface(c *ui.Context, content func()) ui.Element {
-	return ui.Column(c).MinWidth(0).Padding(em(c, 2), em(c, 16)).Radius(em(c, 10)).Background(studioColors(c).well).Children(content)
+	return ui.Column(c).MinWidth(0).Padding(em(c, 2), em(c, 14)).Radius(em(c, 8)).Background(studioColors(c).well).Children(content)
 }
 
 // modalInsetSurface gives recessed list, code and detail containers inside

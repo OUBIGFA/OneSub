@@ -80,9 +80,9 @@ func (a *NativeApp) productionAction(c *ui.Context) {
 		if a.studioPage >= 3 {
 			var check ui.Element
 			if w, _ := c.Size(); w < em(c, 1500) {
-				check = toolIcon(c, locales.StudioCheck(), "list-checks").Size(em(c, 32), em(c, 32))
+				check = toolIcon(c, locales.StudioCheck(), "list-checks").Size(em(c, 26), em(c, 26))
 			} else {
-				check = iconButton(c, locales.StudioCheck(), "list-checks").MinHeight(em(c, 30)).Height(em(c, 30)).Padding(0, em(c, 12))
+				check = iconButton(c, locales.StudioCheck(), "list-checks").MinHeight(em(c, 26)).Height(em(c, 26)).Padding(0, em(c, 10))
 			}
 			check.Disabled(a.busy).OnClick(func() { a.executeProduction(false) })
 		}
@@ -201,8 +201,9 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 				ui.Row(c).Height(em(c, headerSize)).Shrink(0).PaddingX(em(c, 14)).AlignItems(ui.Center).Gap(em(c, 8)).InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
 					if i, ok := p.edit.Chosen(); ok && i < len(p.clips) {
 						cl := p.clips[i]
+						vCount, aCount := p.trackCounts()
 						elidedText(c, cl.Name).FontWeight(600).Grow(1).MinWidth(0).Tooltip(cl.Name)
-						metaPill(c, trackLabel(cl.Track), pillAccent)
+						metaPill(c, trackLabelDynamic(cl.Track, vCount, aCount), pillAccent)
 					} else if mk, ok := p.edit.ChosenMarker(); ok {
 						if seq := p.node(p.sequence); seq != nil && mk < len(seq.Markers) {
 							label := seq.Markers[mk].Label
