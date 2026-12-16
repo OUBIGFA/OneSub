@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/lobehub/lobe-mygo/pkg/lucide"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -127,6 +128,7 @@ func (a *NativeApp) view(c *ui.Context) {
 	a.findReplaceView(c)
 	a.speakersView(c)
 	a.commandPaletteView(c)
+	a.oneBotView(c)
 	a.toastHostView(c)
 	a.observeStyle(c.Now())
 	// The panes keep the sizes the user drags them to, saved once the drag
@@ -178,6 +180,9 @@ func (a *NativeApp) view(c *ui.Context) {
 		if c.Shortcut(ui.Cmd, ui.KeyK) {
 			a.openCommandPalette()
 		}
+		if c.Shortcut(ui.Cmd, ui.KeyJ) {
+			a.openOneBot()
+		}
 		if c.Shortcut(ui.Cmd, ui.KeyS) && !a.busy && a.store != nil {
 			a.saveProject(true)
 		}
@@ -224,6 +229,9 @@ func (a *NativeApp) view(c *ui.Context) {
 		}
 		if c.Shortcut(ui.Cmd, ui.KeyK) || c.Shortcut(ui.Cmd|ui.Shift, ui.KeyP) {
 			a.openCommandPalette()
+		}
+		if c.Shortcut(ui.Cmd, ui.KeyJ) {
+			a.openOneBot()
 		}
 		if c.Shortcut(ui.Cmd, ui.KeyO) && !a.busy {
 			a.pickFiles()
@@ -510,6 +518,8 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 					toolIcon(c, locales.CommandPaletteTitle(), "text-search").Size(em(c, 30), em(c, 30)).
 						Tooltip(tooltipWithShortcut(locales.CommandPaletteTitle(), "Ctrl+K")).OnClick(a.openCommandPalette)
 				}
+				svgToolIcon(c, locales.OneBotTitle(), lucide.Sparkles(), em(c, 30)).
+					Tooltip(tooltipWithShortcut(locales.OneBotTitle(), "Ctrl+J")).OnClick(a.openOneBot)
 				toolIcon(c, locales.ActionSettings(), "settings").Size(em(c, 30), em(c, 30)).
 					Tooltip(tooltipWithShortcut(locales.ActionSettings(), "Ctrl+,")).OnClick(func() { a.reloadTranslationProfiles(); a.settingsOpen = true })
 			})

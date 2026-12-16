@@ -108,7 +108,7 @@ if ($CoreOnly) {
                 'StudioPanelResize', 'StudioMediaDrag', 'StudioPackedTrackDrag', 'StudioComfySettings', 'StudioRippleAndJoin', 'VoiceTuning',
                 'StudioProgramFollowsEdits', 'StudioSplitMonitorSyncsAndResizes', 'PreviewFrame', 'StudioPreviewsSeekAndCache', 'ProgramPicture', 'ProgramPictureAcrossCuts', 'ProgramSound',
                 'MCPServerTools', 'MCPPreflightAvoidsExpensiveWork', 'StudioRender', 'StudioSequence', 'StudioSequenceProjection', 'StudioEditingGestures', 'StudioSpeechModels',
-                'MCPTranslationSavesAndResumes', 'MCPFileWorkflow',
+                'MCPTranslationSavesAndResumes', 'MCPFileWorkflow', 'TranslationQueueTranslatesFilesAndResumesFromCache', 'TranslationQueuePanelShowsOutcomes', 'FillerLinesHoldOnlyInterjections', 'StudioEditByTextCutsCheckedLinesInOneStep', 'OneBotPlanAppliesAsOneUndoStep', 'BatchQueueRestoresOutcomesAfterRestart', 'BatchQueueKeepsFilesOnceAndSurvivesRestart',
                 'PlainTranslationTrackIsNotLabeledOptimized',
                 'TranslationRestartAction', 'FreshTranslationUsesCurrentModelAndSource',
                 'PlainTranslationCountUsesActualTimeline', 'StatusBarCountsActualTracksAndSurvivesTasks',

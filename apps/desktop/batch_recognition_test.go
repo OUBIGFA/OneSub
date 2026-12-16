@@ -54,6 +54,53 @@ func TestBatchQueueKeepsFilesOnceAndSurvivesRestart(t *testing.T) {
 	}
 }
 
+// A queue that finished part of its files before the app closed shows each
+// file's real outcome after a restart, not "Waiting" for all of them.
+func TestBatchQueueRestoresOutcomesAfterRestart(t *testing.T) {
+	a := nativeForTest(t)
+	folder := t.TempDir()
+	var sources []string
+	for _, name := range []string{"a.mp4", "b.mp4", "c.mp4", "d.mp4", "e.mp4", "f.mp4"} {
+		path := filepath.Join(folder, name)
+		if err := os.WriteFile(path, []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		sources = append(sources, path)
+	}
+	output := filepath.Join(folder, "a.srt")
+	if err := os.WriteFile(output, []byte("1"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.queueBatchFiles(sources)
+	a.updateBatchItem(0, func(item *batchItem) { item.Status, item.Output = batchDone, output })
+	a.updateBatchItem(1, func(item *batchItem) { item.Status, item.Error = batchFailed, "no speech" })
+	a.updateBatchItem(2, func(item *batchItem) { item.Status = batchRunning })
+	a.updateBatchItem(3, func(item *batchItem) { item.Status, item.Output = batchDone, filepath.Join(folder, "gone.srt") })
+	a.updateBatchItem(4, func(item *batchItem) { item.Status = batchCancelled })
+	loaded, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored := nativeForTest(t)
+	restored.settings = loaded
+	restored.restoreBatchSources()
+	want := []batchStatus{batchDone, batchFailed, batchCancelled, batchWaiting, batchCancelled, batchWaiting}
+	if len(restored.batchItems) != len(want) {
+		t.Fatal("the queue came back wrong", restored.batchItems)
+	}
+	for i, status := range want {
+		if restored.batchItems[i].Status != status {
+			t.Fatalf("item %d is %s, want %s", i, restored.batchItems[i].Status, status)
+		}
+	}
+	if restored.batchItems[0].Output != output || restored.batchItems[1].Error != "no speech" {
+		t.Fatal("the outcome details were lost", restored.batchItems)
+	}
+	if done, failed := restored.batchCounts(); done != 1 || failed != 1 || restored.pendingBatchCount() != 5 {
+		t.Fatal("the counts do not match the outcomes", done, failed)
+	}
+}
+
 // The batch transcribes a file and publishes only its subtitle beside it:
 // the media folder keeps nothing but the requested subtitle file.
 func TestBatchPublishesOnlyTheSubtitle(t *testing.T) {

@@ -64,15 +64,26 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 						Tooltip(actionTooltip(locales.WorkflowStartRecognize(), reason, disabled))
 				}
 			} else {
-				hasCues := a.snapshot != nil && len(a.snapshot.Document.Cues) > 0
-				label := a.translationActionLabel()
-				disabled := a.busy || !hasCues
-				reason := locales.HintNeedsSubtitles()
-				if a.busy {
-					reason = locales.HintBusy()
+				segmentedFill(c, &a.translationMode, locales.RecognitionCurrentFile(), locales.RecognitionFileQueue()).Label(locales.TranslationTargetMode())
+				if a.translationMode == 1 {
+					disabled := a.busy || a.pendingTranslationCount() == 0
+					reason := locales.HintNeedsSubtitleQueue()
+					if a.busy {
+						reason = locales.HintBusy()
+					}
+					startButton(c, locales.TranslationQueueStart(), "languages", disabled, a.startBatchTranslation).
+						Tooltip(actionTooltip(locales.TranslationQueueStart(), reason, disabled))
+				} else {
+					hasCues := a.snapshot != nil && len(a.snapshot.Document.Cues) > 0
+					label := a.translationActionLabel()
+					disabled := a.busy || !hasCues
+					reason := locales.HintNeedsSubtitles()
+					if a.busy {
+						reason = locales.HintBusy()
+					}
+					startButton(c, label, "languages", disabled, a.translate).
+						Tooltip(actionTooltip(label, reason, disabled))
 				}
-				startButton(c, label, "languages", disabled, a.translate).
-					Tooltip(actionTooltip(label, reason, disabled))
 			}
 		})
 		separator(c)
@@ -80,6 +91,10 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 		// viewport directly so only its list scrolls, not another inspector.
 		if a.workflowTab == 0 && a.recognitionMode == 1 {
 			a.batchRecognitionView(c)
+			return
+		}
+		if a.workflowTab == 1 && a.translationMode == 1 {
+			a.translationQueueView(c)
 			return
 		}
 		ui.Scroll(c.Key(a.workflowTab)).Grow(1).MinHeight(0).TrackScroll(&a.workflowScroll).Children(func() {

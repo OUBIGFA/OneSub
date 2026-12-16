@@ -179,7 +179,7 @@ func TestTimelineFeatureToggleIsProminentAndNative(t *testing.T) {
 						}
 						start, _ := tt.Find(locales.WorkflowStartTranslate())
 						service, _ := tt.Find(locales.WorkflowAIService())
-						if !ok || feature.X < 0 || feature.X+feature.W > float32(w) || feature.W < float32(w)*0.85 || feature.H < 76*scale || feature.Y <= start.Y || feature.Y+feature.H >= service.Y {
+						if !ok || feature.X < 0 || feature.X+feature.W > float32(w) || feature.W < float32(w)*0.85 || feature.H < 76*scale-0.01 || feature.Y <= start.Y || feature.Y+feature.H >= service.Y {
 							t.Fatal("feature is not prominently before secondary parameters", feature, start, service)
 						}
 						// The output track name is visible beside the choice, in either

@@ -31,6 +31,7 @@ type paletteCommand struct {
 
 func (a *NativeApp) anyModalOpen() bool {
 	return a.palette.open ||
+		a.oneBot.open ||
 		a.settingsOpen ||
 		a.modelOpen ||
 		a.modelRecycle != "" ||
@@ -166,6 +167,17 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 			Detail: "", Keywords: "batch queue files 批量 队列 识别",
 			Icon: "list-checks",
 			Run: func() { a.workflowTab, a.recognitionMode = 0, 1; a.workflowScroll.Y = 0 },
+		},
+		{
+			ID: "translation-queue", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.TranslationQueueTitle(),
+			Detail: "", Keywords: "batch queue subtitles translate 批量 队列 翻译 字幕",
+			Icon: "list-checks",
+			Run: func() { a.workflowTab, a.translationMode = 1, 1; a.workflowScroll.Y = 0 },
+		},
+		{
+			ID: "onebot", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.OneBotTitle(),
+			Detail: "", Keywords: "onebot ai assistant agent chat edit 助手 智能 对话 修改 编辑",
+			Icon: "text-format", Hotkey: "mod+j", Run: a.openOneBot,
 		},
 		{
 			ID: "start-translate", Group: locales.CommandPaletteGroupWorkflow(), Label: a.translationActionLabel(),

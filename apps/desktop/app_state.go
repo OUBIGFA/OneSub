@@ -68,6 +68,7 @@ type NativeApp struct {
 	styleTab, providerSettingsTab        int
 	workflowTab                          int // 0 recognition, 1 translation
 	recognitionMode                      int // 0 current media, 1 file queue; both use settings
+	translationMode                      int // 0 current subtitles, 1 subtitle file queue
 	workflowScroll, styleScroll          ui.ScrollState
 	list                                 ui.ListState
 	subtitleGuide                        subtitleLengthGuide
@@ -142,6 +143,9 @@ type NativeApp struct {
 	recognitionRoute                     recognitionRoute
 	batchItems                           []batchItem
 	batchList                            ui.ListState
+	translationItems                     []batchItem
+	oneBot                               oneBotState
+	translationList                      ui.ListState
 	translationRunning                   bool
 	translationLive                      *translationLive // what the running translation has shown
 	translationTask                      *translationTask

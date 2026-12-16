@@ -112,6 +112,7 @@ func main() {
 		a.showError("settings", locales.ErrSettingsUnreadable())
 	}
 	a.restoreBatchSources()
+	a.restoreTranslationQueue()
 	if configured := os.Getenv("ONESUB_SUBTITLE_WORKER"); configured != "" {
 		a.worker.Executable = configured
 	}

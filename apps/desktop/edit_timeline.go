@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"image"
@@ -132,12 +133,40 @@ func (p *productionState) redoTooltip() string {
 // Extract the same half-open interval from every track. A crossing clip
 // needs two different source offsets; a title can simply stay on screen.
 func (p *productionState) ripple(start, end time.Duration) {
-	if start >= end {
+	p.rippleRanges([][2]time.Duration{{start, end}})
+}
+
+// rippleRanges extracts several intervals, latest first so earlier ones
+// keep their place, as one undo step.
+func (p *productionState) rippleRanges(ranges [][2]time.Duration) {
+	ranges = slices.DeleteFunc(slices.Clone(ranges), func(r [2]time.Duration) bool { return r[0] >= r[1] })
+	if len(ranges) == 0 {
 		return
 	}
+	slices.SortFunc(ranges, func(x, y [2]time.Duration) int { return cmp.Compare(y[0], x[0]) })
 	if p.pendingEditLabel == "" {
 		p.noteEdit(locales.StudioRipple())
 	}
+	for _, r := range ranges {
+		p.cutClips(r[0], r[1])
+	}
+	first := ranges[len(ranges)-1][0]
+	p.edit.Select(-1)
+	p.edit.SelectMarker(-1)
+	p.playhead = min(first, p.end())
+	p.edit.Reveal(p.playhead)
+	if p.program != nil {
+		p.program.Pause()
+	}
+	p.commitSequence()
+	if n := p.node(p.sequence); n != nil {
+		for _, r := range ranges {
+			cutMarkers(n, r[0], r[1])
+		}
+	}
+}
+
+func (p *productionState) cutClips(start, end time.Duration) {
 	out := make([]timeline.Clip, 0, len(p.clips))
 	for _, cl := range p.clips {
 		switch {
@@ -179,28 +208,24 @@ func (p *productionState) ripple(start, end time.Duration) {
 		}
 	}
 	p.clips = out
-	p.edit.Select(-1)
-	p.edit.SelectMarker(-1)
-	p.playhead = min(start, p.end())
-	p.edit.Reveal(p.playhead)
-	if p.program != nil {
-		p.program.Pause()
+}
+
+func cutMarkers(n *flowNode, start, end time.Duration) {
+	if len(n.Markers) == 0 {
+		return
 	}
-	p.commitSequence()
-	if n := p.node(p.sequence); n != nil && len(n.Markers) > 0 {
-		sMs, eMs := start.Milliseconds(), end.Milliseconds()
-		var kept []sequenceMarker
-		for _, m := range n.Markers {
-			switch {
-			case m.At <= sMs:
-				kept = append(kept, m)
-			case m.At >= eMs:
-				m.At -= eMs - sMs
-				kept = append(kept, m)
-			}
+	sMs, eMs := start.Milliseconds(), end.Milliseconds()
+	var kept []sequenceMarker
+	for _, m := range n.Markers {
+		switch {
+		case m.At <= sMs:
+			kept = append(kept, m)
+		case m.At >= eMs:
+			m.At -= eMs - sMs
+			kept = append(kept, m)
 		}
-		n.Markers = kept
 	}
+	n.Markers = kept
 }
 
 func (p *productionState) joinTarget(i int) int {
@@ -1118,6 +1143,13 @@ func (a *NativeApp) captionLibrary(c *ui.Context, look studio) {
 	p := &a.production
 	n := p.node(p.sequence)
 	t := c.Theme()
+	ui.Box(c).Padding(em(c, 12), em(c, 14), 0, em(c, 14)).Shrink(0).Children(func() {
+		segmentedFill(c, &p.textCut.view, locales.StudioCaptionSettings(), locales.StudioTextCut()).Label(locales.StudioCaptionLines())
+	})
+	if p.textCut.view == 1 {
+		a.textCutView(c, look)
+		return
+	}
 	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
 		ui.Column(c).Padding(em(c, 14), em(c, 14)+scrollbarLane(c), em(c, 14), em(c, 14)).Gap(em(c, 20)).Children(func() {
 			if n == nil {

@@ -43,6 +43,7 @@ type productionState struct {
 	undo, redo             []sequenceEdit
 	titles                 []sequenceTitle
 	libraryTab             int
+	textCut                textCutState
 	inspectorTab           int
 	kfEase                 int
 	showSafeZones          bool

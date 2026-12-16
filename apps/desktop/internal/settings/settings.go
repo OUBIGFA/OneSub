@@ -177,6 +177,24 @@ type Settings struct {
 	// BatchSources are the media files waiting in the recognition queue.
 	// The queue survives a restart, so a long list of files is not lost.
 	BatchSources []string `json:"batchSources,omitempty"`
+	// BatchResults keeps each started queue item's outcome by source path,
+	// so a restart shows finished, failed and stopped files as they were.
+	BatchResults map[string]QueueResult `json:"batchResults,omitempty"`
+	// TranslationBatchSources and TranslationBatchResults are the subtitle
+	// files of the AI translation queue and their outcomes.
+	TranslationBatchSources []string               `json:"translationBatchSources,omitempty"`
+	TranslationBatchResults map[string]QueueResult `json:"translationBatchResults,omitempty"`
+}
+
+// QueueResult is the outcome of one file queue item. Status is "running",
+// "done", "failed" or "cancelled"; a waiting item has no result.
+type QueueResult struct {
+	Status string `json:"status"`
+	Output string `json:"output,omitempty"`
+	Error  string `json:"error,omitempty"`
+	// Scope identifies the item's translation cache, so a stopped file
+	// resumes without paying again for the batches already finished.
+	Scope string `json:"scope,omitempty"`
 }
 
 // version is that of the settings written now. Version 1 had full volume

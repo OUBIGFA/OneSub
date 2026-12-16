@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/security"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
@@ -331,115 +330,26 @@ func (s mcpServer) translate(ctx context.Context, req *mcp.CallToolRequest, in t
 		}
 		prefs.TargetLanguage = in.TargetLanguage
 	}
-	key, err := security.ReadKey(prefs.CredentialScope())
-	if err != nil {
-		return nil, subtitleOut{}, err
-	}
-	client, err := prefs.NetworkProxy.HTTPClient(0)
-	if err != nil {
-		return nil, subtitleOut{}, err
-	}
-	doc, err := s.tools.worker.Read(ctx, in.SubtitlePath)
-	if err != nil {
-		return nil, subtitleOut{}, err
-	}
-	root, checker := s.translationTools()
-	doc, err = attachSpeakerArtifact(doc, in.SpeakerArtifact)
-	if err != nil {
-		return nil, subtitleOut{}, err
-	}
-	config := translator.Config{Endpoint: prefs.ProviderURL, API: prefs.ProviderAPI, Model: prefs.ProviderModel, Key: key, Client: client, TargetLanguage: prefs.TargetLanguage, SkillRoot: root, Glossary: prefs.Glossary, Domain3D: prefs.Domain3D, ProfileID: prefs.TranslationProfile, ProfilesDir: filepath.Join(s.tools.dataRoot, "translation-styles"), OptimizeTimeline: prefs.OptimizeTimeline, MaxRequests: int(prefs.MaxRequests), CacheDir: filepath.Join(s.tools.dataRoot, "cache", "translation")}
-	config.Concurrency, config.BatchSize = prefs.TranslationConcurrency, prefs.TranslationBatchSize
-	config.Punctuation = prefs.TextPunctuation()
-	config.AutoSpacing = prefs.AutoSpacing
-	if info := prefs.ModelInfo(); info != nil {
-		config.MaxOutputTokens = info.MaxOutputTokens
-	}
-	rebuild, rebuildScope, err := prefs.RebuildPhase()
-	if err != nil {
-		return nil, subtitleOut{}, err
-	}
-	if rebuild != nil {
-		if rebuild.Key, err = security.ReadKey(rebuildScope); err != nil {
-			return nil, subtitleOut{}, err
-		}
-		config.Rebuild = rebuild
-	}
 	// Progress names the stage and the subtitles translated, as the window
 	// shows them. MCP progress must only increase, and the stages count
 	// different things, so the value counts notifications and the message
 	// carries the counts.
 	reported, sent := "", 0
-	config.Observe = func(ev translator.Event) {
-		message := locales.TranslationAnalyzing()
-		switch ev.Stage {
-		case "segment":
-			message = locales.TranslationSegmenting(ev.Done, ev.Total)
-		case "translate":
-			message = locales.TranslationProgress(ev.Done, ev.Total)
-		}
-		if message != reported {
+	done, err := s.tools.translateFile(ctx, prefs, fileTranslation{Source: in.SubtitlePath, Output: in.OutputPath, SpeakerArtifact: in.SpeakerArtifact, Observe: func(ev translator.Event) {
+		if message := translationEventLabel(ev); message != reported {
 			reported = message
 			sent++
 			progress(ctx, req, float64(sent), 0, message)
 		}
-	}
-	result, err := translator.Translate(ctx, config, doc)
+	}})
 	if err != nil {
 		return nil, subtitleOut{}, err
 	}
-	checks, err := checker.Check(ctx, doc, result.Document, prefs.TargetLanguage, !result.Report.Rebuilt)
+	artifact, err := s.tools.keepSpeakerArtifact(done.Document)
 	if err != nil {
 		return nil, subtitleOut{}, err
 	}
-	// A translation that fails the full-file check is not saved, as the
-	// window does not accept it.
-	if len(checks.Errors) > 0 {
-		return nil, subtitleOut{}, errors.New("the translation failed its checks: " + strings.Join(checks.Errors, "; "))
-	}
-	out, err := subtitle.SelectOutput(result.Document, subtitle.OutputOptions{Mode: "translation"})
-	if err != nil {
-		return nil, subtitleOut{}, err
-	}
-	data, err := s.tools.worker.Write(ctx, out)
-	if err != nil {
-		return nil, subtitleOut{}, err
-	}
-	path := in.OutputPath
-	if path == "" {
-		ext := strings.TrimPrefix(filepath.Ext(in.SubtitlePath), ".")
-		stem := strings.TrimSuffix(filepath.Base(in.SubtitlePath), filepath.Ext(in.SubtitlePath)) + "-" + translationSuffix(prefs.TargetLanguage)
-		dir := prefs.TranslationDir
-		if dir == "" {
-			dir = filepath.Dir(in.SubtitlePath)
-		}
-		path, err = publishBeside(dir, stem, ext, data)
-	} else {
-		err = subtitle.Publish(path, data)
-	}
-	if err != nil {
-		return nil, subtitleOut{}, err
-	}
-	warnings := append(append([]string{}, checks.Warnings...), result.Report.Warnings...)
-	artifact, err := s.tools.keepSpeakerArtifact(out)
-	if err != nil {
-		return nil, subtitleOut{}, err
-	}
-	return nil, subtitleOut{SubtitlePath: path, Cues: len(out.Cues), Warnings: warnings, SpeakerArtifact: artifact}, nil
-}
-
-// translationTools are the subtitle skill's rules and its checker, as the
-// window finds them.
-func (s mcpServer) translationTools() (string, translator.Checker) {
-	root := filepath.Join(s.tools.resources, "srt-subtitle-translator")
-	if v := os.Getenv("ONESUB_SKILL_ROOT"); v != "" {
-		root = v
-	}
-	executable := filepath.Join(s.tools.resources, "skill-tools", "OneSub.SkillTools.exe")
-	if v := os.Getenv("ONESUB_SKILL_WORKER"); v != "" {
-		executable = v
-	}
-	return root, translator.Checker{Executable: executable, SkillRoot: root, Scratch: s.tools.worker.Scratch, Subtitle: s.tools.worker}
+	return nil, subtitleOut{SubtitlePath: done.Path, Cues: len(done.Document.Cues), Warnings: done.Warnings, SpeakerArtifact: artifact}, nil
 }
 
 // serveMCP finds the app's folders as the window does, then serves.
