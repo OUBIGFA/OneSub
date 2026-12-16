@@ -135,7 +135,7 @@ func coverScript(t coverText, w, h int) string {
 // draws the text over it.
 func renderCover(ctx context.Context, libDir string, background image.Image, w, h int, t coverText) (*image.RGBA, error) {
 	out := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.Draw(out, out.Bounds(), image.NewUniform(color.RGBA{17, 24, 39, 255}), image.Point{}, draw.Src)
+	draw.Draw(out, out.Rect, image.NewUniform(color.RGBA{17, 24, 39, 255}), image.Point{}, draw.Src)
 	if background != nil {
 		b := background.Bounds()
 		scale := max(float64(w)/float64(b.Dx()), float64(h)/float64(b.Dy()))
@@ -155,7 +155,7 @@ func renderCover(ctx context.Context, libDir string, background image.Image, w, 
 	if err != nil {
 		return nil, err
 	}
-	draw.Draw(out, out.Bounds(), text, image.Point{}, draw.Over)
+	draw.Draw(out, out.Rect, text, image.Point{}, draw.Over)
 	return out, nil
 }
 

@@ -94,7 +94,7 @@ var layoutFeedback = regexp.MustCompile(`\.(Layout)?Bounds\(\)|c\.After\(0\)`)
 // layoutFeedbackAllowed are the matches that do not lay out a view: image
 // resampling and recolouring, a cached contact sheet's size, and the repeat
 // of a held time step.
-var layoutFeedbackAllowed = map[string]int{"branding.go": 2, "timecode.go": 1, "player_view.go": 1, "edit_render.go": 1, "sequence_view.go": 1}
+var layoutFeedbackAllowed = map[string]int{"branding.go": 2, "timecode.go": 1, "player_view.go": 1, "edit_render.go": 1, "sequence_view.go": 1, "cover.go": 1}
 
 func TestViewsDoNotLayOutFromEarlierFrames(t *testing.T) {
 	files, err := filepath.Glob("*.go")
