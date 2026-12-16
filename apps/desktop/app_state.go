@@ -144,6 +144,7 @@ type NativeApp struct {
 	batchItems                           []batchItem
 	batchList                            ui.ListState
 	translationItems                     []batchItem
+	batchSkips, translationSkips         queueSkips
 	oneBot                               oneBotState
 	translationList                      ui.ListState
 	translationRunning                   bool

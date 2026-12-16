@@ -72,11 +72,11 @@ func TestBatchQueueRestoresOutcomesAfterRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.queueBatchFiles(sources)
-	a.updateBatchItem(0, func(item *batchItem) { item.Status, item.Output = batchDone, output })
-	a.updateBatchItem(1, func(item *batchItem) { item.Status, item.Error = batchFailed, "no speech" })
-	a.updateBatchItem(2, func(item *batchItem) { item.Status = batchRunning })
-	a.updateBatchItem(3, func(item *batchItem) { item.Status, item.Output = batchDone, filepath.Join(folder, "gone.srt") })
-	a.updateBatchItem(4, func(item *batchItem) { item.Status = batchCancelled })
+	a.updateBatchItem(sources[0], func(item *batchItem) { item.Status, item.Output = batchDone, output })
+	a.updateBatchItem(sources[1], func(item *batchItem) { item.Status, item.Error = batchFailed, "no speech" })
+	a.updateBatchItem(sources[2], func(item *batchItem) { item.Status = batchRunning })
+	a.updateBatchItem(sources[3], func(item *batchItem) { item.Status, item.Output = batchDone, filepath.Join(folder, "gone.srt") })
+	a.updateBatchItem(sources[4], func(item *batchItem) { item.Status = batchCancelled })
 	loaded, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
 	if err != nil {
 		t.Fatal(err)

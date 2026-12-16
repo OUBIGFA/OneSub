@@ -1797,5 +1797,14 @@
   "studioAddSticker": "添加贴纸",
   "studioAddStickerNamed": "添加贴纸 {name}",
   "studioSearchStickers": "搜索贴纸",
-  "studioStickerInk": "图标颜色"
+  "studioStickerInk": "图标颜色",
+  "queueContinueFile": "继续处理 {name}",
+  "queueContinueHint": "继续处理队列，已完成的批次直接复用，不重复计费",
+  "batchContinue": "继续识别队列",
+  "translationQueueContinue": "继续翻译队列",
+  "queueClearDone": "清除已完成（{count}）",
+  "@queueClearDone": {"placeholders": {"count": {"type": "int"}}},
+  "queueClearDoneHint": "只保留失败、已停止或等待中的文件，然后继续处理队列",
+  "toastQueueDoneCleared": "已清除 {count} 个已完成文件",
+  "@toastQueueDoneCleared": {"placeholders": {"count": {"type": "int"}}}
 }

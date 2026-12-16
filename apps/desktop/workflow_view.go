@@ -50,8 +50,12 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 					} else if manualUnavailable {
 						reason = locales.HintNeedsModel()
 					}
-					startButton(c, locales.BatchStart(), "audio-lines", disabled, a.startBatchRecognition).
-						Tooltip(actionTooltip(locales.BatchStart(), reason, disabled))
+					label := locales.BatchStart()
+					if queueContinues(a.batchItems) {
+						label = locales.BatchContinue()
+					}
+					startButton(c, label, "audio-lines", disabled, a.startBatchRecognition).
+						Tooltip(actionTooltip(label, reason, disabled))
 				} else {
 					disabled := a.busy || !hasMedia || manualUnavailable
 					reason := locales.HintNeedsMedia()
@@ -71,8 +75,12 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 					if a.busy {
 						reason = locales.HintBusy()
 					}
-					startButton(c, locales.TranslationQueueStart(), "languages", disabled, a.startBatchTranslation).
-						Tooltip(actionTooltip(locales.TranslationQueueStart(), reason, disabled))
+					label := locales.TranslationQueueStart()
+					if queueContinues(a.translationItems) {
+						label = locales.TranslationQueueContinue()
+					}
+					startButton(c, label, "languages", disabled, a.startBatchTranslation).
+						Tooltip(actionTooltip(label, reason, disabled))
 				} else {
 					hasCues := a.snapshot != nil && len(a.snapshot.Document.Cues) > 0
 					label := a.translationActionLabel()

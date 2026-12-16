@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
@@ -87,7 +88,7 @@ func TestTranslationQueueTranslatesFilesAndResumesFromCache(t *testing.T) {
 	if _, err = tools.translateFile(ctx, prefs, fileTranslation{Source: lesson, CacheScope: "item-2"}); err != nil || requests.Load() != 2 {
 		t.Fatal("a new queue item reused another item's answers", requests.Load(), err)
 	}
-	a.updateQueueItem(q, 0, func(item *batchItem) { item.Status, item.Output, item.Scope = batchDone, first.Path, "item-1" })
+	a.updateQueueItem(q, lesson, func(item *batchItem) { item.Status, item.Output, item.Scope = batchDone, first.Path, "item-1" })
 	loaded, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -148,6 +149,58 @@ func TestTranslationQueuePanelShowsOutcomes(t *testing.T) {
 			tt.Frame()
 			tt.Frame()
 			captureRedesign(t, tt, "translation-queue-"+lang)
+		})
+	}
+}
+
+// While a queue runs, a file it has not reached can leave the queue and the
+// run skips it; the running and finished files stay.
+func TestQueueRemovesWaitingFilesDuringARun(t *testing.T) {
+	a := nativeForTest(t)
+	q := a.translationQueue()
+	a.translationItems = []batchItem{{Source: "done.srt", Status: batchDone}, {Source: "running.srt", Status: batchRunning}, {Source: "next.srt", Status: batchWaiting}}
+	a.busy = true
+	a.removeQueueFile(q, "running.srt")
+	a.removeQueueFile(q, "done.srt")
+	if len(a.translationItems) != 3 {
+		t.Fatal("a running queue lost a file it is working on or finished", a.translationItems)
+	}
+	a.removeQueueFile(q, "next.srt")
+	if len(a.translationItems) != 2 || !a.translationSkips.has("NEXT.srt") {
+		t.Fatal("a waiting file did not leave the running queue", a.translationItems)
+	}
+	a.updateQueueItem(q, "running.srt", func(item *batchItem) { item.Status = batchFailed })
+	if a.translationItems[1].Status != batchFailed || !queueContinues(a.translationItems) {
+		t.Fatal("an update found the wrong file after a removal", a.translationItems)
+	}
+}
+
+// After a partly failed run, the finished files leave in one step and the
+// start button continues the rest.
+func TestQueueClearsFinishedFilesAndOffersToContinue(t *testing.T) {
+	for _, lang := range []string{"zh-Hans", "en"} {
+		inLocale(t, lang, func() {
+			a := nativeForTest(t)
+			a.workflowTab, a.translationMode = 1, 1
+			a.translationItems = []batchItem{{Source: "a.srt", Status: batchDone, Output: "a-zh.srt"}, {Source: "b.srt", Status: batchFailed, Error: "limit"}, {Source: "c.srt", Status: batchDone, Output: "c-zh.srt"}}
+			tt := settled(a.workflowPanel, 420, 760)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.Advance(time.Second)
+			for _, text := range []string{locales.TranslationQueueContinue(), locales.QueueClearDone(2)} {
+				if !tt.HasText(text) {
+					t.Fatalf("%q is missing: %v", text, tt.Texts())
+				}
+			}
+			if _, ok := tt.Find(locales.QueueContinueFile("b.srt")); !ok {
+				t.Fatal("the failed file has no continue action")
+			}
+			captureRedesign(t, tt, "queue-partly-failed-"+lang)
+			if err := tt.Click(locales.QueueClearDone(2)); err != nil {
+				t.Fatal(err)
+			}
+			if len(a.translationItems) != 1 || a.translationItems[0].Source != "b.srt" || len(a.settings.TranslationBatchSources) != 1 {
+				t.Fatal("finished files did not leave", a.translationItems)
+			}
 		})
 	}
 }

@@ -22,9 +22,9 @@ func isSubtitleFile(path string) bool {
 
 func (a *NativeApp) translationQueue() fileQueue {
 	return fileQueue{
-		items: &a.translationItems, list: &a.translationList, sources: &a.settings.TranslationBatchSources, results: &a.settings.TranslationBatchResults,
+		items: &a.translationItems, skips: &a.translationSkips, list: &a.translationList, sources: &a.settings.TranslationBatchSources, results: &a.settings.TranslationBatchResults,
 		accepts: isSubtitleFile, running: locales.TranslationQueueRunning(), emptyIcon: "subtitles", empty: locales.TranslationQueueEmpty(),
-		dropArea: locales.TranslationQueueDropArea(), label: locales.A11yTranslationQueue(), addLabel: locales.TranslationQueueAdd(), add: a.addTranslationFiles,
+		dropArea: locales.TranslationQueueDropArea(), label: locales.A11yTranslationQueue(), addLabel: locales.TranslationQueueAdd(), add: a.addTranslationFiles, start: a.startBatchTranslation,
 	}
 }
 
@@ -81,6 +81,7 @@ func (a *NativeApp) startBatchTranslation() {
 	}
 	q := a.translationQueue()
 	continuing := resetUnfinished(a.translationItems)
+	a.translationSkips.reset()
 	for i := range a.translationItems {
 		if a.translationItems[i].Status != batchDone && a.translationItems[i].Scope == "" {
 			a.translationItems[i].Scope = uuid.NewString()
@@ -90,14 +91,14 @@ func (a *NativeApp) startBatchTranslation() {
 	items := slices.Clone(a.translationItems)
 	t := a.toolset()
 	a.runTimed(timingTranslation, continuing, locales.TranslationQueueTitle(), func(ctx context.Context) (func(), error) {
-		for i, item := range items {
+		for _, item := range items {
 			if ctx.Err() != nil {
 				break
 			}
-			if item.Status == batchDone {
+			if item.Status == batchDone || a.translationSkips.has(item.Source) {
 				continue
 			}
-			a.updateQueueItem(q, i, func(item *batchItem) { item.Status = batchRunning })
+			a.updateQueueItem(q, item.Source, func(item *batchItem) { item.Status = batchRunning })
 			reported := ""
 			done, err := t.translateFile(ctx, prefs, fileTranslation{Source: item.Source, CacheScope: item.Scope, Observe: func(ev translator.Event) {
 				if label := translationEventLabel(ev); label != reported {
@@ -106,7 +107,7 @@ func (a *NativeApp) startBatchTranslation() {
 				}
 			}})
 			cancelled := ctx.Err() != nil
-			a.updateQueueItem(q, i, func(item *batchItem) {
+			a.updateQueueItem(q, item.Source, func(item *batchItem) {
 				item.Stage = ""
 				switch {
 				case cancelled:
@@ -115,7 +116,6 @@ func (a *NativeApp) startBatchTranslation() {
 					item.Status, item.Error = batchFailed, err.Error()
 				default:
 					item.Status, item.Output = batchDone, done.Path
-					item.Stage = strings.Join(done.Warnings, "; ")
 					a.lastOutput = done.Path
 				}
 			})

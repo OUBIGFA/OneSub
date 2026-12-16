@@ -123,7 +123,7 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 		leftMin, leftDefault, middleMin = -gap, -gap, em(c, 448)
 	}
 	inner := w - 2*outer - 2*gap
-	height := h - em(c, toolbarSize+statusBarSize) - panelGap - 2*outer
+	height := h - em(c, toolbarSize+statusBarSize) - 2*panelGap - 2*outer
 	// Only write on a divider gesture. Temporary viewport limits never
 	// replace the preferred sizes, and the two sidebars stay independent.
 	size := func(saved, fallback, room, floor, ceiling float32) float32 {

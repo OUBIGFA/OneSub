@@ -23,7 +23,7 @@ func (a *NativeApp) translationWorkspace(c *ui.Context, look studio) {
 	// can choose its compact controls without measuring an earlier layout.
 	insets := em(c, 2*workbenchInset)
 	subtitleWidth := ((width-panelGap)*(100-x)/100-panelGap)*editor/100 - insets
-	paneHeight := height - em(c, toolbarSize+statusBarSize) - 2*panelGap
+	paneHeight := height - em(c, toolbarSize+statusBarSize) - 3*panelGap
 	// Three independent columns: preview/style, subtitles/editor, workflow.
 	// Native splitters retain pointer, keyboard and same-frame layout.
 	panelSplit(c, false, &x, func() {
@@ -89,6 +89,9 @@ func (a *NativeApp) view(c *ui.Context) {
 		// Reserve the body first, but process workspace selection before
 		// building the title, actions and panes for this frame.
 		body := ui.Column(c).Grow(1).MinHeight(0)
+		// The status bar is a panel too: the same gutter parts it from the
+		// panels above.
+		ui.Box(c).Height(panelGap).Shrink(0)
 		a.statusBar(c, look)
 		body.Children(func() {
 			a.topBar(c, look)
@@ -311,7 +314,7 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 	toolbar := em(c, toolbarSize)
 	// The gutter below the toolbar and the split's own gutter are not part
 	// of either pane. Include them instead of leaving a phantom scrollbar.
-	height -= toolbar + em(c, statusBarSize) + 2*panelGap
+	height -= toolbar + em(c, statusBarSize) + 3*panelGap
 	keep := func(percent *float32, room, first, second float32) {
 		// Nested percentage conversion can lose a fraction of a pixel at
 		// an exact minimum. Keep the bound instead of reverting to the ratio.

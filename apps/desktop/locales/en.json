@@ -2012,5 +2012,14 @@
   "studioAddSticker": "Add sticker",
   "studioAddStickerNamed": "Add sticker {name}",
   "studioSearchStickers": "Search stickers",
-  "studioStickerInk": "Icon colour"
+  "studioStickerInk": "Icon colour",
+  "queueContinueFile": "Continue {name}",
+  "queueContinueHint": "Continue the queue; Finished batches are reused and not paid for again",
+  "batchContinue": "Continue queue",
+  "translationQueueContinue": "Continue translation queue",
+  "queueClearDone": "Clear finished ({count})",
+  "@queueClearDone": {"placeholders": {"count": {"type": "int"}}},
+  "queueClearDoneHint": "Keep only the files that failed, stopped or wait; Then continue the queue",
+  "toastQueueDoneCleared": "Cleared {count} finished files",
+  "@toastQueueDoneCleared": {"placeholders": {"count": {"type": "int"}}}
 }

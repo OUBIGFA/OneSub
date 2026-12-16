@@ -19,10 +19,10 @@ import (
 
 func (a *NativeApp) recognitionQueue() fileQueue {
 	return fileQueue{
-		items: &a.batchItems, list: &a.batchList, sources: &a.settings.BatchSources, results: &a.settings.BatchResults,
+		items: &a.batchItems, skips: &a.batchSkips, list: &a.batchList, sources: &a.settings.BatchSources, results: &a.settings.BatchResults,
 		accepts: func(path string) bool { kind := importing.Kind(path); return kind == "video" || kind == "audio" },
 		running: locales.BatchRunning(), emptyIcon: "file-video", empty: locales.BatchEmpty(), dropArea: locales.BatchDropArea(),
-		label: locales.A11yBatchList(), addLabel: locales.BatchAddFiles(), add: a.addBatchFiles,
+		label: locales.A11yBatchList(), addLabel: locales.BatchAddFiles(), add: a.addBatchFiles, start: a.startBatchRecognition,
 	}
 }
 
@@ -182,20 +182,21 @@ func (a *NativeApp) startBatchRecognition() {
 		return
 	}
 	continuing := resetUnfinished(a.batchItems)
+	a.batchSkips.reset()
 	a.saveBatchSources()
 	items := slices.Clone(a.batchItems)
 	a.runTimed(timingRecognition, continuing, locales.BatchRecognition(), func(ctx context.Context) (func(), error) {
 		var missingPrompt *missingRouteModelError
 		cohereConfigFailed := false
-		for i, item := range items {
+		for _, item := range items {
 			if ctx.Err() != nil {
 				break
 			}
 			// A retry processes only unfinished files, not successful outputs.
-			if item.Status == batchDone {
+			if item.Status == batchDone || a.batchSkips.has(item.Source) {
 				continue
 			}
-			a.updateBatchItem(i, func(item *batchItem) { item.Status = batchRunning })
+			a.updateBatchItem(item.Source, func(item *batchItem) { item.Status = batchRunning })
 			path, warning, err := a.transcribeBatchFile(ctx, t, item.Source, prefs, style, aspect)
 			// run releases its context before queued UI updates execute. Freeze
 			// cancellation now so cleanup cannot relabel a published file.
@@ -209,7 +210,7 @@ func (a *NativeApp) startBatchRecognition() {
 					missingPrompt = missing
 				}
 			}
-			a.updateBatchItem(i, func(item *batchItem) {
+			a.updateBatchItem(item.Source, func(item *batchItem) {
 				item.Stage = ""
 				switch {
 				case cancelled:
@@ -240,8 +241,8 @@ func (a *NativeApp) startBatchRecognition() {
 	})
 }
 
-func (a *NativeApp) updateBatchItem(index int, change func(*batchItem)) {
-	a.updateQueueItem(a.recognitionQueue(), index, change)
+func (a *NativeApp) updateBatchItem(source string, change func(*batchItem)) {
+	a.updateQueueItem(a.recognitionQueue(), source, change)
 }
 
 // The queue calls the same recognition and format/punctuation/style pipeline
