@@ -32,6 +32,7 @@ type paletteCommand struct {
 func (a *NativeApp) anyModalOpen() bool {
 	return a.palette.open ||
 		a.oneBot.open ||
+		a.production.cover.open ||
 		a.settingsOpen ||
 		a.modelOpen ||
 		a.modelRecycle != "" ||
@@ -178,6 +179,11 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 			ID: "hide-fillers", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.SubtitleHideFillers(),
 			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "filler um uh remove 口头禅 语气词 嗯 呃 删除",
 			Icon: "eraser", Disabled: a.busy || live || !hasActiveCues, Run: a.hideFillers,
+		},
+		{
+			ID: "cover", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.StudioCover(),
+			Detail: "", Keywords: "cover thumbnail youtube bilibili xiaohongshu douyin 封面 缩略图 片头 安全区",
+			Icon: "palette", Disabled: a.busy, Run: func() { a.initProduction(); a.studioPage = 1; a.openCover() },
 		},
 		{
 			ID: "onebot", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.OneBotTitle(),

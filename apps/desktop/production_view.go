@@ -45,6 +45,7 @@ type productionState struct {
 	libraryTab             int
 	textCut                textCutState
 	stickers               stickerState
+	cover                  coverState
 	inspectorTab           int
 	kfEase                 int
 	showSafeZones          bool

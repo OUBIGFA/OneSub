@@ -122,20 +122,7 @@ func (a *NativeApp) overlayWork(ctx context.Context, ff, probe, stills, picture,
 
 func (a *NativeApp) placeOverlay(path, name string, info media.Info, length time.Duration, scale, posX, posY float64) {
 	p := &a.production
-	id := ""
-	for _, n := range p.graph.Nodes {
-		if n.Kind == "media" && n.Path == path {
-			id = n.ID
-		}
-	}
-	if id == "" {
-		selected, targets := p.selected, p.graph.Targets
-		p.add("media")
-		id = p.selected
-		p.node(id).Path = path
-		p.selectNode(selected)
-		p.graph.Targets = targets
-	}
+	id := p.mediaNodeFor(path)
 	p.node(id).Name = name
 	p.recordAsset(id, path, info)
 	m := p.assets[id]
@@ -155,6 +142,23 @@ func (a *NativeApp) placeOverlay(path, name string, info media.Info, length time
 		p.undo = p.undo[:before+1]
 	}
 	m.markIn, m.markOut = 0, 0
+}
+
+// mediaNodeFor is the media node of a file, made without changing the
+// node graph's selection or targets when there is none.
+func (p *productionState) mediaNodeFor(path string) string {
+	for _, n := range p.graph.Nodes {
+		if n.Kind == "media" && n.Path == path {
+			return n.ID
+		}
+	}
+	selected, targets := p.selected, p.graph.Targets
+	p.add("media")
+	id := p.selected
+	p.node(id).Path = path
+	p.selectNode(selected)
+	p.graph.Targets = targets
+	return id
 }
 
 func (a *NativeApp) stickerLibrary(c *ui.Context, look studio, panelW float32) {

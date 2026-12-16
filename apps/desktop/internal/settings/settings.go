@@ -184,6 +184,10 @@ type Settings struct {
 	// files of the AI translation queue and their outcomes.
 	TranslationBatchSources []string               `json:"translationBatchSources,omitempty"`
 	TranslationBatchResults map[string]QueueResult `json:"translationBatchResults,omitempty"`
+	// ImageEndpoint and ImageModel are the OpenAI-compatible image service
+	// that draws cover backgrounds; its key is kept with the other keys.
+	ImageEndpoint string `json:"imageEndpoint,omitempty"`
+	ImageModel    string `json:"imageModel,omitempty"`
 }
 
 // QueueResult is the outcome of one file queue item. Status is "running",

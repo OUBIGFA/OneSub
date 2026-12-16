@@ -877,6 +877,9 @@ func (a *NativeApp) projectInspector(c *ui.Context) {
 			p.invalidateSequence()
 		})
 	})
+	inspectorBlock(c, locales.StudioCover(), nil, func() {
+		iconButton(c, locales.StudioCoverMake(), "palette").FillWidth().Disabled(a.busy).OnClick(a.openCover)
+	})
 	inspectorBlock(c, locales.StudioEditRange(), nil, func() {
 		hasRange := n.RangeOut > n.RangeIn
 		if hasRange {

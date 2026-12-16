@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/apperr"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
@@ -87,11 +88,47 @@ func composeContainers() []option {
 	}
 }
 
+// The edit timeline can also export an animated GIF; other scopes keep
+// their video containers even after a GIF export from the timeline.
+func (a *NativeApp) composeContainerOptions() []option {
+	if a.composeScope == composeScopeEdit {
+		return append(composeContainers(), option{"gif", "GIF"})
+	}
+	return composeContainers()
+}
+
 func (a *NativeApp) composeContainerExt() string {
-	if strings.HasSuffix(a.settings.ComposeMode, "mkv") {
+	switch {
+	case strings.HasSuffix(a.settings.ComposeMode, "mkv"):
 		return "mkv"
+	case strings.HasSuffix(a.settings.ComposeMode, "gif") && a.composeScope == composeScopeEdit:
+		return "gif"
 	}
 	return "mp4"
+}
+
+// gifHeight is a GIF's height when no resolution is chosen: GIF stores
+// every frame in 256 colours, so a full-size one is very large.
+const gifHeight = 480
+
+// videoToGIF turns a finished export into a looping GIF at 15 frames a
+// second with one palette for the whole clip, and publishes it whole.
+func videoToGIF(ctx context.Context, ff, video, output string, maxHeight int) error {
+	if maxHeight <= 0 {
+		maxHeight = gifHeight
+	}
+	part := output + ".part.gif"
+	filter := fmt.Sprintf("fps=15,scale=-2:'min(%d,ih)':flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle", maxHeight)
+	cmd := jobs.CommandContext(ctx, ff, "-nostdin", "-y", "-v", "error", "-i", video, "-an", "-filter_complex", filter, "-loop", "0", part)
+	if err := jobs.Run(ctx, cmd, nil); err != nil {
+		os.Remove(part)
+		return err
+	}
+	if _, err := os.Lstat(output); err == nil {
+		os.Remove(part)
+		return os.ErrExist
+	}
+	return os.Rename(part, output)
 }
 
 func parseResolutionCap(choice string) (int, error) {
@@ -371,7 +408,7 @@ func (a *NativeApp) composeView(c *ui.Context) {
 					} else {
 						container := a.composeContainerExt()
 						designField(c, locales.CompressFormat(), func() ui.Element {
-							return idSelect(c, &container, composeContainers()).Label(locales.CompressFormat()).OnChange(func() {
+							return idSelect(c, &container, a.composeContainerOptions()).Label(locales.CompressFormat()).OnChange(func() {
 								a.settings.ComposeMode = "hard-" + container
 								a.saveSettings()
 							})
@@ -1066,9 +1103,13 @@ func (a *NativeApp) startSequenceExport(sample bool) {
 		if sizeOpts != nil {
 			mode = "size"
 		}
+		destination := output
+		if extension == "gif" {
+			destination = filepath.Join(workDir, "timeline.mp4")
+		}
 		opts := media.ComposeOptions{
 			Source:      sourceRef,
-			Destination: output,
+			Destination: destination,
 			Mode:        mode,
 			Quality:     quality,
 			Encoder:     encoder,
@@ -1081,6 +1122,12 @@ func (a *NativeApp) startSequenceExport(sample bool) {
 		report, err := media.Compose(ctx, a.ffmpeg, a.probe, s.tools.worker.Scratch, opts, styles.Document{}, progress)
 		if err != nil {
 			return nil, apperr.Wrap(locales.ErrCompose(err.Error()), err)
+		}
+		if extension == "gif" {
+			progress(media.ComposeProgress{Stage: media.StagePrepare, Fraction: -1})
+			if err = videoToGIF(ctx, a.ffmpeg, destination, output, maxHeight); err != nil {
+				return nil, apperr.Wrap(locales.ErrCompose(err.Error()), err)
+			}
 		}
 		outInfo, err := media.Probe(ctx, a.probe, output)
 		if err != nil {
