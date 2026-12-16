@@ -129,6 +129,7 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 			eq:         extra.EQ,
 			duck:       extra.Duck,
 			keyframes:  slices.Clone(extra.Keyframes),
+			alpha:      hasAlpha(m.info),
 		})
 		if isVideoTrackID(track) && (w == 0 || track == 1) {
 			for _, s := range m.info.Streams {

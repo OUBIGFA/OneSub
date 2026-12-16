@@ -44,6 +44,7 @@ type productionState struct {
 	titles                 []sequenceTitle
 	libraryTab             int
 	textCut                textCutState
+	stickers               stickerState
 	inspectorTab           int
 	kfEase                 int
 	showSafeZones          bool

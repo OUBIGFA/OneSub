@@ -59,6 +59,7 @@ type programClip struct {
 	eq                string
 	duck              bool
 	keyframes         []sequenceKeyframe
+	alpha             bool // the source is transparent: a still or a sticker
 }
 
 func programClipEqual(a, b programClip) bool {
@@ -98,6 +99,7 @@ func programClipEqual(a, b programClip) bool {
 		a.maskInvert == b.maskInvert &&
 		a.eq == b.eq &&
 		a.duck == b.duck &&
+		a.alpha == b.alpha &&
 		slices.Equal(a.keyframes, b.keyframes)
 }
 
@@ -216,8 +218,13 @@ func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h
 		filters = append(filters, "fps="+strconv.Itoa(int(fps)))
 		args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(srcOffset), "-t", ffSeconds(srcRem), "-i", cl.path, "-t", ffSeconds(rem)}
 	}
+	if cl.alpha {
+		filters = append(filters, "format=rgba")
+	}
 	if cl.fill {
 		filters = append(filters, fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1", w, h, w, h))
+	} else if cl.alpha {
+		filters = append(filters, fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=black@0,setsar=1", w, h, w, h))
 	} else {
 		filters = append(filters, fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1", w, h, w, h))
 	}
@@ -226,7 +233,7 @@ func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h
 		effLook = cl.look
 	}
 	effAdj := mergeAdjust(&seqAdj, &cl.adjust)
-	if cf := videoColorFilters(effLook, effAdj, cl.effect, cl.effectAmt); cf != "" {
+	if cf := videoColorFilters(effLook, effAdj, cl.effect, cl.effectAmt); cf != "" && !cl.alpha {
 		filters = append(filters, cf)
 	}
 	if cl.transition == "blur" {
@@ -314,7 +321,7 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 					transProg = easeCurve(cl.fadeCurve, float64(relMs)/float64(td))
 				}
 			}
-			compositeClipRGBAStyled(img, scratch, sc, px, py, rot, cl.flipH, cl.flipV, op*env, cl.transition, transProg, cl.blendMode, cl.maskKind, cl.maskSize, cl.maskFeather, cl.maskInvert)
+			compositeClip(img, scratch, sc, px, py, rot, cl.flipH, cl.flipV, op*env, cl.transition, transProg, cl.blendMode, cl.maskKind, cl.maskSize, cl.maskFeather, cl.maskInvert, cl.alpha)
 		}
 		for i, l := range lanes {
 			if l.k >= l.end {

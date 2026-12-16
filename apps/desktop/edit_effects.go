@@ -935,6 +935,13 @@ func compositeClipRGBA(dst, src *image.RGBA, scale, posX, posY, rotDeg float64, 
 }
 
 func compositeClipRGBAStyled(dst, src *image.RGBA, scale, posX, posY, rotDeg float64, flipH, flipV bool, alpha float64, trans string, transProgress float64, blendMode, maskKind string, maskSize, maskFeather float64, maskInvert bool) {
+	compositeClip(dst, src, scale, posX, posY, rotDeg, flipH, flipV, alpha, trans, transProgress, blendMode, maskKind, maskSize, maskFeather, maskInvert, false)
+}
+
+// compositeClip draws src over dst. With srcAlpha, each source pixel's own
+// alpha (premultiplied, as image.RGBA) also weighs it, so a transparent
+// still or sticker shows the picture below it.
+func compositeClip(dst, src *image.RGBA, scale, posX, posY, rotDeg float64, flipH, flipV bool, alpha float64, trans string, transProgress float64, blendMode, maskKind string, maskSize, maskFeather float64, maskInvert, srcAlpha bool) {
 	alpha = clampF(alpha, 0, 1)
 	if alpha <= 0.001 {
 		return
@@ -982,7 +989,7 @@ func compositeClipRGBAStyled(dst, src *image.RGBA, scale, posX, posY, rotDeg flo
 	w, h := dst.Rect.Dx(), dst.Rect.Dy()
 	identity := math.Abs(scale-1) < 1e-4 && math.Abs(posX) < 1e-4 && math.Abs(posY) < 1e-4 &&
 		math.Abs(rotDeg) < 1e-4 && !flipH && !flipV && !strings.HasPrefix(trans, "wipe-") &&
-		blendMode == "" && maskKind == ""
+		blendMode == "" && maskKind == "" && !srcAlpha
 	if identity {
 		if alpha >= 0.999 {
 			copy(dst.Pix, src.Pix)
@@ -1058,6 +1065,15 @@ func compositeClipRGBAStyled(dst, src *image.RGBA, scale, posX, posY, rotDeg flo
 			di := dRow + x*4
 			si := sy*sStride + sx*4
 			sr, sg, sb := sp[si], sp[si+1], sp[si+2]
+			if srcAlpha {
+				sa := float64(sp[si+3]) / 255
+				if sa <= 0.001 {
+					continue
+				}
+				// Unpremultiply, then let the pixel's alpha weigh the mix.
+				sr, sg, sb = uint8(min(255, float64(sr)/sa)), uint8(min(255, float64(sg)/sa)), uint8(min(255, float64(sb)/sa))
+				pixAlpha *= sa
+			}
 			if blendMode != "" {
 				sr = blendChannel(blendMode, dp[di], sr)
 				sg = blendChannel(blendMode, dp[di+1], sg)

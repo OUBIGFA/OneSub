@@ -1171,6 +1171,13 @@ func libraryCard(c *ui.Context, look studio, name string, chosen bool, face func
 
 func (a *NativeApp) titleLibrary(c *ui.Context, look studio, panelW float32) {
 	p := &a.production
+	ui.Box(c).Padding(em(c, 12), em(c, 12), em(c, 4), em(c, 12)).Shrink(0).Children(func() {
+		segmentedFill(c, &p.stickers.view, locales.StudioTitlesView(), locales.StudioStickers()).Label(locales.StudioLibrary())
+	})
+	if p.stickers.view == 1 {
+		a.stickerLibrary(c, look, panelW)
+		return
+	}
 	libraryGrid(c, panelW, func() {
 		for i, preset := range titlePresets {
 			card := libraryCard(c.Key(preset.id), look, titlePresetName(preset.id), false, func() {

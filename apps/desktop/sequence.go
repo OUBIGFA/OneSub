@@ -320,6 +320,12 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 	vCount, aCount := sequenceTrackCounts(&n)
 	buildVideoShotChain := func(c sequenceClip, srcDur int64, forConcat bool) []string {
 		var chain []string
+		// A still clip holds one frame a second; give it the project's rate
+		// before trimming so it lasts the whole clip.
+		alphaSource := hasAlpha(infos[c.Source])
+		if alphaSource {
+			chain = append(chain, fmt.Sprintf("fps=%d", fps))
+		}
 		if c.Freeze {
 			chain = append(chain,
 				"trim=end_frame=1,setpts=PTS-STARTPTS",
@@ -334,8 +340,15 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 				chain = append(chain, "reverse,setpts=PTS-STARTPTS")
 			}
 		}
+		// A transparent source (a still or a sticker) keeps its alpha: it is
+		// padded with transparency and not recoloured by the colour style.
+		if alphaSource {
+			chain = append(chain, "format=rgba")
+		}
 		if c.Fill {
 			chain = append(chain, fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1", width, height, width, height))
+		} else if alphaSource {
+			chain = append(chain, fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=black@0,setsar=1", width, height, width, height))
 		} else {
 			chain = append(chain, fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1", width, height, width, height))
 		}
@@ -350,7 +363,7 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 			effLook = c.Look
 		}
 		effAdj := mergeAdjust(n.Adjust, c.Adjust)
-		if cf := videoColorFilters(effLook, effAdj, c.Effect, c.EffectAmt); cf != "" {
+		if cf := videoColorFilters(effLook, effAdj, c.Effect, c.EffectAmt); cf != "" && !alphaSource {
 			chain = append(chain, cf)
 		}
 		if forConcat {
@@ -365,7 +378,7 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 			chain = append(chain, entryBlurFilter(transMs, 0))
 		}
 		animatedAlpha := hasKeyframeParam(c.Keyframes, "opacity")
-		needAlpha := animatedAlpha || op < 0.999 || c.FadeIn > 0 || c.FadeOut > 0 || c.Transition != "" || c.MaskKind != "" || math.Abs(rot) >= 1e-4 || hasKeyframeParam(c.Keyframes, "rotation")
+		needAlpha := alphaSource || animatedAlpha || op < 0.999 || c.FadeIn > 0 || c.FadeOut > 0 || c.Transition != "" || c.MaskKind != "" || math.Abs(rot) >= 1e-4 || hasKeyframeParam(c.Keyframes, "rotation")
 		if needAlpha {
 			chain = append(chain, "format=rgba")
 		}

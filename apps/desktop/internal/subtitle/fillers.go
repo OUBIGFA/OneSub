@@ -48,6 +48,8 @@ func stripFillers(text string) string {
 		}
 		out = next
 	}
-	out = strings.TrimLeftFunc(out, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsPunct(r) && !strings.ContainsRune("\"'“‘([（【《<{", r) })
+	out = strings.TrimLeftFunc(out, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsPunct(r) && !strings.ContainsRune("\"'“‘([（【《<{", r)
+	})
 	return repeatedSpaces.ReplaceAllString(strings.TrimRightFunc(out, unicode.IsSpace), " ")
 }

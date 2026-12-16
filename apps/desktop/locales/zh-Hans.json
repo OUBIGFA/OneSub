@@ -1791,5 +1791,11 @@
   "studioFillerWordsCut": "已剪掉 {count} 处口头禅",
   "@studioFillerWordsCut": {"placeholders": {"count": {"type": "int"}}},
   "subtitleHideFillers": "隐藏字幕口头禅",
-  "subtitleHideFillersHint": "从已勾选句或全部句的字幕文字中删除“嗯、呃、um”等语气词，画面和声音不变"
+  "subtitleHideFillersHint": "从已勾选句或全部句的字幕文字中删除“嗯、呃、um”等语气词，画面和声音不变",
+  "studioTitlesView": "标题",
+  "studioStickers": "贴纸",
+  "studioAddSticker": "添加贴纸",
+  "studioAddStickerNamed": "添加贴纸 {name}",
+  "studioSearchStickers": "搜索贴纸",
+  "studioStickerInk": "图标颜色"
 }

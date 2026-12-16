@@ -755,13 +755,24 @@ func (a *NativeApp) importAssets() {
 }
 
 func (a *NativeApp) addStudioMedia(paths []string) {
-	probe := a.probe
+	probe, ff, stills := a.probe, a.ffmpeg, filepath.Join(a.dataRoot, "cache", "worker", "stills")
 	a.run(locales.StudioImportMedia(), func(ctx context.Context) (func(), error) {
 		var err error
 		if len(paths) == 0 {
 			paths, err = a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: locales.StudioImportMedia(), Multiple: true})
 			if err != nil || len(paths) == 0 {
 				return nil, err
+			}
+		}
+		// Pictures become still clips; the library shows their own names.
+		names := map[string]string{}
+		paths = slices.Clone(paths)
+		for i, path := range paths {
+			if isStillFile(path) {
+				if paths[i], err = stillClip(ctx, ff, stills, path); err != nil {
+					return nil, err
+				}
+				names[paths[i]] = filepath.Base(path)
 			}
 		}
 		infos := make([]media.Info, len(paths))
@@ -786,6 +797,9 @@ func (a *NativeApp) addStudioMedia(paths []string) {
 					id = p.selected
 				}
 				p.node(id).Path = path
+				if name := names[path]; name != "" {
+					p.node(id).Name = name
+				}
 				p.recordAsset(id, path, infos[i])
 				p.assetID = id
 				p.track = 0

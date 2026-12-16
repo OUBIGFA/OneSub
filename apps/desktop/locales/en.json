@@ -2006,5 +2006,11 @@
   "studioFillerWordsCut": "Cut {count} filler words",
   "@studioFillerWordsCut": {"placeholders": {"count": {"type": "int"}}},
   "subtitleHideFillers": "Hide filler words",
-  "subtitleHideFillersHint": "Delete um, uh, 嗯 and similar words from the subtitle text of the checked lines or all lines; Audio and video stay"
+  "subtitleHideFillersHint": "Delete um, uh, 嗯 and similar words from the subtitle text of the checked lines or all lines; Audio and video stay",
+  "studioTitlesView": "Titles",
+  "studioStickers": "Stickers",
+  "studioAddSticker": "Add sticker",
+  "studioAddStickerNamed": "Add sticker {name}",
+  "studioSearchStickers": "Search stickers",
+  "studioStickerInk": "Icon colour"
 }
