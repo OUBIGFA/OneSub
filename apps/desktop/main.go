@@ -59,6 +59,10 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) >= 2 && os.Args[1] == cliArgument {
+		attachConsole()
+		os.Exit(runCLI(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	if len(os.Args) == 2 && os.Args[1] == mcpArgument {
 		if err := serveMCP(); err != nil {
 			log.Fatal(err)

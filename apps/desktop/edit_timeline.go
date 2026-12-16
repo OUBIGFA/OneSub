@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitlerender"
@@ -766,13 +767,34 @@ func (a *NativeApp) captionSource(n *flowNode) int {
 // captionDocument is the subtitle content the workbench outputs: original,
 // translation or both, as chosen in its subtitle style.
 func (a *NativeApp) captionDocument() subtitle.Document {
-	options := a.settings.SubtitleOutput
-	options.SkipMissing = true
-	doc := a.snapshot.OutputDocument(options)
-	if selected, err := subtitle.SelectOutput(doc, options); err == nil {
-		return selected
+	if doc, ok := captionOutput(*a.snapshot, a.settings.SubtitleOutput, false); ok {
+		return doc
 	}
 	return a.activeDocument()
+}
+
+// captionOutput is the workbench's output subtitles; with layers, bilingual
+// lines mark where each language layer starts.
+func captionOutput(state project.Snapshot, options subtitle.OutputOptions, layers bool) (subtitle.Document, bool) {
+	options.SkipMissing = true
+	doc := state.OutputDocument(options)
+	if layers && options.Normalized().Mode == "bilingual" {
+		doc.Cues = slices.Clone(doc.Cues)
+		for i := range doc.Cues {
+			cue := &doc.Cues[i]
+			if cue.ReadOnly || cue.MissingTranslation() {
+				continue
+			}
+			source, translation := captionSecondaryMark, captionPrimaryMark
+			if options.Normalized().Primary == "source" {
+				source, translation = translation, source
+			}
+			cue.TranslationSource = source + subtitle.SourceText(*cue)
+			cue.Text = translation + cue.Text
+		}
+	}
+	selected, err := subtitle.SelectOutput(doc, options)
+	return selected, err == nil
 }
 
 // Bilingual captions mark where each language layer starts, so the timeline
@@ -784,27 +806,8 @@ const (
 )
 
 func (a *NativeApp) captionLayerDocument() subtitle.Document {
-	options := a.settings.SubtitleOutput
-	if options.Normalized().Mode != "bilingual" {
-		return a.captionDocument()
-	}
-	options.SkipMissing = true
-	doc := a.snapshot.OutputDocument(options)
-	doc.Cues = slices.Clone(doc.Cues)
-	for i := range doc.Cues {
-		cue := &doc.Cues[i]
-		if cue.ReadOnly || cue.MissingTranslation() {
-			continue
-		}
-		source, translation := captionSecondaryMark, captionPrimaryMark
-		if options.Normalized().Primary == "source" {
-			source, translation = translation, source
-		}
-		cue.TranslationSource = source + subtitle.SourceText(*cue)
-		cue.Text = translation + cue.Text
-	}
-	if selected, err := subtitle.SelectOutput(doc, options); err == nil {
-		return selected
+	if doc, ok := captionOutput(*a.snapshot, a.settings.SubtitleOutput, true); ok {
+		return doc
 	}
 	return a.captionDocument()
 }

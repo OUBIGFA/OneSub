@@ -61,23 +61,9 @@ func runMCP(resources, dataRoot, ffmpeg string) error {
 
 // newMCPServer is the server with OneSub's tools, for any transport.
 func newMCPServer(resources, dataRoot, ffmpeg string) (*mcp.Server, error) {
-	scratch := filepath.Join(dataRoot, "cache", "worker")
-	if err := os.MkdirAll(scratch, 0700); err != nil {
+	s, err := newHeadless(resources, dataRoot, ffmpeg)
+	if err != nil {
 		return nil, err
-	}
-	s := mcpServer{
-		tools: toolset{
-			resources: resources, dataRoot: dataRoot, ffmpeg: ffmpeg,
-			worker: subtitle.Client{Executable: filepath.Join(resources, "subtitle-core", "OneSub.SubtitleCore.exe"), Scratch: scratch},
-			styles: styles.Client{Executable: filepath.Join(resources, "style-core", "OneSub.StyleCore.exe"), Scratch: scratch},
-		},
-		settings: filepath.Join(dataRoot, "settings.json"),
-	}
-	if v := os.Getenv("ONESUB_SUBTITLE_WORKER"); v != "" {
-		s.tools.worker.Executable = v
-	}
-	if v := os.Getenv("ONESUB_STYLE_WORKER"); v != "" {
-		s.tools.styles.Executable = v
 	}
 	version := BuildNumber
 	if product := mygo.App.Version(); product != "" {
@@ -107,6 +93,49 @@ func newMCPServer(resources, dataRoot, ffmpeg string) (*mcp.Server, error) {
 	mcp.AddTool(server, &mcp.Tool{Name: "project_workflow", Description: "Read or append workflow revisions in a closed local project. Saves never execute nodes or grant future translation permission.", Annotations: &mcp.ToolAnnotations{Title: "Project workflow", DestructiveHint: &no, OpenWorldHint: &no}}, s.projectWorkflow)
 	mcp.AddTool(server, &mcp.Tool{Name: "run_workflow", Description: "Preview or run a graph. media/subtitles(path); transcribe(media); translate(subtitles, paid); edit(media..., spans); autocut(media, subtitles) keeps speech; project(subtitles, edit or autocut) remaps source 0; speak(text); dub(subtitles); mix(audio or media...); soundtrack(video, audio) replaces sound; compose(video, subtitles). Use explicit targets.", Annotations: &mcp.ToolAnnotations{Title: "Run studio workflow", DestructiveHint: &no, OpenWorldHint: &yes}}, s.runWorkflow)
 	return server, nil
+}
+
+// newHeadless is OneSub's tools without a window, as MCP and the command
+// line use them: the installed workers and the user's settings.
+func newHeadless(resources, dataRoot, ffmpeg string) (mcpServer, error) {
+	scratch := filepath.Join(dataRoot, "cache", "worker")
+	if err := os.MkdirAll(scratch, 0700); err != nil {
+		return mcpServer{}, err
+	}
+	s := mcpServer{
+		tools: toolset{
+			resources: resources, dataRoot: dataRoot, ffmpeg: ffmpeg,
+			worker: subtitle.Client{Executable: filepath.Join(resources, "subtitle-core", "OneSub.SubtitleCore.exe"), Scratch: scratch},
+			styles: styles.Client{Executable: filepath.Join(resources, "style-core", "OneSub.StyleCore.exe"), Scratch: scratch},
+		},
+		settings: filepath.Join(dataRoot, "settings.json"),
+	}
+	if v := os.Getenv("ONESUB_SUBTITLE_WORKER"); v != "" {
+		s.tools.worker.Executable = v
+	}
+	if v := os.Getenv("ONESUB_STYLE_WORKER"); v != "" {
+		s.tools.styles.Executable = v
+	}
+	return s, nil
+}
+
+// appFolders are the installed resources, the user data folder and FFmpeg,
+// with the same overrides the window and MCP read.
+func appFolders() (resources, data, ffmpeg string, err error) {
+	if resources, err = mygo.App.Path(mygo.PathResources); err != nil {
+		return
+	}
+	if data, err = mygo.App.Path(mygo.PathUserData); err != nil {
+		return
+	}
+	if v := os.Getenv("ONESUB_DATA_ROOT"); v != "" {
+		data = v
+	}
+	ffmpeg = filepath.Join(resources, "media-tools", "ffmpeg.exe")
+	if v := os.Getenv("ONESUB_FFMPEG"); v != "" {
+		ffmpeg = v
+	}
+	return
 }
 
 func (s mcpServer) prefs() (settings.Settings, error) {
@@ -354,24 +383,13 @@ func (s mcpServer) translate(ctx context.Context, req *mcp.CallToolRequest, in t
 
 // serveMCP finds the app's folders as the window does, then serves.
 func serveMCP() error {
-	resources, err := mygo.App.Path(mygo.PathResources)
+	resources, data, ffmpeg, err := appFolders()
 	if err != nil {
 		return err
-	}
-	data, err := mygo.App.Path(mygo.PathUserData)
-	if err != nil {
-		return err
-	}
-	if v := os.Getenv("ONESUB_DATA_ROOT"); v != "" {
-		data = v
 	}
 	// Messages, progress and errors in the language the window shows.
 	if prefs, err := settings.Load(filepath.Join(data, "settings.json")); err == nil {
 		mygo.App.SetLocale(prefs.UILanguage)
-	}
-	ffmpeg := filepath.Join(resources, "media-tools", "ffmpeg.exe")
-	if v := os.Getenv("ONESUB_FFMPEG"); v != "" {
-		ffmpeg = v
 	}
 	return runMCP(resources, data, ffmpeg)
 }

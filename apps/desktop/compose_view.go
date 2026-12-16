@@ -88,6 +88,101 @@ func composeContainers() []option {
 	}
 }
 
+// sequenceRender is one timeline export: the frozen graph and subtitles, and
+// the output file with its encoding. The window and the command line share it.
+type sequenceRender struct {
+	in                     workflowInput
+	seqID                  string
+	captionText, trackText []subtitle.Cue
+	rangeOnly, sample      bool
+	output, sourceRef      string
+	maxHeight              int
+	quality, encoder       string
+	size                   *media.SizeExportOptions
+	revision               int64
+}
+
+// renderSequence runs the timeline's inputs, then the unified export of the
+// timeline itself; a .gif output is made from the finished video.
+func (s mcpServer) renderSequence(ctx context.Context, r sequenceRender, progress func(media.ComposeProgress)) (media.ComposeReport, error) {
+	var report media.ComposeReport
+	if err := os.MkdirAll(s.tools.worker.Scratch, 0700); err != nil {
+		return report, err
+	}
+	in := r.in
+	cleanupSubs, err := materializeFrozenProductionSubtitles(s.tools.worker.Scratch, &in, r.captionText, r.trackText)
+	if err != nil {
+		return report, err
+	}
+	defer cleanupSubs()
+	nodes, err := in.plan()
+	if err != nil {
+		return report, err
+	}
+	progress(media.ComposeProgress{Stage: media.StagePrepare, Fraction: -1})
+	workDir, err := os.MkdirTemp(s.tools.worker.Scratch, "seq-export-")
+	if err != nil {
+		return report, err
+	}
+	defer os.RemoveAll(workDir)
+	files := map[string]string{}
+	maps := map[string][]flowSpan{}
+	var targetNode flowNode
+	for _, n := range nodes {
+		if err = ctx.Err(); err != nil {
+			return report, err
+		}
+		if n.ID == r.seqID {
+			targetNode = n
+			break
+		}
+		path, spans, stepErr := s.executeWorkflowStep(ctx, workDir, n, files, maps)
+		if stepErr != nil {
+			return report, fmt.Errorf("%s (%s): %w", n.ID, n.Kind, stepErr)
+		}
+		files[n.ID] = path
+		if spans != nil {
+			maps[n.ID] = spans
+		}
+	}
+	if r.rangeOnly && targetNode.RangeOut > targetNode.RangeIn {
+		targetNode = trimSequenceToRange(targetNode, targetNode.RangeIn, targetNode.RangeOut)
+	}
+	var inputPaths []string
+	for _, id := range targetNode.Inputs {
+		inputPaths = append(inputPaths, files[id])
+	}
+	filterMaxH := r.maxHeight
+	if r.size != nil {
+		filterMaxH = r.size.MaxHeight
+	}
+	filter, err := s.sequenceFilter(ctx, workDir, inputPaths, targetNode, false, filterMaxH)
+	if err != nil {
+		return report, apperr.Wrap(locales.ErrCompose(err.Error()), err)
+	}
+	mode := "hard"
+	if r.size != nil {
+		mode = "size"
+	}
+	gif := strings.EqualFold(filepath.Ext(r.output), ".gif")
+	destination := r.output
+	if gif {
+		destination = filepath.Join(workDir, "timeline.mp4")
+	}
+	opts := media.ComposeOptions{Source: r.sourceRef, Destination: destination, Mode: mode, Quality: r.quality, Encoder: r.encoder, MaxHeight: r.maxHeight, Size: r.size, Filter: &filter, Sample: r.sample, Revision: r.revision}
+	report, err = media.Compose(ctx, s.tools.ffmpeg, s.probePath(), s.tools.worker.Scratch, opts, styles.Document{}, progress)
+	if err != nil {
+		return report, apperr.Wrap(locales.ErrCompose(err.Error()), err)
+	}
+	if gif {
+		progress(media.ComposeProgress{Stage: media.StagePrepare, Fraction: -1})
+		if err = videoToGIF(ctx, s.tools.ffmpeg, destination, r.output, r.maxHeight); err != nil {
+			return report, apperr.Wrap(locales.ErrCompose(err.Error()), err)
+		}
+	}
+	return report, nil
+}
+
 // The edit timeline can also export an animated GIF; other scopes keep
 // their video containers even after a GIF export from the timeline.
 func (a *NativeApp) composeContainerOptions() []option {
@@ -1027,18 +1122,6 @@ func (a *NativeApp) startSequenceExport(sample bool) {
 		progress := func(pr media.ComposeProgress) {
 			a.win.Update(func() { a.composeProgress = pr; a.status = composeStageLabel(pr.Stage) })
 		}
-		if err := os.MkdirAll(s.tools.worker.Scratch, 0700); err != nil {
-			return nil, err
-		}
-		cleanupSubs, err := materializeFrozenProductionSubtitles(s.tools.worker.Scratch, &in, captionText, trackText)
-		if err != nil {
-			return nil, err
-		}
-		defer cleanupSubs()
-		nodes, err := in.plan()
-		if err != nil {
-			return nil, err
-		}
 		name := composeFilename(sourceRef, extension, sample)
 		if bySize {
 			name = strings.TrimSuffix(name, "."+extension) + "-sized." + extension
@@ -1058,76 +1141,10 @@ func (a *NativeApp) startSequenceExport(sample bool) {
 		if !strings.EqualFold(filepath.Ext(output), "."+extension) {
 			output += "." + extension
 		}
-		progress(media.ComposeProgress{Stage: media.StagePrepare, Fraction: -1})
-		workDir, err := os.MkdirTemp(s.tools.worker.Scratch, "seq-export-")
+		report, err := s.renderSequence(ctx, sequenceRender{in: in, seqID: seqID, captionText: captionText, trackText: trackText, rangeOnly: rangeOnly, output: output, maxHeight: maxHeight,
+			quality: quality, encoder: encoder, size: sizeOpts, sample: sample, sourceRef: sourceRef, revision: revision}, progress)
 		if err != nil {
 			return nil, err
-		}
-		defer os.RemoveAll(workDir)
-		files := map[string]string{}
-		maps := map[string][]flowSpan{}
-		var targetNode flowNode
-		for _, n := range nodes {
-			if err = ctx.Err(); err != nil {
-				return nil, err
-			}
-			if n.ID == seqID {
-				targetNode = n
-				break
-			}
-			path, spans, stepErr := s.executeWorkflowStep(ctx, workDir, n, files, maps)
-			if stepErr != nil {
-				return nil, fmt.Errorf("%s (%s): %w", n.ID, n.Kind, stepErr)
-			}
-			files[n.ID] = path
-			if spans != nil {
-				maps[n.ID] = spans
-			}
-		}
-		if rangeOnly && targetNode.RangeOut > targetNode.RangeIn {
-			targetNode = trimSequenceToRange(targetNode, targetNode.RangeIn, targetNode.RangeOut)
-		}
-		var inputPaths []string
-		for _, id := range targetNode.Inputs {
-			inputPaths = append(inputPaths, files[id])
-		}
-		filterMaxH := maxHeight
-		if sizeOpts != nil {
-			filterMaxH = sizeOpts.MaxHeight
-		}
-		filter, err := s.sequenceFilter(ctx, workDir, inputPaths, targetNode, false, filterMaxH)
-		if err != nil {
-			return nil, apperr.Wrap(locales.ErrCompose(err.Error()), err)
-		}
-		mode := "hard"
-		if sizeOpts != nil {
-			mode = "size"
-		}
-		destination := output
-		if extension == "gif" {
-			destination = filepath.Join(workDir, "timeline.mp4")
-		}
-		opts := media.ComposeOptions{
-			Source:      sourceRef,
-			Destination: destination,
-			Mode:        mode,
-			Quality:     quality,
-			Encoder:     encoder,
-			MaxHeight:   maxHeight,
-			Size:        sizeOpts,
-			Filter:      &filter,
-			Sample:      sample,
-			Revision:    revision,
-		}
-		report, err := media.Compose(ctx, a.ffmpeg, a.probe, s.tools.worker.Scratch, opts, styles.Document{}, progress)
-		if err != nil {
-			return nil, apperr.Wrap(locales.ErrCompose(err.Error()), err)
-		}
-		if extension == "gif" {
-			progress(media.ComposeProgress{Stage: media.StagePrepare, Fraction: -1})
-			if err = videoToGIF(ctx, a.ffmpeg, destination, output, maxHeight); err != nil {
-				return nil, apperr.Wrap(locales.ErrCompose(err.Error()), err)
-			}
 		}
 		outInfo, err := media.Probe(ctx, a.probe, output)
 		if err != nil {
