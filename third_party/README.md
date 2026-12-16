@@ -30,7 +30,7 @@ MyGo 原生 UI 锁定为 2026-12-06 核查时的最新正式发布 `v0.11.1`，�
 
 MyGo 的签名更新直接复用 `mygo.Updater.Check`／`Update.Install`，包括 HTTPS／系统代理、Ed25519 校验、解包与替换／回滚。签名清单返回 404 时，应用通过 MyGo 同一系统代理读取 GitHub 最新正式发布，按产品版本识别安装器，并提供浏览器下载入口；安装器须手动安装，不进入自动安装路径。没有引入另一套下载器或安装器。设置“关于”与任务协调由应用原生 UI 承担，产品版本以 `apps/desktop/mygo.json` 为准，用数值第四段区分内部构建。归档与签名由 MyGo 构建器生成，只调整清单中的内部构建号与不可变 Release URL，见 [构建与更新说明](../build/README.md)。新增 GitHub 和“关于”图标继续直接复用同一固定 Lucide 修订，原字节、大小和哈希见 [图标清单](manifests/lucide.json)。
 
-2026-12-14 核查：MyGo 最新发布为 v1.0.0-beta.13，正式版仍为 v0.11.1，主分支 b9f16cde948e；Lobe MyGo 无单独正式发布，主分支 301314e86855；FFmpeg 稳定版 9.1，MSYS2 UCRT64 包 9.1-2。沿用现有锁定版本。
+2026-12-16 核查：MyGo 最新正式版 v0.11.1，主分支 e75b8973ead1；v1.0.0-beta.13 不是正式版。Lobe MyGo 无单独正式发布，主分支仍为 301314e86855。FFmpeg 稳定版仍为 9.1，更新至 MSYS2 UCRT64 包 9.1-3，并按其 `.BUILDINFO` 和 `avcodec-63.dll` 的实际导入更新 x265 至 4.4-1（`libx265-224.dll`）。两个包的构建配方均与 `.BUILDINFO` 一致，许可正文未变。已验证 HEVC 编码、探测与完整解码。
 
 配音复用 [VoiceStudio 的逐句参数与试听流程](https://github.com/debpalash/VoiceStudio/blob/a9855fc026b9344b87f33d2ed39dc3a520329451/docs/electron-dubbing.md)和[分块混音、整轨峰值保护算法](https://github.com/debpalash/VoiceStudio/blob/a9855fc026b9344b87f33d2ed39dc3a520329451/backend/services/dub_mix.py)。剪辑对照 [Concat 的波纹编辑用例](https://github.com/jub0t/Concat/tree/1fe16cc335555518fa70e2954cc6adb39f2d7833/src/corpus/cases/ripple)与 [Premiere 修剪操作](https://helpx.adobe.com/premiere/desktop/edit-projects/trim-clips/perform-ripple-edits.html)。两个开源项目均为 AGPL-3.0。使用现有 Go、MyGo 和 FFmpeg 独立实现，不复制外部代码、界面或媒体资产，不引入新运行时。
 

@@ -59,6 +59,7 @@ func applyStudioTheme(c *ui.Context) studio {
 		*previous = now
 	}
 	c.SetTheme(&t)
+	c.Root().Background(look.chrome)
 	// Text-edit and table-header system commands stay native, but render in
 	// the same themed window rather than opening an unrelated Windows menu.
 	c.SetMenuPresentation(ui.PopoverMenus)
@@ -101,7 +102,7 @@ func quietIconButton(c *ui.Context, label, name string) ui.Element {
 func commandButton(c *ui.Context, label, name string, variant lobeAction.ButtonVariant) ui.Element {
 	return lobeAction.Button(c, "", lobeAction.ButtonProps{Variant: variant}).Label(label).Children(func() {
 		icon(c, name).Label(locales.A11yIconOf(label))
-		ui.Text(c, label).SingleLine().Translate(0, -1)
+		ui.Text(c, label).SingleLine().Top(-1)
 	})
 }
 

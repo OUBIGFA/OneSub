@@ -280,14 +280,18 @@ index 87c498f..0f3db95 100644
  		backdrop.Padding(32, 16).Background(tk.BgContainer.Alpha(0.6 * dim))
  		width := p.Width
  		if width == 0 {
-@@ -44,10 +49,16 @@ func Modal(c *ui.Context, open *bool, p ModalProps, content func()) bool {
+@@ -44,10 +49,18 @@ func Modal(c *ui.Context, open *bool, p ModalProps, content func()) bool {
  			from = m.Exit.Scale
  		}
  		scale := from + (1-from)*shown
 -		panel.Width(width).MaxWidthPercent(100).MaxHeightPercent(100).Radius(12).Clip().
 +		panel.MaxWidthPercent(100).MaxHeightPercent(100).Radius(tk.BorderRadiusLG).Clip().
- 			Background(tk.BgElevated).TextColor(tk.Text).FontSize(tk.FontSize).
- 			Scale(scale, scale).Opacity(shown)
+-			Background(tk.BgElevated).TextColor(tk.Text).FontSize(tk.FontSize).
+-			Scale(scale, scale).Opacity(shown)
++			Background(tk.BgElevated).TextColor(tk.Text).FontSize(tk.FontSize)
++		if shown != 1 {
++			panel.Scale(scale, scale).Opacity(shown)
++		}
  		tk.Elevate(panel, theme.BoxShadow)
 +		if p.Panel != nil {
 +			panel.MinWidth(width)
@@ -298,7 +302,7 @@ index 87c498f..0f3db95 100644
  		panel.Children(func() {
  			if p.Title != "" {
  				ui.Row(c).MinHeight(48).Padding(8, 56, 8, 16).Children(func() {
-@@ -75,7 +86,12 @@ func Modal(c *ui.Context, open *bool, p ModalProps, content func()) bool {
+@@ -75,7 +88,12 @@ func Modal(c *ui.Context, open *bool, p ModalProps, content func()) bool {
  				*open = false
  			}
  		})
@@ -328,6 +332,38 @@ index 8cd2031..994c2a2 100644
  	pct := min(max(percent, 0), 100)
  	fill := p.Color
  	if fill == (ui.Color{}) {
+diff --git a/pkg/feedback/toast.go b/pkg/feedback/toast.go
+--- a/pkg/feedback/toast.go
++++ b/pkg/feedback/toast.go
+@@ -149,17 +149,14 @@ type toastLayout struct {
+-// The stack moves its toasts with transforms of their own; their Transition plays only their Enter
+-// and Exit, as a layout move animated too would drag the front toast along while the stack resizes.
+ func toast(c *ui.Context, tk *theme.Tokens, t ui.Toast, heights map[string]float32, l toastLayout) {
+ 	parts := ui.ToastBase(c, t)
+ 	root := parts.Root.Absolute().Left(0).Right(0).Radius(tk.BorderRadiusLG).Clip().
+ 		Background(tk.BgElevated).TextColor(tk.Text).FontSize(14)
+ 	tk.Elevate(root, theme.BoxShadowSecondary)
+ 	enter := motion.Toast(motion.Bottom)
+-	y := -l.y
++	offset := root.AnimateTo("y", l.y, toastStack)
+ 	if l.top {
+ 		enter = motion.Toast(motion.Top)
+-		root.Top(0).TransformOrigin(0.5, 0)
+-		y = l.y
++		root.Top(offset).TransformOrigin(0.5, 0)
+ 	} else {
+-		root.Bottom(0).TransformOrigin(0.5, 1)
++		root.Bottom(offset).TransformOrigin(0.5, 1)
+ 	}
+ 	enter.Colors = true
+@@ -171,7 +168,6 @@ func toast(c *ui.Context, tk *theme.Tokens, t ui.Toast, heights map[string]float32, l toastLayout) {
+ 	if height > 0 {
+ 		root.Height(root.AnimateTo("height", height, toastSize))
+ 	}
+-	root.Translate(0, root.AnimateTo("y", y, toastStack))
+ 	scale := root.AnimateTo("scale", l.scale, toastStack)
+ 	root.Scale(scale, scale)
+ 
 diff --git a/pkg/field/autocomplete.go b/pkg/field/autocomplete.go
 index 89538ff..919888b 100644
 --- a/pkg/field/autocomplete.go
@@ -633,7 +669,7 @@ index 491f68f..c1506f1 100644
  }
  
  var (
-@@ -43,15 +47,18 @@ var (
+@@ -43,17 +47,20 @@ var (
  // trigger.
  func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
  	tk := theme.TokensOf(c)
@@ -655,7 +691,10 @@ index 491f68f..c1506f1 100644
 +	tr := sel.Trigger.MinHeight(minHeight).Padding(padY, padX).Gap(6).Radius(radius).FontSize(fontSize).
  		AlignItems(ui.Center).TextColor(tk.Text).Cursor(ui.CursorPointer).Unselectable().Transition(fieldTransition)
  	if p.Disabled {
- 		tr.Disabled(true).Cursor(ui.CursorNotAllowed).TextColor(tk.TextDisabled)
+-		tr.Disabled(true).Cursor(ui.CursorNotAllowed).TextColor(tk.TextDisabled)
++		tr.Disabled(true).DimDisabled(false).Cursor(ui.CursorNotAllowed).TextColor(tk.TextDisabled)
+ 	}
+ 	styleField(tr, tk, p.Variant, false, sel.Open())
 @@ -64,14 +71,19 @@ func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
  			current = &p.Options[i]
  		}
@@ -677,7 +716,7 @@ index 491f68f..c1506f1 100644
  			default:
  				ui.Text(c, p.Placeholder).TextColor(tk.TextPlaceholder).SingleLine()
  			}
-@@ -80,29 +92,34 @@ func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
+@@ -80,31 +92,36 @@ func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
  		if sel.Open() {
  			turn = 180
  		}
@@ -720,7 +759,10 @@ index 491f68f..c1506f1 100644
 +		Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).FontSize(tk.FontSize).TextColor(tk.Text).Transition(optionTransition)
  	switch {
  	case o.Disabled:
- 		item.TextColor(tk.TextDisabled).Cursor(ui.CursorNotAllowed)
+-		item.TextColor(tk.TextDisabled).Cursor(ui.CursorNotAllowed)
++		item.DimDisabled(false).TextColor(tk.TextDisabled).Cursor(ui.CursorNotAllowed)
+ 	case item.Highlighted():
+ 		item.Background(tk.FillTertiary).Cursor(ui.CursorPointer)
 @@ -115,9 +132,22 @@ func selectOption(c *ui.Context, tk *theme.Tokens, sel ui.SelectParts[string], o
  		if o.Icon != nil {
  			ui.Icon(c, o.Icon).FontSize(14).TextColor(tk.TextSecondary)
@@ -968,6 +1010,15 @@ index f8ecad0..00a7ee7 100644
  	fg, icon := tk.Text, tk.TextSecondary
  	if it.Danger {
  		fg, icon = tk.Error, tk.Error
+@@ -65,7 +84,7 @@ func menuItem(c *ui.Context, tk *theme.Tokens, m ui.MenuParts, it MenuItem) ui.E
+ 	switch {
+ 	case it.Disabled:
+ 		fg, icon = tk.TextDisabled, tk.TextDisabled
+-		item.Opacity(0.5)
++		item.DimDisabled(false)
+ 	case item.Pressed():
+ 		item.Background(tk.FillSecondary)
+ 	case item.Highlighted() && it.Danger:
 @@ -75,18 +94,19 @@ func menuItem(c *ui.Context, tk *theme.Tokens, m ui.MenuParts, it MenuItem) ui.E
  	}
  	item.TextColor(fg)

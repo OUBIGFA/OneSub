@@ -121,68 +121,68 @@
     },
     {
       "file": "avcodec-63.dll",
-      "bytes": 21433323,
-      "sha256": "f87f6f7874a1080e9418ee2ffcbca9ebe7b7b812e79d2b7abdd43f009b89c9e9",
+      "bytes": 21373931,
+      "sha256": "0c4d20986f5b913a879760dca390e3362b9824f0377072c3533adcdb0dbfa105",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-2"
+      "version": "9.1-3"
     },
     {
       "file": "avdevice-63.dll",
-      "bytes": 172313,
-      "sha256": "40e4d082a84dc23b816b549e7f6249624e4c678ccd39cd4a7261f36a59bf6b39",
+      "bytes": 171801,
+      "sha256": "82fc2e384a324d185291eee3cb0107813e6fc30afae2953b3fc2d0b827353704",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-2"
+      "version": "9.1-3"
     },
     {
       "file": "avfilter-12.dll",
-      "bytes": 6905456,
-      "sha256": "18686312a50a590a1f685ba5abb2879b899fb0417cb85a24471f15b9e3e98fa3",
+      "bytes": 6879856,
+      "sha256": "521b91fb1aca3a6d5f857e83a93fa41aa04344d29a1101ee160f0a733b956498",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-2"
+      "version": "9.1-3"
     },
     {
       "file": "avformat-63.dll",
-      "bytes": 3097564,
-      "sha256": "9d78a95bba4d1584e078c4208550e0dae91147011deb0f3eb5fa911a4b052600",
+      "bytes": 3036334,
+      "sha256": "b11a5fac1b0e06fa15ad2e8821382e844f6427a50ac376c1df67d0b717d2cf1c",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-2"
+      "version": "9.1-3"
     },
     {
       "file": "avutil-61.dll",
-      "bytes": 1305333,
-      "sha256": "276ed14cb3ae82fa3f301cf11c7d43f74ca3e7c075aa055646dea2fafdd4e2ac",
+      "bytes": 1299701,
+      "sha256": "8b31886141fc5a73070e2caab5a99ad176f64ca5b34cf80097e4901b5adccc3e",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-2"
+      "version": "9.1-3"
     },
     {
       "file": "ffmpeg.exe",
-      "bytes": 518140,
-      "sha256": "075e506169f6577d91e300a55aafbf2dd4cf3a20f0f0b41f4c0f9c949e132a6e",
+      "bytes": 516604,
+      "sha256": "67e843ab1e94f7b1defeffbb269db543f31af89090aea87c4f89b4e0fa8e91c8",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
       "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
       "configuration": "configuration: --prefix=/ucrt64 --target-os=mingw32 --arch=x86_64 --cc=gcc --cxx=g++ --disable-debug --disable-stripping --disable-doc --enable-d3d11va --enable-d3d12va --enable-dxva2 --enable-frei0r --enable-gmp --enable-gnutls --enable-gpl --enable-iconv --enable-libaom --enable-libass --enable-libbluray --enable-libcaca --enable-libdav1d --enable-libfontconfig --enable-libfreetype --enable-libfribidi --enable-libgme --enable-libgsm --enable-libharfbuzz --enable-libjxl --enable-liblc3 --enable-libmodplug --enable-libmp3lame --enable-libopencore_amrnb --enable-libopencore_amrwb --enable-libopenjpeg --enable-libopus --enable-libplacebo --enable-librav1e --enable-librsvg --enable-librtmp --enable-libsoxr --enable-libspeex --enable-libsrt --enable-libssh --enable-libsvtav1 --enable-libtheora --enable-libvidstab --enable-libvorbis --enable-libvpl --enable-libvpx --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxml2 --enable-libxvid --enable-libzimg --enable-libzvbi --enable-openal --enable-pic --enable-runtime-cpudetect --enable-swresample --enable-version3 --enable-vulkan --enable-zlib --enable-whisper --enable-amf --enable-nvenc --logfile=config.log --enable-shared"
     },
     {
       "file": "ffprobe.exe",
-      "bytes": 240628,
-      "sha256": "0888b3e74c2b3442d2748c80f455f5a2c00671aa29b26535c3687fa6f947d95d",
+      "bytes": 240116,
+      "sha256": "be5e83c26a660222bfe0d11aebfd9a8a225df05b278f41fcc90d0c92ae089020",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
       "version": "ffprobe version 9.1 Copyright (c) 2007-2026 the FFmpeg developers",
       "configuration": "configuration: --prefix=/ucrt64 --target-os=mingw32 --arch=x86_64 --cc=gcc --cxx=g++ --disable-debug --disable-stripping --disable-doc --enable-d3d11va --enable-d3d12va --enable-dxva2 --enable-frei0r --enable-gmp --enable-gnutls --enable-gpl --enable-iconv --enable-libaom --enable-libass --enable-libbluray --enable-libcaca --enable-libdav1d --enable-libfontconfig --enable-libfreetype --enable-libfribidi --enable-libgme --enable-libgsm --enable-libharfbuzz --enable-libjxl --enable-liblc3 --enable-libmodplug --enable-libmp3lame --enable-libopencore_amrnb --enable-libopencore_amrwb --enable-libopenjpeg --enable-libopus --enable-libplacebo --enable-librav1e --enable-librsvg --enable-librtmp --enable-libsoxr --enable-libspeex --enable-libsrt --enable-libssh --enable-libsvtav1 --enable-libtheora --enable-libvidstab --enable-libvorbis --enable-libvpl --enable-libvpx --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxml2 --enable-libxvid --enable-libzimg --enable-libzvbi --enable-openal --enable-pic --enable-runtime-cpudetect --enable-swresample --enable-version3 --enable-vulkan --enable-zlib --enable-whisper --enable-amf --enable-nvenc --logfile=config.log --enable-shared"
     },
     {
       "file": "swresample-7.dll",
-      "bytes": 188980,
-      "sha256": "bff854231e40c3febc11f0a29b71ac097f6a9f7ca618b9068aa2095f4445137a",
+      "bytes": 187956,
+      "sha256": "7fce8bce4199ec6779f45fc89ff29b4711c3c62e666487857fffb74fa6918f82",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-2"
+      "version": "9.1-3"
     },
     {
       "file": "swscale-10.dll",
-      "bytes": 2204231,
-      "sha256": "977573e3484f7376e711e9715dc15f358399d5d37a57521a091cf9272dae77c2",
+      "bytes": 2202695,
+      "sha256": "2dc974b5d0cf750930555eb220b7b7b5cf4849632a1ff33f6207d7d774611420",
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-2"
+      "version": "9.1-3"
     },
     {
       "file": "libfontconfig-1.dll",
@@ -871,11 +871,11 @@
       "version": "1~1.9.5.r334.g5922450fb-1"
     },
     {
-      "file": "libx265-217.dll",
-      "bytes": 22658774,
-      "sha256": "48a6c942cab3196d740d7af3cfc8359dc7bd833c87c1ca24b8d231b70daa9e18",
+      "file": "libx265-224.dll",
+      "bytes": 23065238,
+      "sha256": "5759e82d335e3d95f69fdcfcee6f174dab45750b965263d95dae5e1e3018303f",
       "package": "mingw-w64-ucrt-x86_64-x265",
-      "version": "4.3-1"
+      "version": "4.4-1"
     },
     {
       "file": "xvidcore.dll",

@@ -79,7 +79,7 @@ func (a *NativeApp) translationWorkspace(c *ui.Context, look studio) {
 
 func (a *NativeApp) view(c *ui.Context) {
 	look := applyStudioTheme(c)
-	surface := ui.Column(c).Fill().Background(look.chrome)
+	surface := ui.Column(c).Fill()
 	surface.Children(func() {
 		if a.playerFullscreen {
 			a.playerView(c)

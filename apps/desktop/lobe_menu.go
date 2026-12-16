@@ -105,7 +105,7 @@ func subtitleMenuTool(c *ui.Context, label, glyph string, layout subtitleToolbar
 		} else {
 			trigger = layout.button(c, label, lobeAction.StyleButton(c, t, "", lobeAction.ButtonProps{Variant: lobeAction.Text}).Label(label).Children(func() {
 				icon(c, glyph).Label(locales.A11yIconOf(label))
-				ui.Text(c, label).SingleLine().Translate(0, -1)
+				ui.Text(c, label).SingleLine().Top(-1)
 				ui.Icon(c, icons["chevron-down"]).Size(em(c, 12), em(c, 12)).Shrink(0)
 			}))
 		}

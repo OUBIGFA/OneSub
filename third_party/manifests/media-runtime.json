@@ -1,6 +1,6 @@
 {
   "provider": "MSYS2 UCRT64",
-  "checkedAt": "2026-12-08",
+  "checkedAt": "2026-12-16",
   "repository": "https://github.com/msys2/MINGW-packages",
   "database": {
     "url": "https://mirror.msys2.org/mingw/ucrt64/ucrt64.db",
@@ -268,71 +268,71 @@
     },
     {
       "name": "mingw-w64-ucrt-x86_64-ffmpeg",
-      "version": "9.1-2",
+      "version": "9.1-3",
       "base": "mingw-w64-ffmpeg",
       "licenses": [
         "spdx:GPL-3.0-or-later"
       ],
-      "archive": "mingw-w64-ucrt-x86_64-ffmpeg-9.1-2-any.pkg.tar.zst",
-      "sha256": "69ff12f9f44c39b0675a7e100041b8f7cce1978f6e5e76f63dc17e11295d1f22",
-      "url": "https://mirror.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-ffmpeg-9.1-2-any.pkg.tar.zst",
-      "bytes": 26915549,
+      "archive": "mingw-w64-ucrt-x86_64-ffmpeg-9.1-3-any.pkg.tar.zst",
+      "sha256": "bab3d20a1fe44f160fc6bf270e393c71857f486b7b341b3398003a5c8e781df5",
+      "url": "https://mirror.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-ffmpeg-9.1-3-any.pkg.tar.zst",
+      "bytes": 34304597,
       "files": [
         {
           "member": "ucrt64/bin/avcodec-63.dll",
           "path": "avcodec-63.dll",
-          "sha256": "f87f6f7874a1080e9418ee2ffcbca9ebe7b7b812e79d2b7abdd43f009b89c9e9"
+          "sha256": "0c4d20986f5b913a879760dca390e3362b9824f0377072c3533adcdb0dbfa105"
         },
         {
           "member": "ucrt64/bin/avdevice-63.dll",
           "path": "avdevice-63.dll",
-          "sha256": "40e4d082a84dc23b816b549e7f6249624e4c678ccd39cd4a7261f36a59bf6b39"
+          "sha256": "82fc2e384a324d185291eee3cb0107813e6fc30afae2953b3fc2d0b827353704"
         },
         {
           "member": "ucrt64/bin/avfilter-12.dll",
           "path": "avfilter-12.dll",
-          "sha256": "18686312a50a590a1f685ba5abb2879b899fb0417cb85a24471f15b9e3e98fa3"
+          "sha256": "521b91fb1aca3a6d5f857e83a93fa41aa04344d29a1101ee160f0a733b956498"
         },
         {
           "member": "ucrt64/bin/avformat-63.dll",
           "path": "avformat-63.dll",
-          "sha256": "9d78a95bba4d1584e078c4208550e0dae91147011deb0f3eb5fa911a4b052600"
+          "sha256": "b11a5fac1b0e06fa15ad2e8821382e844f6427a50ac376c1df67d0b717d2cf1c"
         },
         {
           "member": "ucrt64/bin/avutil-61.dll",
           "path": "avutil-61.dll",
-          "sha256": "276ed14cb3ae82fa3f301cf11c7d43f74ca3e7c075aa055646dea2fafdd4e2ac"
+          "sha256": "8b31886141fc5a73070e2caab5a99ad176f64ca5b34cf80097e4901b5adccc3e"
         },
         {
           "member": "ucrt64/bin/ffmpeg.exe",
           "path": "ffmpeg.exe",
-          "sha256": "075e506169f6577d91e300a55aafbf2dd4cf3a20f0f0b41f4c0f9c949e132a6e"
+          "sha256": "67e843ab1e94f7b1defeffbb269db543f31af89090aea87c4f89b4e0fa8e91c8"
         },
         {
           "member": "ucrt64/bin/ffprobe.exe",
           "path": "ffprobe.exe",
-          "sha256": "0888b3e74c2b3442d2748c80f455f5a2c00671aa29b26535c3687fa6f947d95d"
+          "sha256": "be5e83c26a660222bfe0d11aebfd9a8a225df05b278f41fcc90d0c92ae089020"
         },
         {
           "member": "ucrt64/bin/swresample-7.dll",
           "path": "swresample-7.dll",
-          "sha256": "bff854231e40c3febc11f0a29b71ac097f6a9f7ca618b9068aa2095f4445137a"
+          "sha256": "7fce8bce4199ec6779f45fc89ff29b4711c3c62e666487857fffb74fa6918f82"
         },
         {
           "member": "ucrt64/bin/swscale-10.dll",
           "path": "swscale-10.dll",
-          "sha256": "977573e3484f7376e711e9715dc15f358399d5d37a57521a091cf9272dae77c2"
+          "sha256": "2dc974b5d0cf750930555eb220b7b7b5cf4849632a1ff33f6207d7d774611420"
         }
       ],
       "source": {
-        "url": "https://mirror.msys2.org/mingw/sources/mingw-w64-ffmpeg-9.1-2.src.tar.zst",
-        "archive": "mingw-w64-ffmpeg-9.1-2.src.tar.zst",
-        "sha256": "4a6f43face62a94a6ffd2db86871463642f4dcdb0e28574c11c1139d49515031",
-        "bytes": 12567056,
+        "url": "https://mirror.msys2.org/mingw/sources/mingw-w64-ffmpeg-9.1-3.src.tar.zst",
+        "archive": "mingw-w64-ffmpeg-9.1-3.src.tar.zst",
+        "sha256": "72c67b3a9461d9c1a6e5df0c886b756e117f0dbcca83c53747fd1be5f6103a1f",
+        "bytes": 12572314,
         "recipe": "mingw-w64-ffmpeg/PKGBUILD",
-        "recipeSha256": "2081f80b82df16b46686355c4183f051e11c7318ea94e0e9c933676a6cef4825"
+        "recipeSha256": "d7420385590fa539e4f1c70833144100a6a0834bebdf8948e78e7c97868f22be"
       },
-      "checkedAt": "2026-12-03",
+      "checkedAt": "2026-12-16",
       "registry": "https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg"
     },
     {
@@ -3030,30 +3030,32 @@
     },
     {
       "name": "mingw-w64-ucrt-x86_64-x265",
-      "version": "4.3-1",
+      "version": "4.4-1",
       "base": "mingw-w64-x265",
       "licenses": [
         "GPL"
       ],
-      "archive": "mingw-w64-ucrt-x86_64-x265-4.3-1-any.pkg.tar.zst",
-      "sha256": "40dd235ba4294266ecad0eec661fae7db25dfe9df2ee9a7c3e07b0d079ae2034",
-      "url": "https://mirror.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-x265-4.3-1-any.pkg.tar.zst",
-      "bytes": 3647877,
+      "archive": "mingw-w64-ucrt-x86_64-x265-4.4-1-any.pkg.tar.zst",
+      "sha256": "1ad04233ceaed4d46a4047ad0c81ea06bf4016ad487f6c3a3e39c60f18ba3721",
+      "url": "https://mirror.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-x265-4.4-1-any.pkg.tar.zst",
+      "bytes": 13212307,
       "files": [
         {
-          "member": "ucrt64/bin/libx265-217.dll",
-          "path": "libx265-217.dll",
-          "sha256": "48a6c942cab3196d740d7af3cfc8359dc7bd833c87c1ca24b8d231b70daa9e18"
+          "member": "ucrt64/bin/libx265-224.dll",
+          "path": "libx265-224.dll",
+          "sha256": "5759e82d335e3d95f69fdcfcee6f174dab45750b965263d95dae5e1e3018303f"
         }
       ],
       "source": {
-        "url": "https://mirror.msys2.org/mingw/sources/mingw-w64-x265-4.3-1.src.tar.zst",
-        "archive": "mingw-w64-x265-4.3-1.src.tar.zst",
-        "sha256": "f2f94e2dd88cd9ce917bd68eb6cb3f41e15d63d56efbfa386416800efa3eae10",
-        "bytes": 2035612,
+        "url": "https://mirror.msys2.org/mingw/sources/mingw-w64-x265-4.4-1.src.tar.zst",
+        "archive": "mingw-w64-x265-4.4-1.src.tar.zst",
+        "sha256": "98c99d4f06a5a40c92d9831dfcd06c1972ba2609c3358a2d184715f0a92e78da",
+        "bytes": 4571964,
         "recipe": "mingw-w64-x265/PKGBUILD",
-        "recipeSha256": "fe843669fb3a7bebf6ab0ede3a360e23226c42d727a5b52062469fe66411ce41"
-      }
+        "recipeSha256": "d85a13400975a7a289b3bde01e6562f9c7c64d2d9983a790ff7cce05cc25ecf2"
+      },
+      "checkedAt": "2026-12-16",
+      "registry": "https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-x265"
     },
     {
       "name": "mingw-w64-ucrt-x86_64-xvidcore",
@@ -3314,7 +3316,7 @@
     "wsock32.dll"
   ],
   "delayedExternalImports": [],
-  "version": "9.1-2",
+  "version": "9.1-3",
   "notices": [
     {
       "package": "mingw-w64-ucrt-x86_64-ffmpeg",
@@ -3323,7 +3325,7 @@
       "sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
       "sourceSha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
       "source": {
-        "archive": "mingw-w64-ffmpeg-9.1-2.src.tar.zst",
+        "archive": "mingw-w64-ffmpeg-9.1-3.src.tar.zst",
         "innerArchive": "mingw-w64-ffmpeg/ffmpeg-9.1.tar.xz",
         "innerSha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
         "member": "ffmpeg-9.1/COPYING.LGPLv2.1"
@@ -3336,7 +3338,7 @@
       "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
       "sourceSha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
       "source": {
-        "archive": "mingw-w64-ffmpeg-9.1-2.src.tar.zst",
+        "archive": "mingw-w64-ffmpeg-9.1-3.src.tar.zst",
         "innerArchive": "mingw-w64-ffmpeg/ffmpeg-9.1.tar.xz",
         "innerSha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
         "member": "ffmpeg-9.1/COPYING.GPLv2"
@@ -3349,7 +3351,7 @@
       "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
       "sourceSha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
       "source": {
-        "archive": "mingw-w64-ffmpeg-9.1-2.src.tar.zst",
+        "archive": "mingw-w64-ffmpeg-9.1-3.src.tar.zst",
         "innerArchive": "mingw-w64-ffmpeg/ffmpeg-9.1.tar.xz",
         "innerSha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
         "member": "ffmpeg-9.1/COPYING.LGPLv3"
@@ -3362,7 +3364,7 @@
       "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
       "sourceSha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
       "source": {
-        "archive": "mingw-w64-ffmpeg-9.1-2.src.tar.zst",
+        "archive": "mingw-w64-ffmpeg-9.1-3.src.tar.zst",
         "innerArchive": "mingw-w64-ffmpeg/ffmpeg-9.1.tar.xz",
         "innerSha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
         "member": "ffmpeg-9.1/COPYING.GPLv3"
@@ -3375,7 +3377,7 @@
       "sha256": "e6dc72d5665a1ebd6dcc841de59278dad4ca77ecc47b03f1064a55c3e9ea8bb8",
       "sourceSha256": "e6dc72d5665a1ebd6dcc841de59278dad4ca77ecc47b03f1064a55c3e9ea8bb8",
       "source": {
-        "archive": "mingw-w64-ffmpeg-9.1-2.src.tar.zst",
+        "archive": "mingw-w64-ffmpeg-9.1-3.src.tar.zst",
         "innerArchive": "mingw-w64-ffmpeg/ffmpeg-9.1.tar.xz",
         "innerSha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
         "member": "ffmpeg-9.1/LICENSE.md"
@@ -3804,10 +3806,10 @@
       "sha256": "d8afb1bcc7a2cfc603683b168d6987ef0a48e59e0da3693bf55c5d33b67e2b49",
       "sourceSha256": "d8afb1bcc7a2cfc603683b168d6987ef0a48e59e0da3693bf55c5d33b67e2b49",
       "source": {
-        "archive": "mingw-w64-x265-4.3-1.src.tar.zst",
-        "innerArchive": "mingw-w64-x265/x265-4.3.tar.gz",
-        "innerSha256": "83c53e4c8bbb8f1e33ed59e10a7d621d1d7801ca853910c3eb41f038b8ffb121",
-        "member": "x265_4.3/COPYING"
+        "archive": "mingw-w64-x265-4.4-1.src.tar.zst",
+        "innerArchive": "mingw-w64-x265/x265-4.4.tar.gz",
+        "innerSha256": "b33b181351b004994cc02a92b4d24f389c2d666caf5edb8a96a43422e0989aee",
+        "member": "x265_4.4/COPYING"
       }
     },
     {

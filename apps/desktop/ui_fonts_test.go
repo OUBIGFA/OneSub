@@ -8,9 +8,124 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+	lobeTheme "github.com/lobehub/lobe-mygo/pkg/theme"
 )
+
+func hasSubpixelText(t *testing.T, view *ui.Tester, label string, scale float32) bool {
+	t.Helper()
+	bounds, ok := view.Find(label)
+	if !ok {
+		t.Fatalf("missing %s", label)
+	}
+	rendered := view.Image()
+	for row := int(bounds.Y * scale); row < int((bounds.Y+bounds.H)*scale); row++ {
+		for col := int(bounds.X * scale); col < int((bounds.X+bounds.W)*scale); col++ {
+			pixel := rendered.RGBAAt(col, row)
+			if pixel.R != pixel.G {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func TestStudioOpaqueTextRendering(t *testing.T) {
+	nativeForTest(t)
+	for _, dark := range []bool{false, true} {
+		for _, scale := range []float32{1, 1.25, 1.5} {
+			t.Run(fmt.Sprintf("dark=%t/scale=%g", dark, scale), func(t *testing.T) {
+				var background ui.Color
+				view := ui.NewTester(func(ctx *ui.Context) {
+					background = applyStudioTheme(ctx).chrome
+					ui.Column(ctx).Fill().AlignItems(ui.Start).Padding(8).Gap(8).Children(func() {
+						ui.Text(ctx, "Reference III").FontWeight(500)
+						quietIconButton(ctx, "Command III", "languages")
+						subtitleMenuTool(ctx, "Subtitle III", "languages", subtitleToolbarLayout{}, func() []menuCommand { return nil })
+					})
+				}, 200, 132)
+				view.SetDark(dark)
+				view.SetScale(scale)
+				view.Frame()
+				rendered := view.Image()
+				saveZoomedFontSample(t, os.Getenv("ONESUB_FONT_REVIEW_DIR"), fmt.Sprintf("studio-%t-%g.png", dark, scale), rendered, 4)
+				if got := rendered.RGBAAt(0, 0); got.A != 255 || got.R != background.R || got.G != background.G || got.B != background.B {
+					t.Errorf("window root = %v, want solid studio background %v", got, background)
+				}
+				if !hasSubpixelText(t, view, "Reference III", scale) {
+					t.Skip("system text rendering does not provide ClearType")
+				}
+				for _, label := range []string{"Command III", "Subtitle III"} {
+					if !hasSubpixelText(t, view, label, scale) {
+						t.Errorf("%s fell back to grayscale on a solid background", label)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestExpandedToastTextRendering(t *testing.T) {
+	app := nativeForTest(t)
+	app.notifyInfo("First toast")
+	app.notifyInfo("Second toast")
+	view := settled(func(ctx *ui.Context) {
+		applyStudioTheme(ctx)
+		ui.Text(ctx, "Reference")
+		app.toastHostView(ctx)
+	}, 420, 240)
+	view.Advance(time.Second)
+	front, ok := view.Find("Second toast")
+	if !ok {
+		t.Fatal("missing front toast")
+	}
+	view.Move(front.X+5, front.Y+5)
+	view.Advance(time.Second)
+	saveZoomedFontSample(t, os.Getenv("ONESUB_FONT_REVIEW_DIR"), "toasts.png", view.Image(), 2)
+	older, ok := view.Find("First toast")
+	if !ok || older.Y+older.H >= front.Y {
+		t.Fatalf("toasts did not expand: %v / %v", older, front)
+	}
+	if hasSubpixelText(t, view, "Reference", 1) {
+		for _, label := range []string{"First toast", "Second toast"} {
+			if !hasSubpixelText(t, view, label, 1) {
+				t.Errorf("%s fell back to grayscale after expansion", label)
+			}
+		}
+	}
+}
+
+func TestDisabledMenuUsesSingleDisabledColor(t *testing.T) {
+	var disabled ui.Color
+	view := settled(func(ctx *ui.Context) {
+		applyStudioTheme(ctx)
+		disabled = lobeTheme.TokensOf(ctx).TextDisabled
+		lobeMenuButton(ctx, "Open", "", false, func() []menuCommand {
+			return []menuCommand{{Label: "Unavailable MMM", Disabled: true}, {Label: "Available"}}
+		})
+	}, 320, 200)
+	if err := view.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	view.Advance(time.Second)
+	bounds, ok := view.Find("Unavailable MMM")
+	if !ok {
+		t.Fatal("missing disabled menu item")
+	}
+	rendered := view.Image()
+	saveZoomedFontSample(t, os.Getenv("ONESUB_FONT_REVIEW_DIR"), "disabled-menu.png", rendered, 3)
+	darkest := uint8(255)
+	for row := int(bounds.Y) + 3; row < int(bounds.Y+bounds.H)-3; row++ {
+		for col := int(bounds.X) + 5; col < int(bounds.X+bounds.W)-5; col++ {
+			darkest = min(darkest, rendered.RGBAAt(col, row).G)
+		}
+	}
+	if darkest > disabled.G+12 {
+		t.Errorf("disabled text faded beyond its theme color: darkest green = %d, theme = %d", darkest, disabled.G)
+	}
+}
 
 func renderFontSample(family string, sample string, size float32, weight int) *image.RGBA {
 	tester := ui.NewTester(func(ctx *ui.Context) {
