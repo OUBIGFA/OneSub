@@ -1,7 +1,6 @@
 package main
 
 import (
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/onebot"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -17,9 +16,9 @@ func (a *NativeApp) oneBotSettings(c *ui.Context) {
 			settingsListSurface(c, func() {
 				settingsRow(c, locales.OneBotProvider(), func() ui.Element {
 					options := append([]option{{"", locales.OneBotFollowTranslation()}}, a.providerOptions()...)
-					return idSelect(c, &a.settings.OneBotProvider, options).Label(locales.OneBotProvider()).OnChange(func() {
-						a.settings.OneBotModel = ""
-						a.saveSettings()
+					selected := a.settings.OneBotProvider
+					return idSelect(c, &selected, options).Label(locales.OneBotProvider()).OnChange(func() {
+						a.setOneBotProvider(selected)
 					})
 				})
 				settingsRowLast(c, locales.OneBotModel(), func() ui.Element {
@@ -38,20 +37,6 @@ func (a *NativeApp) oneBotSettings(c *ui.Context) {
 			settingsListSurface(c, func() {
 				settingsSwitchRow(c, &a.settings.OneBotAutoApply, locales.OneBotAutoApply()).Tooltip(locales.OneBotAutoApplyHint()).OnChange(a.saveSettings)
 				ui.Divider(c).Background(studioColors(c).hairline.Alpha(0.72))
-				settingsRow(c, locales.OneBotMaxSteps(), func() ui.Element {
-					value := float64(a.settings.OneBotMaxSteps)
-					if value <= 0 {
-						value = onebot.DefaultMaxSteps
-					}
-					return lobeNumberInput(c, &value, 2, 50, 1, false, func() { a.settings.OneBotMaxSteps = int(value); a.saveSettings() }).Label(locales.OneBotMaxSteps()).Tooltip(locales.OneBotMaxStepsHint())
-				})
-				settingsRow(c, locales.OneBotHistory(), func() ui.Element {
-					value := float64(a.settings.OneBotHistory)
-					if value <= 0 {
-						value = onebot.DefaultHistory
-					}
-					return lobeNumberInput(c, &value, 1, 30, 1, false, func() { a.settings.OneBotHistory = int(value); a.saveSettings() }).Label(locales.OneBotHistory()).Tooltip(locales.OneBotHistoryHint())
-				})
 				settingsRowLast(c, locales.OneBotThinking(), func() ui.Element {
 					options := []option{{"", locales.OneBotThinkingDefault()}, {"low", locales.OneBotThinkingLow()}, {"medium", locales.OneBotThinkingMedium()}, {"high", locales.OneBotThinkingHigh()}}
 					return idSelect(c, &a.settings.OneBotThinking, options).Label(locales.OneBotThinking()).Tooltip(locales.OneBotThinkingHint()).OnChange(a.saveSettings)

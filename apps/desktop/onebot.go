@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/onebot"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
@@ -29,22 +31,48 @@ import (
 type oneBotState struct {
 	input   string
 	entries []oneBotEntry
-	// history is the model transcript, trimmed before each request.
-	history []weft.Message
-	running bool
-	cancel  context.CancelFunc
-	err     string
-	usage   string
-	changes oneBotChanges
-	width   float32
-	focus   bool
-	scroll  ui.ScrollState
+	// history is the full model transcript for the active conversation.
+	history           []weft.Message
+	sessions          []oneBotSession
+	activeSession     string
+	running           bool
+	cancel            context.CancelFunc
+	err               string
+	usage             string
+	lastModel         string
+	changes           oneBotChanges
+	changesCollapsed  bool
+	width             float32
+	inputHeight       float32
+	inputHeightLoaded bool
+	focus             bool
+	scroll            ui.ScrollState
 }
 
 type oneBotEntry struct {
-	user, tool   bool
-	text, detail string
-	done, failed bool
+	user, tool          bool
+	text, detail        string
+	reasoning           string
+	reasoningOpen       bool
+	toolName            string
+	args, result        string
+	summary             string
+	expanded            bool
+	done, failed        bool
+	model, usage        string
+	steps               int
+	inputTokens         int
+	outputTokens        int
+	historyLen          int
+}
+
+type oneBotSession struct {
+	id        string
+	title     string
+	updatedAt time.Time
+	entries   []oneBotEntry
+	history   []weft.Message
+	usage     string
 }
 
 // oneBotChanges are the staged changes of the conversation. Text edits are
@@ -202,6 +230,77 @@ func (a *NativeApp) oneBotContext() string {
 	return b.String()
 }
 
+func (a *NativeApp) oneBotEffectiveProvider() string {
+	if a.settings.OneBotProvider != "" {
+		return a.settings.OneBotProvider
+	}
+	return a.settings.ActiveProvider
+}
+
+func (a *NativeApp) oneBotEffectiveModel() string {
+	if a.settings.OneBotProvider != "" {
+		return a.settings.OneBotModel
+	}
+	return a.settings.ProviderModel
+}
+
+func (a *NativeApp) oneBotProviderLabel() string {
+	if a.settings.OneBotProvider == "" {
+		return locales.OneBotFollowTranslation()
+	}
+	for _, opt := range a.providerOptions() {
+		if opt.ID == a.settings.OneBotProvider {
+			return opt.Label
+		}
+	}
+	return a.settings.OneBotProvider
+}
+
+func (a *NativeApp) setOneBotProvider(providerID string) {
+	a.settings.OneBotProvider = providerID
+	if providerID == "" {
+		a.settings.OneBotModel = ""
+	} else {
+		kept := a.keptModelOptions(providerID, "")
+		valid := slices.ContainsFunc(kept, func(o option) bool { return o.ID == a.settings.OneBotModel })
+		if !valid {
+			switch {
+			case providerID == a.settings.ActiveProvider && strings.TrimSpace(a.settings.ProviderModel) != "":
+				a.settings.OneBotModel = a.settings.ProviderModel
+			case len(kept) > 0:
+				a.settings.OneBotModel = kept[0].ID
+			default:
+				a.settings.OneBotModel = ""
+			}
+		}
+	}
+	if a.oneBot.err == locales.OneBotModelUnset() {
+		a.oneBot.err = ""
+	}
+	a.saveSettings()
+}
+
+func (a *NativeApp) setOneBotModel(modelID string) {
+	if a.settings.OneBotProvider == "" {
+		a.settings.OneBotProvider = a.settings.ActiveProvider
+	}
+	a.settings.OneBotModel = modelID
+	if a.oneBot.err == locales.OneBotModelUnset() {
+		a.oneBot.err = ""
+	}
+	a.saveSettings()
+}
+
+func (a *NativeApp) setOneBotThinking(level string) {
+	a.settings.OneBotThinking = level
+	a.saveSettings()
+}
+
+func (a *NativeApp) toggleOneBotAutoApply() {
+	a.settings.OneBotAutoApply = !a.settings.OneBotAutoApply
+	a.saveSettings()
+}
+
 func baseName(path string) string {
 	if i := strings.LastIndexAny(path, `/\`); i >= 0 {
 		return path[i+1:]
@@ -226,13 +325,14 @@ func (a *NativeApp) sendOneBot() {
 	}
 	prefs := a.settings
 	cfg := onebot.Config{Endpoint: phase.Endpoint, Model: phase.Model, MaxOutputTokens: phase.MaxOutputTokens,
-		MaxSteps: prefs.OneBotMaxSteps, Thinking: prefs.OneBotThinking, Instructions: prefs.OneBotInstructions}
+		Thinking: prefs.OneBotThinking, Instructions: prefs.OneBotInstructions}
 	situation := a.oneBotContext()
 	tools := a.oneBotTools()
-	history := onebot.Trim(b.history, prefs.OneBotHistory)
+	history := slices.Clone(b.history)
 	ctx, cancel := context.WithCancel(context.Background())
-	b.input, b.err, b.usage, b.running, b.cancel = "", "", "", true, cancel
-	b.entries = append(b.entries, oneBotEntry{user: true, text: prompt})
+	historyBefore := len(b.history)
+	b.input, b.err, b.usage, b.lastModel, b.running, b.cancel = "", "", "", phase.Model, true, cancel
+	b.entries = append(b.entries, oneBotEntry{user: true, text: prompt, historyLen: historyBefore})
 	go func() {
 		key, err := security.ReadKey(scope)
 		var result onebot.Result
@@ -263,23 +363,41 @@ func (a *NativeApp) showOneBotEvent(ev onebot.Event) {
 	b := &a.oneBot
 	last := len(b.entries) - 1
 	switch {
+	case ev.Reasoning != "":
+		if last >= 0 && !b.entries[last].user && !b.entries[last].tool {
+			b.entries[last].reasoning += ev.Reasoning
+		} else {
+			b.entries = append(b.entries, oneBotEntry{reasoning: ev.Reasoning, model: b.lastModel})
+		}
 	case ev.Tool == "":
 		if last >= 0 && !b.entries[last].user && !b.entries[last].tool {
 			b.entries[last].text += ev.Text
 		} else {
-			b.entries = append(b.entries, oneBotEntry{text: ev.Text})
+			b.entries = append(b.entries, oneBotEntry{text: ev.Text, model: b.lastModel})
 		}
 	case !ev.Done:
 		// Words before a tool call are the model thinking aloud; the
 		// final answer follows the tools.
-		if last >= 0 && !b.entries[last].user && !b.entries[last].tool {
+		if last >= 0 && !b.entries[last].user && !b.entries[last].tool && b.entries[last].reasoning == "" {
 			b.entries = b.entries[:last]
+		} else if last >= 0 && !b.entries[last].user && !b.entries[last].tool {
+			b.entries[last].text = ""
 		}
-		b.entries = append(b.entries, oneBotEntry{tool: true, text: oneBotToolLabel(ev.Tool), detail: ev.Tool})
+		args := strings.TrimSpace(ev.Args)
+		b.entries = append(b.entries, oneBotEntry{
+			tool:     true,
+			text:     oneBotToolLabel(ev.Tool),
+			detail:   ev.Tool,
+			toolName: ev.Tool,
+			args:     args,
+			summary:  a.oneBotToolArgsSummary(ev.Tool, args),
+		})
 	default:
 		for i := len(b.entries) - 1; i >= 0; i-- {
 			if e := &b.entries[i]; e.tool && e.detail == ev.Tool && !e.done {
 				e.done, e.failed = true, ev.Failed
+				e.result = strings.TrimSpace(ev.Result)
+				e.summary = a.oneBotToolResultSummary(ev.Tool, e.args, e.result, ev.Failed)
 				if ev.Failed {
 					e.detail = ev.Result
 				}
@@ -300,21 +418,75 @@ func (a *NativeApp) finishOneBot(history []weft.Message, prompt string, result o
 	if total := result.Usage.InputTokens + result.Usage.OutputTokens; total > 0 {
 		b.usage = locales.OneBotUsage(result.Steps, int(result.Usage.InputTokens), int(result.Usage.OutputTokens))
 	}
+	if len(b.entries) > 0 {
+		if last := &b.entries[len(b.entries)-1]; !last.user && !last.tool {
+			if last.model == "" {
+				last.model = b.lastModel
+			}
+			if b.usage != "" {
+				last.usage = b.usage
+				last.steps = result.Steps
+				last.inputTokens = int(result.Usage.InputTokens)
+				last.outputTokens = int(result.Usage.OutputTokens)
+			}
+		}
+	}
 	switch {
 	case errors.Is(err, context.Canceled):
 		b.err = locales.OneBotStopped()
-	case errors.Is(err, weft.ErrMaxSteps):
-		b.err = locales.OneBotStepLimit()
 	case err != nil:
 		b.err = err.Error()
 	case a.settings.OneBotAutoApply && b.changes.count() > 0:
 		a.applyOneBot()
+	}
+	if len(b.entries) > 0 {
+		a.syncActiveOneBotSession()
 	}
 }
 
 func (a *NativeApp) stopOneBot() {
 	if b := &a.oneBot; b.cancel != nil {
 		b.cancel()
+	}
+}
+
+func oneBotSessionTitle(entries []oneBotEntry) string {
+	for _, e := range entries {
+		if e.user && strings.TrimSpace(e.text) != "" {
+			text := strings.Join(strings.Fields(e.text), " ")
+			if utf8.RuneCountInString(text) > 28 {
+				runes := []rune(text)
+				return string(runes[:28]) + "…"
+			}
+			return text
+		}
+	}
+	return locales.OneBotTitle()
+}
+
+func (a *NativeApp) syncActiveOneBotSession() {
+	b := &a.oneBot
+	if len(b.entries) == 0 {
+		return
+	}
+	if b.activeSession == "" {
+		b.activeSession = uuid.NewString()
+	}
+	sess := oneBotSession{
+		id:        b.activeSession,
+		title:     oneBotSessionTitle(b.entries),
+		updatedAt: time.Now(),
+		entries:   slices.Clone(b.entries),
+		history:   slices.Clone(b.history),
+		usage:     b.usage,
+	}
+	idx := slices.IndexFunc(b.sessions, func(s oneBotSession) bool { return s.id == sess.id })
+	if idx >= 0 {
+		b.sessions = slices.Delete(b.sessions, idx, idx+1)
+	}
+	b.sessions = append([]oneBotSession{sess}, b.sessions...)
+	if len(b.sessions) > 20 {
+		b.sessions = b.sessions[:20]
 	}
 }
 
@@ -325,11 +497,197 @@ func (a *NativeApp) newOneBotConversation() {
 		return
 	}
 	b := &a.oneBot
-	b.entries, b.history, b.err, b.usage = nil, nil, "", ""
+	a.syncActiveOneBotSession()
+	b.entries, b.history, b.err, b.usage, b.activeSession = nil, nil, "", "", ""
+}
+
+func (a *NativeApp) switchOneBotSession(id string) {
+	if a.oneBot.running {
+		return
+	}
+	b := &a.oneBot
+	if id == b.activeSession {
+		return
+	}
+	a.syncActiveOneBotSession()
+	idx := slices.IndexFunc(b.sessions, func(s oneBotSession) bool { return s.id == id })
+	if idx < 0 {
+		return
+	}
+	sess := b.sessions[idx]
+	b.activeSession = sess.id
+	b.entries = slices.Clone(sess.entries)
+	b.history = slices.Clone(sess.history)
+	b.usage = sess.usage
+	b.err = ""
+	b.scroll.Y = 1e9
+}
+
+func (a *NativeApp) clearOneBotHistory() {
+	if a.oneBot.running {
+		return
+	}
+	a.oneBot.sessions = nil
+}
+
+func (a *NativeApp) regenerateOneBot() {
+	b := &a.oneBot
+	if b.running || len(b.entries) == 0 {
+		return
+	}
+	userIdx := -1
+	for i := len(b.entries) - 1; i >= 0; i-- {
+		if b.entries[i].user {
+			userIdx = i
+			break
+		}
+	}
+	if userIdx < 0 {
+		return
+	}
+	prompt := b.entries[userIdx].text
+	histLen := min(max(b.entries[userIdx].historyLen, 0), len(b.history))
+	b.history = slices.Clone(b.history[:histLen])
+	b.entries = slices.Clone(b.entries[:userIdx])
+	b.input = prompt
+	a.sendOneBot()
+}
+
+func (a *NativeApp) reuseOneBotPrompt(text string) {
+	a.oneBot.input = text
+	a.oneBot.focus = true
 }
 
 func (a *NativeApp) discardOneBot() {
 	a.oneBot.changes = oneBotChanges{}
+}
+
+func (a *NativeApp) discardOneBotText(track, cueID string) {
+	ch := &a.oneBot.changes
+	if ch.text == nil || ch.text[track] == nil {
+		return
+	}
+	delete(ch.text[track], cueID)
+	if len(ch.text[track]) == 0 {
+		delete(ch.text, track)
+	}
+}
+
+func (a *NativeApp) discardOneBotRange(index int) {
+	ch := &a.oneBot.changes
+	if index >= 0 && index < len(ch.ranges) {
+		ch.ranges = slices.Delete(ch.ranges, index, index+1)
+	}
+}
+
+func (a *NativeApp) discardOneBotMarker(index int) {
+	ch := &a.oneBot.changes
+	if index >= 0 && index < len(ch.markers) {
+		ch.markers = slices.Delete(ch.markers, index, index+1)
+	}
+}
+
+func (a *NativeApp) dismissOneBotCommand(id string) {
+	ch := &a.oneBot.changes
+	ch.commands = slices.DeleteFunc(slices.Clone(ch.commands), func(c string) bool { return c == id })
+}
+
+func (a *NativeApp) jumpToOneBotLine(track string, line int) {
+	if a.snapshot == nil || line < 1 {
+		return
+	}
+	if track == "translation" && (a.proofreading || a.hasRebuiltSubtitles()) {
+		a.subtitleTab = 1
+	} else if track == "original" {
+		a.subtitleTab = 0
+	}
+	doc := a.activeDocument()
+	if line > len(doc.Cues) {
+		return
+	}
+	a.selectSubtitle(line-1, "seek-pause")
+	a.locateCue = line - 1
+}
+
+func (a *NativeApp) oneBotToolArgsSummary(tool, rawArgs string) string {
+	if rawArgs == "" {
+		return ""
+	}
+	var data map[string]any
+	if err := json.Unmarshal([]byte(rawArgs), &data); err != nil {
+		return ""
+	}
+	switch tool {
+	case "read_subtitles":
+		if checked, ok := data["checked_only"].(bool); ok && checked {
+			return locales.OneBotMentionChecked()
+		}
+		from, _ := data["from"].(float64)
+		count, _ := data["count"].(float64)
+		if from > 0 && count > 0 {
+			return fmt.Sprintf("#%d-%d", int(from), int(from+count-1))
+		}
+	case "search_subtitles":
+		if q, ok := data["query"].(string); ok && q != "" {
+			return q
+		}
+	case "replace_text":
+		find, _ := data["find"].(string)
+		rep, _ := data["replace"].(string)
+		if find != "" {
+			return find + " → " + rep
+		}
+	case "edit_subtitles":
+		if edits, ok := data["edits"].([]any); ok && len(edits) > 0 {
+			var lines []int
+			for _, item := range edits {
+				if m, ok := item.(map[string]any); ok {
+					if n, ok := m["line"].(float64); ok && n > 0 {
+						lines = append(lines, int(n))
+					}
+				}
+			}
+			if len(lines) > 0 && len(lines) <= 4 {
+				return "#" + lineList(lines)
+			}
+			return fmt.Sprintf("%d", len(edits))
+		}
+	case "go_to_line":
+		if line, ok := data["line"].(float64); ok && line > 0 {
+			return fmt.Sprintf("#%d", int(line))
+		}
+	case "suggest_command":
+		if id, ok := data["id"].(string); ok && id != "" {
+			return a.oneBotCommandLabel(id)
+		}
+	case "seek_timeline":
+		if s, ok := data["time"].(float64); ok {
+			return fmt.Sprintf("%.1fs", s)
+		}
+	}
+	return ""
+}
+
+func (a *NativeApp) oneBotToolResultSummary(tool, rawArgs, result string, failed bool) string {
+	if failed {
+		line, _, _ := strings.Cut(strings.TrimSpace(result), "\n")
+		if utf8.RuneCountInString(line) > 40 {
+			return string([]rune(line)[:40]) + "…"
+		}
+		return line
+	}
+	if summary := a.oneBotToolArgsSummary(tool, rawArgs); summary != "" {
+		return summary
+	}
+	firstLine, _, _ := strings.Cut(strings.TrimSpace(result), "\n")
+	if strings.HasPrefix(firstLine, "lines ") {
+		if rest, ok := strings.CutPrefix(firstLine, "lines "); ok {
+			if span, _, ok := strings.Cut(rest, " of "); ok {
+				return "#" + span
+			}
+		}
+	}
+	return ""
 }
 
 // applyOneBot applies the staged changes: text edits as one undo step for
@@ -459,9 +817,10 @@ func (a *NativeApp) oneBotCommandLabel(id string) string {
 // Tool inputs. The struct tags are the schema the model sees.
 type (
 	oneBotReadInput struct {
-		Track string `json:"track" jsonschema:"the text layer: original or translation"`
-		From  int    `json:"from,omitempty" jsonschema:"the first line, from 1; default 1"`
-		Count int    `json:"count,omitempty" jsonschema:"how many lines, at most 200; default 100"`
+		Track       string `json:"track" jsonschema:"the text layer: original or translation"`
+		From        int    `json:"from,omitempty" jsonschema:"the first line, from 1; default 1"`
+		Count       int    `json:"count,omitempty" jsonschema:"how many lines, at most 200; default 100"`
+		CheckedOnly bool   `json:"checked_only,omitempty" jsonschema:"when true, return only the lines the user checked in the subtitle list"`
 	}
 	oneBotSearchInput struct {
 		Track string `json:"track" jsonschema:"the text layer: original or translation"`
@@ -574,6 +933,22 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 					d, err := doc(in.Track)
 					if err != nil {
 						return "", err
+					}
+					if in.CheckedOnly {
+						tab := 0
+						if in.Track == "translation" {
+							tab = 1
+						}
+						var b strings.Builder
+						found := 0
+						for i, cue := range d.Cues {
+							if a.subtitleChecked[tab][cue.ID] {
+								if found++; found <= 200 {
+									row(&b, i, cue, in.Track)
+								}
+							}
+						}
+						return fmt.Sprintf("%d checked lines\n", found) + b.String(), nil
 					}
 					from, count := max(in.From, 1), in.Count
 					if count <= 0 {

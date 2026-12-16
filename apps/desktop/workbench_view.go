@@ -529,9 +529,17 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 						Tooltip(tooltipWithShortcut(locales.CommandPaletteTitle(), "Ctrl+K")).OnClick(a.openCommandPalette)
 				}
 				oneBotToggle := svgToolIcon(c, locales.OneBotTitle(), lucide.Sparkles(), em(c, 30)).
-					Tooltip(tooltipWithShortcut(locales.OneBotTitle(), "Ctrl+J")).Selected(a.settings.OneBotOpen).OnClick(a.toggleOneBot)
+					Tooltip(tooltipWithShortcut(locales.OneBotTitle(), "Ctrl+J")).AccessSelected(a.settings.OneBotOpen).OnClick(a.toggleOneBot)
 				if a.settings.OneBotOpen {
-					oneBotToggle.TextColor(c.Theme().Accent)
+					bg := look.selected
+					if oneBotToggle.Hovered() {
+						if c.Theme().Dark {
+							bg = c.Theme().Accent.Alpha(0.24)
+						} else {
+							bg = c.Theme().Accent.Alpha(0.16)
+						}
+					}
+					oneBotToggle.Background(bg).Border(1, c.Theme().Accent.Alpha(0.32)).TextColor(c.Theme().Accent)
 				}
 				toolIcon(c, locales.ActionSettings(), "settings").Size(em(c, 30), em(c, 30)).
 					Tooltip(tooltipWithShortcut(locales.ActionSettings(), "Ctrl+,")).OnClick(func() { a.reloadTranslationProfiles(); a.settingsOpen = true })

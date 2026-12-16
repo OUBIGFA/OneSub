@@ -43,7 +43,6 @@ type Config struct {
 	Endpoint, Model, Key string
 	// Client carries the proxy settings; nil uses a direct connection.
 	Client          *http.Client
-	MaxSteps        int
 	MaxOutputTokens int
 	// Thinking is "", "low", "medium" or "high". "" sends nothing.
 	Thinking string
@@ -51,11 +50,9 @@ type Config struct {
 	Instructions string
 }
 
-// Defaults of the settings that the user leaves empty.
-const (
-	DefaultMaxSteps = 12
-	DefaultHistory  = 6
-)
+// unboundedSteps lifts weft's built-in 10-step default so the agent runs until
+// the task completes or the user cancels it.
+const unboundedSteps = 1 << 20
 
 // Model builds the weft model of the service. The endpoint follows the
 // rules of the translation service: HTTPS, or HTTP on this computer.
@@ -101,6 +98,8 @@ func Thinking(level string) weft.ThinkingConfig {
 type Event struct {
 	// Text is a part of the reply.
 	Text string
+	// Reasoning is a part of the model's thinking trace, when the provider streams it.
+	Reasoning string
 	// Tool is set when a tool starts (Done false) or finishes (Done true).
 	Tool, Args, Result string
 	Done, Failed       bool
@@ -116,13 +115,9 @@ type Result struct {
 }
 
 // Run sends the prompt after the earlier conversation and reports each
-// event. A run that reaches the step limit returns weft.ErrMaxSteps with the
-// conversation so far; the staged changes stay for review.
+// event. The loop runs without an artificial step cap until the model finishes
+// or ctx is canceled.
 func Run(ctx context.Context, model weft.Model, cfg Config, context string, tools []weft.Option, history []weft.Message, prompt string, emit func(Event)) (Result, error) {
-	steps := cfg.MaxSteps
-	if steps <= 0 {
-		steps = DefaultMaxSteps
-	}
 	instructions := Prompt + "\n\n" + context
 	if custom := strings.TrimSpace(cfg.Instructions); custom != "" {
 		instructions += "\n\nInstructions of the user:\n" + custom
@@ -130,11 +125,11 @@ func Run(ctx context.Context, model weft.Model, cfg Config, context string, tool
 	opts := append([]weft.Option{
 		weft.Name("onebot"),
 		weft.Instructions(instructions),
-		weft.MaxSteps(steps),
+		weft.MaxSteps(unboundedSteps),
 		// Tools read and stage the state of one window; one at a time keeps
 		// their order the order the model asked for.
 		weft.Sequential(),
-		weft.MaxResultBytes(32 << 10),
+		weft.MaxResultBytes(256 << 10),
 		weft.Thinking(Thinking(cfg.Thinking)),
 	}, tools...)
 	agent := weft.New(model, opts...)
@@ -154,6 +149,8 @@ func Run(ctx context.Context, model weft.Model, cfg Config, context string, tool
 		case weft.TextDelta:
 			reply.WriteString(ev.Text)
 			emit(Event{Text: ev.Text})
+		case weft.ReasoningDelta:
+			emit(Event{Reasoning: ev.Text})
 		case weft.ToolStart:
 			emit(Event{Tool: ev.Name, Args: string(ev.Args)})
 		case weft.ToolFinish:
@@ -173,47 +170,4 @@ func Run(ctx context.Context, model weft.Model, cfg Config, context string, tool
 	}
 	out.Reply = reply.String()
 	return out, nil
-}
-
-// Trim keeps the last turns of a conversation for the next request. Tool
-// results of earlier turns are cut to a note: the model reads content again
-// when it needs it, which costs fewer tokens than sending all of it on
-// every request.
-func Trim(messages []weft.Message, turns int) []weft.Message {
-	if turns <= 0 {
-		turns = DefaultHistory
-	}
-	start, seen := 0, 0
-	for i := len(messages) - 1; i >= 0; i-- {
-		if messages[i].Role == weft.RoleUser {
-			if seen++; seen == turns {
-				start = i
-				break
-			}
-		}
-	}
-	last := len(messages)
-	for i := len(messages) - 1; i >= start; i-- {
-		if messages[i].Role == weft.RoleUser {
-			last = i
-			break
-		}
-	}
-	out := make([]weft.Message, 0, len(messages)-start)
-	for i, m := range messages[start:] {
-		if start+i >= last {
-			out = append(out, m)
-			continue
-		}
-		parts := make([]weft.Part, len(m.Content))
-		for j, p := range m.Content {
-			if r, ok := p.(weft.ToolResultPart); ok && len(r.Content) > 200 {
-				r.Content = r.Content[:200] + "… (cut; read again if needed)"
-				p = r
-			}
-			parts[j] = p
-		}
-		out = append(out, weft.Message{Role: m.Role, Content: parts})
-	}
-	return out
 }

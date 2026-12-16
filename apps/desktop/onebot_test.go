@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/onebot"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
 	"github.com/weftbase/weft"
@@ -92,20 +95,32 @@ func TestOneBotToolsStageChangesAndApplyAsOneUndoStep(t *testing.T) {
 	}
 }
 
-// A run that reaches the step limit keeps its staged changes for review
-// and says so; a new conversation starts with an empty transcript.
-func TestOneBotStepLimitKeepsStagedChanges(t *testing.T) {
+// OneBot runs without an artificial step limit (past weft's default 10 steps)
+// and preserves staged changes when stopped or when starting a new conversation.
+func TestOneBotUnboundedAgentLoopAndCancelKeepsStagedChanges(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "a", Text: "One", OriginalText: "One", StartMs: 0, EndMs: 1000})
-	call := wefttest.ToolCalls(wefttest.Call{Name: "edit_subtitles", Args: `{"track":"original","edits":[{"line":1,"text":"Two"}]}`})
-	model := wefttest.Script(call, call, call)
-	result, err := a.runOneBot(context.Background(), model, onebot.Config{MaxSteps: 2}, a.oneBotContext(), a.oneBotTools(), nil, "Loop")
-	a.finishOneBot(nil, "Loop", result, err)
-	if a.oneBot.err != locales.OneBotStepLimit() || a.oneBot.changes.textCount() != 1 || len(a.oneBot.history) == 0 {
-		t.Fatal("the step limit lost the staged change", a.oneBot.err, a.oneBot.changes)
+	readCall := wefttest.ToolCalls(wefttest.Call{Name: "read_subtitles", Args: `{"track":"original"}`})
+	editCall := wefttest.ToolCalls(wefttest.Call{Name: "edit_subtitles", Args: `{"track":"original","edits":[{"line":1,"text":"Two"}]}`})
+	steps := make([]wefttest.Turn, 0, 15)
+	for range 13 {
+		steps = append(steps, readCall)
 	}
+	steps = append(steps, editCall, wefttest.Say("Finished 15 steps"))
+	model := wefttest.Script(steps...)
+	result, err := a.runOneBot(context.Background(), model, onebot.Config{}, a.oneBotContext(), a.oneBotTools(), nil, "Long task")
+	a.finishOneBot(nil, "Long task", result, err)
+	if err != nil || a.oneBot.err != "" || a.oneBot.changes.textCount() != 1 || result.Steps != 15 || len(a.oneBot.history) == 0 {
+		t.Fatalf("unbounded loop did not finish cleanly: err=%v panelErr=%q steps=%d changes=%d", err, a.oneBot.err, result.Steps, a.oneBot.changes.textCount())
+	}
+	// Starting a new conversation archives the transcript and keeps staged changes.
 	a.newOneBotConversation()
 	if len(a.oneBot.history) != 0 || len(a.oneBot.entries) != 0 || a.oneBot.changes.textCount() != 1 {
 		t.Fatal("a new conversation dropped staged changes or kept the transcript")
+	}
+	// Cancelling a run records stopped status while keeping staged changes.
+	a.finishOneBot(nil, "Stop", onebot.Result{}, context.Canceled)
+	if a.oneBot.err != locales.OneBotStopped() || a.oneBot.changes.textCount() != 1 {
+		t.Fatalf("cancel did not preserve staged changes: err=%q count=%d", a.oneBot.err, a.oneBot.changes.textCount())
 	}
 }
 
@@ -130,10 +145,282 @@ func TestOneBotPanelDocksBesideTheWorkspace(t *testing.T) {
 	}
 	a.settingsOpen, a.settingsTab = true, oneBotTab
 	tt.Frame()
-	for _, text := range []string{locales.OneBotProvider(), locales.OneBotAutoApply(), locales.OneBotMaxSteps(), locales.OneBotInstructions()} {
+	for _, text := range []string{locales.OneBotProvider(), locales.OneBotAutoApply(), locales.OneBotThinking(), locales.OneBotInstructions()} {
 		if !tt.HasText(text) {
 			t.Fatalf("the OneBot settings miss %q", text)
 		}
 	}
 	captureRedesign(t, tt, "onebot-settings")
+}
+
+// Expanding OneBot highlights the topbar toggle button with a tinted active
+// surface and contrasting icon rather than filling it as a solid blue block.
+func TestOneBotTopbarToggleRendersDistinctIconWhenOpen(t *testing.T) {
+	for _, dark := range []bool{true, false} {
+		a := nativeForTest(t)
+		a.settings.OneBotOpen = true
+		tt := ui.NewTester(a.view, 1600, 900)
+		tt.SetDark(dark)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		for range 3 {
+			tt.Frame()
+		}
+		var toggle ui.Rect
+		for _, node := range tt.AccessAll() {
+			if node.Name == locales.OneBotTitle() && node.Role == ui.RoleButton && node.Bounds.Y < toolbarSize {
+				toggle = node.Bounds
+				break
+			}
+		}
+		if toggle.W < 20 || toggle.H < 20 {
+			t.Fatalf("dark=%v: topbar OneBot toggle not found: %v", dark, toggle)
+		}
+		img := tt.Image()
+		// Compare interior edge background pixels against interior center pixels
+		// where the Sparkles glyph is drawn. A solid blue block has ~0 delta.
+		inset := 3
+		x0, y0 := int(toggle.X)+inset, int(toggle.Y)+inset
+		x1, y1 := int(toggle.X+toggle.W)-inset, int(toggle.Y+toggle.H)-inset
+		bg := img.RGBAAt(x0, y0)
+		maxDelta := 0.0
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				px := img.RGBAAt(x, y)
+				d := math.Abs(float64(px.R)-float64(bg.R)) + math.Abs(float64(px.G)-float64(bg.G)) + math.Abs(float64(px.B)-float64(bg.B))
+				if d > maxDelta {
+					maxDelta = d
+				}
+			}
+		}
+		if maxDelta < 60 {
+			t.Fatalf("dark=%v: OneBot topbar icon rendered as a flat block (bg=%v maxDelta=%.1f)", dark, bg, maxDelta)
+		}
+		mode := "light"
+		if dark {
+			mode = "dark"
+		}
+		captureRedesign(t, tt, "onebot-docked-"+mode)
+	}
+}
+
+// Users can switch provider and model directly in the OneBot panel without
+// leaving the conversation or altering the translation workspace's model.
+func TestOneBotProviderAndModelSwitchingInPanel(t *testing.T) {
+	a := nativeForTest(t)
+	a.settings.Providers = []settings.Provider{
+		{
+			ID: "openai", Name: "OpenAI", URL: "https://api.openai.com/v1", API: translator.APIChatCompletions,
+			Models: []translator.ModelInfo{{ID: "gpt-4.1"}, {ID: "o3-mini"}},
+		},
+		{
+			ID: "deepseek", Name: "DeepSeek", URL: "https://api.deepseek.com/v1", API: translator.APIChatCompletions,
+			Models: []translator.ModelInfo{{ID: "deepseek-chat"}, {ID: "deepseek-reasoner"}},
+		},
+	}
+	a.settings.ActiveProvider = "openai"
+	a.settings.ProviderURL = "https://api.openai.com/v1"
+	a.settings.ProviderModel = "gpt-4.1"
+	a.settings.OneBotProvider = ""
+	a.settings.OneBotModel = ""
+	a.settings.OneBotOpen = true
+
+	tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.oneBotPanel(c, studioColors(c)) }, 380, 800)
+	if !tt.HasText(locales.OneBotFollowTranslation()) || !tt.HasText("gpt-4.1") {
+		t.Fatalf("panel did not show active follow-translation provider and model: %v", tt.Texts())
+	}
+
+	// Switching model directly while following translation pins OneBot without
+	// touching the translation workspace's chosen model.
+	a.setOneBotModel("o3-mini")
+	if a.settings.OneBotProvider != "openai" || a.settings.OneBotModel != "o3-mini" || a.settings.ProviderModel != "gpt-4.1" {
+		t.Fatalf("unexpected model pin state: onebot=(%q,%q) translation=%q", a.settings.OneBotProvider, a.settings.OneBotModel, a.settings.ProviderModel)
+	}
+	phase, _, err := a.settings.OneBotPhase()
+	if err != nil || phase.Model != "o3-mini" {
+		t.Fatalf("OneBotPhase after model switch = (%+v, %v)", phase, err)
+	}
+
+	// Switching provider auto-selects a valid model for the new provider.
+	a.setOneBotProvider("deepseek")
+	if a.settings.OneBotProvider != "deepseek" || a.settings.OneBotModel != "deepseek-chat" {
+		t.Fatalf("provider switch did not auto-pick a valid model: (%q, %q)", a.settings.OneBotProvider, a.settings.OneBotModel)
+	}
+	tt.Frame()
+	if !tt.HasText("DeepSeek") || !tt.HasText("deepseek-chat") {
+		t.Fatalf("panel did not reflect switched provider/model: %v", tt.Texts())
+	}
+
+	// Switching back to follow translation restores the translation model.
+	a.setOneBotProvider("")
+	phase, _, err = a.settings.OneBotPhase()
+	if err != nil || phase.Model != "gpt-4.1" || a.settings.OneBotModel != "" {
+		t.Fatalf("follow translation did not restore translation model: (%+v, %v)", phase, err)
+	}
+}
+
+// The composer auto-grows with multi-line content, lets the user drag-resize
+// freely to any height within bounds, and double-clicking resets to auto height.
+func TestOneBotInputAutoGrowAndManualResize(t *testing.T) {
+	a := nativeForTest(t)
+	a.settings.OneBotOpen = true
+	tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.oneBotPanel(c, studioColors(c)) }, 380, 800)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+
+	emptyBox, ok := tt.Find(locales.OneBotInput())
+	if !ok {
+		t.Fatal("input box not found")
+	}
+	a.oneBot.input = "Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6"
+	tt.Frame()
+	grownBox, ok := tt.Find(locales.OneBotInput())
+	if !ok || grownBox.H <= emptyBox.H+20 {
+		t.Fatalf("input did not auto-grow with content: empty=%.1f grown=%.1f", emptyBox.H, grownBox.H)
+	}
+
+	// Drag resize handle upward to increase height manually.
+	a.oneBot.input = "Short"
+	tt.Frame()
+	beforeDrag, _ := tt.Find(locales.OneBotInput())
+	grip, ok := tt.Find(locales.OneBotResizeInput())
+	if !ok {
+		t.Fatal("resize handle not found")
+	}
+	cx, cy := grip.X+grip.W/2, grip.Y+grip.H/2
+	tt.Press(cx, cy)
+	tt.Move(cx, cy-90)
+	tt.Release(cx, cy-90)
+	tt.Frame()
+	afterGrow, _ := tt.Find(locales.OneBotInput())
+	if afterGrow.H <= beforeDrag.H+40 || a.settings.OneBotInputHeight <= 0 {
+		t.Fatalf("dragging up did not enlarge input: before=%.1f after=%.1f saved=%.1f", beforeDrag.H, afterGrow.H, a.settings.OneBotInputHeight)
+	}
+
+	// Drag resize handle downward to shrink height manually.
+	grip, _ = tt.Find(locales.OneBotResizeInput())
+	cx, cy = grip.X+grip.W/2, grip.Y+grip.H/2
+	tt.Press(cx, cy)
+	tt.Move(cx, cy+50)
+	tt.Release(cx, cy+50)
+	tt.Frame()
+	afterShrink, _ := tt.Find(locales.OneBotInput())
+	if afterShrink.H >= afterGrow.H-20 {
+		t.Fatalf("dragging down did not shrink input: grown=%.1f shrunk=%.1f", afterGrow.H, afterShrink.H)
+	}
+
+	// Clicking the reset button returns to auto-grow mode.
+	if err := tt.Click(locales.OneBotAutoHeightReset()); err != nil {
+		t.Fatal("reset height button click failed:", err)
+	}
+	tt.Frame()
+	if a.oneBot.inputHeight != 0 || a.settings.OneBotInputHeight != 0 {
+		t.Fatalf("auto-height reset did not clear manual height: runtime=%.1f saved=%.1f", a.oneBot.inputHeight, a.settings.OneBotInputHeight)
+	}
+}
+
+// Rich chat features: reasoning stream, Markdown replies, expandable tool steps,
+// checked_only reads, granular diff discard & jump-to-line, and session history.
+func TestOneBotRichFeaturesReasoningMarkdownSessionsAndGranularDiff(t *testing.T) {
+	a := storeApp(t,
+		subtitle.Cue{ID: "a", Text: "Um, first line", OriginalText: "Um, first line", StartMs: 0, EndMs: 1200},
+		subtitle.Cue{ID: "b", Text: "Second line with Zhang Wey", OriginalText: "Second line with Zhang Wey", StartMs: 1200, EndMs: 2500},
+		subtitle.Cue{ID: "c", Text: "Third line", OriginalText: "Third line", StartMs: 2500, EndMs: 4000},
+	)
+	a.settings.Providers = []settings.Provider{{
+		ID: "openai", Name: "OpenAI", URL: "https://api.openai.com/v1", API: translator.APIChatCompletions,
+		Models: []translator.ModelInfo{{ID: "gpt-4.1"}, {ID: "o3-mini"}},
+	}}
+	a.settings.ActiveProvider, a.settings.ProviderURL, a.settings.ProviderModel = "openai", "https://api.openai.com/v1", "gpt-4.1"
+	a.setSubtitleChecked("b", true)
+
+	// Verify read_subtitles with checked_only=true reads only checked cues.
+	model := wefttest.Script(
+		wefttest.ToolCalls(wefttest.Call{Name: "read_subtitles", Args: `{"track":"original","checked_only":true}`}),
+		wefttest.ToolCalls(wefttest.Call{Name: "edit_subtitles", Args: `{"track":"original","edits":[{"line":1,"text":"First line"},{"line":2,"text":"Second line with Zhang Wei"}]}`}),
+		wefttest.Say("Updated **2 lines**:\n- Removed filler in #1\n- Fixed name in #2"),
+	)
+	a.oneBot.lastModel = "gpt-4.1"
+	a.oneBot.entries = append(a.oneBot.entries, oneBotEntry{user: true, text: "Clean up checked lines and fix the name"})
+	a.showOneBotEvent(onebot.Event{Reasoning: "Checking the selected subtitle lines first, then fixing the name spelling consistently"})
+	res, err := a.runOneBot(context.Background(), model, onebot.Config{}, a.oneBotContext(), a.oneBotTools(), nil, "Clean up checked lines and fix the name")
+	a.finishOneBot(nil, "Clean up checked lines and fix the name", res, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Confirm checked_only returned only line 2.
+	var readOutput string
+	for _, e := range a.oneBot.entries {
+		if e.tool && e.toolName == "read_subtitles" {
+			readOutput = e.result
+		}
+	}
+	if !strings.Contains(readOutput, "1 checked lines") || !strings.Contains(readOutput, "Zhang Wey") || strings.Contains(readOutput, "Third line") {
+		t.Fatalf("checked_only read_subtitles returned unexpected result: %q", readOutput)
+	}
+
+	// Visual audit renders across dark/light, zh-Hans/en, and narrow/standard widths.
+	for _, lang := range []string{"zh-Hans", "en"} {
+		inLocale(t, lang, func() {
+			for _, dark := range []bool{true, false} {
+				for _, width := range []int{300, 420} {
+					tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.oneBotPanel(c, studioColors(c)) }, width, 820)
+					tt.SetDark(dark)
+					tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+					for range 3 {
+						tt.Frame()
+					}
+					if width == 420 {
+						mode := "light"
+						if dark {
+							mode = "dark"
+						}
+						captureRedesign(t, tt, "onebot-rich-"+lang+"-"+mode)
+					} else if lang == "zh-Hans" && dark {
+						captureRedesign(t, tt, "onebot-narrow-300-dark")
+					}
+				}
+			}
+		})
+	}
+
+	// Expand reasoning trace + tool call details and manually enlarge composer
+	// to verify expanded states visually in dark mode.
+	for i := range a.oneBot.entries {
+		if a.oneBot.entries[i].reasoning != "" {
+			a.oneBot.entries[i].reasoningOpen = true
+		}
+		if a.oneBot.entries[i].tool && a.oneBot.entries[i].toolName == "read_subtitles" {
+			a.oneBot.entries[i].expanded = true
+		}
+	}
+	a.oneBot.input = "请再检查第 2 句的语速\n如果需要就缩短几个字"
+	a.oneBot.inputHeight = 120
+	a.oneBot.inputHeightLoaded = true
+	ttExp := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.oneBotPanel(c, studioColors(c)) }, 420, 820)
+	ttExp.SetDark(true)
+	ttExp.SetPreferences(ui.Preferences{ReduceMotion: true})
+	for range 3 {
+		ttExp.Frame()
+	}
+	captureRedesign(t, ttExp, "onebot-expanded-dark")
+
+	// Jump to line #2 from staged diff card.
+	a.jumpToOneBotLine("original", 2)
+	if a.selected != 1 {
+		t.Fatalf("jumpToOneBotLine selected %d, want 1", a.selected)
+	}
+	// Discard only line #1, leaving line #2 staged.
+	a.discardOneBotText("original", "a")
+	if a.oneBot.changes.textCount() != 1 || a.oneBot.changes.text["original"]["b"].after != "Second line with Zhang Wei" {
+		t.Fatalf("granular discard failed: %+v", a.oneBot.changes.text)
+	}
+	// Archive current session on new conversation, then restore it.
+	a.newOneBotConversation()
+	if len(a.oneBot.entries) != 0 || len(a.oneBot.sessions) != 1 {
+		t.Fatalf("new conversation did not archive session: entries=%d sessions=%d", len(a.oneBot.entries), len(a.oneBot.sessions))
+	}
+	a.switchOneBotSession(a.oneBot.sessions[0].id)
+	if len(a.oneBot.entries) == 0 || !strings.Contains(a.oneBot.entries[len(a.oneBot.entries)-1].text, "Updated **2 lines**") {
+		t.Fatalf("restoring session lost entries: %+v", a.oneBot.entries)
+	}
 }

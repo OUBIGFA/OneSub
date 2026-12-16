@@ -194,13 +194,12 @@ type Settings struct {
 	OneBotProvider     string `json:"oneBotProvider,omitempty"`
 	OneBotModel        string `json:"oneBotModel,omitempty"`
 	OneBotInstructions string `json:"oneBotInstructions,omitempty"`
-	OneBotMaxSteps     int    `json:"oneBotMaxSteps,omitempty"`
-	OneBotHistory      int    `json:"oneBotHistory,omitempty"`
 	OneBotThinking     string `json:"oneBotThinking,omitempty"`
 	OneBotAutoApply    bool   `json:"oneBotAutoApply,omitempty"`
 	// OneBotOpen and OneBotWidth (DIP) keep the docked panel as it was.
-	OneBotOpen  bool    `json:"oneBotOpen,omitempty"`
-	OneBotWidth float64 `json:"oneBotWidth,omitempty"`
+	OneBotOpen        bool    `json:"oneBotOpen,omitempty"`
+	OneBotWidth       float64 `json:"oneBotWidth,omitempty"`
+	OneBotInputHeight float64 `json:"oneBotInputHeight,omitempty"`
 	// The teleprompter's script, scrolling speed in DIP a second and text
 	// size in DIP.
 	PrompterScript string  `json:"prompterScript,omitempty"`
