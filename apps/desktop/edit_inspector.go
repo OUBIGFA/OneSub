@@ -775,6 +775,17 @@ func (a *NativeApp) titleInspector(c *ui.Context, i int) {
 				p.commitSequence()
 			})
 		})
+		animHoldNames := strings.Split(locales.StudioTitleAnimsHold(), "|")
+		var holdOpts []option
+		for idx, id := range titleAnimsHold {
+			holdOpts = append(holdOpts, option{id, animHoldNames[idx]})
+		}
+		designField(c, locales.StudioTitleAnimHold(), func() ui.Element {
+			return idSelect(c, &t.AnimHold, holdOpts).Label(locales.StudioTitleAnimHold()).Disabled(a.busy).OnChange(func() {
+				p.noteEdit(locales.StudioTitleAnimHold())
+				p.commitSequence()
+			})
+		})
 		animOutNames := strings.Split(locales.StudioTitleAnimsOut(), "|")
 		var outOpts []option
 		for idx, id := range titleAnimsOut {

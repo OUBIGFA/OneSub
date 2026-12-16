@@ -1614,8 +1614,8 @@
   "studioTitleColor": "文字颜色",
   "studioTitleAnimIn": "入场动画",
   "studioTitleAnimOut": "出场动画",
-  "studioTitleAnimsIn": "无|淡入|弹性弹出|上滑入场|下滑入场",
-  "studioTitleAnimsOut": "无|淡出|下滑退场",
+  "studioTitleAnimsIn": "无|淡入|弹性弹出|上滑入场|下滑入场|缩放入场|打字机",
+  "studioTitleAnimsOut": "无|淡出|下滑退场|缩小退场|上滑退场|放大退场",
   "studioTrackHide": "隐藏轨道",
   "studioTrackShow": "显示轨道",
   "studioTrackMute": "静音轨道",
@@ -1780,5 +1780,16 @@
   "@oneBotApplied": {"placeholders": {"count": {"type": "int"}}},
   "oneBotUsage": "{requests} 次请求 · 输入 {input} · 输出 {output} tokens",
   "@oneBotUsage": {"placeholders": {"requests": {"type": "int"}, "input": {"type": "int"}, "output": {"type": "int"}}},
-  "errAssistPlanInvalid": "模型两次返回的方案均无效，未做修改：{problems}"
+  "errAssistPlanInvalid": "模型两次返回的方案均无效，未做修改：{problems}",
+  "studioTitleAnimHold": "持续动画",
+  "studioTitleAnimsHold": "无|呼吸|摇摆|闪烁",
+  "studioCutFillerWords": "剪掉口头禅词",
+  "studioCutFillerWordsCount": "剪掉口头禅词（{count}）",
+  "@studioCutFillerWordsCount": {"placeholders": {"count": {"type": "int"}}},
+  "studioCutFillerWordsHint": "在所有轨道剪掉每个带字级时间的“嗯、呃、um”等词对应的画面和声音，字幕文字不变",
+  "studioNoFillerWords": "没有带字级时间的口头禅词，字级时间来自语音识别",
+  "studioFillerWordsCut": "已剪掉 {count} 处口头禅",
+  "@studioFillerWordsCut": {"placeholders": {"count": {"type": "int"}}},
+  "subtitleHideFillers": "隐藏字幕口头禅",
+  "subtitleHideFillersHint": "从已勾选句或全部句的字幕文字中删除“嗯、呃、um”等语气词，画面和声音不变"
 }

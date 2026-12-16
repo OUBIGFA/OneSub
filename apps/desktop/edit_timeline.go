@@ -737,6 +737,21 @@ func (a *NativeApp) timelineCaptions() []subtitle.Cue {
 	return captionCues(a.captionDocument().Cues, n.Clips, source)
 }
 
+// timelineCaptionLayers are timelineCaptions with bilingual layer marks, for
+// the ASS script only.
+func (a *NativeApp) timelineCaptionLayers() []subtitle.Cue {
+	p := &a.production
+	n := p.node(p.sequence)
+	if n == nil || n.Captions == nil || a.snapshot == nil {
+		return nil
+	}
+	source := a.captionSource(n)
+	if source < 0 {
+		return nil
+	}
+	return captionCues(a.captionLayerDocument().Cues, n.Clips, source)
+}
+
 // captionSource is the input of the sequence that plays the workbench's
 // media, whose clock the subtitles follow, or -1.
 func (a *NativeApp) captionSource(n *flowNode) int {
@@ -758,6 +773,49 @@ func (a *NativeApp) captionDocument() subtitle.Document {
 		return selected
 	}
 	return a.activeDocument()
+}
+
+// Bilingual captions mark where each language layer starts, so the timeline
+// script draws the primary layer in the workbench style and the other layer
+// in its own style. Other outputs are unchanged.
+const (
+	captionPrimaryMark   = "\uE001"
+	captionSecondaryMark = "\uE000"
+)
+
+func (a *NativeApp) captionLayerDocument() subtitle.Document {
+	options := a.settings.SubtitleOutput
+	if options.Normalized().Mode != "bilingual" {
+		return a.captionDocument()
+	}
+	options.SkipMissing = true
+	doc := a.snapshot.OutputDocument(options)
+	doc.Cues = slices.Clone(doc.Cues)
+	for i := range doc.Cues {
+		cue := &doc.Cues[i]
+		if cue.ReadOnly || cue.MissingTranslation() {
+			continue
+		}
+		source, translation := captionSecondaryMark, captionPrimaryMark
+		if options.Normalized().Primary == "source" {
+			source, translation = translation, source
+		}
+		cue.TranslationSource = source + subtitle.SourceText(*cue)
+		cue.Text = translation + cue.Text
+	}
+	if selected, err := subtitle.SelectOutput(doc, options); err == nil {
+		return selected
+	}
+	return a.captionDocument()
+}
+
+// captionSecondaryStyle is the bilingual second layer's style, or nil.
+func (a *NativeApp) captionSecondaryStyle() *styles.Style {
+	if a.settings.SubtitleOutput.Normalized().Mode != "bilingual" {
+		return nil
+	}
+	style := a.secondaryStyle
+	return &style
 }
 
 func (a *NativeApp) captionClips(cues []subtitle.Cue) []timeline.Clip {
@@ -970,7 +1028,7 @@ func (a *NativeApp) overlayFrame(w, h int, t time.Duration) *ui.Bitmap {
 	}
 	var captions []subtitle.Cue
 	if !trackHidden(n.Tracks, laneCaption) {
-		captions = a.timelineCaptions()
+		captions = a.timelineCaptionLayers()
 	}
 	var titles []sequenceTitle
 	if !trackHidden(n.Tracks, laneTitle) {
@@ -981,7 +1039,7 @@ func (a *NativeApp) overlayFrame(w, h int, t time.Duration) *ui.Bitmap {
 		return nil
 	}
 	style := a.currentStyle
-	script := timelineASS(titles, captions, style, w, h)
+	script := timelineASS(titles, captions, style, a.captionSecondaryStyle(), w, h)
 	if script != p.overlayScript {
 		p.closeOverlay()
 		r, err := subtitlerender.Open(context.Background(), filepath.Dir(a.ffmpeg), styles.Document{ASS: script, Style: style})

@@ -378,10 +378,10 @@ func (a *NativeApp) executeProduction(execute bool) {
 			continue
 		}
 		captions := *n.Captions
-		captions.Source, captions.Style = max(0, a.captionSource(p.node(n.ID))), &style
+		captions.Source, captions.Style, captions.Secondary = max(0, a.captionSource(p.node(n.ID))), &style, a.captionSecondaryStyle()
 		n.Captions = &captions
 		if a.snapshot != nil && captionText == nil {
-			captionText = a.captionDocument().Cues
+			captionText = a.captionLayerDocument().Cues
 		}
 	}
 	s := mcpServer{tools: a.toolset(), settings: filepath.Join(a.dataRoot, "settings.json")}

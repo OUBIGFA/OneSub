@@ -831,10 +831,10 @@ func (a *NativeApp) freezeProductionGraph(in *workflowInput) (captionText, track
 			continue
 		}
 		captions := *n.Captions
-		captions.Source, captions.Style = max(0, a.captionSource(p.node(n.ID))), &style
+		captions.Source, captions.Style, captions.Secondary = max(0, a.captionSource(p.node(n.ID))), &style, a.captionSecondaryStyle()
 		n.Captions = &captions
 		if a.snapshot != nil && captionText == nil {
-			captionText = slices.Clone(a.captionDocument().Cues)
+			captionText = slices.Clone(a.captionLayerDocument().Cues)
 		}
 	}
 	return captionText, trackText

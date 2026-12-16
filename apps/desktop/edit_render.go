@@ -165,7 +165,7 @@ func assBool(b bool) int {
 // frame's shape, so nothing is stretched in a vertical or square frame.
 // The monitor renders it with the packaged libass and the export burns it
 // with FFmpeg's ass filter: one script, one result.
-func timelineASS(titles []sequenceTitle, captions []subtitle.Cue, caption styles.Style, w, h int) string {
+func timelineASS(titles []sequenceTitle, captions []subtitle.Cue, caption styles.Style, secondary *styles.Style, w, h int) string {
 	const resY = 288
 	resX := int(math.Round(resY * float64(w) / float64(max(1, h))))
 	var b strings.Builder
@@ -175,10 +175,14 @@ func timelineASS(titles []sequenceTitle, captions []subtitle.Cue, caption styles
 	if font == "" {
 		font = "Microsoft YaHei"
 	}
-	back := caption.BackOpacity
-	fmt.Fprintf(&b, "Style: Caption,%s,%g,%s,&H000000FF,%s,%s,%d,%d,%d,0,100,100,0,0,%d,%g,%g,%d,%g,%g,%g,1\n",
-		font, max(1, caption.FontSize), assColor(caption.PrimaryColor, 100), assColor(caption.OutlineColor, 100), assColor(caption.BackColor, back),
-		assBool(caption.Bold), assBool(caption.Italic), assBool(caption.Underline), max(1, caption.BorderStyle), caption.Outline, caption.Shadow, max(1, caption.Alignment), caption.MarginL, caption.MarginR, caption.MarginV)
+	writeCaptionStyle(&b, "Caption", font, caption)
+	if secondary != nil {
+		second := *secondary
+		if second.FontName == "" {
+			second.FontName = font
+		}
+		writeCaptionStyle(&b, "Caption2", second.FontName, second)
+	}
 	for _, p := range titlePresets {
 		border, outline, back := 1, p.outline, assColor("#000000", 0)
 		if p.box {
@@ -188,76 +192,187 @@ func timelineASS(titles []sequenceTitle, captions []subtitle.Cue, caption styles
 			p.id, p.size, assColor(p.color, 100), back, back, assBool(p.bold), border, outline, p.alignment, p.marginH, p.marginH, p.marginV)
 	}
 	b.WriteString("\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
+	layers := strings.NewReplacer(captionPrimaryMark, `{\rCaption}`, captionSecondaryMark, `{\rCaption2}`)
+	if secondary == nil {
+		layers = strings.NewReplacer(captionPrimaryMark, "", captionSecondaryMark, "")
+	}
 	for _, c := range captions {
-		if text := assText(c.Text); text != "" && c.EndMs > c.StartMs {
+		if text := layers.Replace(assText(c.Text)); text != "" && c.EndMs > c.StartMs {
 			fmt.Fprintf(&b, "Dialogue: 0,%s,%s,Caption,,0,0,0,,%s\n", assTime(c.StartMs), assTime(c.EndMs), text)
 		}
 	}
 	for _, t := range titles {
 		preset := titlePresets[max(0, titlePresetIndex(t.Preset))]
-		if text := assText(t.Text); text != "" {
-			tags := titleOverrideTags(t, preset, resX, resY)
-			fmt.Fprintf(&b, "Dialogue: 1,%s,%s,Title-%s,,0,0,0,,%s%s\n", assTime(t.Start), assTime(t.Start+t.Length), preset.id, tags, text)
+		if assText(t.Text) == "" {
+			continue
+		}
+		for _, e := range titleEvents(t, preset, resX, resY) {
+			fmt.Fprintf(&b, "Dialogue: 1,%s,%s,Title-%s,,0,0,0,,%s\n", assTime(e.start), assTime(e.end), preset.id, e.text)
 		}
 	}
 	return b.String()
 }
 
-func titleOverrideTags(t sequenceTitle, preset titlePreset, resX, resY int) string {
-	var o strings.Builder
+func writeCaptionStyle(b *strings.Builder, name, font string, s styles.Style) {
+	fmt.Fprintf(b, "Style: %s,%s,%g,%s,&H000000FF,%s,%s,%d,%d,%d,0,100,100,0,0,%d,%g,%g,%d,%g,%g,%g,1\n",
+		name, font, max(1, s.FontSize), assColor(s.PrimaryColor, 100), assColor(s.OutlineColor, 100), assColor(s.BackColor, s.BackOpacity),
+		assBool(s.Bold), assBool(s.Italic), assBool(s.Underline), max(1, s.BorderStyle), s.Outline, s.Shadow, max(1, s.Alignment), s.MarginL, s.MarginR, s.MarginV)
+}
+
+// titleEvent is one ASS event of a title: a title with animations plays as
+// an entry, a hold and an exit event, so each phase has its own tags and a
+// slide in and a slide out never fight over one \move.
+type titleEvent struct {
+	start, end int64
+	text       string
+}
+
+// titleEvents writes a title as one event, or as entry, hold and exit
+// events when it has animations. Times of \t, \move and \fad are relative
+// to each event.
+func titleEvents(t sequenceTitle, preset titlePreset, resX, resY int) []titleEvent {
+	var base strings.Builder
 	if t.Size > 0 {
-		fmt.Fprintf(&o, `\fs%g`, clampF(t.Size, 8, 96))
+		fmt.Fprintf(&base, `\fs%g`, clampF(t.Size, 8, 96))
 	}
 	if c := strings.TrimSpace(t.Color); c != "" {
 		hex := strings.TrimPrefix(c, "#")
 		if len(hex) == 6 {
-			fmt.Fprintf(&o, `\1c&H%s%s%s&`, strings.ToUpper(hex[4:6]), strings.ToUpper(hex[2:4]), strings.ToUpper(hex[0:2]))
+			fmt.Fprintf(&base, `\1c&H%s%s%s&`, strings.ToUpper(hex[4:6]), strings.ToUpper(hex[2:4]), strings.ToUpper(hex[0:2]))
 		}
 	}
 	align := preset.alignment
 	if t.Alignment >= 1 && t.Alignment <= 9 {
 		align = t.Alignment
-		fmt.Fprintf(&o, `\an%d`, align)
+		fmt.Fprintf(&base, `\an%d`, align)
+	}
+	text := assText(t.Text)
+	end := t.Start + t.Length
+	wrap := func(tags string) string {
+		if tags = base.String() + tags; tags == "" {
+			return ""
+		}
+		return "{" + tags + "}"
+	}
+	if t.AnimIn == "" && t.AnimOut == "" && t.AnimHold == "" {
+		return []titleEvent{{t.Start, end, wrap("") + text}}
 	}
 	dur := t.AnimMs
 	if dur <= 0 {
 		dur = 300
 	}
-	dur = min(dur, max(80, t.Length/2))
-	fadeIn, fadeOut := int64(0), int64(0)
-	switch t.AnimIn {
-	case "fade":
-		fadeIn = dur
-	case "pop":
-		fadeIn = min(dur, 180)
-		fmt.Fprintf(&o, `\fscx65\fscy65\t(0,%d,\fscx100\fscy100)`, dur)
-	case "slide-up", "slide-down":
-		fadeIn = min(dur, 200)
-		px := resX / 2
-		py := resY / 2
-		switch (align - 1) / 3 {
-		case 0:
-			py = resY - int(max(24, preset.marginV))
-		case 2:
-			py = int(max(24, preset.marginV)) + 20
+	dur = min(dur, max(80, t.Length/3))
+	din, dout := int64(0), int64(0)
+	if t.AnimIn != "" {
+		din = dur
+	}
+	if t.AnimOut != "" {
+		dout = dur
+	}
+	// The anchor a slide moves to and from: \move needs the point the
+	// alignment would place the title at.
+	px, py := resX/2, resY/2
+	switch (align - 1) % 3 {
+	case 0:
+		px = int(max(24, preset.marginH))
+	case 2:
+		px = resX - int(max(24, preset.marginH))
+	}
+	switch (align - 1) / 3 {
+	case 0:
+		py = resY - int(max(24, preset.marginV))
+	case 2:
+		py = int(max(24, preset.marginV)) + 20
+	}
+	var events []titleEvent
+	if din > 0 {
+		in := ""
+		switch t.AnimIn {
+		case "fade":
+			in = fmt.Sprintf(`\fad(%d,0)`, din)
+		case "pop":
+			in = fmt.Sprintf(`\fscx65\fscy65\t(0,%d,\fscx100\fscy100)\fad(%d,0)`, din, min(din, 180))
+		case "zoom":
+			in = fmt.Sprintf(`\fscx140\fscy140\t(0,%d,\fscx100\fscy100)\fad(%d,0)`, din, din)
+		case "slide-up", "slide-down":
+			dy := 26
+			if t.AnimIn == "slide-down" {
+				dy = -26
+			}
+			in = fmt.Sprintf(`\move(%d,%d,%d,%d,0,%d)\fad(%d,0)`, px, py+dy, px, py, din, min(din, 200))
+		case "typewriter":
+			events = append(events, typewriterEvents(t.Text, t.Start, din, wrap(""))...)
 		}
-		dy := 26
-		if t.AnimIn == "slide-down" {
-			dy = -26
+		if t.AnimIn != "typewriter" {
+			events = append(events, titleEvent{t.Start, t.Start + din, wrap(in) + text})
 		}
-		fmt.Fprintf(&o, `\move(%d,%d,%d,%d,0,%d)`, px, py+dy, px, py, dur)
 	}
-	switch t.AnimOut {
-	case "fade", "slide-down":
-		fadeOut = dur
+	if hold := holdTags(t.AnimHold, end-dout-(t.Start+din)); end-dout > t.Start+din {
+		events = append(events, titleEvent{t.Start + din, end - dout, wrap(hold) + text})
 	}
-	if fadeIn > 0 || fadeOut > 0 {
-		fmt.Fprintf(&o, `\fad(%d,%d)`, fadeIn, fadeOut)
+	if dout > 0 {
+		out := ""
+		switch t.AnimOut {
+		case "fade":
+			out = fmt.Sprintf(`\fad(0,%d)`, dout)
+		case "pop":
+			out = fmt.Sprintf(`\t(0,%d,\fscx60\fscy60)\fad(0,%d)`, dout, dout)
+		case "zoom":
+			out = fmt.Sprintf(`\t(0,%d,\fscx140\fscy140)\fad(0,%d)`, dout, dout)
+		case "slide-up", "slide-down":
+			dy := 26
+			if t.AnimOut == "slide-up" {
+				dy = -26
+			}
+			out = fmt.Sprintf(`\move(%d,%d,%d,%d,0,%d)\fad(0,%d)`, px, py, px, py+dy, dout, dout)
+		}
+		events = append(events, titleEvent{end - dout, end, wrap(out) + text})
 	}
-	if o.Len() == 0 {
+	return events
+}
+
+// holdTags repeat a short loop through the hold phase. A transform runs
+// once, so a loop is a series of transforms; it stops after 60 cycles.
+func holdTags(kind string, length int64) string {
+	var period int64
+	var on, off string
+	switch kind {
+	case "breathe":
+		period, on, off = 1200, `\fscx106\fscy106`, `\fscx100\fscy100`
+	case "wobble":
+		period, on, off = 800, `\frz3`, `\frz-3`
+	case "blink":
+		period, on, off = 1000, `\alpha&H90&`, `\alpha&H00&`
+	default:
 		return ""
 	}
-	return "{" + o.String() + "}"
+	var o strings.Builder
+	for k := int64(0); k < 60 && k*period < length; k++ {
+		at := k * period
+		fmt.Fprintf(&o, `\t(%d,%d,%s)\t(%d,%d,%s)`, at, at+period/2, on, at+period/2, at+period, off)
+	}
+	return o.String()
+}
+
+// typewriterEvents reveal the text a few characters at a time. Hidden
+// characters stay in the line, transparent, so the layout never moves.
+func typewriterEvents(raw string, start, length int64, tags string) []titleEvent {
+	runes := []rune(strings.TrimSpace(raw))
+	steps := min(len(runes), 40)
+	if steps == 0 {
+		return nil
+	}
+	var events []titleEvent
+	for k := 1; k <= steps; k++ {
+		shown := len(runes) * k / steps
+		from, to := start+length*int64(k-1)/int64(steps), start+length*int64(k)/int64(steps)
+		text := assText(string(runes[:shown]))
+		if rest := assText(string(runes[shown:])); rest != "" {
+			text += `{\alpha&HFF&}` + rest
+		}
+		events = append(events, titleEvent{from, to, tags + text})
+	}
+	return events
 }
 
 var silenceLine = regexp.MustCompile(`silence_(start|end): (-?[0-9.]+)`)

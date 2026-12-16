@@ -1829,8 +1829,8 @@
   "studioTitleColor": "Text color",
   "studioTitleAnimIn": "In animation",
   "studioTitleAnimOut": "Out animation",
-  "studioTitleAnimsIn": "None|Fade|Pop|Slide up|Slide down",
-  "studioTitleAnimsOut": "None|Fade|Slide down",
+  "studioTitleAnimsIn": "None|Fade|Pop|Slide up|Slide down|Zoom|Typewriter",
+  "studioTitleAnimsOut": "None|Fade|Slide down|Shrink|Slide up|Zoom",
   "studioTrackHide": "Hide track",
   "studioTrackShow": "Show track",
   "studioTrackMute": "Mute track",
@@ -1995,5 +1995,16 @@
   "@oneBotApplied": {"placeholders": {"count": {"type": "int"}}},
   "oneBotUsage": "{requests} requests · {input} in · {output} out tokens",
   "@oneBotUsage": {"placeholders": {"requests": {"type": "int"}, "input": {"type": "int"}, "output": {"type": "int"}}},
-  "errAssistPlanInvalid": "The model returned an invalid plan twice; Nothing changed: {problems}"
+  "errAssistPlanInvalid": "The model returned an invalid plan twice; Nothing changed: {problems}",
+  "studioTitleAnimHold": "Loop animation",
+  "studioTitleAnimsHold": "None|Breathe|Wobble|Blink",
+  "studioCutFillerWords": "Cut filler words",
+  "studioCutFillerWordsCount": "Cut filler words ({count})",
+  "@studioCutFillerWordsCount": {"placeholders": {"count": {"type": "int"}}},
+  "studioCutFillerWordsHint": "Cut the video and audio of each timed um, uh or 嗯 on all tracks; The subtitle text stays",
+  "studioNoFillerWords": "No timed filler words; Word timing comes from speech recognition",
+  "studioFillerWordsCut": "Cut {count} filler words",
+  "@studioFillerWordsCut": {"placeholders": {"count": {"type": "int"}}},
+  "subtitleHideFillers": "Hide filler words",
+  "subtitleHideFillersHint": "Delete um, uh, 嗯 and similar words from the subtitle text of the checked lines or all lines; Audio and video stay"
 }

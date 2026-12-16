@@ -50,8 +50,9 @@ var (
 	blendModes      = []string{"", "multiply", "screen", "overlay", "darken", "lighten", "add"}
 	maskKinds       = []string{"", "linear", "mirror", "circle", "rect"}
 	eqPresets       = []string{"", "voice", "podcast", "music", "bass"}
-	titleAnimsIn    = []string{"", "fade", "pop", "slide-up", "slide-down"}
-	titleAnimsOut   = []string{"", "fade", "slide-down"}
+	titleAnimsIn    = []string{"", "fade", "pop", "slide-up", "slide-down", "zoom", "typewriter"}
+	titleAnimsHold  = []string{"", "breathe", "wobble", "blink"}
+	titleAnimsOut   = []string{"", "fade", "slide-down", "pop", "slide-up", "zoom"}
 	markerColors    = []string{"accent", "amber", "green", "red", "violet"}
 	keyframeParams  = []string{"scale", "x", "y", "rotation", "opacity", "volume"}
 )

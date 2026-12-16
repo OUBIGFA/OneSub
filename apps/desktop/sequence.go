@@ -522,11 +522,15 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 	}
 	if len(activeTitles) > 0 || len(captions) > 0 {
 		style := defaultCaptionStyle()
+		var secondary *styles.Style
 		if n.Captions != nil && n.Captions.Style != nil {
 			style = *n.Captions.Style
 		}
+		if n.Captions != nil {
+			secondary = n.Captions.Secondary
+		}
 		ass := filepath.Join(dir, "overlay.ass")
-		if err := os.WriteFile(ass, []byte(timelineASS(activeTitles, captions, style, width, height)), 0600); err != nil {
+		if err := os.WriteFile(ass, []byte(timelineASS(activeTitles, captions, style, secondary, width, height)), 0600); err != nil {
 			return media.FilterSource{}, err
 		}
 		fmt.Fprintf(&f, "[%s]ass=filename=%s[text];\n", video, filterPath(ass))
@@ -629,8 +633,9 @@ type sequenceTitle struct {
 	Size      float64 `json:"size,omitempty" jsonschema:"custom font size in ASS 288p units"`
 	Color     string  `json:"color,omitempty" jsonschema:"custom hex colour #RRGGBB"`
 	Alignment int     `json:"alignment,omitempty" jsonschema:"ASS alignment 1..9"`
-	AnimIn    string  `json:"anim_in,omitempty" jsonschema:"fade, pop, slide-up or slide-down"`
-	AnimOut   string  `json:"anim_out,omitempty" jsonschema:"fade or slide-down"`
+	AnimIn    string  `json:"anim_in,omitempty" jsonschema:"fade, pop, slide-up, slide-down, zoom or typewriter"`
+	AnimHold  string  `json:"anim_hold,omitempty" jsonschema:"loop while shown: breathe, wobble or blink"`
+	AnimOut   string  `json:"anim_out,omitempty" jsonschema:"fade, pop, slide-up, slide-down or zoom"`
 	AnimMs    int64   `json:"anim_ms,omitempty" jsonschema:"animation duration in ms, default 300"`
 }
 
@@ -640,6 +645,9 @@ type sequenceCaptions struct {
 	Path   string        `json:"path,omitempty" jsonschema:"absolute subtitle file; the desktop fills it from the workbench when generating"`
 	Source int           `json:"source" jsonschema:"zero-based input index whose clock the subtitles follow"`
 	Style  *styles.Style `json:"style,omitempty"`
+	// Secondary is the style of the second language layer of bilingual
+	// captions, whose lines carry layer marks; nil draws one style.
+	Secondary *styles.Style `json:"secondary_style,omitempty"`
 }
 
 var sequenceAspects = []string{"16:9", "9:16", "1:1", "4:3"}

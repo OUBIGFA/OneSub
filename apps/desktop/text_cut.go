@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
-	"unicode"
+
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
@@ -21,40 +23,7 @@ type textCutState struct {
 	list    ui.ListState
 }
 
-// fillerWords are interjections that carry no content. A line is a filler
-// line only when nothing else is in it, so a real sentence is never chosen.
-var fillerWords = map[string]bool{
-	"嗯": true, "呃": true, "额": true, "啊": true, "哦": true, "噢": true, "唔": true, "哎": true, "诶": true, "欸": true, "嗯哼": true,
-	"um": true, "umm": true, "uh": true, "uhh": true, "er": true, "erm": true, "ah": true, "hmm": true, "hm": true, "mm": true, "mhm": true,
-	"えー": true, "えっと": true, "あの": true, "あのー": true, "うーん": true, "えーと": true,
-	"음": true, "어": true,
-}
-
-func fillerLine(text string) bool {
-	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsPunct(r) || unicode.IsSymbol(r)
-	})
-	if len(words) == 0 {
-		return false
-	}
-	for _, word := range words {
-		// 嗯嗯, 啊啊啊 and ummm stretch one filler.
-		if !fillerWords[word] && !fillerWords[collapseRepeats(word)] {
-			return false
-		}
-	}
-	return true
-}
-
-func collapseRepeats(word string) string {
-	var out []rune
-	for _, r := range word {
-		if len(out) == 0 || out[len(out)-1] != r {
-			out = append(out, r)
-		}
-	}
-	return string(out)
-}
+func fillerLine(text string) bool { return subtitle.IsFiller(text) }
 
 func textCutKey(cue subtitle.Cue) [2]int64 { return [2]int64{cue.StartMs, cue.EndMs} }
 
@@ -90,6 +59,101 @@ func (a *NativeApp) cutTextLines() {
 	})
 }
 
+// fillerWordRanges are the timeline times of interjection words that
+// recognition timed. Words follow the V1 cut as their lines do.
+func (a *NativeApp) fillerWordRanges() [][2]time.Duration {
+	p := &a.production
+	n := p.node(p.sequence)
+	if n == nil || n.Captions == nil || a.snapshot == nil {
+		return nil
+	}
+	source := a.captionSource(n)
+	if source < 0 {
+		return nil
+	}
+	var words []subtitle.Cue
+	for _, cue := range a.captionDocument().Cues {
+		for _, w := range cue.Words {
+			if w.EndMs > w.StartMs && subtitle.IsFiller(w.Text) {
+				words = append(words, subtitle.Cue{StartMs: w.StartMs, EndMs: w.EndMs, Text: w.Text, Position: len(words)})
+			}
+		}
+	}
+	var ranges [][2]time.Duration
+	for _, w := range captionCues(words, n.Clips, source) {
+		start, end := time.Duration(w.StartMs)*time.Millisecond, time.Duration(w.EndMs)*time.Millisecond
+		if k := len(ranges) - 1; k >= 0 && start <= ranges[k][1] {
+			ranges[k][1] = max(ranges[k][1], end)
+			continue
+		}
+		ranges = append(ranges, [2]time.Duration{start, end})
+	}
+	return ranges
+}
+
+// cutFillerWords removes the video and audio of timed interjections on
+// every track as one undo step. The subtitle text is not changed.
+func (a *NativeApp) cutFillerWords() {
+	p := &a.production
+	ranges := a.fillerWordRanges()
+	if a.busy || len(ranges) == 0 {
+		return
+	}
+	p.noteEdit(locales.StudioCutFillerWords())
+	p.rippleRanges(ranges)
+	depth := len(p.undo)
+	a.notifyUndo(locales.StudioFillerWordsCut(len(ranges)), func() {
+		if !a.busy && len(p.undo) == depth && p.undo[depth-1].label == locales.StudioCutFillerWords() {
+			p.history(false)
+		}
+	})
+}
+
+// hideFillers deletes interjections from the text of the checked lines, or
+// all lines, of the visible text layer, as one undo step. Audio and video
+// stay as they are.
+func (a *NativeApp) hideFillers() {
+	if a.busy || a.snapshot == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
+		return
+	}
+	edits := a.fillerEdits()
+	if len(edits) == 0 {
+		a.status = locales.StudioNoFillers()
+		return
+	}
+	work := a.listTextEditWork(edits)
+	a.runTimed(timingSubtitle, false, locales.SubtitleHideFillers(), func(ctx context.Context) (func(), error) {
+		apply, err := work(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return func() {
+			apply()
+			a.status = locales.TextProcessResult(len(edits))
+			a.notifyProjectUndo(a.status)
+		}, nil
+	})
+}
+
+func (a *NativeApp) fillerEdits() []project.Edit {
+	checked := map[string]bool{}
+	for _, id := range a.checkedSubtitleIDs() {
+		checked[id] = true
+	}
+	track := a.textTarget(a.editRebuiltSource)
+	var edits []project.Edit
+	for _, cue := range a.activeDocument().Cues {
+		text, ok := listTargetText(cue, track)
+		if !ok || len(checked) > 0 && !checked[cue.ID] {
+			continue
+		}
+		if value := subtitle.RemoveFillers(text); value != text {
+			edits = append(edits, project.Edit{ID: cue.ID, Text: value, Track: track, StartMs: cue.StartMs, EndMs: cue.EndMs})
+		}
+	}
+	return edits
+}
+
 func (a *NativeApp) checkFillerLines() {
 	p := &a.production
 	checked := map[[2]int64]bool{}
@@ -120,6 +184,9 @@ func (a *NativeApp) textCutView(c *ui.Context, look studio) {
 		ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Shrink(0).Children(func() {
 			lobeButton(c, locales.StudioSelectFillers()).Disabled(a.busy || len(lines) == 0).OnClick(a.checkFillerLines)
 			lobeButton(c, locales.StudioCutChecked()).Disabled(a.busy || checked == 0).OnClick(a.cutTextLines)
+			words := a.fillerWordRanges()
+			lobeButton(c, locales.StudioCutFillerWordsCount(len(words))).Tooltip(actionTooltip(locales.StudioCutFillerWordsHint(), locales.StudioNoFillerWords(), len(words) == 0)).Disabled(a.busy || len(words) == 0).OnClick(a.cutFillerWords)
+			lobeButton(c, locales.SubtitleHideFillers()).Tooltip(locales.SubtitleHideFillersHint()).Disabled(a.busy || len(lines) == 0).OnClick(a.hideFillers)
 			ui.Spacer(c)
 			if checked > 0 {
 				toolIcon(c, locales.StudioClearChecks(), "eraser").Disabled(a.busy).OnClick(func() { p.textCut.checked = nil })

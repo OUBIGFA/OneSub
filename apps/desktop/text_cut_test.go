@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -64,5 +65,49 @@ func TestStudioEditByTextCutsCheckedLinesInOneStep(t *testing.T) {
 	studio.history(false)
 	if studio.end() != 12*time.Second || len(app.timelineCaptions()) != 4 {
 		t.Fatal("undo did not restore the cut", studio.end())
+	}
+}
+
+// Timed filler words are cut from every track as one step; hiding fillers
+// changes only the subtitle text, as one project undo.
+func TestStudioCutsTimedFillerWordsAndHidesThemInText(t *testing.T) {
+	app := storeApp(t,
+		subtitle.Cue{ID: "a", Text: "嗯，我们开始", OriginalText: "嗯，我们开始", StartMs: 1000, EndMs: 3000,
+			Words: []subtitle.Word{{Text: "嗯", StartMs: 1000, EndMs: 1500}, {Text: "我们", StartMs: 1600, EndMs: 2200}, {Text: "开始", StartMs: 2200, EndMs: 3000}}},
+		subtitle.Cue{ID: "b", Text: "Um, next", OriginalText: "Um, next", StartMs: 5000, EndMs: 6000,
+			Words: []subtitle.Word{{Text: "Um,", StartMs: 5000, EndMs: 5400}, {Text: "next", StartMs: 5400, EndMs: 6000}}},
+	)
+	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
+	view := settled(app.view, 1440, 960)
+	studio := &app.production
+	studio.node(studio.sequence).Captions = &sequenceCaptions{}
+	view.Frame()
+	ranges := app.fillerWordRanges()
+	if len(ranges) != 2 || ranges[0] != [2]time.Duration{time.Second, 1500 * time.Millisecond} {
+		t.Fatal("timed filler words were not found", ranges)
+	}
+	app.cutFillerWords()
+	if studio.end() != 12*time.Second-900*time.Millisecond {
+		t.Fatal("the filler words were not cut", studio.end())
+	}
+	lines := app.timelineCaptions()
+	if len(lines) != 2 || lines[1].StartMs != 4500 {
+		t.Fatal("the lines did not follow the cut", lines)
+	}
+	studio.history(false)
+	if studio.end() != 12*time.Second {
+		t.Fatal("one undo did not restore the cut")
+	}
+	apply, err := app.listTextEditWork(app.fillerEdits())(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply()
+	if got := app.activeDocument().Cues; got[0].Text != "我们开始" || got[1].Text != "next" || studio.end() != 12*time.Second {
+		t.Fatal("hiding fillers changed more than the text", got)
+	}
+	app.undo(false)
+	if got := app.activeDocument().Cues; got[0].Text != "嗯，我们开始" {
+		t.Fatal("one undo did not restore the text", got)
 	}
 }

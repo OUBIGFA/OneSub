@@ -175,6 +175,11 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 			Run: func() { a.workflowTab, a.translationMode = 1, 1; a.workflowScroll.Y = 0 },
 		},
 		{
+			ID: "hide-fillers", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.SubtitleHideFillers(),
+			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "filler um uh remove 口头禅 语气词 嗯 呃 删除",
+			Icon: "eraser", Disabled: a.busy || live || !hasActiveCues, Run: a.hideFillers,
+		},
+		{
 			ID: "onebot", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.OneBotTitle(),
 			Detail: "", Keywords: "onebot ai assistant agent chat edit 助手 智能 对话 修改 编辑",
 			Icon: "text-format", Hotkey: "mod+j", Run: a.openOneBot,

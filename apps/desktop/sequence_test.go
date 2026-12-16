@@ -758,7 +758,7 @@ func TestStudioSequenceFormat(t *testing.T) {
 	if err != nil || strings.TrimSpace(string(rate)) != "24/1" {
 		t.Fatalf("frame rate %q %v", rate, err)
 	}
-	ass := timelineASS(n.Titles, []subtitle.Cue{{StartMs: 0, EndMs: 1800, Text: "Hello"}}, defaultCaptionStyle(), 1080, 1920)
+	ass := timelineASS(n.Titles, []subtitle.Cue{{StartMs: 0, EndMs: 1800, Text: "Hello"}}, defaultCaptionStyle(), nil, 1080, 1920)
 	if !strings.Contains(ass, "PlayResX: 162") || !strings.Contains(ass, "Title-headline,,0,0,0,,Opening") || !strings.Contains(ass, ",Caption,,0,0,0,,Hello") {
 		t.Fatal(ass)
 	}
