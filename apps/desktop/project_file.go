@@ -66,22 +66,22 @@ func (a *NativeApp) recentProjects() []recentProject {
 // projectCommands is the project menu: open, the recent projects, then
 // save and save as.
 func (a *NativeApp) projectCommands() []menuCommand {
-	commands := []menuCommand{{Label: locales.ProjectOpen(), Icon: "folder-open", Hotkey: "Ctrl+Shift+O", Disabled: a.busy, Run: a.openProjectDialog}}
+	commands := []menuCommand{{Label: locales.ProjectOpen(), Icon: "folder-open", Hotkey: "Ctrl+Shift+O", Disabled: a.workbenchBusy(), Run: a.openProjectDialog}}
 	recent := a.recentProjects()
 	if len(recent) > 0 {
 		commands = append(commands, menuCommand{Divider: true})
 		for _, r := range recent {
-			commands = append(commands, menuCommand{Key: "recent:" + r.path, Label: r.name + "  ·  " + r.modified.Format("2006-01-02 15:04"), Disabled: a.busy, Run: func() { a.openProject(r.path) }})
+			commands = append(commands, menuCommand{Key: "recent:" + r.path, Label: r.name + "  ·  " + r.modified.Format("2006-01-02 15:04"), Disabled: a.workbenchBusy(), Run: func() { a.openProject(r.path) }})
 		}
 	}
 	commands = append(commands, menuCommand{Divider: true},
-		menuCommand{Label: locales.ProjectSave(), Icon: "save", Hotkey: "Ctrl+Alt+S", Disabled: a.busy || a.store == nil, Run: func() { a.saveProject(true) }},
-		menuCommand{Label: locales.ProjectSaveAs(), Disabled: a.busy || a.store == nil, Run: a.saveProjectAs},
+		menuCommand{Label: locales.ProjectSave(), Icon: "save", Hotkey: "Ctrl+Alt+S", Disabled: a.workbenchBusy() || a.store == nil, Run: func() { a.saveProject(true) }},
+		menuCommand{Label: locales.ProjectSaveAs(), Disabled: a.workbenchBusy() || a.store == nil, Run: a.saveProjectAs},
 	)
 	if a.studioPage == 3 {
 		commands = append(commands, menuCommand{Divider: true},
-			menuCommand{Label: locales.StudioImport(), Icon: "arrow-down-to-line", Disabled: a.busy, Run: func() { a.workflowFile("import") }},
-			menuCommand{Label: locales.StudioExport(), Icon: "arrow-up-to-line", Disabled: a.busy, Run: func() { a.workflowFile("export") }},
+			menuCommand{Label: locales.StudioImport(), Icon: "arrow-down-to-line", Disabled: a.workbenchBusy(), Run: func() { a.workflowFile("import") }},
+			menuCommand{Label: locales.StudioExport(), Icon: "arrow-up-to-line", Disabled: a.workbenchBusy(), Run: func() { a.workflowFile("export") }},
 		)
 	}
 	return commands
@@ -185,7 +185,7 @@ func (a *NativeApp) saveProjectAs() {
 }
 
 func (a *NativeApp) openProjectDialog() {
-	if a.busy {
+	if a.workbenchBusy() {
 		return
 	}
 	a.run(locales.ProjectOpen(), func(ctx context.Context) (func(), error) {
@@ -204,7 +204,7 @@ func (a *NativeApp) openProjectDialog() {
 // both tracks and the studio as it was saved. Unsaved subtitle files are
 // asked about first, as when clearing the workbench.
 func (a *NativeApp) openProject(path string) {
-	if a.busy || a.guardUnsaved(func() { a.openProject(path) }) {
+	if a.workbenchBusy() || a.guardUnsaved(func() { a.openProject(path) }) {
 		return
 	}
 	if err := a.flushWorkflow(); err != nil {

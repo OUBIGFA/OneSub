@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	lobeFeedback "github.com/lobehub/lobe-mygo/pkg/feedback"
+	"github.com/lobehub/lobe-mygo/pkg/lucide"
 	lobeNav "github.com/lobehub/lobe-mygo/pkg/nav"
 )
 
@@ -88,9 +89,9 @@ func (a *NativeApp) settingsView(c *ui.Context) {
 	labels := []string{locales.SettingsGeneral(), locales.SettingsRecognition(), locales.SettingsTranslation(), locales.SettingsTranslationRules(), locales.SettingsMcp(), locales.SettingsLanguageRoutes(), locales.SettingsAbout(), locales.SettingsStorage()}
 	// One distinct icon per category, so the sidebar can be scanned by shape.
 	pageIcons := []string{"sliders-horizontal", "audio-lines", "languages", "scroll-text", "server", "route", "info", "folder-open"}
-	labels = append(labels, "ComfyUI")
-	pageIcons = append(pageIcons, "settings")
-	order := []int{0, 1, 5, 2, 3, comfyTab, 4, 7, 6}
+	labels = append(labels, "ComfyUI", locales.OneBotTitle())
+	pageIcons = append(pageIcons, "settings", "")
+	order := []int{0, 1, 5, 2, 3, oneBotTab, comfyTab, 4, 7, 6}
 	// The window follows the screen: about three quarters of the app
 	// window, within a readable minimum and a maximum that keeps rows short.
 	dialogWidth := min(max(vw*0.74, em(c, 860)), em(c, 1320), vw-em(c, 48))
@@ -111,6 +112,9 @@ func (a *NativeApp) settingsView(c *ui.Context) {
 			tabs := make([]lobeNav.TabItem, len(order))
 			for i, tab := range order {
 				tabs[i] = lobeNav.TabItem{Label: labels[tab], Icon: icons[pageIcons[tab]]}
+				if tab == oneBotTab {
+					tabs[i].Icon = lucide.Sparkles()
+				}
 				if tab == a.settingsTab {
 					selected = i
 				}
@@ -249,6 +253,8 @@ func (a *NativeApp) settingsContent(c *ui.Context, tab int) {
 		a.storageSettingsView(c)
 	case comfyTab:
 		a.comfySettings(c)
+	case oneBotTab:
+		a.oneBotSettings(c)
 	case 5:
 		// The detector and the model of each language group used by smart
 		// routing. One full-width group keeps model names usable at the

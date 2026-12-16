@@ -119,7 +119,7 @@ func (a *NativeApp) readingTools(c *ui.Context, layout subtitleToolbarLayout) {
 	// This is one toolbar group. Wrapping inside it hides the width needed
 	// by the parent row and stacks controls even while labels still fit.
 	ui.Row(c).Gap(layout.spacing(c)).Shrink(0).AlignItems(ui.Center).Children(func() {
-		subtitleTool(c, locales.ReadingSplitCount(long), "scissors", layout).Disabled(a.busy || a.showsTranslationProgress() || a.subtitleSelectionMode() || long == 0).Tooltip(locales.ReadingSplitHint()).OnClick(a.smartSplitSubtitles)
+		subtitleTool(c, locales.ReadingSplitCount(long), "scissors", layout).Disabled(a.workbenchBusy() || a.showsTranslationProgress() || a.subtitleSelectionMode() || long == 0).Tooltip(locales.ReadingSplitHint()).OnClick(a.smartSplitSubtitles)
 		ui.Row(c).Gap(layout.spacing(c)).Shrink(0).AlignItems(ui.Center).Children(func() {
 			picker := quietMenuButton(c, selected.label, "chevron-down", layout.iconOnly(locales.ReadingIssueType()), func() []menuCommand {
 				commands := make([]menuCommand, len(issues))
@@ -231,7 +231,7 @@ func (a *NativeApp) smartSplitSubtitle(id string, force bool) {
 	if a.subtitleSelectionMode() {
 		return
 	}
-	if a.busy || a.snapshot == nil || a.store == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || a.store == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
 		return
 	}
 	a.runTimed(timingSubtitle, false, locales.ReadingSplit(), a.smartSplitWork(id, force))

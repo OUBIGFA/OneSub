@@ -25,6 +25,7 @@ func (a *NativeApp) translationQueue() fileQueue {
 		items: &a.translationItems, skips: &a.translationSkips, list: &a.translationList, sources: &a.settings.TranslationBatchSources, results: &a.settings.TranslationBatchResults,
 		accepts: isSubtitleFile, running: locales.TranslationQueueRunning(), emptyIcon: "subtitles", empty: locales.TranslationQueueEmpty(),
 		dropArea: locales.TranslationQueueDropArea(), label: locales.A11yTranslationQueue(), addLabel: locales.TranslationQueueAdd(), add: a.addTranslationFiles, start: a.startBatchTranslation,
+		busy: func() bool { return a.translationRunning },
 	}
 }
 
@@ -65,7 +66,7 @@ func (a *NativeApp) pendingTranslationCount() int {
 //     resumes and finished batches are not sent, nor paid for, again;
 //   - the requests of a file are its own run under the request limit.
 func (a *NativeApp) startBatchTranslation() {
-	if a.busy || a.pendingTranslationCount() == 0 {
+	if a.translationRunning || a.pendingTranslationCount() == 0 {
 		return
 	}
 	a.commitProviderModelInput()
@@ -90,7 +91,7 @@ func (a *NativeApp) startBatchTranslation() {
 	a.saveQueue(q)
 	items := slices.Clone(a.translationItems)
 	t := a.toolset()
-	a.runTimed(timingTranslation, continuing, locales.TranslationQueueTitle(), func(ctx context.Context) (func(), error) {
+	a.runTranslation(continuing, locales.TranslationQueueTitle(), func(ctx context.Context) (func(), error) {
 		for _, item := range items {
 			if ctx.Err() != nil {
 				break

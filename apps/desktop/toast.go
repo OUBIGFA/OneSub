@@ -50,7 +50,7 @@ func (a *NativeApp) notifyProjectUndo(title string) {
 	}
 	revision := a.snapshot.Revision
 	a.notifyUndo(title, func() {
-		if a.busy || a.store == nil || a.snapshot == nil || a.snapshot.Revision != revision {
+		if a.workbenchBusy() || a.store == nil || a.snapshot == nil || a.snapshot.Revision != revision {
 			return
 		}
 		a.undo(false)

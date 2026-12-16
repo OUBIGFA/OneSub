@@ -143,13 +143,13 @@ type Settings struct {
 	ProgramPreview string `json:"programPreview,omitempty"`
 	// MonitorSplit is the source viewer's share of the split monitor's
 	// width; 0 halves it.
-	MonitorSplit float64 `json:"monitorSplit,omitempty"`
-	WaveExpanded bool    `json:"waveExpanded,omitempty"`
+	MonitorSplit  float64 `json:"monitorSplit,omitempty"`
+	WaveExpanded  bool    `json:"waveExpanded,omitempty"`
 	StudioBinView int     `json:"studioBinView,omitempty"`
 	StudioBinZoom float64 `json:"studioBinZoom,omitempty"`
 	StudioBinSort string  `json:"studioBinSort,omitempty"`
 	StudioBinDesc bool    `json:"studioBinDesc,omitempty"`
-	StudioPanes  [4]struct {
+	StudioPanes   [4]struct {
 		Left   float32 `json:"left"`
 		Right  float32 `json:"right"`
 		Bottom float32 `json:"bottom"`
@@ -184,10 +184,23 @@ type Settings struct {
 	// files of the AI translation queue and their outcomes.
 	TranslationBatchSources []string               `json:"translationBatchSources,omitempty"`
 	TranslationBatchResults map[string]QueueResult `json:"translationBatchResults,omitempty"`
-	// ImageEndpoint and ImageModel are the OpenAI-compatible image service
-	// that draws cover backgrounds; its key is kept with the other keys.
-	ImageEndpoint string `json:"imageEndpoint,omitempty"`
+	// ImageProvider and ImageModel draw cover backgrounds, with the image
+	// protocol of that provider (Provider.ImageAPI).
+	ImageProvider string `json:"imageProvider,omitempty"`
 	ImageModel    string `json:"imageModel,omitempty"`
+	// OneBot uses OneBotModel of OneBotProvider; an empty provider follows
+	// the translation service and model in use. OneBotAutoApply applies
+	// staged changes when a run ends instead of waiting for review.
+	OneBotProvider     string `json:"oneBotProvider,omitempty"`
+	OneBotModel        string `json:"oneBotModel,omitempty"`
+	OneBotInstructions string `json:"oneBotInstructions,omitempty"`
+	OneBotMaxSteps     int    `json:"oneBotMaxSteps,omitempty"`
+	OneBotHistory      int    `json:"oneBotHistory,omitempty"`
+	OneBotThinking     string `json:"oneBotThinking,omitempty"`
+	OneBotAutoApply    bool   `json:"oneBotAutoApply,omitempty"`
+	// OneBotOpen and OneBotWidth (DIP) keep the docked panel as it was.
+	OneBotOpen  bool    `json:"oneBotOpen,omitempty"`
+	OneBotWidth float64 `json:"oneBotWidth,omitempty"`
 	// The teleprompter's script, scrolling speed in DIP a second and text
 	// size in DIP.
 	PrompterScript string  `json:"prompterScript,omitempty"`

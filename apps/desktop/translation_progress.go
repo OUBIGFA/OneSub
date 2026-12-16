@@ -170,14 +170,10 @@ func (l *translationLive) barFraction() float64 {
 
 func (a *NativeApp) translationActionButton(c *ui.Context, stopped bool) {
 	if stopped {
-		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.TranslationResume()), a.busy).OnClick(a.retryTranslation)
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.TranslationResume()), a.workbenchBusy()).OnClick(a.retryTranslation)
 		return
 	}
-	lobeButton(c, locales.ActionCancelTask()).Disabled(a.cancel == nil).OnClick(func() {
-		if a.cancel != nil {
-			a.cancel()
-		}
-	})
+	lobeButton(c, locales.ActionCancelTask()).Disabled(a.translationCancel == nil).OnClick(a.cancelTranslation)
 }
 
 func translationStageBadge(c *ui.Context, size, iconPx, radius float32, iconName string, stopped bool) {
@@ -528,14 +524,14 @@ func (a *NativeApp) translationStreamingHeader(c *ui.Context, width, height floa
 					a.translationActionButton(c, true)
 					if missing > 0 {
 						toolIcon(c, locales.TranslationLocateMissing(), "locate-fixed").Tooltip(locales.TranslationLocateMissing() + " · " + locales.TranslationMissingCount(missing)).OnClick(a.locateMissingTranslation)
-						toolIcon(c, locales.TranslationSkipMissing(), "fast-forward").Disabled(a.busy || l.resume == nil).Tooltip(locales.TranslationSkipMissing() + "\n" + locales.TranslationSkipNote()).OnClick(a.skipTranslation)
+						toolIcon(c, locales.TranslationSkipMissing(), "fast-forward").Disabled(a.workbenchBusy() || l.resume == nil).Tooltip(locales.TranslationSkipMissing() + "\n" + locales.TranslationSkipNote()).OnClick(a.skipTranslation)
 					}
 				})
 			} else if missing > 0 {
 				ui.Row(c).GapX(em(c, 8)).GapY(em(c, 4)).Wrap().AlignItems(ui.Center).Children(func() {
 					ui.Text(c, locales.TranslationMissingCount(missing)).FontSize(em(c, captionSize)).FontWeight(600).FontFeatures("tnum").TextColor(t.Warning)
 					lobeButton(c, locales.TranslationLocateMissing()).OnClick(a.locateMissingTranslation)
-					lobeButton(c, locales.TranslationSkipMissing()).Disabled(a.busy || l.resume == nil).Tooltip(locales.TranslationSkipNote()).OnClick(a.skipTranslation)
+					lobeButton(c, locales.TranslationSkipMissing()).Disabled(a.workbenchBusy() || l.resume == nil).Tooltip(locales.TranslationSkipNote()).OnClick(a.skipTranslation)
 				})
 			}
 		}

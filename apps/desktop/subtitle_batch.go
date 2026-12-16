@@ -22,7 +22,7 @@ func (a *NativeApp) checkedSubtitleIDs() []string {
 }
 
 func (a *NativeApp) checkShortSubtitles(minimum, maximum int) {
-	if a.busy || a.snapshot == nil || a.translationLive != nil || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || a.translationLive != nil || !a.commitEdit(true) {
 		return
 	}
 	selected := map[string]bool{}
@@ -47,11 +47,11 @@ func (a *NativeApp) shortSubtitleMenu(c *ui.Context, layout subtitleToolbarLayou
 			{Label: locales.SubtitleSelectOneOrTwo(), Run: func() { a.checkShortSubtitles(1, 2) }},
 		}
 	})
-	button.Tooltip(locales.SubtitleSelectShortHint(a.textTargetLabel(a.editRebuiltSource))).Disabled(a.busy || a.translationLive != nil || len(a.activeDocument().Cues) == 0)
+	button.Tooltip(locales.SubtitleSelectShortHint(a.textTargetLabel(a.editRebuiltSource))).Disabled(a.workbenchBusy() || a.translationLive != nil || len(a.activeDocument().Cues) == 0)
 }
 
 func (a *NativeApp) deleteCheckedSubtitles() {
-	if a.busy || a.snapshot == nil || a.store == nil || a.translationLive != nil || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || a.store == nil || a.translationLive != nil || !a.commitEdit(true) {
 		return
 	}
 	ids := a.checkedSubtitleIDs()

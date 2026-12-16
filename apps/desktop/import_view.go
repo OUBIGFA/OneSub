@@ -235,8 +235,8 @@ func (a *NativeApp) candidatesView(c *ui.Context) {
 						// rules around the list, so only the files read as items.
 						row := ui.ButtonBase(c.Key(path)).FillWidth().Gap(em(c, 12)).Padding(em(c, 10), em(c, 12)).Radius(em(c, 8)).
 							Background(look.well).AlignItems(ui.Center).Cursor(ui.CursorPointer).
-							Label(filepath.Base(path)).Tooltip(path).Disabled(a.busy)
-						if row.Hovered() && !a.busy {
+							Label(filepath.Base(path)).Tooltip(path).Disabled(a.workbenchBusy())
+						if row.Hovered() && !a.workbenchBusy() {
 							row.Background(c.Theme().SurfaceHover)
 						}
 						row.Children(func() {

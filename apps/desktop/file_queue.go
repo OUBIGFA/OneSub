@@ -52,6 +52,8 @@ type fileQueue struct {
 	addLabel  string
 	add       func()
 	start     func()
+	// busy reports the queue's task slot in use.
+	busy func() bool
 }
 
 // queueSkips are the waiting files removed while their queue runs. The run
@@ -89,19 +91,19 @@ func (s *queueSkips) reset() {
 func (a *NativeApp) fileQueueView(c *ui.Context, q fileQueue) {
 	ui.Column(c).Grow(1).MinHeight(0).Padding(em(c, 12), em(c, panelPad), em(c, 24), em(c, panelPad)).Gap(em(c, 12)).Children(func() {
 		ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Shrink(0).Children(func() {
-			iconButton(c, q.addLabel, "folder-open").Disabled(a.busy).OnClick(q.add)
+			iconButton(c, q.addLabel, "folder-open").Disabled(q.busy()).OnClick(q.add)
 			done, failed := queueCounts(*q.items)
 			// After a partly failed run, finished files can leave together;
 			// the start button above then continues the rest.
 			if done > 0 && done < len(*q.items) {
-				lobeButton(c, locales.QueueClearDone(done)).Tooltip(locales.QueueClearDoneHint()).Disabled(a.busy).OnClick(func() { a.clearFinished(q) })
+				lobeButton(c, locales.QueueClearDone(done)).Tooltip(locales.QueueClearDoneHint()).Disabled(q.busy()).OnClick(func() { a.clearFinished(q) })
 			}
-			lobeButton(c, locales.BatchRemove()).Disabled(a.busy || len(*q.items) == 0).OnClick(func() { a.clearQueue(q) })
+			lobeButton(c, locales.BatchRemove()).Disabled(q.busy() || len(*q.items) == 0).OnClick(func() { a.clearQueue(q) })
 			ui.Spacer(c)
 			metaPill(c, locales.BatchProgress(strconv.Itoa(done+failed), strconv.Itoa(len(*q.items))), pillNeutral)
 		})
 		area := ui.Column(c).Grow(1).MinHeight(0).Background(studioColors(c).well).Radius(em(c, 10)).Padding(em(c, 4)).Clip().Label(q.dropArea)
-		if area.FileDragOver() && !a.busy {
+		if area.FileDragOver() && !q.busy() {
 			area.Border(1, c.Theme().Accent).Background(c.Theme().SurfaceHover)
 		}
 		area.Children(func() {
@@ -123,10 +125,10 @@ func (a *NativeApp) fileQueueView(c *ui.Context, q fileQueue) {
 					ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, filepath.Base(item.Source)).SingleLine().Tooltip(item.Source).Grow(1).MinWidth(0)
 						if item.Status == batchFailed || item.Status == batchCancelled {
-							toolIcon(c, locales.QueueContinueFile(filepath.Base(item.Source)), "rotate-cw").Tooltip(locales.QueueContinueHint()).Disabled(a.busy).OnClick(q.start)
+							toolIcon(c, locales.QueueContinueFile(filepath.Base(item.Source)), "rotate-cw").Tooltip(locales.QueueContinueHint()).Disabled(q.busy()).OnClick(q.start)
 						}
 						// A file the run has not reached yet can leave the queue.
-						toolIcon(c, locales.BatchRemoveFile(filepath.Base(item.Source)), "eraser").Disabled(a.busy && item.Status != batchWaiting).OnClick(func() { a.removeQueueFile(q, item.Source) })
+						toolIcon(c, locales.BatchRemoveFile(filepath.Base(item.Source)), "eraser").Disabled(q.busy() && item.Status != batchWaiting).OnClick(func() { a.removeQueueFile(q, item.Source) })
 					})
 					ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
 						tone := pillNeutral
@@ -155,7 +157,7 @@ func (a *NativeApp) fileQueueView(c *ui.Context, q fileQueue) {
 				})
 			}).Fill().Padding(0, scrollbarLane(c), 0, 0).Dividers(1, c.Theme().Border).Label(q.label)
 		})
-		if paths := area.DroppedFiles(); len(paths) > 0 && !a.busy {
+		if paths := area.DroppedFiles(); len(paths) > 0 && !q.busy() {
 			a.queueFiles(q, paths)
 		}
 	})
@@ -177,7 +179,7 @@ func queueStateLabel(item batchItem, running string) string {
 }
 
 func (a *NativeApp) queueFiles(q fileQueue, paths []string) {
-	if a.busy {
+	if q.busy() {
 		return
 	}
 	added, rejected := 0, 0
@@ -257,14 +259,14 @@ func (a *NativeApp) restoreQueue(q fileQueue) bool {
 }
 
 func (a *NativeApp) clearQueue(q fileQueue) {
-	if a.busy || len(*q.items) == 0 {
+	if q.busy() || len(*q.items) == 0 {
 		return
 	}
 	previous := append([]batchItem(nil), *q.items...)
 	*q.items = nil
 	a.saveQueue(q)
 	a.notifyUndo(locales.ToastBatchCleared(len(previous)), func() {
-		if a.busy {
+		if q.busy() {
 			return
 		}
 		*q.items = previous
@@ -277,7 +279,7 @@ func (a *NativeApp) clearQueue(q fileQueue) {
 // clearFinished keeps only the files that still need work, as one step
 // that the toast can undo.
 func (a *NativeApp) clearFinished(q fileQueue) {
-	if a.busy {
+	if q.busy() {
 		return
 	}
 	previous := slices.Clone(*q.items)
@@ -288,7 +290,7 @@ func (a *NativeApp) clearFinished(q fileQueue) {
 	}
 	a.saveQueue(q)
 	a.notifyUndo(locales.ToastQueueDoneCleared(removed), func() {
-		if a.busy {
+		if q.busy() {
 			return
 		}
 		*q.items = previous
@@ -298,7 +300,7 @@ func (a *NativeApp) clearFinished(q fileQueue) {
 
 func (a *NativeApp) removeQueueFile(q fileQueue, source string) {
 	index := slices.IndexFunc(*q.items, func(item batchItem) bool { return item.Source == source })
-	if index < 0 || a.busy && (*q.items)[index].Status != batchWaiting {
+	if index < 0 || q.busy() && (*q.items)[index].Status != batchWaiting {
 		return
 	}
 	removed := (*q.items)[index]
@@ -306,7 +308,7 @@ func (a *NativeApp) removeQueueFile(q fileQueue, source string) {
 	q.skips.set(source, true)
 	a.saveQueue(q)
 	a.notifyUndo(locales.ToastBatchItemRemoved(filepath.Base(removed.Source)), func() {
-		if a.busy && removed.Status != batchWaiting || slices.ContainsFunc(*q.items, func(item batchItem) bool { return strings.EqualFold(item.Source, removed.Source) }) {
+		if q.busy() && removed.Status != batchWaiting || slices.ContainsFunc(*q.items, func(item batchItem) bool { return strings.EqualFold(item.Source, removed.Source) }) {
 			return
 		}
 		q.skips.set(removed.Source, false)

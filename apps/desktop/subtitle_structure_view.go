@@ -22,7 +22,7 @@ func (a *NativeApp) subtitleActionsMenu(c *ui.Context) {
 			menuCommand{Label: locales.TextStripTrailing(), Run: func() { a.cleanListPunctuation(true) }},
 			menuCommand{Label: locales.ToFullWidth(), Run: func() { a.convertPunctuationWidth(subtitle.WidthFull) }},
 			menuCommand{Label: locales.ToHalfWidth(), Run: func() { a.convertPunctuationWidth(subtitle.WidthHalf) }})
-	}, func() { a.pendingClick = nil }).Shrink(0).Disabled(a.busy || a.subtitleSelectionMode() || len(a.activeDocument().Cues) == 0 || a.showsTranslationProgress())
+	}, func() { a.pendingClick = nil }).Shrink(0).Disabled(a.workbenchBusy() || a.subtitleSelectionMode() || len(a.activeDocument().Cues) == 0 || a.showsTranslationProgress())
 }
 
 // Both Lobe menu presentations use these same permissions and commands. Build
@@ -33,7 +33,7 @@ func (a *NativeApp) subtitleStructureCommands(index int) []menuCommand {
 	if index >= 0 && index < len(cues) {
 		id, protected = cues[index].ID, cues[index].ReadOnly
 	}
-	disabled := a.busy || a.snapshot == nil || a.showsTranslationProgress()
+	disabled := a.workbenchBusy() || a.snapshot == nil || a.showsTranslationProgress()
 	eligible := id != "" && !protected
 	checked := len(a.checkedRetranslationIDs())
 	selected := len(a.checkedSubtitleIDs())
@@ -95,7 +95,7 @@ func (a *NativeApp) subtitleContextMenu(c *ui.Context, target ui.Element, index,
 }
 
 func (a *NativeApp) openSubtitleInsert(anchor string, before bool) {
-	if a.busy || a.snapshot == nil || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || !a.commitEdit(true) {
 		return
 	}
 	cues := a.activeDocument().Cues
@@ -125,7 +125,7 @@ func (a *NativeApp) openSubtitleInsert(anchor string, before bool) {
 }
 
 func (a *NativeApp) insertSubtitle() {
-	if a.busy || a.snapshot == nil || a.store == nil {
+	if a.workbenchBusy() || a.snapshot == nil || a.store == nil {
 		return
 	}
 	_, err := a.store.InsertCue(uuid.NewString(), a.snapshot.Revision, a.subtitleTab == 0, project.Insertion{Position: a.insertPosition, Source: a.insertSource, Translation: a.insertTranslation, StartMs: int64(math.Round(a.insertStart * 1000)), EndMs: int64(math.Round(a.insertEnd * 1000))})
@@ -146,7 +146,7 @@ func (a *NativeApp) insertSubtitle() {
 // transaction so incompatible ASS events or VTT settings never leave an
 // unsavable mutation in the project; no source file is written by this check.
 func (a *NativeApp) mergeSubtitle(id string, previous bool) {
-	if a.busy || a.snapshot == nil || a.store == nil || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || a.store == nil || !a.commitEdit(true) {
 		return
 	}
 	doc := a.activeDocument()
@@ -176,7 +176,7 @@ func (a *NativeApp) mergeSubtitle(id string, previous bool) {
 }
 
 func (a *NativeApp) deleteSubtitle(id string) {
-	if a.busy || a.snapshot == nil || a.store == nil || a.translationLive != nil || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || a.store == nil || a.translationLive != nil || !a.commitEdit(true) {
 		return
 	}
 	at := slices.IndexFunc(a.activeDocument().Cues, func(cue subtitle.Cue) bool { return cue.ID == id })

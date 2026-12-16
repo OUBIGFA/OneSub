@@ -140,7 +140,7 @@ func (l *translationLive) checkpointEvent() translator.Event {
 }
 
 func (a *NativeApp) retryTranslation() {
-	if a.busy || a.translationTask == nil || a.translationLive == nil || a.snapshot == nil {
+	if a.workbenchBusy() || a.translationTask == nil || a.translationLive == nil || a.snapshot == nil {
 		return
 	}
 	if !a.commitEdit(true) {

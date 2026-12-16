@@ -41,7 +41,7 @@ func speakerText(cue subtitle.Cue, state *subtitle.SpeakerState) string {
 }
 
 func (a *NativeApp) openSpeakers() {
-	if a.busy || a.snapshot == nil || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || !a.commitEdit(true) {
 		return
 	}
 	if a.speakers.project != a.snapshot.Manifest.ID {
@@ -70,7 +70,7 @@ func (a *NativeApp) openSpeakers() {
 }
 
 func (a *NativeApp) speakerChange(change func() (int64, error)) {
-	if a.store == nil || a.busy || !a.commitEdit(true) {
+	if a.store == nil || a.workbenchBusy() || !a.commitEdit(true) {
 		return
 	}
 	if _, err := change(); err != nil {
@@ -132,7 +132,7 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 		ui.Row(c).Gap(em(c, 12)).Wrap().Children(func() {
 			speakerDownloading := a.modelDownloadActive("speaker-segmentation") || a.modelDownloadActive("speaker-embedding")
 			lobeButton(c, locales.SpeakerDownload()).Disabled(speakerDownloading).OnClick(a.downloadSpeakerModels)
-			lobeButton(c, locales.SpeakerAnnotate()).Disabled(a.busy || speakerDownloading || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "").OnClick(a.analyzeCurrentSpeakers)
+			lobeButton(c, locales.SpeakerAnnotate()).Disabled(a.workbenchBusy() || speakerDownloading || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "").OnClick(a.analyzeCurrentSpeakers)
 		})
 		// Both states participate in layout so completion does not move controls.
 		variant := 0
@@ -182,34 +182,34 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 		}
 		ui.Grid(c).Columns(2).GapX(em(c, 20)).Children(func() {
 			designField(c, locales.SpeakerAssign(), func() ui.Element {
-				return idSelect(c, &f.selected, options).Disabled(a.busy).Label(locales.SpeakerTitle()).OnChange(func() {
+				return idSelect(c, &f.selected, options).Disabled(a.workbenchBusy()).Label(locales.SpeakerTitle()).OnChange(func() {
 					if state != nil {
 						f.name = state.Names[f.selected]
 					}
 				})
 			})
 			designField(c, locales.SpeakerName(), func() ui.Element {
-				return lobeTextInput(c, &f.name).Label(locales.SpeakerName()).Disabled(a.busy)
+				return lobeTextInput(c, &f.name).Label(locales.SpeakerName()).Disabled(a.workbenchBusy())
 			})
 		})
 		ui.Row(c).Gap(em(c, 12)).Wrap().Children(func() {
-			lobeButton(c, locales.SpeakerAssign()).Disabled(a.busy || len(f.ids) == 0 || state == nil).OnClick(func() {
+			lobeButton(c, locales.SpeakerAssign()).Disabled(a.workbenchBusy() || len(f.ids) == 0 || state == nil).OnClick(func() {
 				a.speakerChange(func() (int64, error) {
 					return a.store.SetSpeakers(uuid.NewString(), a.snapshot.Revision, f.ids, f.selected, a.subtitleTab == 0)
 				})
 			})
-			lobeButton(c, locales.SpeakerRename()).Disabled(a.busy || f.selected == "" || f.name == "").OnClick(func() {
+			lobeButton(c, locales.SpeakerRename()).Disabled(a.workbenchBusy() || f.selected == "" || f.name == "").OnClick(func() {
 				a.speakerChange(func() (int64, error) {
 					return a.store.RenameSpeaker(uuid.NewString(), a.snapshot.Revision, f.selected, f.name)
 				})
 			})
-			lobeButton(c, locales.SpeakerAdd()).Disabled(a.busy || f.name == "" || a.snapshot == nil).OnClick(func() {
+			lobeButton(c, locales.SpeakerAdd()).Disabled(a.workbenchBusy() || f.name == "" || a.snapshot == nil).OnClick(func() {
 				a.speakerChange(func() (int64, error) { return a.store.AddSpeaker(uuid.NewString(), a.snapshot.Revision, f.name) })
 			})
 		})
 	}, func() {
 		ui.Spacer(c)
-		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.SpeakerApply()), a.busy || f.candidate == nil).OnClick(func() {
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.SpeakerApply()), a.workbenchBusy() || f.candidate == nil).OnClick(func() {
 			a.speakerChange(func() (int64, error) {
 				if a.snapshot.Manifest.ID != f.project {
 					return 0, errors.New(locales.TranslationResumeStale())
@@ -229,9 +229,9 @@ func (a *NativeApp) speakerSettings(c *ui.Context, manualAnalysis bool) {
 	// In the speakers dialog the row is wide: the switch leads its label.
 	// In the narrow side panel the label and switch share a short row.
 	if manualAnalysis {
-		inlineSwitch(c, &a.settings.Diarize, locales.SpeakerAnnotate()).Disabled(a.busy).OnChange(a.saveSettings)
+		inlineSwitch(c, &a.settings.Diarize, locales.SpeakerAnnotate()).Disabled(a.workbenchBusy()).OnChange(a.saveSettings)
 	} else {
-		preferenceSwitch(c, &a.settings.Diarize, locales.SpeakerAnnotate()).Disabled(a.busy).OnChange(a.saveSettings)
+		preferenceSwitch(c, &a.settings.Diarize, locales.SpeakerAnnotate()).Disabled(a.workbenchBusy()).OnChange(a.saveSettings)
 	}
 	if !manualAnalysis && !a.settings.Diarize {
 		return
@@ -241,6 +241,6 @@ func (a *NativeApp) speakerSettings(c *ui.Context, manualAnalysis bool) {
 			ui.Text(c, locales.SpeakerCountLabel()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted).IgnoreInput(true).Grow(1).MinWidth(0)
 			metaPill(c, locales.SpeakerAutoZeroTag(), pillNeutral).Tooltip(locales.SpeakerCount())
 		})
-		lobeNumberInput(c, &a.settings.SpeakerCount, 0, 100, 1, a.busy, a.saveSettings).Label(locales.SpeakerCount())
+		lobeNumberInput(c, &a.settings.SpeakerCount, 0, 100, 1, a.workbenchBusy(), a.saveSettings).Label(locales.SpeakerCount())
 	})
 }

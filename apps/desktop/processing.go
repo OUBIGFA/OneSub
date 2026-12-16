@@ -10,7 +10,7 @@ import (
 )
 
 func (a *NativeApp) processMedia() {
-	if a.busy || a.snapshot == nil {
+	if a.workbenchBusy() || a.snapshot == nil {
 		return
 	}
 	if a.translationLive != nil && a.translationLive.stopped != "" {
@@ -32,7 +32,7 @@ func (a *NativeApp) processMedia() {
 }
 
 func (a *NativeApp) processingLabel() string {
-	if !a.busy && (a.settings.Processing != nil || a.translationLive != nil && a.translationLive.stopped != "") {
+	if !a.workbenchBusy() && (a.settings.Processing != nil || a.translationLive != nil && a.translationLive.stopped != "") {
 		return locales.TranslationResume()
 	}
 	return locales.ActionRecognizeTranslate()

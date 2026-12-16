@@ -18,7 +18,7 @@ import (
 
 func (a *NativeApp) translationWorkspace(c *ui.Context, look studio) {
 	x, y, subtitles, editor := a.paneSizes(c)
-	width, height := c.Size()
+	width, height := a.workspaceSize(c)
 	// The split percentage and viewport are known in this frame; the list
 	// can choose its compact controls without measuring an earlier layout.
 	insets := em(c, 2*workbenchInset)
@@ -96,11 +96,13 @@ func (a *NativeApp) view(c *ui.Context) {
 		body.Children(func() {
 			a.topBar(c, look)
 			ui.Box(c).Height(panelGap).Shrink(0)
-			if a.studioPage == 0 {
-				a.translationWorkspace(c, look)
-			} else {
-				a.productionView(c, look)
-			}
+			a.withOneBot(c, look, func() {
+				if a.studioPage == 0 {
+					a.translationWorkspace(c, look)
+				} else {
+					a.productionView(c, look)
+				}
+			})
 		})
 	})
 	if paths := surface.DroppedFiles(); len(paths) > 0 {
@@ -131,7 +133,6 @@ func (a *NativeApp) view(c *ui.Context) {
 	a.findReplaceView(c)
 	a.speakersView(c)
 	a.commandPaletteView(c)
-	a.oneBotView(c)
 	a.coverView(c)
 	a.prompterView(c)
 	a.toastHostView(c)
@@ -186,7 +187,7 @@ func (a *NativeApp) view(c *ui.Context) {
 			a.openCommandPalette()
 		}
 		if c.Shortcut(ui.Cmd, ui.KeyJ) {
-			a.openOneBot()
+			a.toggleOneBot()
 		}
 		if c.Shortcut(ui.Cmd, ui.KeyS) && !a.busy && a.store != nil {
 			a.saveProject(true)
@@ -229,23 +230,23 @@ func (a *NativeApp) view(c *ui.Context) {
 		if c.Shortcut(ui.Cmd|ui.Alt, ui.KeyS) && !a.busy && a.store != nil {
 			a.saveProject(true)
 		}
-		if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyO) && !a.busy {
+		if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyO) && !a.workbenchBusy() {
 			a.openProjectDialog()
 		}
 		if c.Shortcut(ui.Cmd, ui.KeyK) || c.Shortcut(ui.Cmd|ui.Shift, ui.KeyP) {
 			a.openCommandPalette()
 		}
 		if c.Shortcut(ui.Cmd, ui.KeyJ) {
-			a.openOneBot()
+			a.toggleOneBot()
 		}
-		if c.Shortcut(ui.Cmd, ui.KeyO) && !a.busy {
+		if c.Shortcut(ui.Cmd, ui.KeyO) && !a.workbenchBusy() {
 			a.pickFiles()
 		}
 		if c.Shortcut(ui.Cmd, ui.KeyComma) {
 			a.reloadTranslationProfiles()
 			a.settingsOpen = true
 		}
-		if c.Shortcut(ui.Cmd, ui.KeyH) && !a.busy {
+		if c.Shortcut(ui.Cmd, ui.KeyH) && !a.workbenchBusy() {
 			a.openFindReplace()
 		}
 		if c.Shortcut(ui.Cmd, ui.KeyF) && len(a.activeDocument().Cues) > 0 && !a.showsTranslationProgress() {
@@ -262,7 +263,7 @@ func (a *NativeApp) view(c *ui.Context) {
 		if c.Shortcut(ui.Cmd, ui.KeyL) && len(a.activeDocument().Cues) > 0 && !a.subtitleSelectionMode() {
 			a.locateCurrent()
 		}
-		if !c.FocusTakesText() && !a.busy && a.snapshot != nil {
+		if !c.FocusTakesText() && !a.workbenchBusy() && a.snapshot != nil {
 			if c.Shortcut(ui.Cmd, ui.KeyZ) && (a.snapshot.CanUndo || a.editPending) {
 				a.undo(false)
 			} else if (c.Shortcut(ui.Cmd, ui.KeyY) || c.Shortcut(ui.Cmd|ui.Shift, ui.KeyZ)) && a.snapshot.CanRedo {
@@ -298,7 +299,7 @@ func (a *NativeApp) view(c *ui.Context) {
 	if a.playbackShortcut(c) {
 		a.togglePlayback()
 	}
-	if !a.playerFullscreen && !a.busy && a.list.Shortcut(c, 0, ui.KeyDelete) {
+	if !a.playerFullscreen && !a.workbenchBusy() && a.list.Shortcut(c, 0, ui.KeyDelete) {
 		if a.subtitleSelectionMode() {
 			a.deleteCheckedSubtitles()
 		} else if cues := a.activeDocument().Cues; a.selected >= 0 && a.selected < len(cues) {
@@ -312,7 +313,7 @@ func (a *NativeApp) view(c *ui.Context) {
 // these bounds to persist actual divider gestures, never temporary resizing.
 func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor float32) {
 	player, top, subtitles, editor = a.splitX, a.splitY, a.subtitleSplit, a.editorSplit
-	width, height := c.Size()
+	width, height := a.workspaceSize(c)
 	toolbar := em(c, toolbarSize)
 	// The gutter below the toolbar and the split's own gutter are not part
 	// of either pane. Include them instead of leaving a phantom scrollbar.
@@ -424,7 +425,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 	ui.Row(c).Height(em(c, toolbarSize)).Shrink(0).AlignItems(ui.Center).Gap(em(c, 10)).Padding(0, em(c, 10)).Background(look.panel).Label(locales.A11yToolbar()).Children(func() {
 		busyHint := locales.HintBusy()
 		clearReason := locales.HintNoWorkbench()
-		if a.busy {
+		if a.workbenchBusy() {
 			clearReason = busyHint
 		}
 		ui.Row(c).Width(side).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
@@ -448,11 +449,15 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			} else {
 				open = iconButton(c, add, "folder-open").MinHeight(em(c, 30)).Height(em(c, 30)).Padding(0, em(c, 10))
 			}
-			open.Disabled(a.busy).
-				Tooltip(actionTooltip(tooltipWithShortcut(add, "Ctrl+O"), busyHint, a.busy)).OnClick(a.openWorkspaceFiles)
+			openBusy := a.workbenchBusy()
+			if a.studioPage == 1 && a.store != nil {
+				openBusy = a.busy
+			}
+			open.Disabled(openBusy).
+				Tooltip(actionTooltip(tooltipWithShortcut(add, "Ctrl+O"), busyHint, openBusy)).OnClick(a.openWorkspaceFiles)
 			lobeMenuButton(c, locales.ProjectMenu(), "folder", true, a.projectCommands).Tooltip(locales.ProjectMenu())
-			toolIcon(c, locales.ActionClearWorkbench(), "eraser").Size(em(c, 30), em(c, 30)).Disabled(a.busy || a.snapshot == nil).
-				Tooltip(actionTooltip(locales.ActionClearWorkbench(), clearReason, a.busy || a.snapshot == nil)).OnClick(a.requestClear)
+			toolIcon(c, locales.ActionClearWorkbench(), "eraser").Size(em(c, 30), em(c, 30)).Disabled(a.workbenchBusy() || a.snapshot == nil).
+				Tooltip(actionTooltip(locales.ActionClearWorkbench(), clearReason, a.workbenchBusy() || a.snapshot == nil)).OnClick(a.requestClear)
 		})
 		path := ""
 		if a.snapshot != nil {
@@ -523,8 +528,11 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 					toolIcon(c, locales.CommandPaletteTitle(), "text-search").Size(em(c, 30), em(c, 30)).
 						Tooltip(tooltipWithShortcut(locales.CommandPaletteTitle(), "Ctrl+K")).OnClick(a.openCommandPalette)
 				}
-				svgToolIcon(c, locales.OneBotTitle(), lucide.Sparkles(), em(c, 30)).
-					Tooltip(tooltipWithShortcut(locales.OneBotTitle(), "Ctrl+J")).OnClick(a.openOneBot)
+				oneBotToggle := svgToolIcon(c, locales.OneBotTitle(), lucide.Sparkles(), em(c, 30)).
+					Tooltip(tooltipWithShortcut(locales.OneBotTitle(), "Ctrl+J")).Selected(a.settings.OneBotOpen).OnClick(a.toggleOneBot)
+				if a.settings.OneBotOpen {
+					oneBotToggle.TextColor(c.Theme().Accent)
+				}
 				toolIcon(c, locales.ActionSettings(), "settings").Size(em(c, 30), em(c, 30)).
 					Tooltip(tooltipWithShortcut(locales.ActionSettings(), "Ctrl+,")).OnClick(func() { a.reloadTranslationProfiles(); a.settingsOpen = true })
 			})
@@ -720,6 +728,11 @@ func (a *NativeApp) statusActions(c *ui.Context, compact bool, width float32) {
 			})
 		} else if canCancel {
 			lobeButton(c, locales.StatusOwnerTask()+locales.ActionCancelTask()).MinHeight(em(c, 24)).Height(em(c, 24)).FontSize(em(c, captionSize)).LineHeight(1.1).Padding(em(c, 4), em(c, 12)).Shrink(0).OnClick(func() { a.cancel() })
+		}
+		// A translation runs beside other work; it can be stopped from any
+		// workspace without its progress view.
+		if a.translationCancel != nil && !a.showsTranslationProgress() {
+			lobeButton(c, locales.TranslationStop()).MinHeight(em(c, 24)).Height(em(c, 24)).FontSize(em(c, captionSize)).LineHeight(1.1).Padding(em(c, 4), em(c, 12)).Shrink(0).OnClick(a.cancelTranslation)
 		}
 		if (backgroundCompose || canCancel) && len(counts) > 0 {
 			separator(c).Height(em(c, 16)).AlignSelf(ui.Center)

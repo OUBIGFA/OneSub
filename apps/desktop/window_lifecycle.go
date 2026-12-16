@@ -6,7 +6,7 @@ import (
 )
 
 func (a *NativeApp) requestExit() {
-	if a.busy || a.hasActiveModelDownloads() {
+	if a.busy || a.translationRunning || a.hasActiveModelDownloads() {
 		go func() {
 			result, err := mygo.Dialog.Message(mygo.MessageOptions{Parent: a.win, Title: locales.ExitTitle(), Message: locales.ExitTaskRunning(), Buttons: []string{locales.ExitWait(), locales.ExitCancelTask(), locales.ExitBack()}, CancelButton: 2})
 			if err != nil {
@@ -21,6 +21,7 @@ func (a *NativeApp) requestExit() {
 					if a.cancel != nil {
 						a.cancel()
 					}
+					a.cancelTranslation()
 					a.cancelAllModelDownloads()
 				}
 			})

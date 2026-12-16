@@ -484,7 +484,7 @@ func (a *NativeApp) clearView(c *ui.Context) {
 
 // clearWorkbench closes the project and the video. No file is deleted.
 func (a *NativeApp) clearWorkbench() {
-	if a.busy {
+	if a.workbenchBusy() {
 		return
 	}
 	if err := a.flushWorkflow(); err != nil {

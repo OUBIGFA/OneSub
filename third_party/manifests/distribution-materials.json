@@ -18,11 +18,11 @@
   "buildInputs": [
     {
       "file": "apps/desktop/go.mod",
-      "sha256": "e36a42fd6dcdf7b1cad6c2e5fcca67eabd7fa849fcc498e68b2f555da1ae4235"
+      "sha256": "ae646f2b286c1321b31fecfa472335053841b92c66106f4d489e9fa9d6e9b513"
     },
     {
       "file": "apps/desktop/go.sum",
-      "sha256": "8354efb003f3728f7071add9480bf3dba4533c614da3648e41e60c899d1bfa4d"
+      "sha256": "f9ef539a00cfb200e02a8515d4d9ab151618f69afa48e8191a203d3eb3ab3caa"
     },
     {
       "file": "workers/style-core/package.json",
@@ -145,8 +145,8 @@
     {
       "file": "third_party/licenses/materials/go-01.txt",
       "path": "licenses/materials/go-01.txt",
-      "sha256": "1789e7944558bfb71a25b6c24c88bf51c2cb65df8d70433b3d771ecf93bfcd74",
-      "bytes": 180485
+      "sha256": "274d17a17a072db0ae37437afadd3ea6a0cee8ef32f173a03e7b5fb10bea67b3",
+      "bytes": 222412
     },
     {
       "file": "third_party/licenses/materials/media-extra-01.txt",
@@ -710,16 +710,6 @@
       "purl": "pkg:golang/github.com/remyoudompheng/bigfft@v0.0.0-20230129092748-24d4a6f8daec"
     },
     {
-      "name": "github.com/segmentio/asm",
-      "version": "v1.1.3",
-      "repository": "https://github.com/segmentio/asm",
-      "source": {
-        "url": "https://proxy.golang.org/github.com/segmentio/asm/@v/v1.1.3.zip",
-        "sha256": "1911909b67b0f86c04fb895434c4072602d7b7523350ab45cb1549425b3a3b1b"
-      },
-      "purl": "pkg:golang/github.com/segmentio/asm@v1.1.3"
-    },
-    {
       "name": "github.com/segmentio/encoding",
       "version": "v0.5.4",
       "repository": "https://github.com/segmentio/encoding",
@@ -758,16 +748,6 @@
         "sha256": "50e869800f4921e910eb6550369f937c7187d130a7f7f78a26ef9b589a7071a6"
       },
       "purl": "pkg:golang/golang.org/x/net@v0.62.0"
-    },
-    {
-      "name": "golang.org/x/oauth2",
-      "version": "v0.35.0",
-      "repository": "https://golang.org/x/oauth2",
-      "source": {
-        "url": "https://proxy.golang.org/golang.org/x/oauth2/@v/v0.35.0.zip",
-        "sha256": "0a34abf6ee35593a630bc63ec425da2c1b40d773dd5b55f4fa42e518cfba1016"
-      },
-      "purl": "pkg:golang/golang.org/x/oauth2@v0.35.0"
     },
     {
       "name": "golang.org/x/sync",
@@ -5423,6 +5403,193 @@
       },
       "purl": "pkg:golang/github.com/vinta/pangu/v4@v4.0.0",
       "spdx": "MIT"
+    },
+    {
+      "name": "github.com/cespare/xxhash/v2",
+      "version": "v2.3.0",
+      "repository": "https://github.com/cespare/xxhash",
+      "source": {
+        "url": "https://proxy.golang.org/github.com/cespare/xxhash/v2/@v/v2.3.0.zip",
+        "sha256": "145a26cdc7c49db566017b807c4989ee7f7ddeb569423e9cb99f995fac3621d3"
+      },
+      "purl": "pkg:golang/github.com/cespare/xxhash/v2@v2.3.0",
+      "spdx": "MIT"
+    },
+    {
+      "name": "github.com/go-logr/logr",
+      "version": "v1.4.4",
+      "repository": "https://github.com/go-logr/logr",
+      "source": {
+        "url": "https://proxy.golang.org/github.com/go-logr/logr/@v/v1.4.4.zip",
+        "sha256": "3ab107c1d280ce798eaa744efd595982fa709d4023f3f38d24189827483c1710"
+      },
+      "purl": "pkg:golang/github.com/go-logr/logr@v1.4.4",
+      "spdx": "Apache-2.0"
+    },
+    {
+      "name": "github.com/go-logr/stdr",
+      "version": "v1.2.2",
+      "repository": "https://github.com/go-logr/stdr",
+      "source": {
+        "url": "https://proxy.golang.org/github.com/go-logr/stdr/@v/v1.2.2.zip",
+        "sha256": "9dd6893bf700198485ae699640b49bc1efbc6c73b37cb5792a0476e1fd8f7fef"
+      },
+      "purl": "pkg:golang/github.com/go-logr/stdr@v1.2.2",
+      "spdx": "Apache-2.0"
+    },
+    {
+      "name": "github.com/openai/openai-go",
+      "version": "v1.12.0",
+      "repository": "https://github.com/openai/openai-go",
+      "source": {
+        "url": "https://proxy.golang.org/github.com/openai/openai-go/@v/v1.12.0.zip",
+        "sha256": "a3ce4967e9edb2bea4a1b6e5044180595e7fe7c04054404f9d14b92d90bb2354"
+      },
+      "purl": "pkg:golang/github.com/openai/openai-go@v1.12.0",
+      "spdx": "Apache-2.0"
+    },
+    {
+      "name": "github.com/segmentio/asm",
+      "version": "v1.2.1",
+      "repository": "https://github.com/segmentio/asm",
+      "source": {
+        "url": "https://proxy.golang.org/github.com/segmentio/asm/@v/v1.2.1.zip",
+        "sha256": "04ee03ed0972329c3c8fa1cd57a30397be37b82f3e2ba2251d56ba9c6fbc1d99"
+      },
+      "purl": "pkg:golang/github.com/segmentio/asm@v1.2.1",
+      "spdx": "MIT"
+    },
+    {
+      "name": "github.com/tidwall/gjson",
+      "version": "v1.18.0",
+      "repository": "https://github.com/tidwall/gjson",
+      "source": {
+        "url": "https://proxy.golang.org/github.com/tidwall/gjson/@v/v1.18.0.zip",
+        "sha256": "ab8092b3e42f83f003466757c63ec819a45d1e83caa63c6c131cebbe760f1df2"
+      },
+      "purl": "pkg:golang/github.com/tidwall/gjson@v1.18.0",
+      "spdx": "MIT"
+    },
+    {
+      "name": "github.com/tidwall/match",
+      "version": "v1.1.1",
+      "repository": "https://github.com/tidwall/match",
+      "source": {
+        "url": "https://proxy.golang.org/github.com/tidwall/match/@v/v1.1.1.zip",
+        "sha256": "2ba41f7f27330d49e0e432cbf96bf90720a33e4a97be58fe53f63a7e66f04d37"
+      },
+      "purl": "pkg:golang/github.com/tidwall/match@v1.1.1",
+      "spdx": "MIT"
+    },
+    {
+      "name": "github.com/tidwall/pretty",
+      "version": "v1.2.1",
+      "repository": "https://github.com/tidwall/pretty",
+      "source": {
+        "url": "https://proxy.golang.org/github.com/tidwall/pretty/@v/v1.2.1.zip",
+        "sha256": "9327579bf9e610de753eeb7c35c8cf1e3f56e6e5623cbf65e47bc8076023d1ab"
+      },
+      "purl": "pkg:golang/github.com/tidwall/pretty@v1.2.1",
+      "spdx": "MIT"
+    },
+    {
+      "name": "github.com/tidwall/sjson",
+      "version": "v1.2.5",
+      "repository": "https://github.com/tidwall/sjson",
+      "source": {
+        "url": "https://proxy.golang.org/github.com/tidwall/sjson/@v/v1.2.5.zip",
+        "sha256": "fc40fda87c7de55362f6386e069d674772f25c9d76411ee823acb9ac78b20565"
+      },
+      "purl": "pkg:golang/github.com/tidwall/sjson@v1.2.5",
+      "spdx": "MIT"
+    },
+    {
+      "name": "github.com/weftbase/weft",
+      "version": "v0.25.0",
+      "repository": "https://github.com/weftbase/weft",
+      "source": {
+        "url": "https://proxy.golang.org/github.com/weftbase/weft/@v/v0.25.0.zip",
+        "sha256": "2a0ba07a626f18b68decea8fe291b837d2e3536046fed8be5fa8db6ee2e5e7f7"
+      },
+      "purl": "pkg:golang/github.com/weftbase/weft@v0.25.0",
+      "spdx": "MIT"
+    },
+    {
+      "name": "github.com/weftbase/weft/core",
+      "version": "v0.25.0",
+      "repository": "https://github.com/weftbase/weft",
+      "source": {
+        "url": "https://proxy.golang.org/github.com/weftbase/weft/core/@v/v0.25.0.zip",
+        "sha256": "8ee63797d549c171ad218d14e392ad17e0ecd139ba52e387c0263cd9058117a2"
+      },
+      "purl": "pkg:golang/github.com/weftbase/weft/core@v0.25.0",
+      "spdx": "MIT"
+    },
+    {
+      "name": "go.opentelemetry.io/auto/sdk",
+      "version": "v1.2.1",
+      "repository": "https://go.opentelemetry.io/auto/sdk",
+      "source": {
+        "url": "https://proxy.golang.org/go.opentelemetry.io/auto/sdk/@v/v1.2.1.zip",
+        "sha256": "a08a16fc0a7041cdb875f47a260a56000632212c85f65a302a043c76380c8335"
+      },
+      "purl": "pkg:golang/go.opentelemetry.io/auto/sdk@v1.2.1",
+      "spdx": "Apache-2.0"
+    },
+    {
+      "name": "go.opentelemetry.io/otel",
+      "version": "v1.46.0",
+      "repository": "https://go.opentelemetry.io/otel",
+      "source": {
+        "url": "https://proxy.golang.org/go.opentelemetry.io/otel/@v/v1.46.0.zip",
+        "sha256": "5f1b7d702ee2e6e41880ef279a6c7ecae78f7867f5b3e92a3a87828d472501a9"
+      },
+      "purl": "pkg:golang/go.opentelemetry.io/otel@v1.46.0",
+      "spdx": "Apache-2.0"
+    },
+    {
+      "name": "go.opentelemetry.io/otel/log",
+      "version": "v0.22.0",
+      "repository": "https://go.opentelemetry.io/otel/log",
+      "source": {
+        "url": "https://proxy.golang.org/go.opentelemetry.io/otel/log/@v/v0.22.0.zip",
+        "sha256": "dd02c0afbcf7851bc1e937731c27180e5f03eabba545f9609b89371ded369958"
+      },
+      "purl": "pkg:golang/go.opentelemetry.io/otel/log@v0.22.0",
+      "spdx": "Apache-2.0"
+    },
+    {
+      "name": "go.opentelemetry.io/otel/metric",
+      "version": "v1.46.0",
+      "repository": "https://go.opentelemetry.io/otel/metric",
+      "source": {
+        "url": "https://proxy.golang.org/go.opentelemetry.io/otel/metric/@v/v1.46.0.zip",
+        "sha256": "9dfefa696b083e8d923b4bb531e8c6d38328a1a859c69236434c0b2d36cfc4c4"
+      },
+      "purl": "pkg:golang/go.opentelemetry.io/otel/metric@v1.46.0",
+      "spdx": "Apache-2.0"
+    },
+    {
+      "name": "go.opentelemetry.io/otel/trace",
+      "version": "v1.46.0",
+      "repository": "https://go.opentelemetry.io/otel/trace",
+      "source": {
+        "url": "https://proxy.golang.org/go.opentelemetry.io/otel/trace/@v/v1.46.0.zip",
+        "sha256": "00c882750676e787b00f1c0328d99ed7ad0546e19af86c7af546c1343481c25a"
+      },
+      "purl": "pkg:golang/go.opentelemetry.io/otel/trace@v1.46.0",
+      "spdx": "Apache-2.0"
+    },
+    {
+      "name": "golang.org/x/oauth2",
+      "version": "v0.36.0",
+      "repository": "https://golang.org/x/oauth2",
+      "source": {
+        "url": "https://proxy.golang.org/golang.org/x/oauth2/@v/v0.36.0.zip",
+        "sha256": "15bf65ff103e5dafc809d78cd037a1d1e88ccb8451824e851156002a13304504"
+      },
+      "purl": "pkg:golang/golang.org/x/oauth2@v0.36.0",
+      "spdx": "BSD-3-Clause"
     }
   ],
   "sources": [
@@ -7433,14 +7600,6 @@
       "group": "runtime"
     },
     {
-      "archive": "go-github_com-segmentio-asm-v1.1.3.zip",
-      "file": ".local/gomodcache/cache/download/github.com/segmentio/asm/@v/v1.1.3.zip",
-      "url": "https://proxy.golang.org/github.com/segmentio/asm/@v/v1.1.3.zip",
-      "sha256": "1911909b67b0f86c04fb895434c4072602d7b7523350ab45cb1549425b3a3b1b",
-      "bytes": 94588,
-      "group": "runtime"
-    },
-    {
       "archive": "go-github_com-segmentio-encoding-v0.5.4.zip",
       "file": ".local/gomodcache/cache/download/github.com/segmentio/encoding/@v/v0.5.4.zip",
       "url": "https://proxy.golang.org/github.com/segmentio/encoding/@v/v0.5.4.zip",
@@ -7470,14 +7629,6 @@
       "url": "https://proxy.golang.org/golang.org/x/net/@v/v0.62.0.zip",
       "sha256": "50e869800f4921e910eb6550369f937c7187d130a7f7f78a26ef9b589a7071a6",
       "bytes": 1876204,
-      "group": "runtime"
-    },
-    {
-      "archive": "go-golang_org-x-oauth2-v0.35.0.zip",
-      "file": ".local/gomodcache/cache/download/golang.org/x/oauth2/@v/v0.35.0.zip",
-      "url": "https://proxy.golang.org/golang.org/x/oauth2/@v/v0.35.0.zip",
-      "sha256": "0a34abf6ee35593a630bc63ec425da2c1b40d773dd5b55f4fa42e518cfba1016",
-      "bytes": 155804,
       "group": "runtime"
     },
     {
@@ -14240,6 +14391,142 @@
       "url": "https://proxy.golang.org/github.com/vinta/pangu/v4/@v/v4.0.0.zip",
       "sha256": "4fa95bc2b4320f40800afc25600de2df083474caa32c6c3e837d3e7249a02c4f",
       "bytes": 43998,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-github_com-cespare-xxhash-v2-v2.3.0.zip",
+      "file": ".local/gomodcache/cache/download/github.com/cespare/xxhash/v2/@v/v2.3.0.zip",
+      "url": "https://proxy.golang.org/github.com/cespare/xxhash/v2/@v/v2.3.0.zip",
+      "sha256": "145a26cdc7c49db566017b807c4989ee7f7ddeb569423e9cb99f995fac3621d3",
+      "bytes": 17573,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-github_com-go-logr-logr-v1.4.4.zip",
+      "file": ".local/gomodcache/cache/download/github.com/go-logr/logr/@v/v1.4.4.zip",
+      "url": "https://proxy.golang.org/github.com/go-logr/logr/@v/v1.4.4.zip",
+      "sha256": "3ab107c1d280ce798eaa744efd595982fa709d4023f3f38d24189827483c1710",
+      "bytes": 91231,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-github_com-go-logr-stdr-v1.2.2.zip",
+      "file": ".local/gomodcache/cache/download/github.com/go-logr/stdr/@v/v1.2.2.zip",
+      "url": "https://proxy.golang.org/github.com/go-logr/stdr/@v/v1.2.2.zip",
+      "sha256": "9dd6893bf700198485ae699640b49bc1efbc6c73b37cb5792a0476e1fd8f7fef",
+      "bytes": 12533,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-github_com-openai-openai-go-v1.12.0.zip",
+      "file": ".local/gomodcache/cache/download/github.com/openai/openai-go/@v/v1.12.0.zip",
+      "url": "https://proxy.golang.org/github.com/openai/openai-go/@v/v1.12.0.zip",
+      "sha256": "a3ce4967e9edb2bea4a1b6e5044180595e7fe7c04054404f9d14b92d90bb2354",
+      "bytes": 454642,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-github_com-segmentio-asm-v1.2.1.zip",
+      "file": ".local/gomodcache/cache/download/github.com/segmentio/asm/@v/v1.2.1.zip",
+      "url": "https://proxy.golang.org/github.com/segmentio/asm/@v/v1.2.1.zip",
+      "sha256": "04ee03ed0972329c3c8fa1cd57a30397be37b82f3e2ba2251d56ba9c6fbc1d99",
+      "bytes": 109929,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-github_com-tidwall-gjson-v1.18.0.zip",
+      "file": ".local/gomodcache/cache/download/github.com/tidwall/gjson/@v/v1.18.0.zip",
+      "url": "https://proxy.golang.org/github.com/tidwall/gjson/@v/v1.18.0.zip",
+      "sha256": "ab8092b3e42f83f003466757c63ec819a45d1e83caa63c6c131cebbe760f1df2",
+      "bytes": 78914,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-github_com-tidwall-match-v1.1.1.zip",
+      "file": ".local/gomodcache/cache/download/github.com/tidwall/match/@v/v1.1.1.zip",
+      "url": "https://proxy.golang.org/github.com/tidwall/match/@v/v1.1.1.zip",
+      "sha256": "2ba41f7f27330d49e0e432cbf96bf90720a33e4a97be58fe53f63a7e66f04d37",
+      "bytes": 6893,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-github_com-tidwall-pretty-v1.2.1.zip",
+      "file": ".local/gomodcache/cache/download/github.com/tidwall/pretty/@v/v1.2.1.zip",
+      "url": "https://proxy.golang.org/github.com/tidwall/pretty/@v/v1.2.1.zip",
+      "sha256": "9327579bf9e610de753eeb7c35c8cf1e3f56e6e5623cbf65e47bc8076023d1ab",
+      "bytes": 12501,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-github_com-tidwall-sjson-v1.2.5.zip",
+      "file": ".local/gomodcache/cache/download/github.com/tidwall/sjson/@v/v1.2.5.zip",
+      "url": "https://proxy.golang.org/github.com/tidwall/sjson/@v/v1.2.5.zip",
+      "sha256": "fc40fda87c7de55362f6386e069d674772f25c9d76411ee823acb9ac78b20565",
+      "bytes": 28719,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-github_com-weftbase-weft-v0.25.0.zip",
+      "file": ".local/gomodcache/cache/download/github.com/weftbase/weft/@v/v0.25.0.zip",
+      "url": "https://proxy.golang.org/github.com/weftbase/weft/@v/v0.25.0.zip",
+      "sha256": "2a0ba07a626f18b68decea8fe291b837d2e3536046fed8be5fa8db6ee2e5e7f7",
+      "bytes": 2422727,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-github_com-weftbase-weft-core-v0.25.0.zip",
+      "file": ".local/gomodcache/cache/download/github.com/weftbase/weft/core/@v/v0.25.0.zip",
+      "url": "https://proxy.golang.org/github.com/weftbase/weft/core/@v/v0.25.0.zip",
+      "sha256": "8ee63797d549c171ad218d14e392ad17e0ecd139ba52e387c0263cd9058117a2",
+      "bytes": 604478,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-go_opentelemetry_io-auto-sdk-v1.2.1.zip",
+      "file": ".local/gomodcache/cache/download/go.opentelemetry.io/auto/sdk/@v/v1.2.1.zip",
+      "url": "https://proxy.golang.org/go.opentelemetry.io/auto/sdk/@v/v1.2.1.zip",
+      "sha256": "a08a16fc0a7041cdb875f47a260a56000632212c85f65a302a043c76380c8335",
+      "bytes": 46873,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-go_opentelemetry_io-otel-v1.46.0.zip",
+      "file": ".local/gomodcache/cache/download/go.opentelemetry.io/otel/@v/v1.46.0.zip",
+      "url": "https://proxy.golang.org/go.opentelemetry.io/otel/@v/v1.46.0.zip",
+      "sha256": "5f1b7d702ee2e6e41880ef279a6c7ecae78f7867f5b3e92a3a87828d472501a9",
+      "bytes": 4278852,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-go_opentelemetry_io-otel-log-v0.22.0.zip",
+      "file": ".local/gomodcache/cache/download/go.opentelemetry.io/otel/log/@v/v0.22.0.zip",
+      "url": "https://proxy.golang.org/go.opentelemetry.io/otel/log/@v/v0.22.0.zip",
+      "sha256": "dd02c0afbcf7851bc1e937731c27180e5f03eabba545f9609b89371ded369958",
+      "bytes": 37521,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-go_opentelemetry_io-otel-metric-v1.46.0.zip",
+      "file": ".local/gomodcache/cache/download/go.opentelemetry.io/otel/metric/@v/v1.46.0.zip",
+      "url": "https://proxy.golang.org/go.opentelemetry.io/otel/metric/@v/v1.46.0.zip",
+      "sha256": "9dfefa696b083e8d923b4bb531e8c6d38328a1a859c69236434c0b2d36cfc4c4",
+      "bytes": 37919,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-go_opentelemetry_io-otel-trace-v1.46.0.zip",
+      "file": ".local/gomodcache/cache/download/go.opentelemetry.io/otel/trace/@v/v1.46.0.zip",
+      "url": "https://proxy.golang.org/go.opentelemetry.io/otel/trace/@v/v1.46.0.zip",
+      "sha256": "00c882750676e787b00f1c0328d99ed7ad0546e19af86c7af546c1343481c25a",
+      "bytes": 77325,
+      "group": "runtime"
+    },
+    {
+      "archive": "go-golang_org-x-oauth2-v0.36.0.zip",
+      "file": ".local/gomodcache/cache/download/golang.org/x/oauth2/@v/v0.36.0.zip",
+      "url": "https://proxy.golang.org/golang.org/x/oauth2/@v/v0.36.0.zip",
+      "sha256": "15bf65ff103e5dafc809d78cd037a1d1e88ccb8451824e851156002a13304504",
+      "bytes": 155804,
       "group": "runtime"
     }
   ],

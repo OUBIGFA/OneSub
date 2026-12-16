@@ -197,6 +197,31 @@ func Resegment(doc Document, ranges []SourceRange) (Document, []string, error) {
 
 // ValidateTranslation repeats provenance/locks against the current store, not
 // against a report supplied by a model or a stale review window.
+// sameCue compares two cues field by field, an empty list equal to none: a
+// checkpoint read back from JSON drops empty lists, which mean the same.
+func sameCue(a, b Cue) bool {
+	for _, c := range []*Cue{&a, &b} {
+		if len(c.Words) == 0 {
+			c.Words = nil
+		}
+		if len(c.SourceCueIDs) == 0 {
+			c.SourceCueIDs = nil
+		}
+		if len(c.MergedCueIDs) == 0 {
+			c.MergedCueIDs = nil
+		}
+		if len(c.SplitCueIDs) == 0 {
+			c.SplitCueIDs = nil
+		}
+		if c.Speaker != nil && len(c.Speaker.IDs) == 0 {
+			speaker := *c.Speaker
+			speaker.IDs = nil
+			c.Speaker = &speaker
+		}
+	}
+	return reflect.DeepEqual(a, b)
+}
+
 func ValidateTranslation(base, candidate Document, allowMissing ...bool) error {
 	if base.Format != candidate.Format || base.Original != candidate.Original {
 		return errors.New(locales.ErrTranslationFormat())
@@ -221,7 +246,7 @@ func ValidateTranslation(base, candidate Document, allowMissing ...bool) error {
 					}
 				}
 			}
-			direct = direct && reflect.DeepEqual(want, got)
+			direct = direct && sameCue(want, got)
 		}
 		if direct {
 			return nil
@@ -260,7 +285,7 @@ func ValidateTranslation(base, candidate Document, allowMissing ...bool) error {
 		if want.ReadOnly || want.TextLocked {
 			// Position can move when earlier unlocked cues merge.
 			want.Position = got.Position
-			if !reflect.DeepEqual(want, got) {
+			if !sameCue(want, got) {
 				return errors.New(locales.ErrTranslationLocked())
 			}
 			continue
@@ -271,7 +296,7 @@ func ValidateTranslation(base, candidate Document, allowMissing ...bool) error {
 		if len(allowMissing) > 0 && allowMissing[0] && got.MissingTranslation() {
 			want.Text = SourceText(want)
 			want.Translated, want.TranslationSource = false, ""
-			if !reflect.DeepEqual(want, got) {
+			if !sameCue(want, got) {
 				return errors.New(locales.ErrTranslationMetadata())
 			}
 			continue
@@ -279,7 +304,7 @@ func ValidateTranslation(base, candidate Document, allowMissing ...bool) error {
 		want.TranslationSource = SourceText(want)
 		want.Translated = true
 		want.Text = got.Text
-		if strings.TrimSpace(got.Text) == "" || len(got.Text) > 24000 || !reflect.DeepEqual(want, got) {
+		if strings.TrimSpace(got.Text) == "" || len(got.Text) > 24000 || !sameCue(want, got) {
 			return errors.New(locales.ErrTranslationMetadata())
 		}
 	}

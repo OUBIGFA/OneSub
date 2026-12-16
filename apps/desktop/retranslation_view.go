@@ -104,14 +104,14 @@ func (a *NativeApp) checkAllSubtitles() {
 }
 
 func (a *NativeApp) subtitleSelectionTools(c *ui.Context) {
-	width, _ := c.Size()
+	width, _ := a.workspaceSize(c)
 	a.subtitleSelectionActions(c, subtitleToolbarLayout{compact: width < em(c, 1100)})
 }
 
 func (a *NativeApp) subtitleSelectionActions(c *ui.Context, layout subtitleToolbarLayout) {
 	count := len(a.checkedSubtitleIDs())
 	retranslateCount := len(a.checkedRetranslationIDs())
-	disabled := a.busy || a.translationLive != nil
+	disabled := a.workbenchBusy() || a.translationLive != nil
 	if count > 0 {
 		del := subtitleTool(c, locales.SubtitleDeleteSelected(count), "trash-2", layout).Disabled(disabled).OnClick(a.deleteCheckedSubtitles)
 		if !disabled {
@@ -137,7 +137,7 @@ func (a *NativeApp) subtitleSelectionActions(c *ui.Context, layout subtitleToolb
 }
 
 func (a *NativeApp) retranslationTools(c *ui.Context) {
-	width, _ := c.Size()
+	width, _ := a.workspaceSize(c)
 	a.retranslationActions(c, subtitleToolbarLayout{compact: width < em(c, 1100)})
 }
 
@@ -161,7 +161,7 @@ func (a *NativeApp) reopenRetranslation() {
 }
 
 func (a *NativeApp) openRetranslation() {
-	if a.busy || a.snapshot == nil || a.translationLive != nil || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || a.translationLive != nil || !a.commitEdit(true) {
 		return
 	}
 	ids := a.checkedRetranslationIDs()
@@ -269,7 +269,7 @@ func (a *NativeApp) retranslationWork(r *retranslationState, ids []string, confi
 
 func (a *NativeApp) startRetranslation(current bool) {
 	r := a.retranslation
-	if r == nil || a.busy || len(r.ids(current)) == 0 {
+	if r == nil || a.workbenchBusy() || len(r.ids(current)) == 0 {
 		return
 	}
 	if a.retranslationStale(r) {
@@ -297,7 +297,7 @@ func (a *NativeApp) startRetranslation(current bool) {
 	r.progress = locales.RetranslateProgress(0, len(r.ids(current)))
 	a.translationRunning = true
 	work := a.retranslationWork(r, r.ids(current), config)
-	a.runTimed(timingTranslation, false, locales.RetranslateTitle(), func(ctx context.Context) (func(), error) {
+	a.runTranslation(false, locales.RetranslateTitle(), func(ctx context.Context) (func(), error) {
 		apply, err := work(ctx)
 		if err != nil {
 			a.win.Update(func() {
@@ -341,7 +341,7 @@ func (r *retranslationState) replacementEditsFor(index int) []project.Edit {
 
 func (a *NativeApp) toggleRetranslationIgnore(index int) {
 	r := a.retranslation
-	if r == nil || index < 0 || index >= len(r.rows) || r.rows[index].result == nil || r.rows[index].applied || a.busy || a.retranslationStale(r) {
+	if r == nil || index < 0 || index >= len(r.rows) || r.rows[index].result == nil || r.rows[index].applied || a.workbenchBusy() || a.retranslationStale(r) {
 		return
 	}
 	r.rows[index].ignored = !r.rows[index].ignored
@@ -350,7 +350,7 @@ func (a *NativeApp) toggleRetranslationIgnore(index int) {
 
 func (a *NativeApp) acceptRetranslation(current bool) {
 	r := a.retranslation
-	if r == nil || a.busy {
+	if r == nil || a.workbenchBusy() {
 		return
 	}
 	if a.retranslationStale(r) {
@@ -588,15 +588,15 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 									switch {
 									case row.applied:
 									case row.ignored:
-										lobeQuietButton(c, locales.RetranslateUnignore()).Disabled(a.busy || stale).OnClick(func() { a.toggleRetranslationIgnore(index) })
+										lobeQuietButton(c, locales.RetranslateUnignore()).Disabled(a.workbenchBusy() || stale).OnClick(func() { a.toggleRetranslationIgnore(index) })
 									case len(r.replacementEditsFor(index)) > 0:
-										lobeQuietButton(c, locales.RetranslateIgnore()).Disabled(a.busy || stale).OnClick(func() { a.toggleRetranslationIgnore(index) })
-										lobeButton(c, locales.RetranslateApplyOne()).Disabled(a.busy || stale).OnClick(func() {
+										lobeQuietButton(c, locales.RetranslateIgnore()).Disabled(a.workbenchBusy() || stale).OnClick(func() { a.toggleRetranslationIgnore(index) })
+										lobeButton(c, locales.RetranslateApplyOne()).Disabled(a.workbenchBusy() || stale).OnClick(func() {
 											r.selected = index
 											a.acceptRetranslation(true)
 										})
 									default:
-										lobeButton(c, locales.RetranslateOne()).Disabled(a.busy || stale || noService).OnClick(func() {
+										lobeButton(c, locales.RetranslateOne()).Disabled(a.workbenchBusy() || stale || noService).OnClick(func() {
 											r.selected = index
 											a.startRetranslation(true)
 										})
@@ -633,19 +633,15 @@ func (a *NativeApp) retranslationView(c *ui.Context) {
 		})
 	}, func() {
 		if r.running {
-			lobeButton(c, locales.ActionCancel()).OnClick(func() {
-				if a.cancel != nil {
-					a.cancel()
-				}
-			})
+			lobeButton(c, locales.ActionCancel()).OnClick(a.cancelTranslation)
 		} else {
 			label := locales.RetranslateAgain()
 			if r.hasResults() {
 				label = locales.RetranslateRetry()
 			}
-			lobeButton(c, label).Tooltip(locales.RetranslateScope()).Disabled(a.busy || stale || r.config.Model == "" || r.config.Endpoint == "").OnClick(func() { a.startRetranslation(false) })
+			lobeButton(c, label).Tooltip(locales.RetranslateScope()).Disabled(a.workbenchBusy() || stale || r.config.Model == "" || r.config.Endpoint == "").OnClick(func() { a.startRetranslation(false) })
 		}
 		ui.Spacer(c)
-		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.RetranslateApply()), a.busy || len(r.replacementEdits(false)) == 0 || stale).OnClick(func() { a.acceptRetranslation(false) })
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.RetranslateApply()), a.workbenchBusy() || len(r.replacementEdits(false)) == 0 || stale).OnClick(func() { a.acceptRetranslation(false) })
 	})
 }

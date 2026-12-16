@@ -176,7 +176,7 @@ func (a *NativeApp) completeUpdateCheck(release *mygo.Update, err error) {
 
 func (a *NativeApp) automaticUpdateReady() bool {
 	return a.updates.enabled && a.updates.phase == updateAvailable && a.updates.release != nil &&
-		a.settings.AutoUpdate && !a.settingsError && !a.busy && !a.quitAfterTask && !a.hasActiveModelDownloads()
+		a.settings.AutoUpdate && !a.settingsError && !a.busy && !a.translationRunning && !a.quitAfterTask && !a.hasActiveModelDownloads()
 }
 
 func (a *NativeApp) installAutomaticUpdate() {

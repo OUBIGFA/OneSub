@@ -10,7 +10,9 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 )
 
-// Provider owns its model catalog and last selection. Secrets remain in the
+// Provider is one model service: its address, protocols and models serve
+// every feature that needs a model (translation, correction, OneBot and
+// image generation). It owns its model catalog and last selection. Secrets remain in the
 // Windows credential store, scoped to this identity and the exact endpoint.
 //
 // Models are the ones the user keeps for this provider: several may be kept
@@ -19,10 +21,13 @@ import (
 // from. Successful discovery removes unavailable choices; manual choices stay
 // usable offline when discovery is unsupported or fails.
 type Provider struct {
-	ID        string                 `json:"id"`
-	Name      string                 `json:"name"`
-	URL       string                 `json:"url"`
-	API       string                 `json:"api"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	URL  string `json:"url"`
+	API  string `json:"api"`
+	// ImageAPI is the protocol of image generation (imagegen.Protocols;
+	// "" is the OpenAI Images API).
+	ImageAPI  string                 `json:"imageApi,omitempty"`
 	Model     string                 `json:"model"`
 	Models    []translator.ModelInfo `json:"models,omitempty"`
 	Catalog   []translator.ModelInfo `json:"catalog,omitempty"`
@@ -191,6 +196,27 @@ func (s *Settings) CorrectionPhase() (*translator.Phase, string, error) {
 		return nil, "", nil
 	}
 	return s.phase(s.CorrectionProvider, s.CorrectionModel, locales.CorrectionUnset())
+}
+
+// OneBotPhase is the service and model of OneBot, with the scope of its
+// key: the chosen provider and model, else the translation service in use.
+func (s *Settings) OneBotPhase() (*translator.Phase, string, error) {
+	if s.OneBotProvider == "" {
+		return s.phase(s.ActiveProvider, s.ProviderModel, locales.OneBotModelUnset())
+	}
+	return s.phase(s.OneBotProvider, s.OneBotModel, locales.OneBotModelUnset())
+}
+
+// ImagePhase is the service, model and image protocol that draw cover
+// backgrounds, with the scope of the key.
+func (s *Settings) ImagePhase() (phase *translator.Phase, protocol, scope string, err error) {
+	phase, scope, err = s.phase(s.ImageProvider, s.ImageModel, locales.StudioCoverImageNeeded())
+	for _, p := range s.Providers {
+		if p.ID == s.ImageProvider {
+			protocol = p.ImageAPI
+		}
+	}
+	return phase, protocol, scope, err
 }
 
 func (s *Settings) phase(provider, model, unset string) (*translator.Phase, string, error) {

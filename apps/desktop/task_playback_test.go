@@ -11,8 +11,9 @@ import (
 
 // Task flags are the shared playback boundary; keep selection/editing working
 // and discard blocked clicks rather than replaying them after a short task.
+// A translation runs beside the workbench and does not block playback.
 func TestTaskProgressBlocksSubtitlePlayback(t *testing.T) {
-	for _, task := range []string{"compose", "translate", "recognize"} {
+	for _, task := range []string{"compose", "recognize"} {
 		for _, double := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/double=%t", task, double), func(t *testing.T) {
 				a := storeApp(t, navigationCues(3)...)
@@ -63,7 +64,7 @@ func TestTaskProgressBlocksSubtitlePlayback(t *testing.T) {
 // Translation may begin while media is already playing. Block both seek/play
 // and seek/pause without changing that existing playback state.
 func TestTaskProgressPreservesPlayingVideo(t *testing.T) {
-	for _, task := range []string{"compose", "translate"} {
+	for _, task := range []string{"compose"} {
 		for _, action := range []string{"seek-play", "seek-pause"} {
 			t.Run(task+"/"+action, func(t *testing.T) {
 				a := storeApp(t, navigationCues(3)...)
@@ -81,7 +82,7 @@ func TestTaskProgressPreservesPlayingVideo(t *testing.T) {
 }
 
 func TestTaskDiscardsPendingSubtitlePlayback(t *testing.T) {
-	for _, task := range []string{"compose", "translate"} {
+	for _, task := range []string{"compose"} {
 		t.Run(task, func(t *testing.T) {
 			a := storeApp(t, navigationCues(3)...)
 			a.mediaPath, a.position = "local-test-video", 9.4
@@ -101,7 +102,7 @@ func TestTaskDiscardsPendingSubtitlePlayback(t *testing.T) {
 }
 
 func TestTaskDisablesPlayerContextActionsAndRestoresThem(t *testing.T) {
-	for _, task := range []string{"compose", "translate", "recognize"} {
+	for _, task := range []string{"compose", "recognize"} {
 		t.Run(task, func(t *testing.T) {
 			a := nativeForTest(t)
 			a.mediaPath = "local-test-video"

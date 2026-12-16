@@ -88,7 +88,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				}
 			}
 			empty := ui.Column(c).Grow(1).Center().Gap(em(c, 12)).Padding(em(c, 16))
-			if empty.FileDragOver() && !a.busy {
+			if empty.FileDragOver() && !a.workbenchBusy() {
 				empty.Border(2, c.Theme().Accent).Background(c.Theme().SurfaceHover)
 			}
 			empty.Children(func() {
@@ -96,9 +96,9 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				muted(c, label)
 				ui.Row(c).Gap(em(c, 8)).Wrap().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 					if a.subtitleTab == 1 && a.snapshot != nil && len(a.snapshot.SourceDocument.Cues) > 0 {
-						stylePrimaryDisabled(c, primaryIconButton(c, a.translationActionLabel(), "languages"), a.busy).OnClick(a.translate)
+						stylePrimaryDisabled(c, primaryIconButton(c, a.translationActionLabel(), "languages"), a.workbenchBusy()).OnClick(a.translate)
 					}
-					iconButton(c, locales.ListImport(), "folder-open").Disabled(a.busy).OnClick(a.pickSubtitle)
+					iconButton(c, locales.ListImport(), "folder-open").Disabled(a.workbenchBusy()).OnClick(a.pickSubtitle)
 					a.proofreadingButton(c, false, false)
 					if a.trackUnsaved(a.subtitleTab) || a.subtitleTab == 1 && a.trackUnsaved(2) {
 						a.subtitleSaveActions(c, true, false)
@@ -106,7 +106,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				})
 			})
 			a.subtitleContextMenu(c, empty, -1, -1, nil)
-			if paths := empty.DroppedFiles(); len(paths) > 0 && !a.busy {
+			if paths := empty.DroppedFiles(); len(paths) > 0 && !a.workbenchBusy() {
 				a.acceptFiles(paths)
 			}
 			return
@@ -227,7 +227,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 						if !eligible {
 							hint = locales.ErrEditProtected()
 						}
-						lobeCheckbox(c, &checked, "").Label(locales.RetranslateCheckCue(cue.Position + 1)).Tooltip(hint).Disabled(a.busy || a.translationLive != nil || !eligible).OnChange(func() { a.setSubtitleChecked(cue.ID, checked) })
+						lobeCheckbox(c, &checked, "").Label(locales.RetranslateCheckCue(cue.Position + 1)).Tooltip(hint).Disabled(a.workbenchBusy() || a.translationLive != nil || !eligible).OnChange(func() { a.setSubtitleChecked(cue.ID, checked) })
 					})
 				}
 			case col == numberIndex:
@@ -424,8 +424,8 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 	ui.Column(c).Fill().Label(locales.A11yEditorPanel()).Children(func() {
 		panelHeader(c, nil, func() { panelTitle(c, locales.EditorTitle()) }, func() {
 			if !folded {
-				canUndo := !a.busy && a.snapshot != nil && (a.snapshot.CanUndo || a.editPending)
-				canRedo := !a.busy && a.snapshot != nil && a.snapshot.CanRedo
+				canUndo := !a.workbenchBusy() && a.snapshot != nil && (a.snapshot.CanUndo || a.editPending)
+				canRedo := !a.workbenchBusy() && a.snapshot != nil && a.snapshot.CanRedo
 				ui.Toolbar(c, func() {
 					toolIcon(c, locales.EditorUndo(), "undo-2").
 						Tooltip(actionTooltip(tooltipWithShortcut(locales.EditorUndo(), "Ctrl+Z"), locales.HintNothingToUndo(), !canUndo)).
@@ -452,7 +452,7 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 			return
 		}
 		cue := cues[a.selected]
-		readonly := cue.ReadOnly || a.busy
+		readonly := cue.ReadOnly || a.workbenchBusy()
 		fixedTiming := readonly || a.snapshot.Document.Format == "ass" || a.snapshot.Document.Format == "ssa"
 		// On short screens the cue text must be reachable even if the time
 		// fields wrap. Keep timing controls in an inner scroll, not offscreen.
@@ -477,7 +477,7 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 				metaPill(c, locales.EditorCueNumber(cue.Position+1), pillNeutral).Label(locales.EditorCueNumber(cue.Position+1))
 				if !cue.ReadOnly {
 					assigned := speakerText(cue, a.activeDocument().Speakers)
-					speaker := lobeQuietButton(c, locales.SpeakerTitle()).Height(em(c, 22)).Padding(0, em(c, 8)).Radius(em(c, 6)).FontSize(em(c, captionSize)).Disabled(a.busy).OnClick(a.openSpeakers).Tooltip(assigned)
+					speaker := lobeQuietButton(c, locales.SpeakerTitle()).Height(em(c, 22)).Padding(0, em(c, 8)).Radius(em(c, 6)).FontSize(em(c, captionSize)).Disabled(a.workbenchBusy()).OnClick(a.openSpeakers).Tooltip(assigned)
 					if assigned != "" {
 						speaker.Background(studioColors(c).selected).Border(1, c.Theme().Accent.Alpha(0.28)).TextColor(downloadedInk(c.Theme()))
 					} else if !speaker.Hovered() {

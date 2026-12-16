@@ -72,3 +72,5 @@ OneAsr 的默认对齐器为 Qwen3-ForcedAligner-Ultra；Qwen 中英文热词使
 字幕自动空格直接引用 [Pangu Go v4.0.0](https://github.com/vinta/pangu/tree/5de35da5ee1dc03bdcd0f18337ed3a0b8d3b0fff)（MIT），复用中日韩文字与字母、数字及符号之间的社区排版规则。适配层仅将新增空格映射回字幕正文，保留原标点、已有空白、标签、实体与换行，不复制或修改上游算法。列表按钮支持当前文本层和勾选范围；翻译选项默认开启，在本地处理已接受的译文，不改变模型请求、时间轴或人工锁定。关闭新增选项时，意群翻译原有语言排版规则照常运行。版本、校验值与许可见 [自动空格登记](manifests/subtitle-spacing.json)。
 
 2026-12-03 升级并锁定 MyGo v0.11.1，逐项适配现有补丁；菜单 DPI 改用上游修复，提示框与控件引用适配新版内部接口，安装器保留新版目录保护与卸载回调，并继续提供许可页。冲突原因与保留行为见 [补丁登记](patches/mygo/README.md)。Lobe MyGo 主分支仍为当前锁定修订。
+
+OneBot 直接使用 [weft v0.25.0](https://github.com/weftbase/weft/tree/43e9648d2cbe0fcbe3c4b28d3766b023c87d73a2)（MIT）的代理循环与 OpenAI 兼容适配器，模型请求经 Apache-2.0 的官方 openai-go v1.12.0 发出；随之链接的 OpenTelemetry API、tidwall JSON 工具、go-logr 与 xxhash 按 Go 模块原样引用，没有修改上游源码。2026-12-16 核查 weft 最新正式版为 v0.25.0（模块路径已改为 `github.com/weftbase/weft`）。AI 生图的五种协议参照各厂商公开 API 与 FreeFolio 的同类实现独立编写，没有复制第三方源码。版本、校验值与许可见 [分发材料](manifests/distribution-materials.json)、[许可原文登记](manifests/material-notices.json) 与 [Go 许可汇编](licenses/materials/go-01.txt)。

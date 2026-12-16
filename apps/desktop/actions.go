@@ -18,7 +18,7 @@ func (a *NativeApp) recognize() {
 }
 
 func (a *NativeApp) recognizeWithTranslation(translate bool, continuing ...bool) {
-	if a.busy || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "" {
+	if a.workbenchBusy() || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "" {
 		return
 	}
 	if translate {
@@ -110,7 +110,7 @@ func boundedText(data []byte) string {
 // translate starts a translation at once. Without a service or model it
 // opens the settings that set them instead.
 func (a *NativeApp) translate() {
-	if a.busy || a.snapshot == nil {
+	if a.workbenchBusy() || a.snapshot == nil {
 		return
 	}
 	if !a.commitEdit(true) {
@@ -137,7 +137,7 @@ func (a *NativeApp) compose() {
 }
 
 func (a *NativeApp) openEditExport() {
-	if a.busy || !a.commitEdit(true) {
+	if a.workbenchBusy() || !a.commitEdit(true) {
 		return
 	}
 	a.initProduction()
@@ -156,7 +156,7 @@ func (a *NativeApp) deliverHasVideoTarget() bool {
 }
 
 func (a *NativeApp) openDeliverExport() {
-	if a.busy || !a.commitEdit(true) {
+	if a.workbenchBusy() || !a.commitEdit(true) {
 		return
 	}
 	a.initProduction()

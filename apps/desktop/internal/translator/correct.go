@@ -40,6 +40,9 @@ type Correction struct {
 	Concurrency int
 	BatchSize   int
 	Observe     func(done, total int)
+	// CacheDir keeps each corrected batch, so correcting the same text
+	// again, as a retried queue file does, is not paid for twice.
+	CacheDir string
 }
 
 type correctionUnit struct {
@@ -102,7 +105,7 @@ func Correct(ctx context.Context, c Correction, doc subtitle.Document) (map[int]
 		go func() {
 			defer wg.Done()
 			for batch := range work {
-				texts, err := correctBatch(ctx, svc, c.Language, doc, batch)
+				texts, err := correctCached(ctx, svc, c, base, doc, batch)
 				mu.Lock()
 				for i, text := range texts {
 					out[i] = text
@@ -131,6 +134,26 @@ func Correct(ctx context.Context, c Correction, doc subtitle.Document) (map[int]
 		firstErr = ctx.Err()
 	}
 	return out, firstErr
+}
+
+// correctCached answers a batch from the cache when the same model already
+// corrected the same lines completely.
+func correctCached(ctx context.Context, svc *service, c Correction, base string, doc subtitle.Document, batch []int) (map[int]string, error) {
+	store := cache{c.CacheDir}
+	texts := make([]string, len(batch))
+	for i, index := range batch {
+		texts[i] = doc.Cues[index].Text
+	}
+	key := cacheKey("correct", base, c.Phase.API, c.Phase.Model, c.Language, CorrectionPrompt, batch, texts)
+	var out map[int]string
+	if store.get(key, &out) {
+		return out, nil
+	}
+	out, err := correctBatch(ctx, svc, c.Language, doc, batch)
+	if err == nil {
+		_ = store.put(key, out)
+	}
+	return out, err
 }
 
 // correctBatch asks once for the batch and once more for the units the first

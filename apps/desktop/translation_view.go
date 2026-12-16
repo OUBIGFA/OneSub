@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/imagegen"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/security"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
@@ -132,6 +133,17 @@ func (a *NativeApp) providerConnectionFields(c *ui.Context) {
 		designField(c, locales.TranslationApi(), func() ui.Element {
 			return idSelect(c, &a.settings.ProviderAPI, []option{{translator.APIChatCompletions, "OpenAI Chat Completions"}, {translator.APIResponses, "OpenAI Responses"}}).Label(locales.TranslationApi()).Disabled(a.settings.Provider() == nil).OnChange(func() {
 				a.modelChecks = nil
+				a.saveSettings()
+			})
+		})
+		designField(c, locales.ProviderImageApi(), func() ui.Element {
+			p := a.settings.Provider()
+			value := ""
+			if p != nil {
+				value = p.ImageAPI
+			}
+			return idSelect(c, &value, imageProtocolOptions()).Label(locales.ProviderImageApi()).Tooltip(locales.ProviderImageApiHint()).Disabled(p == nil).OnChange(func() {
+				p.ImageAPI = value
 				a.saveSettings()
 			})
 		})
@@ -305,7 +317,7 @@ func (a *NativeApp) startTranslation() {
 }
 
 func (a *NativeApp) startTranslationConfigured(config translator.Config) {
-	if a.busy || a.snapshot == nil || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || !a.commitEdit(true) {
 		return
 	}
 	prefs := a.settings
@@ -340,7 +352,7 @@ func (a *NativeApp) translationConfig() translator.Config {
 }
 
 func (a *NativeApp) executeTranslationTask(task *translationTask, live *translationLive) {
-	if a.busy || a.snapshot == nil {
+	if a.workbenchBusy() || a.snapshot == nil {
 		return
 	}
 	if !a.commitEdit(true) {
@@ -415,7 +427,7 @@ func (a *NativeApp) executeTranslationTask(task *translationTask, live *translat
 	a.translationRunning = true
 	checker := translator.Checker{Executable: executable, SkillRoot: root, Scratch: a.worker.Scratch, Subtitle: a.worker}
 	target, format := task.Target, task.Format
-	a.runTimed(timingTranslation, continuing, locales.ActionTranslate(), func(ctx context.Context) (apply func(), runErr error) {
+	a.runTranslation(continuing, locales.ActionTranslate(), func(ctx context.Context) (apply func(), runErr error) {
 		runClock, _ = ctx.Value(taskTimingKey{}).(*taskTiming)
 		ctx, stopTask = context.WithCancel(ctx)
 		defer stopTask()
@@ -557,4 +569,24 @@ func (a *NativeApp) applyTranslation(candidate *translationCandidate, target str
 	a.completeTranslationRecovery()
 	a.lastOutput = path
 	a.status = locales.TranslationDone(report.Translated, filepath.Base(path), len(checks.Warnings)+len(report.Warnings))
+}
+
+// imageProtocolOptions names each image protocol by the API it speaks.
+func imageProtocolOptions() []option {
+	labels := map[string]string{
+		imagegen.OpenAIImages: "OpenAI Images",
+		imagegen.Responses:    "OpenAI Responses (image_generation)",
+		imagegen.ChatImage:    locales.ImageProtocolChat(),
+		imagegen.Gemini:       "Google Gemini (generateContent)",
+		imagegen.Imagen:       "Google Imagen (predict)",
+	}
+	options := make([]option, len(imagegen.Protocols))
+	for i, p := range imagegen.Protocols {
+		id := p
+		if p == imagegen.OpenAIImages {
+			id = ""
+		}
+		options[i] = option{id, labels[p]}
+	}
+	return options
 }

@@ -149,6 +149,7 @@ type NativeApp struct {
 	prompter                             prompterState
 	translationList                      ui.ListState
 	translationRunning                   bool
+	translationCancel                    context.CancelFunc
 	translationLive                      *translationLive // what the running translation has shown
 	translationTask                      *translationTask
 	composeProgress                      media.ComposeProgress

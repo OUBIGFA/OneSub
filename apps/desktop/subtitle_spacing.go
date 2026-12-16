@@ -15,12 +15,12 @@ func (a *NativeApp) subtitleSpacingButton(c *ui.Context, layout subtitleToolbarL
 		hint = locales.TextAutoSpaceSelectedHint(a.textTargetLabel(a.editRebuiltSource))
 	}
 	subtitleTool(c, locales.TextAutoSpace(), "text-format", layout).Tooltip(hint).
-		Disabled(a.busy || a.showsTranslationProgress() || len(a.activeDocument().Cues) == 0).
+		Disabled(a.workbenchBusy() || a.showsTranslationProgress() || len(a.activeDocument().Cues) == 0).
 		OnClick(a.autoSpaceSubtitles)
 }
 
 func (a *NativeApp) autoSpaceSubtitles() {
-	if a.busy || a.snapshot == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
 		return
 	}
 	a.runTimed(timingSubtitle, false, locales.TextAutoSpace(), a.subtitleSpacingWork())
@@ -37,13 +37,13 @@ func (a *NativeApp) punctuationWidthMenu(c *ui.Context, layout subtitleToolbarLa
 	if a.subtitleSelectionMode() {
 		hint = locales.PunctuationWidthSelectedHint(a.textTargetLabel(a.editRebuiltSource))
 	}
-	button.Tooltip(hint).Disabled(a.busy || a.showsTranslationProgress() || len(a.activeDocument().Cues) == 0)
+	button.Tooltip(hint).Disabled(a.workbenchBusy() || a.showsTranslationProgress() || len(a.activeDocument().Cues) == 0)
 }
 
 // The toolbar command converts the chosen text now, whatever the shared
 // recognition and translation option says.
 func (a *NativeApp) convertPunctuationWidth(width string) {
-	if a.busy || a.snapshot == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
 		return
 	}
 	options := subtitle.PunctuationOptions{Width: width}

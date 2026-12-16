@@ -193,6 +193,15 @@ func (t toolset) recognizeDocument(ctx context.Context, prefs settings.Settings,
 	return
 }
 
+// correctionCache keeps corrected batches beside the translation cache; a
+// toolset without a data folder keeps none.
+func (t toolset) correctionCache() string {
+	if t.dataRoot == "" {
+		return ""
+	}
+	return filepath.Join(t.dataRoot, "cache", "translation")
+}
+
 // reviseRecognition corrects recognition errors with the chosen model, then
 // applies the punctuation and spacing options shared with translation. Only
 // text changes: timing, order and cue count stay, and word evidence follows
@@ -219,7 +228,8 @@ func (t toolset) reviseRecognition(ctx context.Context, prefs settings.Settings,
 				corrected, err = translator.Correct(ctx, translator.Correction{
 					Phase: *phase, Language: language, Client: client, MaxRequests: int(prefs.MaxRequests),
 					Concurrency: prefs.TranslationConcurrency, BatchSize: prefs.TranslationBatchSize,
-					Observe: func(done, total int) { step(recognitionStep{Stage: "correct", Done: done, Total: total}) },
+					Observe:  func(done, total int) { step(recognitionStep{Stage: "correct", Done: done, Total: total}) },
+					CacheDir: t.correctionCache(),
 				}, doc)
 			}
 		}

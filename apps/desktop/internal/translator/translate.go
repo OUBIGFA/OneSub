@@ -590,3 +590,7 @@ func marshal(v any) string {
 	data, _ := json.Marshal(v)
 	return string(data)
 }
+
+// BaseURL checks a service address as the translation service does and
+// returns the base URL that its protocols are reached under.
+func BaseURL(raw string) (string, error) { return endpoint(raw) }

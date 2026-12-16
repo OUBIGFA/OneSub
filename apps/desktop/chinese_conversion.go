@@ -20,11 +20,11 @@ func (a *NativeApp) chineseConversionMenu(c *ui.Context, layout subtitleToolbarL
 	if a.subtitleSelectionMode() {
 		hint = locales.ChineseConvertSelectedHint(a.textTargetLabel(a.editRebuiltSource))
 	}
-	button.Tooltip(hint).Disabled(a.busy || a.showsTranslationProgress() || len(a.activeDocument().Cues) == 0)
+	button.Tooltip(hint).Disabled(a.workbenchBusy() || a.showsTranslationProgress() || len(a.activeDocument().Cues) == 0)
 }
 
 func (a *NativeApp) convertChinese(direction string) {
-	if a.busy || a.snapshot == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
 		return
 	}
 	a.runTimed(timingSubtitle, false, locales.ChineseConvert(), a.chineseConversionWork(direction))

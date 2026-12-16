@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -90,20 +91,45 @@ func (t toolset) translateFile(ctx context.Context, prefs settings.Settings, job
 	if info := prefs.ModelInfo(); info != nil {
 		config.MaxOutputTokens = info.MaxOutputTokens
 	}
-	rebuild, rebuildScope, err := prefs.RebuildPhase()
-	if err != nil {
-		return fileTranslated{}, err
-	}
-	if rebuild != nil {
-		if rebuild.Key, err = security.ReadKey(rebuildScope); err != nil {
+	checkpoint := t.translationCheckpoint(job.CacheScope, prefs)
+	if config.Resume = checkpoint.load(); config.Resume == nil {
+		rebuild, rebuildScope, err := prefs.RebuildPhase()
+		if err != nil {
 			return fileTranslated{}, err
 		}
-		config.Rebuild = rebuild
+		if rebuild != nil {
+			if rebuild.Key, err = security.ReadKey(rebuildScope); err != nil {
+				return fileTranslated{}, err
+			}
+			config.Rebuild = rebuild
+		}
+	}
+	// The frozen subtitles are saved as soon as the timeline is decided, and
+	// the accepted translations when a run stops: continuing a stopped or
+	// failed file neither rebuilds the timeline again nor pays twice for a
+	// finished batch, whichever translation model it then uses.
+	observe := config.Observe
+	config.Observe = func(ev translator.Event) {
+		if ev.Resume != nil {
+			checkpoint.save(ev.Resume)
+		}
+		if observe != nil {
+			observe(ev)
+		}
 	}
 	result, err := translator.Translate(ctx, config, doc)
+	if err != nil && config.Resume != nil && err.Error() == locales.TranslationResumeStale() {
+		// The source or the rules changed since the checkpoint: start over.
+		checkpoint.clear()
+		return t.translateFile(ctx, prefs, job)
+	}
 	if err != nil {
+		if result.Resume != nil {
+			checkpoint.save(result.Resume)
+		}
 		return fileTranslated{}, err
 	}
+	checkpoint.clear()
 	checks, err := checker.Check(ctx, doc, result.Document, prefs.TargetLanguage, !result.Report.Rebuilt)
 	if err != nil {
 		return fileTranslated{}, err
@@ -139,6 +165,66 @@ func (t toolset) translateFile(ctx context.Context, prefs settings.Settings, job
 	}
 	warnings := append(append([]string{}, checks.Warnings...), result.Report.Warnings...)
 	return fileTranslated{Path: path, Document: out, Warnings: warnings, Resumed: result.Report.Resumed}, nil
+}
+
+// translationCheckpoint is where a queue item keeps its frozen subtitles
+// and accepted translations between runs. Only items with a cache scope
+// have one; the target language and timing mode it was made for travel with
+// it, so a changed setting starts the file over instead of mixing results.
+type translationCheckpoint struct {
+	path              string
+	target            string
+	optimize          bool
+	profile, glossary string
+}
+
+type savedCheckpoint struct {
+	Target   string                  `json:"target"`
+	Optimize bool                    `json:"optimize"`
+	Profile  string                  `json:"profile"`
+	Glossary string                  `json:"glossary"`
+	Resume   *translator.ResumeState `json:"resume"`
+}
+
+func (t toolset) translationCheckpoint(scope string, prefs settings.Settings) translationCheckpoint {
+	c := translationCheckpoint{target: prefs.TargetLanguage, optimize: prefs.OptimizeTimeline, profile: prefs.TranslationProfile, glossary: prefs.Glossary}
+	if scope != "" && t.dataRoot != "" {
+		c.path = filepath.Join(t.dataRoot, "cache", "translation-resume", scope+".json")
+	}
+	return c
+}
+
+func (c translationCheckpoint) load() *translator.ResumeState {
+	if c.path == "" {
+		return nil
+	}
+	data, err := os.ReadFile(c.path)
+	var saved savedCheckpoint
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved.Resume == nil {
+		return nil
+	}
+	if saved.Target != c.target || saved.Optimize != c.optimize || saved.Profile != c.profile || saved.Glossary != c.glossary {
+		c.clear()
+		return nil
+	}
+	return saved.Resume
+}
+
+// save writes the checkpoint; a failed write costs only the resume.
+func (c translationCheckpoint) save(resume *translator.ResumeState) {
+	if c.path == "" {
+		return
+	}
+	data, err := json.Marshal(savedCheckpoint{Target: c.target, Optimize: c.optimize, Profile: c.profile, Glossary: c.glossary, Resume: resume})
+	if err == nil && os.MkdirAll(filepath.Dir(c.path), 0700) == nil {
+		_ = subtitle.Replace(c.path, data)
+	}
+}
+
+func (c translationCheckpoint) clear() {
+	if c.path != "" {
+		_ = os.Remove(c.path)
+	}
 }
 
 // translationEventLabel names a run's stage and its counts.

@@ -47,6 +47,16 @@ func TestCorrectSendsOnlyTextAndKeepsPlausibleFixes(t *testing.T) {
 	if len(requests) != 1 || requests[0].System != CorrectionPrompt || requests[0].Format == "" {
 		t.Fatalf("unexpected requests %+v", requests)
 	}
+	// A retried file corrects the same text again from the cache.
+	cached := Correction{Phase: Phase{Endpoint: config.Endpoint, Model: config.Model, Key: config.Key}, Language: "zh", Client: config.Client, MaxRequests: 10, CacheDir: t.TempDir()}
+	for range 2 {
+		if again, err := Correct(context.Background(), cached, doc); err != nil || again[0] != "我们在这里见面" {
+			t.Fatal("a cached correction changed", again, err)
+		}
+	}
+	if len(f.seen()) != 2 {
+		t.Fatal("the same correction was paid for twice", len(f.seen()))
+	}
 	body := requests[0].Messages[0].Content
 	if strings.Contains(body, "900") || strings.Contains(body, "Locked") || strings.Contains(body, "StartMs") {
 		t.Fatal("the request carried timing or a locked cue", body)

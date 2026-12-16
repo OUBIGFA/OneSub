@@ -15,9 +15,9 @@ func (a *NativeApp) workflowColumn(c *ui.Context) {
 	ui.Column(c).Fill().Label(locales.A11yWorkflowColumn()).Children(func() {
 		ui.Column(c).Shrink(0).Padding(em(c, 16), em(c, panelPad), em(c, 8), em(c, panelPad)).Background(studioColors(c).panel).Children(func() {
 			label := a.processingLabel()
-			disabled := a.busy || a.snapshot == nil || a.snapshot.Manifest.MediaPath == ""
+			disabled := a.workbenchBusy() || a.snapshot == nil || a.snapshot.Manifest.MediaPath == ""
 			reason := locales.HintNeedsMedia()
-			if a.busy {
+			if a.workbenchBusy() {
 				reason = locales.HintBusy()
 			}
 			stylePrimaryDisabled(c, lobePrimaryButton(c, "").Label(label).MinHeight(em(c, 44)).Padding(em(c, 12), em(c, 16)).Justify(ui.Center), disabled).
@@ -43,9 +43,9 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 				hasMedia := a.snapshot != nil && a.snapshot.Manifest.MediaPath != ""
 				manualUnavailable := a.settings.RecognitionMode == recognitionManual && !a.selectedAsrDownloaded()
 				if a.recognitionMode == 1 {
-					disabled := a.busy || a.pendingBatchCount() == 0 || manualUnavailable
+					disabled := a.workbenchBusy() || a.pendingBatchCount() == 0 || manualUnavailable
 					reason := locales.HintNeedsQueue()
-					if a.busy {
+					if a.workbenchBusy() {
 						reason = locales.HintBusy()
 					} else if manualUnavailable {
 						reason = locales.HintNeedsModel()
@@ -57,9 +57,9 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 					startButton(c, label, "audio-lines", disabled, a.startBatchRecognition).
 						Tooltip(actionTooltip(label, reason, disabled))
 				} else {
-					disabled := a.busy || !hasMedia || manualUnavailable
+					disabled := a.workbenchBusy() || !hasMedia || manualUnavailable
 					reason := locales.HintNeedsMedia()
-					if a.busy {
+					if a.workbenchBusy() {
 						reason = locales.HintBusy()
 					} else if manualUnavailable {
 						reason = locales.HintNeedsModel()
@@ -70,9 +70,9 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 			} else {
 				segmentedFill(c, &a.translationMode, locales.RecognitionCurrentFile(), locales.RecognitionFileQueue()).Label(locales.TranslationTargetMode())
 				if a.translationMode == 1 {
-					disabled := a.busy || a.pendingTranslationCount() == 0
+					disabled := a.workbenchBusy() || a.pendingTranslationCount() == 0
 					reason := locales.HintNeedsSubtitleQueue()
-					if a.busy {
+					if a.workbenchBusy() {
 						reason = locales.HintBusy()
 					}
 					label := locales.TranslationQueueStart()
@@ -84,9 +84,9 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 				} else {
 					hasCues := a.snapshot != nil && len(a.snapshot.Document.Cues) > 0
 					label := a.translationActionLabel()
-					disabled := a.busy || !hasCues
+					disabled := a.workbenchBusy() || !hasCues
 					reason := locales.HintNeedsSubtitles()
-					if a.busy {
+					if a.workbenchBusy() {
 						reason = locales.HintBusy()
 					}
 					startButton(c, label, "languages", disabled, a.translate).
@@ -140,7 +140,7 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 	hint := ""
 	if a.snapshot == nil || a.snapshot.Manifest.MediaPath == "" {
 		hint = locales.WorkflowNeedsVideo()
-	} else if !a.busy && a.settings.Processing != nil && a.settings.Processing.Stage == "recognize" {
+	} else if !a.workbenchBusy() && a.settings.Processing != nil && a.settings.Processing.Stage == "recognize" {
 		hint = locales.RecognitionRestartNote()
 	}
 	if hint != "" {
@@ -160,7 +160,7 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 		toolIcon(c, locales.WorkflowModels(), "settings").OnClick(func() { a.settingsOpen, a.settingsTab = true, page })
 	}, func() {
 		designField(c, locales.RecognitionMode(), func() ui.Element {
-			return idSelect(c, &a.settings.RecognitionMode, []option{{recognitionRouted, locales.RecognitionModeRouted()}, {recognitionManual, locales.RecognitionModeManual()}}).Label(locales.RecognitionMode()).Disabled(a.busy).OnChange(func() {
+			return idSelect(c, &a.settings.RecognitionMode, []option{{recognitionRouted, locales.RecognitionModeRouted()}, {recognitionManual, locales.RecognitionModeManual()}}).Label(locales.RecognitionMode()).Disabled(a.workbenchBusy()).OnChange(func() {
 				// A chosen model keeps only a language it recognizes.
 				a.asrModelChanged()
 			})
@@ -178,18 +178,18 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 					placeholder = locales.RecognitionNoDownloadedModel()
 				}
 				chosen := a.settings.AsrModel
-				return idSelect(c, &chosen, options, placeholder).Label(locales.WorkflowRecognitionModel()).Disabled(a.busy || len(options) == 0).OnChange(func() {
+				return idSelect(c, &chosen, options, placeholder).Label(locales.WorkflowRecognitionModel()).Disabled(a.workbenchBusy() || len(options) == 0).OnChange(func() {
 					a.settings.AsrModel = chosen
 					a.asrModelChanged()
 				})
 			})
 		}, func() {
 			designField(c, locales.SettingsSourceLanguage(), func() ui.Element {
-				return languageSelect(c, &a.settings.Language, modelLanguages(a.settings.AsrModel), a.busy || !a.selectedAsrDownloaded()).Label(locales.SettingsSourceLanguage()).OnChange(a.sourceLanguageChanged)
+				return languageSelect(c, &a.settings.Language, modelLanguages(a.settings.AsrModel), a.workbenchBusy() || !a.selectedAsrDownloaded()).Label(locales.SettingsSourceLanguage()).OnChange(a.sourceLanguageChanged)
 			})
 		})
 		if len(a.downloadedAsrModels()) == 0 {
-			lobeButton(c, locales.WorkflowOpenModels()).Disabled(a.busy).OnClick(func() { a.settingsOpen, a.settingsTab = true, 1 })
+			lobeButton(c, locales.WorkflowOpenModels()).Disabled(a.workbenchBusy()).OnClick(func() { a.settingsOpen, a.settingsTab = true, 1 })
 		}
 	})
 	if routed || cohereSelected(a.settings.AsrModel) {
@@ -201,10 +201,10 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 			a.saveSettings()
 		}, func() {
 			designField(c, locales.CohereMode(), func() ui.Element {
-				return idSelect(c, &a.settings.CohereMode, []option{{"verbatim", locales.CohereVerbatim()}, {"clean", locales.CohereClean()}}).Label(locales.CohereMode()).Tooltip(locales.CohereModeHint()).Disabled(a.busy).OnChange(a.saveSettings)
+				return idSelect(c, &a.settings.CohereMode, []option{{"verbatim", locales.CohereVerbatim()}, {"clean", locales.CohereClean()}}).Label(locales.CohereMode()).Tooltip(locales.CohereModeHint()).Disabled(a.workbenchBusy()).OnChange(a.saveSettings)
 			})
 			designField(c, locales.SettingsBackend(), func() ui.Element {
-				return idSelect(c, &a.settings.CohereBackend, []option{{"auto", locales.BackendAuto()}, {"cpu", "CPU"}, {"vulkan", "Vulkan"}, {"cuda", "CUDA"}}).Label(locales.SettingsBackend()).Disabled(a.busy).OnChange(func() {
+				return idSelect(c, &a.settings.CohereBackend, []option{{"auto", locales.BackendAuto()}, {"cpu", "CPU"}, {"vulkan", "Vulkan"}, {"cuda", "CUDA"}}).Label(locales.SettingsBackend()).Disabled(a.workbenchBusy()).OnChange(func() {
 					a.saveSettings()
 					if a.settings.CohereBackend == "cuda" {
 						a.refreshCohereCUDA()
@@ -220,7 +220,7 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 					caption = ui.Text(c, locales.CohereRealign()).MinWidth(0)
 					infoHint(c, locales.CohereRealignHint())
 				})
-				ui.Switch(c, &a.settings.CohereRealign).LabelledBy(caption).Tooltip(locales.CohereRealignHint()).Disabled(a.busy).OnChange(a.saveSettings).Shrink(0)
+				ui.Switch(c, &a.settings.CohereRealign).LabelledBy(caption).Tooltip(locales.CohereRealignHint()).Disabled(a.workbenchBusy()).OnChange(a.saveSettings).Shrink(0)
 			})
 		})
 	}
@@ -229,7 +229,7 @@ func (a *NativeApp) recognizeTab(c *ui.Context) {
 		designField(c, locales.ExportFormat(), func() ui.Element {
 			return idSelect(c, &a.settings.RecognitionFormat, []option{{"srt", "SRT"}, {"vtt", "VTT"}, {"ass", "ASS"}}).Label(locales.ExportFormat()).OnChange(a.saveSettings)
 		})
-		folderField(c, a.settings.RecognitionDir, locales.RecognitionBesideMedia(), a.busy, a.pickRecognitionDir, func() { a.settings.RecognitionDir = ""; a.saveSettings() })
+		folderField(c, a.settings.RecognitionDir, locales.RecognitionBesideMedia(), a.workbenchBusy(), a.pickRecognitionDir, func() { a.settings.RecognitionDir = ""; a.saveSettings() })
 		preferenceSwitch(c, &a.settings.ShowSpeakers, locales.SpeakerShow()).OnChange(a.saveSettings)
 	})
 	separator(c)
@@ -325,7 +325,7 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 		// The rebuild comes first, as it runs first; the translation model
 		// below then works on the rebuilt subtitles.
 		providerLabel, modelLabel := locales.TranslationProvider(), locales.TranslationModel()
-		preferenceSwitch(c, &a.settings.SplitRebuild, locales.TranslationSplitRebuild()).Tooltip(locales.TranslationSplitRebuildHint()).Disabled(a.busy).OnChange(func() {
+		preferenceSwitch(c, &a.settings.SplitRebuild, locales.TranslationSplitRebuild()).Tooltip(locales.TranslationSplitRebuildHint()).Disabled(a.workbenchBusy()).OnChange(func() {
 			if a.settings.SplitRebuild && a.settings.RebuildProvider == "" {
 				a.settings.RebuildProvider = a.settings.ActiveProvider
 			}
@@ -335,14 +335,14 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 			providerLabel, modelLabel = locales.TranslationTranslateProvider(), locales.TranslationTranslateModel()
 			parameterGrid(c, 190, 2, func() {
 				designField(c, locales.TranslationRebuildProvider(), func() ui.Element {
-					return idSelect(c, &a.settings.RebuildProvider, a.providerOptions(), locales.WorkflowNoService()).Label(locales.TranslationRebuildProvider()).Disabled(a.busy).OnChange(func() {
+					return idSelect(c, &a.settings.RebuildProvider, a.providerOptions(), locales.WorkflowNoService()).Label(locales.TranslationRebuildProvider()).Disabled(a.workbenchBusy()).OnChange(func() {
 						a.settings.RebuildModel = ""
 						a.saveSettings()
 					})
 				})
 			}, func() {
 				designField(c, locales.TranslationRebuildModel(), func() ui.Element {
-					return idSelect(c, &a.settings.RebuildModel, a.rebuildModelOptions(), locales.TranslationModelPlaceholder()).Label(locales.TranslationRebuildModel()).Disabled(a.busy).OnChange(a.saveSettings)
+					return idSelect(c, &a.settings.RebuildModel, a.rebuildModelOptions(), locales.TranslationModelPlaceholder()).Label(locales.TranslationRebuildModel()).Disabled(a.workbenchBusy()).OnChange(a.saveSettings)
 				})
 			})
 			// The rebuild pair and the translation pair are two steps: the room
@@ -357,7 +357,7 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 		if strings.TrimSpace(a.settings.ProviderURL) == "" || strings.TrimSpace(a.settings.ProviderModel) == "" {
 			ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				metaPill(c, locales.TranslationUnconfiguredShort(), pillWarning).Tooltip(locales.TranslationServiceUnconfigured())
-				lobeButton(c, locales.TranslationConfigureShort()).Label(locales.TranslationConfigureService()).Tooltip(locales.TranslationConfigureService()).Disabled(a.busy).Shrink(0).OnClick(func() {
+				lobeButton(c, locales.TranslationConfigureShort()).Label(locales.TranslationConfigureService()).Tooltip(locales.TranslationConfigureService()).Disabled(a.workbenchBusy()).Shrink(0).OnClick(func() {
 					a.reloadTranslationProfiles()
 					a.settingsOpen, a.settingsTab = true, 2
 				})
@@ -368,14 +368,14 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 	parameterGroup(c, locales.WorkflowTranslationSettings(), nil, func() {
 		parameterGrid(c, 210, 2, func() {
 			designField(c, locales.TranslationTarget(), func() ui.Element {
-				return languageSelect(c, &a.settings.TargetLanguage, targetLanguages(), a.busy).Label(locales.TranslationTarget()).OnChange(a.saveSettings)
+				return languageSelect(c, &a.settings.TargetLanguage, targetLanguages(), a.workbenchBusy()).Label(locales.TranslationTarget()).OnChange(a.saveSettings)
 			})
 		}, func() {
 			designFieldError(c, locales.TranslationStyle(), a.profilesError, func() ui.Element {
-				return a.styleSelect(c).Disabled(a.busy)
+				return a.styleSelect(c).Disabled(a.workbenchBusy())
 			})
 		})
-		folderField(c, a.settings.TranslationDir, locales.TranslationBesideSource(), a.busy, a.pickTranslationDir, func() { a.settings.TranslationDir = ""; a.saveSettings() })
+		folderField(c, a.settings.TranslationDir, locales.TranslationBesideSource(), a.workbenchBusy(), a.pickTranslationDir, func() { a.settings.TranslationDir = ""; a.saveSettings() })
 	})
 	separator(c)
 	parameterGroup(c, locales.WorkflowTranslationAdvanced(), nil, func() {
@@ -408,7 +408,7 @@ func (a *NativeApp) translateTab(c *ui.Context) {
 // settings. Its service pair appears only when it is on, as the rebuild's.
 func (a *NativeApp) recognitionCorrectionGroup(c *ui.Context) {
 	parameterGroup(c, locales.CorrectionTitle(), nil, func() {
-		preferenceSwitch(c, &a.settings.CorrectRecognition, locales.CorrectRecognition()).Tooltip(locales.CorrectRecognitionHint()).Disabled(a.busy).OnChange(func() {
+		preferenceSwitch(c, &a.settings.CorrectRecognition, locales.CorrectRecognition()).Tooltip(locales.CorrectRecognitionHint()).Disabled(a.workbenchBusy()).OnChange(func() {
 			if a.settings.CorrectRecognition && a.settings.CorrectionProvider == "" {
 				a.settings.CorrectionProvider = a.settings.ActiveProvider
 			}
@@ -419,7 +419,7 @@ func (a *NativeApp) recognitionCorrectionGroup(c *ui.Context) {
 		}
 		parameterGrid(c, 190, 2, func() {
 			designField(c, locales.CorrectionProvider(), func() ui.Element {
-				return idSelect(c, &a.settings.CorrectionProvider, a.providerOptions(), locales.WorkflowNoService()).Label(locales.CorrectionProvider()).Disabled(a.busy).OnChange(func() {
+				return idSelect(c, &a.settings.CorrectionProvider, a.providerOptions(), locales.WorkflowNoService()).Label(locales.CorrectionProvider()).Disabled(a.workbenchBusy()).OnChange(func() {
 					a.settings.CorrectionModel = ""
 					a.saveSettings()
 				})
@@ -427,7 +427,7 @@ func (a *NativeApp) recognitionCorrectionGroup(c *ui.Context) {
 		}, func() {
 			designField(c, locales.CorrectionModel(), func() ui.Element {
 				options := a.keptModelOptions(a.settings.CorrectionProvider, a.settings.CorrectionModel)
-				return idSelect(c, &a.settings.CorrectionModel, options, locales.TranslationModelPlaceholder()).Label(locales.CorrectionModel()).Disabled(a.busy).OnChange(a.saveSettings)
+				return idSelect(c, &a.settings.CorrectionModel, options, locales.TranslationModelPlaceholder()).Label(locales.CorrectionModel()).Disabled(a.workbenchBusy()).OnChange(a.saveSettings)
 			})
 		})
 	})
@@ -471,22 +471,22 @@ func (a *NativeApp) timelineRebuildChoice(c *ui.Context) {
 	hint := locales.TranslationOptimizeTimelineHint(locales.TabRebuilt())
 	choice := lobeToggle(c, &a.settings.OptimizeTimeline, "").Label(locales.TranslationOptimizeTimeline()).Description(hint).
 		MinHeight(em(c, 76)).Padding(em(c, 12), em(c, 12)).Gap(em(c, 8)).Radius(em(c, 12)).
-		Justify(ui.Start).AlignItems(ui.Center).Disabled(a.busy).OnChange(a.saveSettings)
+		Justify(ui.Start).AlignItems(ui.Center).Disabled(a.workbenchBusy()).OnChange(a.saveSettings)
 	choice.TextColor(t.Text)
 	dotColor, iconColor, badgeBg := t.Border, t.TextMuted, t.SurfaceHover
 	if a.settings.OptimizeTimeline {
 		dotColor, iconColor, badgeBg = t.Accent, t.Accent, t.Accent.Alpha(0.14)
 		choice.Background(look.selected).Border(1, t.Accent)
-		if choice.Hovered() && !a.busy {
+		if choice.Hovered() && !a.workbenchBusy() {
 			choice.Background(t.Accent.Alpha(0.16))
 		}
 	} else {
 		choice.Background(t.Surface).Border(1, t.Border)
-		if choice.Hovered() && !a.busy {
+		if choice.Hovered() && !a.workbenchBusy() {
 			choice.Background(t.SurfaceHover)
 		}
 	}
-	if a.busy {
+	if a.workbenchBusy() {
 		iconColor = t.TextMuted
 	}
 	choice.Children(func() {

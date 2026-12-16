@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-17",
+  "checkedAt": "2026-12-16",
   "scope": "Original notice file/fragment digests and source associations. Notice output uses UTF-8 and normalizes line endings; original byte digests remain listed.",
   "sources": [
     {
@@ -8242,12 +8242,6 @@
     },
     {
       "group": "go",
-      "noticeSha256": "e2a78de21d6d8ded2dff0f3189cd32e011630d785da127ebfbc8949012c0947b",
-      "archive": "go-github_com-segmentio-asm-v1.1.3.zip",
-      "member": "LICENSE"
-    },
-    {
-      "group": "go",
       "noticeSha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
       "archive": "go-github_com-segmentio-encoding-v0.5.4.zip",
       "member": "json/fuzz/LICENSE"
@@ -8274,12 +8268,6 @@
       "group": "go",
       "noticeSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "archive": "go-golang_org-x-net-v0.62.0.zip",
-      "member": "LICENSE"
-    },
-    {
-      "group": "go",
-      "noticeSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
-      "archive": "go-golang_org-x-oauth2-v0.35.0.zip",
       "member": "LICENSE"
     },
     {
@@ -13635,6 +13623,108 @@
       "group": "go",
       "noticeSha256": "391ac4e91c59e204bbc3b284796f0355cdd5d6a607a17830a8237e22bb05ff06",
       "archive": "go-github_com-vinta-pangu-v4-v4.0.0.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "f566a9f97bacdaf00d9f21dd991e81dc11201c4e016c86b470799429a1c9a79c",
+      "archive": "go-github_com-cespare-xxhash-v2-v2.3.0.zip",
+      "member": "LICENSE.txt"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+      "archive": "go-github_com-go-logr-logr-v1.4.4.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "archive": "go-github_com-go-logr-stdr-v1.2.2.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "d711ed37bb19ae7249af8d093b8fc6ea758fd3554b92ac61500c1ad3cc0e3fb9",
+      "archive": "go-github_com-openai-openai-go-v1.12.0.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "cca993712df289a5958bdef69031a5dac0f951ac15afeb313f9eeea55ed59443",
+      "archive": "go-github_com-segmentio-asm-v1.2.1.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "be83ad53208d03a9fe08c7fac231cabf79422989ef5706bff217bd35104ebf07",
+      "archive": "go-github_com-tidwall-gjson-v1.18.0.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "be83ad53208d03a9fe08c7fac231cabf79422989ef5706bff217bd35104ebf07",
+      "archive": "go-github_com-tidwall-match-v1.1.1.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "0ca70311227fe097c662dece3f359e3317fa7f9d41f8d29eb45fc5135e216139",
+      "archive": "go-github_com-tidwall-pretty-v1.2.1.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "dbf5e2aa91aee5f19a1ce2cc7891e2ac37204b6461c0adc539426636e27b208e",
+      "archive": "go-github_com-tidwall-sjson-v1.2.5.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "f0dee24bb072369d6c7c4f4c70ec734ec3e623de7097a88786f684df546457ec",
+      "archive": "go-github_com-weftbase-weft-v0.25.0.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "f0dee24bb072369d6c7c4f4c70ec734ec3e623de7097a88786f684df546457ec",
+      "archive": "go-github_com-weftbase-weft-core-v0.25.0.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "archive": "go-go_opentelemetry_io-auto-sdk-v1.2.1.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+      "archive": "go-go_opentelemetry_io-otel-v1.46.0.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+      "archive": "go-go_opentelemetry_io-otel-log-v0.22.0.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+      "archive": "go-go_opentelemetry_io-otel-metric-v1.46.0.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+      "archive": "go-go_opentelemetry_io-otel-trace-v1.46.0.zip",
+      "member": "LICENSE"
+    },
+    {
+      "group": "go",
+      "noticeSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+      "archive": "go-golang_org-x-oauth2-v0.36.0.zip",
       "member": "LICENSE"
     }
   ]

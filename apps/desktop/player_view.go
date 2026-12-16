@@ -195,7 +195,7 @@ func (a *NativeApp) compactTransport(c *ui.Context, width float32) {
 func (a *NativeApp) playerOverlay(c *ui.Context) {
 	// Empty and populated viewports share the same native import target.
 	layer := ui.Column(c).Fill().Center().OnClick(a.togglePlayback)
-	dragOver := layer.FileDragOver() && !a.busy
+	dragOver := layer.FileDragOver() && !a.workbenchBusy()
 	if dragOver {
 		layer.Border(2, c.Theme().Accent)
 	}
@@ -206,10 +206,10 @@ func (a *NativeApp) playerOverlay(c *ui.Context) {
 				monitorInk = c.Theme().TextMuted
 			}
 			ui.Icon(c, icons["file-video"]).Size(em(c, 28), em(c, 28)).TextColor(monitorInk)
-			button := iconButton(c, locales.PlayerAddVideo(), "folder-open").MinHeight(em(c, 34)).Padding(em(c, 6), em(c, 16)).Radius(em(c, 8)).Disabled(a.busy).OnClick(a.pickFiles)
+			button := iconButton(c, locales.PlayerAddVideo(), "folder-open").MinHeight(em(c, 34)).Padding(em(c, 6), em(c, 16)).Radius(em(c, 8)).Disabled(a.workbenchBusy()).OnClick(a.pickFiles)
 			if !c.Preferences().HighContrast {
 				bg, border := ui.Hex("#1C1C22"), ui.Hex("#2C2C34")
-				if button.Hovered() && !a.busy {
+				if button.Hovered() && !a.workbenchBusy() {
 					bg, border = ui.Hex("#26262E"), ui.Hex("#3C3C48")
 				}
 				button.Background(bg).Border(1, border).TextColor(ui.Hex("#F4F4F6"))
@@ -220,12 +220,12 @@ func (a *NativeApp) playerOverlay(c *ui.Context) {
 			}
 			ui.Text(c, hint).FontSize(em(c, captionSize)).TextColor(monitorInk).TextAlign(ui.Center)
 		})
-		if paths := layer.DroppedFiles(); len(paths) > 0 && !a.busy {
+		if paths := layer.DroppedFiles(); len(paths) > 0 && !a.workbenchBusy() {
 			a.acceptFiles(paths)
 		}
 		return
 	}
-	if paths := layer.DroppedFiles(); len(paths) > 0 && !a.busy {
+	if paths := layer.DroppedFiles(); len(paths) > 0 && !a.workbenchBusy() {
 		a.acceptFiles(paths)
 	}
 	if dragOver {
@@ -266,7 +266,7 @@ func (a *NativeApp) playerOverlay(c *ui.Context) {
 // Progress owns the player's interaction until the task ends. All native
 // playback entry points share this gate; unrelated busy operations do not.
 func (a *NativeApp) playbackAvailable() bool {
-	return a.mediaPath != "" && a.playerLoadCancel == nil && a.playerError == "" && (!a.composeRunning || a.composeInBackground) && !a.recognitionRunning && !a.translationRunning
+	return a.mediaPath != "" && a.playerLoadCancel == nil && a.playerError == "" && (!a.composeRunning || a.composeInBackground) && !a.recognitionRunning
 }
 
 func (a *NativeApp) togglePlayback() {

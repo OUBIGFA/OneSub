@@ -41,7 +41,7 @@ func (a *NativeApp) proofreadingButton(c *ui.Context, compact, iconOnly bool) {
 	} else {
 		button = quietIconButton(c, label, "scroll-text")
 	}
-	button.Shrink(0).Tooltip(label).Disabled(a.busy || a.translationLive != nil).OnClick(a.toggleProofreading)
+	button.Shrink(0).Tooltip(label).Disabled(a.workbenchBusy() || a.translationLive != nil).OnClick(a.toggleProofreading)
 	if a.proofreading {
 		button.Background(studioColors(c).selected).TextColor(navigationInk(c.Theme()))
 	}

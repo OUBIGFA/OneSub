@@ -159,7 +159,8 @@ func TestQueueRemovesWaitingFilesDuringARun(t *testing.T) {
 	a := nativeForTest(t)
 	q := a.translationQueue()
 	a.translationItems = []batchItem{{Source: "done.srt", Status: batchDone}, {Source: "running.srt", Status: batchRunning}, {Source: "next.srt", Status: batchWaiting}}
-	a.busy = true
+	// The translation queue runs in the translation slot, beside other work.
+	a.translationRunning = true
 	a.removeQueueFile(q, "running.srt")
 	a.removeQueueFile(q, "done.srt")
 	if len(a.translationItems) != 3 {
@@ -202,5 +203,75 @@ func TestQueueClearsFinishedFilesAndOffersToContinue(t *testing.T) {
 				t.Fatal("finished files did not leave", a.translationItems)
 			}
 		})
+	}
+}
+
+// A queue file whose timeline another model rebuilt, and whose translation
+// then failed, continues from the frozen subtitles: the rebuild model is not
+// asked again, even after the user picks another translation model, and the
+// checkpoint goes once the file is published.
+func TestTranslationQueueContinuesWithoutRebuildingAgain(t *testing.T) {
+	stream := func(w http.ResponseWriter, content string) {
+		chunk, _ := json.Marshal(content)
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%s},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", chunk)
+	}
+	var rebuilds, translations atomic.Int32
+	rebuild := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rebuilds.Add(1)
+		stream(w, "Hello there")
+	}))
+	defer rebuild.Close()
+	var failing atomic.Bool
+	failing.Store(true)
+	translate := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		translations.Add(1)
+		if failing.Load() {
+			http.Error(w, `{"error":{"message":"translation model is down"}}`, http.StatusBadRequest)
+			return
+		}
+		var body struct {
+			Messages []struct{ Role, Content string }
+		}
+		json.NewDecoder(r.Body).Decode(&body)
+		var payload struct{ Units []struct{ ID, Text string } }
+		if len(body.Messages) < 2 || json.Unmarshal([]byte(body.Messages[1].Content), &payload) != nil || len(payload.Units) != 1 {
+			http.Error(w, `{"error":{"message":"bad units"}}`, http.StatusBadRequest)
+			return
+		}
+		answer, _ := json.Marshal(map[string]string{payload.Units[0].ID: "你好"})
+		stream(w, string(answer))
+	}))
+	defer translate.Close()
+	a := nativeForTest(t)
+	a.worker = subtitle.Client{Executable: os.Getenv("ONESUB_SUBTITLE_WORKER"), Scratch: t.TempDir()}
+	lesson := filepath.Join(t.TempDir(), "lesson.srt")
+	if err := os.WriteFile(lesson, []byte("1\n00:00:00,100 --> 00:00:02,900\nHello there\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	prefs := settings.Default()
+	prefs.Providers = []settings.Provider{{ID: "timing", URL: rebuild.URL + "/v1", API: "chat-completions"}, {ID: "words", URL: translate.URL + "/v1", API: "chat-completions"}}
+	prefs.ActiveProvider, prefs.ProviderURL, prefs.ProviderAPI, prefs.ProviderModel = "words", translate.URL+"/v1", "chat-completions", "first-model"
+	prefs.OptimizeTimeline, prefs.SplitRebuild, prefs.RebuildProvider, prefs.RebuildModel = true, true, "timing", "timing-model"
+	tools := a.toolset()
+	job := fileTranslation{Source: lesson, CacheScope: "item-rebuilt"}
+	if _, err := tools.translateFile(context.Background(), prefs, job); err == nil || !strings.Contains(err.Error(), "translation model is down") {
+		t.Fatal("the failing translation model did not fail the file", err)
+	}
+	asked := rebuilds.Load()
+	if asked == 0 || translations.Load() == 0 {
+		t.Fatal("the first run did not rebuild and then translate", asked, translations.Load())
+	}
+	failing.Store(false)
+	prefs.ProviderModel = "second-model"
+	done, err := tools.translateFile(context.Background(), prefs, job)
+	if err != nil || rebuilds.Load() != asked {
+		t.Fatal("continuing rebuilt the timeline again", err, rebuilds.Load(), asked)
+	}
+	if data, readErr := os.ReadFile(done.Path); readErr != nil || !strings.Contains(string(data), "你好") {
+		t.Fatal("the continued file was not published", readErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(a.dataRoot, "cache", "translation-resume", "item-rebuilt.json")); !os.IsNotExist(statErr) {
+		t.Fatal("the checkpoint outlived the published file", statErr)
 	}
 }

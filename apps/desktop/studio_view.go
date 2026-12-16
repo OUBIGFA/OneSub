@@ -79,7 +79,7 @@ func (a *NativeApp) productionAction(c *ui.Context) {
 	ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if a.studioPage >= 3 {
 			var check ui.Element
-			if w, _ := c.Size(); w < em(c, 1500) {
+			if w, _ := a.workspaceSize(c); w < em(c, 1500) {
 				check = toolIcon(c, locales.StudioCheck(), "list-checks").Size(em(c, 26), em(c, 26))
 			} else {
 				check = iconButton(c, locales.StudioCheck(), "list-checks").MinHeight(em(c, 26)).Height(em(c, 26)).Padding(0, em(c, 10))
@@ -109,7 +109,7 @@ func (a *NativeApp) productionAction(c *ui.Context) {
 func (a *NativeApp) productionView(c *ui.Context, look studio) {
 	a.syncProgramPlayhead()
 	p := &a.production
-	w, h := c.Size()
+	w, h := a.workspaceSize(c)
 	outer := float32(0)
 	gap := float32(panelGap)
 	page := a.studioPage
@@ -1285,7 +1285,7 @@ func (a *NativeApp) graphView(c *ui.Context, w, h float32) {
 	look := studioColors(c)
 	t := c.Theme()
 	ui.Row(c).AlignItems(ui.Center).Height(em(c, headerSize)).PaddingX(em(c, 14)).Gap(em(c, 8)).Children(func() {
-		if width, _ := c.Size(); width < em(c, 1200) {
+		if width, _ := a.workspaceSize(c); width < em(c, 1200) {
 			var kinds []option
 			for _, k := range nodeKinds {
 				kinds = append(kinds, option{k, kindLabel(k)})

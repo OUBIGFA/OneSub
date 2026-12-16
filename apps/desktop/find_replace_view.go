@@ -57,7 +57,7 @@ func listTargetText(cue subtitle.Cue, track string) (string, bool) {
 }
 
 func (a *NativeApp) listPunctuationTools(c *ui.Context, layout subtitleToolbarLayout) {
-	disabled := a.busy || a.showsTranslationProgress() || len(a.activeDocument().Cues) == 0 || a.subtitleSelectionMode()
+	disabled := a.workbenchBusy() || a.showsTranslationProgress() || len(a.activeDocument().Cues) == 0 || a.subtitleSelectionMode()
 	hint := locales.TextProcessScope(a.textTargetLabel(a.editRebuiltSource))
 	subtitleTool(c, locales.TextReplacePeriods(), "quote", layout).Disabled(disabled).Tooltip(locales.TextReplacePeriods() + "\n" + locales.TextPeriodProtectionHint() + "\n" + hint).OnClick(func() { a.cleanListPunctuation(false) })
 	subtitleTool(c, locales.TextStripTrailing(), "eraser", layout).Disabled(disabled).Tooltip(locales.TextStripTrailing() + "\n" + hint).OnClick(func() { a.cleanListPunctuation(true) })
@@ -67,7 +67,7 @@ func (a *NativeApp) openFindReplace() {
 	if a.subtitleSelectionMode() {
 		return
 	}
-	if a.busy || len(a.activeDocument().Cues) == 0 || a.showsTranslationProgress() || !a.commitEdit(true) {
+	if a.workbenchBusy() || len(a.activeDocument().Cues) == 0 || a.showsTranslationProgress() || !a.commitEdit(true) {
 		return
 	}
 	f := &a.findReplace
@@ -154,17 +154,17 @@ func (a *NativeApp) findReplaceView(c *ui.Context) {
 			if f.source {
 				track = locales.TabSource()
 			}
-			return lobeSelect(c, &track, []string{locales.TabSource(), locales.TabTranslation()}).Label(locales.FindScope()).Disabled(a.busy).OnChange(func() { f.source = track == locales.TabSource(); f.current = nil })
+			return lobeSelect(c, &track, []string{locales.TabSource(), locales.TabTranslation()}).Label(locales.FindScope()).Disabled(a.workbenchBusy()).OnChange(func() { f.source = track == locales.TabSource(); f.current = nil })
 		})
 		designField(c, locales.FindText(), func() ui.Element {
-			input := lobeTextInput(c, &f.find).Label(locales.FindText()).AutoFocus().Disabled(a.busy).OnChange(func() { f.current = nil })
+			input := lobeTextInput(c, &f.find).Label(locales.FindText()).AutoFocus().Disabled(a.workbenchBusy()).OnChange(func() { f.current = nil })
 			submitted = input.Submitted()
 			return input
 		})
 		designField(c, locales.ReplaceWith(), func() ui.Element {
-			return lobeTextInput(c, &f.replacement).Label(locales.ReplaceWith()).Disabled(a.busy)
+			return lobeTextInput(c, &f.replacement).Label(locales.ReplaceWith()).Disabled(a.workbenchBusy())
 		})
-		inlineSwitch(c, &f.matchCase, locales.FindMatchCase()).Disabled(a.busy).OnChange(func() { f.current = nil })
+		inlineSwitch(c, &f.matchCase, locales.FindMatchCase()).Disabled(a.workbenchBusy()).OnChange(func() { f.current = nil })
 		matches := a.findMatches()
 		text := locales.FindCount(len(matches))
 		if f.current != nil {
@@ -176,12 +176,12 @@ func (a *NativeApp) findReplaceView(c *ui.Context) {
 		})
 	}, func() {
 		ui.Spacer(c)
-		disabled := a.busy || len(a.findMatches()) == 0
+		disabled := a.workbenchBusy() || len(a.findMatches()) == 0
 		lobeButton(c, locales.FindNext()).Disabled(disabled).OnClick(a.findNextText)
 		lobeButton(c, locales.ReplaceOne()).Disabled(disabled).OnClick(func() { a.replaceListText(false) })
 		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.ReplaceAll()), disabled).OnClick(func() { a.replaceListText(true) })
 	})
-	if submitted && f.open && !a.busy && len(a.findMatches()) > 0 {
+	if submitted && f.open && !a.workbenchBusy() && len(a.findMatches()) > 0 {
 		a.findNextText()
 	}
 }
@@ -286,7 +286,7 @@ func (a *NativeApp) replacementEdits(all bool) ([]project.Edit, int, *listTextMa
 }
 
 func (a *NativeApp) replaceListText(all bool) {
-	if a.busy || a.snapshot == nil || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || !a.commitEdit(true) {
 		return
 	}
 	edits, count, next := a.replacementEdits(all)
@@ -334,7 +334,7 @@ func (a *NativeApp) cleanListPunctuation(strip bool) {
 	if a.subtitleSelectionMode() {
 		return
 	}
-	if a.busy || a.snapshot == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
 		return
 	}
 	edits := a.punctuationEdits(strip)

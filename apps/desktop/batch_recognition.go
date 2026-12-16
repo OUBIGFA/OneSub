@@ -23,6 +23,7 @@ func (a *NativeApp) recognitionQueue() fileQueue {
 		accepts: func(path string) bool { kind := importing.Kind(path); return kind == "video" || kind == "audio" },
 		running: locales.BatchRunning(), emptyIcon: "file-video", empty: locales.BatchEmpty(), dropArea: locales.BatchDropArea(),
 		label: locales.A11yBatchList(), addLabel: locales.BatchAddFiles(), add: a.addBatchFiles, start: a.startBatchRecognition,
+		busy: func() bool { return a.busy },
 	}
 }
 

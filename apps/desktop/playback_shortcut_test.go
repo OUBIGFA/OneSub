@@ -39,7 +39,7 @@ func TestSpaceRoutesToPlaybackWithoutTakingTextOrDialogKeys(t *testing.T) {
 		t.Fatal("playback changed behind a dialog")
 	}
 	open = false
-	for _, state := range []string{"no-media", "recognizing", "composing", "translating"} {
+	for _, state := range []string{"no-media", "recognizing", "composing"} {
 		a.mediaPath = "local-test-video"
 		a.recognitionRunning, a.composeRunning, a.translationRunning = false, false, false
 		switch state {
@@ -49,13 +49,18 @@ func TestSpaceRoutesToPlaybackWithoutTakingTextOrDialogKeys(t *testing.T) {
 			a.recognitionRunning = true
 		case "composing":
 			a.composeRunning = true
-		case "translating":
-			a.translationRunning = true
 		}
 		tt.Frame()
 		tt.Key(0, ui.KeySpace)
 		if presses != 1 {
 			t.Fatal("Space bypassed unavailable playback", state)
 		}
+	}
+	// A translation runs beside the workbench and leaves the media playable.
+	a.mediaPath, a.composeRunning, a.translationRunning = "local-test-video", false, true
+	tt.Frame()
+	tt.Key(0, ui.KeySpace)
+	if presses != 2 {
+		t.Fatal("a translation blocked playback", presses)
 	}
 }

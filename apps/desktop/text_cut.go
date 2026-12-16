@@ -113,7 +113,7 @@ func (a *NativeApp) cutFillerWords() {
 // all lines, of the visible text layer, as one undo step. Audio and video
 // stay as they are.
 func (a *NativeApp) hideFillers() {
-	if a.busy || a.snapshot == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || a.showsTranslationProgress() || !a.commitEdit(true) {
 		return
 	}
 	edits := a.fillerEdits()
@@ -186,7 +186,7 @@ func (a *NativeApp) textCutView(c *ui.Context, look studio) {
 			lobeButton(c, locales.StudioCutChecked()).Disabled(a.busy || checked == 0).OnClick(a.cutTextLines)
 			words := a.fillerWordRanges()
 			lobeButton(c, locales.StudioCutFillerWordsCount(len(words))).Tooltip(actionTooltip(locales.StudioCutFillerWordsHint(), locales.StudioNoFillerWords(), len(words) == 0)).Disabled(a.busy || len(words) == 0).OnClick(a.cutFillerWords)
-			lobeButton(c, locales.SubtitleHideFillers()).Tooltip(locales.SubtitleHideFillersHint()).Disabled(a.busy || len(lines) == 0).OnClick(a.hideFillers)
+			lobeButton(c, locales.SubtitleHideFillers()).Tooltip(locales.SubtitleHideFillersHint()).Disabled(a.workbenchBusy() || len(lines) == 0).OnClick(a.hideFillers)
 			ui.Spacer(c)
 			if checked > 0 {
 				toolIcon(c, locales.StudioClearChecks(), "eraser").Disabled(a.busy).OnClick(func() { p.textCut.checked = nil })

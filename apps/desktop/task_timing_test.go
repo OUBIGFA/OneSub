@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -225,5 +226,29 @@ func TestFooterKeepsMessagesAndTimesOnOneLineWhenTheyFit(t *testing.T) {
 				t.Fatal("a long status did not move its module times to a second line inside the footer", message, recognition, bar)
 			}
 		})
+	}
+}
+
+// A translation holds only its own slot: the other workspaces and work
+// that does not change the workbench subtitles stay available, while
+// opening files, editing and undo wait for it.
+func TestTranslationRunsBesideOtherWork(t *testing.T) {
+	a := storeApp(t, subtitle.Cue{ID: "a", Text: "One", OriginalText: "One", StartMs: 0, EndMs: 1000})
+	a.translationRunning = true
+	_, a.translationCancel = context.WithCancel(context.Background())
+	if a.busy || !a.workbenchBusy() {
+		t.Fatal("a translation took the general task slot")
+	}
+	state := map[string]bool{}
+	for _, cmd := range a.paletteCommands() {
+		state[cmd.ID] = cmd.Disabled
+	}
+	if !state["add-files"] || state["cover"] {
+		t.Fatal("a translation froze unrelated work or allowed opening files", state["add-files"], state["cover"])
+	}
+	a.cancelTranslation()
+	a.finishTranslation(locales.ActionTranslate(), nil, context.Canceled)
+	if a.translationRunning || a.translationCancel != nil || a.workbenchBusy() {
+		t.Fatal("finishing the translation did not free its slot")
 	}
 }

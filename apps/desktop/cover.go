@@ -70,7 +70,6 @@ type coverState struct {
 	generation      int
 	rendering       bool
 	prompt          string
-	imageKey        string
 	generating      bool
 	err             string
 }
@@ -395,14 +394,15 @@ func (a *NativeApp) pickCoverBackground() {
 // from the description and uses it as the background.
 func (a *NativeApp) generateCoverBackground() {
 	s := &a.production.cover
+	a.commitProviderModelInput()
 	prefs := a.settings
-	if strings.TrimSpace(prefs.ImageEndpoint) == "" || strings.TrimSpace(prefs.ImageModel) == "" || strings.TrimSpace(s.prompt) == "" {
+	phase, protocol, scope, err := prefs.ImagePhase()
+	if err != nil || strings.TrimSpace(s.prompt) == "" {
 		s.err = locales.StudioCoverImageNeeded()
 		return
 	}
 	plat := coverPlatforms[s.platform]
-	req := imagegen.Request{Endpoint: prefs.ImageEndpoint, Model: prefs.ImageModel, Prompt: s.prompt, Size: imageSizeFor(plat.w, plat.h)}
-	scope := imageCredentialScope(prefs.ImageEndpoint)
+	req := imagegen.Request{Protocol: protocol, Endpoint: phase.Endpoint, Model: phase.Model, Prompt: s.prompt, Width: plat.w, Height: plat.h}
 	dir := filepath.Join(a.dataRoot, "cache", "worker", "covers")
 	s.generating, s.err = true, ""
 	a.run(locales.StudioCoverGenerate(), func(ctx context.Context) (func(), error) {
@@ -440,19 +440,6 @@ func (a *NativeApp) generateCoverBackground() {
 }
 
 // imageSizeFor asks for the common size closest to the cover's shape.
-func imageSizeFor(w, h int) string {
-	switch {
-	case w > h*5/4:
-		return "1536x1024"
-	case h > w*5/4:
-		return "1024x1536"
-	}
-	return "1024x1024"
-}
-
-func imageCredentialScope(endpoint string) string {
-	return "image:" + strings.TrimRight(strings.TrimSpace(endpoint), "/")
-}
 
 func (a *NativeApp) coverView(c *ui.Context) {
 	s := &a.production.cover
@@ -522,19 +509,16 @@ func (a *NativeApp) coverView(c *ui.Context) {
 						})
 					})
 					dialogSection(c, locales.StudioCoverAI(), func() { infoHint(c, locales.StudioCoverAIHint()) }, func() {
-						designField(c, locales.StudioCoverImageEndpoint(), func() ui.Element {
-							return lobeTextInput(c, &a.settings.ImageEndpoint).Placeholder("https://api.openai.com/v1").Label(locales.StudioCoverImageEndpoint()).OnChange(a.saveSettings)
-						})
-						designField(c, locales.StudioCoverImageModel(), func() ui.Element {
-							return lobeTextInput(c, &a.settings.ImageModel).Placeholder("gpt-image-1").Label(locales.StudioCoverImageModel()).OnChange(a.saveSettings)
-						})
-						designField(c, "API Key", func() ui.Element {
-							return lobeTextInput(c, &s.imageKey).Password().Placeholder(locales.TranslationKeyPlaceholder()).Label("API Key").OnChange(func() {
-								if strings.TrimSpace(s.imageKey) != "" && strings.TrimSpace(a.settings.ImageEndpoint) != "" {
-									if err := security.SaveKey(imageCredentialScope(a.settings.ImageEndpoint), strings.TrimSpace(s.imageKey)); err != nil {
-										s.err = err.Error()
-									}
-								}
+						parameterGrid(c, 160, 2, func() {
+							designField(c, locales.StudioCoverImageProvider(), func() ui.Element {
+								return idSelect(c, &a.settings.ImageProvider, a.providerOptions(), locales.WorkflowNoService()).Label(locales.StudioCoverImageProvider()).OnChange(func() {
+									a.settings.ImageModel = ""
+									a.saveSettings()
+								})
+							})
+						}, func() {
+							designField(c, locales.StudioCoverImageModel(), func() ui.Element {
+								return idSelect(c, &a.settings.ImageModel, a.keptModelOptions(a.settings.ImageProvider, a.settings.ImageModel), locales.TranslationModelPlaceholder()).Label(locales.StudioCoverImageModel()).OnChange(a.saveSettings)
 							})
 						})
 						designField(c, locales.StudioCoverPrompt(), func() ui.Element {

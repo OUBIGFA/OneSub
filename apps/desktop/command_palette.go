@@ -31,7 +31,6 @@ type paletteCommand struct {
 
 func (a *NativeApp) anyModalOpen() bool {
 	return a.palette.open ||
-		a.oneBot.open ||
 		a.production.cover.open ||
 		a.prompter.open ||
 		a.settingsOpen ||
@@ -112,23 +111,23 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		{
 			ID: "add-files", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionAddFiles(),
 			Detail: disabledReason(false, ""), Keywords: "open import video audio subtitle file 打开 导入 视频 音频 字幕",
-			Icon: "folder-open", Hotkey: "mod+o", Disabled: a.busy, Run: a.pickFiles,
+			Icon: "folder-open", Hotkey: "mod+o", Disabled: a.workbenchBusy(), Run: a.pickFiles,
 		},
 		{
 			ID: "import-subtitle", Group: locales.CommandPaletteGroupFile(), Label: locales.ListImport(),
 			Detail: disabledReason(false, ""), Keywords: "import srt vtt ass subtitle 导入 字幕",
-			Icon: "folder-open", Disabled: a.busy, Run: a.pickSubtitle,
+			Icon: "folder-open", Disabled: a.workbenchBusy(), Run: a.pickSubtitle,
 		},
 		{
 			ID: "save", Group: locales.CommandPaletteGroupFile(), Label: locales.ListSave(),
 			Detail: disabledReason(!unsaved, ""), Keywords: "save write srt 保存",
-			Icon: "save", Hotkey: "mod+s", Disabled: a.busy || live || a.snapshot == nil || !unsaved,
+			Icon: "save", Hotkey: "mod+s", Disabled: a.workbenchBusy() || live || a.snapshot == nil || !unsaved,
 			Run: func() { a.saveTrack(a.subtitleTab, false) },
 		},
 		{
 			ID: "save-as", Group: locales.CommandPaletteGroupFile(), Label: locales.ListSaveAs(),
 			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "save as copy 另存为",
-			Icon: "file-down", Hotkey: "mod+shift+s", Disabled: a.busy || live || !hasActiveCues || !(a.trackHasContent(a.subtitleTab) || a.proofreading && a.trackHasContent(2)),
+			Icon: "file-down", Hotkey: "mod+shift+s", Disabled: a.workbenchBusy() || live || !hasActiveCues || !(a.trackHasContent(a.subtitleTab) || a.proofreading && a.trackHasContent(2)),
 			Run: func() { a.saveTrack(a.subtitleTab, true) },
 		},
 		{
@@ -149,19 +148,19 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		{
 			ID: "clear-workbench", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionClearWorkbench(),
 			Detail: disabledReason(!hasSnapshot, locales.HintNoWorkbench()), Keywords: "clear close reset 清空 关闭",
-			Icon: "eraser", Disabled: a.busy || !hasSnapshot, Run: a.requestClear,
+			Icon: "eraser", Disabled: a.workbenchBusy() || !hasSnapshot, Run: a.requestClear,
 		},
 
 		// Workflow
 		{
 			ID: "one-click", Group: locales.CommandPaletteGroupWorkflow(), Label: a.processingLabel(),
 			Detail: disabledReason(!hasMedia, locales.HintNeedsMedia()), Keywords: "recognize translate one click 一键 识别 翻译",
-			Icon: "languages", Disabled: a.busy || !hasMedia, Run: a.processMedia,
+			Icon: "languages", Disabled: a.workbenchBusy() || !hasMedia, Run: a.processMedia,
 		},
 		{
 			ID: "start-recognize", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.WorkflowStartRecognize(),
 			Detail: disabledReason(!hasMedia || manualUnavailable, locales.HintNeedsMedia()), Keywords: "asr transcribe speech recognition cohere qwen sherpa cuda 识别 语音 转写",
-			Icon: "audio-lines", Disabled: a.busy || !hasMedia || manualUnavailable,
+			Icon: "audio-lines", Disabled: a.workbenchBusy() || !hasMedia || manualUnavailable,
 			Run: func() { a.workflowTab, a.recognitionMode = 0, 0; a.recognize() },
 		},
 		{
@@ -179,7 +178,7 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		{
 			ID: "hide-fillers", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.SubtitleHideFillers(),
 			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "filler um uh remove 口头禅 语气词 嗯 呃 删除",
-			Icon: "eraser", Disabled: a.busy || live || !hasActiveCues, Run: a.hideFillers,
+			Icon: "eraser", Disabled: a.workbenchBusy() || live || !hasActiveCues, Run: a.hideFillers,
 		},
 		{
 			ID: "cover", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.StudioCover(),
@@ -194,12 +193,12 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		{
 			ID: "onebot", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.OneBotTitle(),
 			Detail: "", Keywords: "onebot ai assistant agent chat edit 助手 智能 对话 修改 编辑",
-			Icon: "text-format", Hotkey: "mod+j", Run: a.openOneBot,
+			Icon: "text-format", Hotkey: "mod+j", Run: a.toggleOneBot,
 		},
 		{
 			ID: "start-translate", Group: locales.CommandPaletteGroupWorkflow(), Label: a.translationActionLabel(),
 			Detail: disabledReason(!hasCues, locales.HintNeedsSubtitles()), Keywords: "translate retranslate ai llm 翻译 重译",
-			Icon: "languages", Disabled: a.busy || !hasCues,
+			Icon: "languages", Disabled: a.workbenchBusy() || !hasCues,
 			Run: func() { a.workflowTab = 1; a.translate() },
 		},
 		{
@@ -213,13 +212,13 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		{
 			ID: "undo", Group: locales.CommandPaletteGroupEdit(), Label: locales.EditorUndo(),
 			Detail: undoDetail, Keywords: "undo revert 撤销",
-			Icon: "undo-2", Hotkey: "mod+z", Disabled: a.busy || a.snapshot == nil || !(a.snapshot.CanUndo || a.editPending),
+			Icon: "undo-2", Hotkey: "mod+z", Disabled: a.workbenchBusy() || a.snapshot == nil || !(a.snapshot.CanUndo || a.editPending),
 			Run: func() { a.undo(false) },
 		},
 		{
 			ID: "redo", Group: locales.CommandPaletteGroupEdit(), Label: locales.EditorRedo(),
 			Detail: redoDetail, Keywords: "redo 重做",
-			Icon: "redo-2", Hotkey: "mod+y", Disabled: a.busy || a.snapshot == nil || !a.snapshot.CanRedo,
+			Icon: "redo-2", Hotkey: "mod+y", Disabled: a.workbenchBusy() || a.snapshot == nil || !a.snapshot.CanRedo,
 			Run: func() { a.undo(true) },
 		},
 		{
@@ -231,66 +230,66 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		{
 			ID: "find-replace", Group: locales.CommandPaletteGroupEdit(), Label: locales.FindReplace(),
 			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "find replace text 查找 替换",
-			Icon: "text-search", Hotkey: "mod+h", Disabled: a.busy || !hasActiveCues || live,
+			Icon: "text-search", Hotkey: "mod+h", Disabled: a.workbenchBusy() || !hasActiveCues || live,
 			Run: a.openFindReplace,
 		},
 		{
 			ID: "smart-split", Group: locales.CommandPaletteGroupEdit(), Label: locales.ReadingSplit(),
 			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "split long lines readability 智能 拆分 断句 长句",
-			Icon: "scissors", Disabled: a.busy || !hasActiveCues || live || a.subtitleSelectionMode(),
+			Icon: "scissors", Disabled: a.workbenchBusy() || !hasActiveCues || live || a.subtitleSelectionMode(),
 			Run: a.smartSplitSubtitles,
 		},
 		{
 			ID: "auto-space", Group: locales.CommandPaletteGroupEdit(), Label: locales.TextAutoSpace(),
 			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "space pangu cjk latin format 自动 空格 排版",
-			Icon: "text-format", Disabled: a.busy || live || !hasActiveCues,
+			Icon: "text-format", Disabled: a.workbenchBusy() || live || !hasActiveCues,
 			Run: a.autoSpaceSubtitles,
 		},
 		{
 			ID: "to-simplified", Group: locales.CommandPaletteGroupEdit(), Label: locales.ChineseToSimplified(),
 			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "chinese simplified convert 简繁 简体",
-			Icon: "languages", Disabled: a.busy || live || !hasActiveCues,
+			Icon: "languages", Disabled: a.workbenchBusy() || live || !hasActiveCues,
 			Run: func() { a.convertChinese("simplified") },
 		},
 		{
 			ID: "to-traditional", Group: locales.CommandPaletteGroupEdit(), Label: locales.ChineseToTraditional(),
 			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "chinese traditional convert 简繁 繁体",
-			Icon: "languages", Disabled: a.busy || live || !hasActiveCues,
+			Icon: "languages", Disabled: a.workbenchBusy() || live || !hasActiveCues,
 			Run: func() { a.convertChinese("traditional") },
 		},
 		{
 			ID: "to-full-width", Group: locales.CommandPaletteGroupEdit(), Label: locales.ToFullWidth(),
 			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "punctuation full width 全角 标点",
-			Icon: "type", Disabled: a.busy || live || !hasActiveCues,
+			Icon: "type", Disabled: a.workbenchBusy() || live || !hasActiveCues,
 			Run: func() { a.convertPunctuationWidth(subtitle.WidthFull) },
 		},
 		{
 			ID: "to-half-width", Group: locales.CommandPaletteGroupEdit(), Label: locales.ToHalfWidth(),
 			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "punctuation half width 半角 标点",
-			Icon: "type", Disabled: a.busy || live || !hasActiveCues,
+			Icon: "type", Disabled: a.workbenchBusy() || live || !hasActiveCues,
 			Run: func() { a.convertPunctuationWidth(subtitle.WidthHalf) },
 		},
 		{
 			ID: "strip-trailing", Group: locales.CommandPaletteGroupEdit(), Label: locales.TextStripTrailing(),
 			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "punctuation strip comma 标点 去除 句末",
-			Icon: "eraser", Disabled: a.busy || live || !hasActiveCues || a.subtitleSelectionMode(),
+			Icon: "eraser", Disabled: a.workbenchBusy() || live || !hasActiveCues || a.subtitleSelectionMode(),
 			Run: func() { a.cleanListPunctuation(true) },
 		},
 		{
 			ID: "replace-periods", Group: locales.CommandPaletteGroupEdit(), Label: locales.TextReplacePeriods(),
 			Detail: disabledReason(!hasActiveCues, locales.HintNeedsSubtitles()), Keywords: "punctuation period space 句号 空格",
-			Icon: "text-format", Disabled: a.busy || live || !hasActiveCues || a.subtitleSelectionMode(),
+			Icon: "text-format", Disabled: a.workbenchBusy() || live || !hasActiveCues || a.subtitleSelectionMode(),
 			Run: func() { a.cleanListPunctuation(false) },
 		},
 		{
 			ID: "speakers", Group: locales.CommandPaletteGroupEdit(), Label: locales.SpeakerTitle(),
 			Detail: disabledReason(!hasSnapshot, locales.HintNeedsSubtitles()), Keywords: "speaker diarization name 说话人 标注",
-			Icon: "audio-lines", Disabled: a.busy || !hasSnapshot, Run: a.openSpeakers,
+			Icon: "audio-lines", Disabled: a.workbenchBusy() || !hasSnapshot, Run: a.openSpeakers,
 		},
 		{
 			ID: "proofreading", Group: locales.CommandPaletteGroupEdit(), Label: locales.ProofreadingEnter(),
 			Detail: "", Keywords: "proofreading bilingual edit 校对 模式",
-			Icon: "scroll-text", Disabled: a.busy || a.translationLive != nil, Run: a.toggleProofreading,
+			Icon: "scroll-text", Disabled: a.workbenchBusy() || a.translationLive != nil, Run: a.toggleProofreading,
 		},
 		{
 			ID: "problem-filter", Group: locales.CommandPaletteGroupEdit(), Label: locales.SubtitleIssuesToggle(),

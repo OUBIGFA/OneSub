@@ -67,7 +67,7 @@ func (a *NativeApp) locateMissingTranslation() {
 // An interrupted run reuses its exact progress. An accepted partial track
 // starts a scoped continuation without rebuilding or replacing completed cues.
 func (a *NativeApp) continueMissingTranslation() {
-	if a.busy || a.snapshot == nil || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.snapshot == nil || !a.commitEdit(true) {
 		return
 	}
 	if a.translationLive != nil && a.translationLive.stopped != "" {
@@ -98,14 +98,14 @@ func (a *NativeApp) outputMissingActions(c *ui.Context, skip *bool, close func()
 	stableVariants(c, visible, func() {
 		ui.Row(c).Wrap().Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			lobeButton(c, locales.TranslationLocateMissing()).OnClick(func() { close(); a.locateMissingTranslation() })
-			lobeButton(c, locales.TranslationResume()).Disabled(a.busy).OnClick(func() { close(); a.continueMissingTranslation() })
+			lobeButton(c, locales.TranslationResume()).Disabled(a.workbenchBusy()).OnClick(func() { close(); a.continueMissingTranslation() })
 			inlineSwitch(c, skip, locales.TranslationSkipMissing()).Tooltip(locales.TranslationSkipNote())
 		})
 	}, func() {})
 }
 
 func (a *NativeApp) skipTranslation() {
-	if a.busy || a.translationLive == nil || a.translationLive.stopped == "" || a.translationTask == nil || !a.commitEdit(true) {
+	if a.workbenchBusy() || a.translationLive == nil || a.translationLive.stopped == "" || a.translationTask == nil || !a.commitEdit(true) {
 		return
 	}
 	task := *a.translationTask
@@ -114,7 +114,7 @@ func (a *NativeApp) skipTranslation() {
 		return
 	}
 	a.translationRunning = true
-	a.runTimed(timingTranslation, true, locales.ActionTranslate(), a.skipTranslationWork(&task))
+	a.runTranslation(true, locales.ActionTranslate(), a.skipTranslationWork(&task))
 }
 
 // The journal contains the engine's assembled result, not merely streamed

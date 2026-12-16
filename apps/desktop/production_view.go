@@ -230,7 +230,7 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 				p.sequence = n.ID
 				p.restoreTimeline(n)
 				p.undo, p.redo = nil, nil
-				w, _ := c.Size()
+				w, _ := a.workspaceSize(c)
 				p.edit.Fit(w-em(c, 160), p.end())
 			}
 			a.studioPage = 1

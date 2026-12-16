@@ -30,9 +30,9 @@ func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) 
 			ui.Toolbar(c, func() {
 				a.proofreadingButton(c, compact, proofIconOnly)
 				if compact {
-					toolIcon(c, locales.ListImport(), "folder-open").Disabled(a.busy).OnClick(a.pickSubtitle)
+					toolIcon(c, locales.ListImport(), "folder-open").Disabled(a.workbenchBusy()).OnClick(a.pickSubtitle)
 				} else {
-					iconButton(c, locales.ListImport(), "folder-open").Disabled(a.busy).OnClick(a.pickSubtitle)
+					iconButton(c, locales.ListImport(), "folder-open").Disabled(a.workbenchBusy()).OnClick(a.pickSubtitle)
 				}
 			}).Padding(0).Gap(row1Gap).Shrink(0)
 			a.subtitleSearch(c, compact)
@@ -42,7 +42,7 @@ func (a *NativeApp) subtitleToolbar(c *ui.Context, width float32, hasCues bool) 
 			selectionMode := a.subtitleSelectionMode()
 			// Group 1: Text search and formatting tools.
 			ui.Toolbar(c, func() {
-				subtitleTool(c, locales.FindReplace(), "text-search", layout).Disabled(!hasCues || a.busy || a.showsTranslationProgress() || selectionMode).Tooltip(tooltipWithShortcut(locales.FindReplace(), "Ctrl+H")).OnClick(a.openFindReplace)
+				subtitleTool(c, locales.FindReplace(), "text-search", layout).Disabled(!hasCues || a.workbenchBusy() || a.showsTranslationProgress() || selectionMode).Tooltip(tooltipWithShortcut(locales.FindReplace(), "Ctrl+H")).OnClick(a.openFindReplace)
 				if !compact {
 					a.listPunctuationTools(c, layout)
 				}
@@ -255,7 +255,7 @@ func (a *NativeApp) subtitleSaveActions(c *ui.Context, compact, hasCues bool) {
 		savedWidth, _ := c.MeasureText(0, ui.Span{Text: locales.ListSave()})
 		dirtyWidth, _ := c.MeasureText(0, ui.Span{Text: locales.ListUnsaved()})
 		saveWidth := max(savedWidth, dirtyWidth) + em(c, iconSize) + c.Theme().Space(8.5) + 2
-		save := iconButton(c, label, "save").Width(saveWidth).Shrink(0).Label(locales.ListSave()).Description(locales.ListSave()).Tooltip(locales.ListSave() + " · Ctrl+S").Disabled(a.busy || a.showsTranslationProgress() || a.snapshot == nil || !unsaved).OnClick(func() { a.saveTrack(a.subtitleTab, false) })
+		save := iconButton(c, label, "save").Width(saveWidth).Shrink(0).Label(locales.ListSave()).Description(locales.ListSave()).Tooltip(locales.ListSave() + " · Ctrl+S").Disabled(a.workbenchBusy() || a.showsTranslationProgress() || a.snapshot == nil || !unsaved).OnClick(func() { a.saveTrack(a.subtitleTab, false) })
 		if unsaved {
 			save.TextColor(c.Theme().Danger)
 		}
@@ -265,6 +265,6 @@ func (a *NativeApp) subtitleSaveActions(c *ui.Context, compact, hasCues bool) {
 		} else {
 			saveAs = iconButton(c, locales.ListSaveAs(), "file-down")
 		}
-		saveAs.Tooltip(tooltipWithShortcut(locales.ListSaveAs(), "Ctrl+Shift+S")).Disabled(a.busy || a.showsTranslationProgress() || !hasCues || !(a.trackHasContent(a.subtitleTab) || a.proofreading && a.trackHasContent(2))).OnClick(func() { a.saveTrack(a.subtitleTab, true) })
+		saveAs.Tooltip(tooltipWithShortcut(locales.ListSaveAs(), "Ctrl+Shift+S")).Disabled(a.workbenchBusy() || a.showsTranslationProgress() || !hasCues || !(a.trackHasContent(a.subtitleTab) || a.proofreading && a.trackHasContent(2))).OnClick(func() { a.saveTrack(a.subtitleTab, true) })
 	})
 }

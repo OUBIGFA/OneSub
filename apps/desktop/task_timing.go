@@ -120,7 +120,7 @@ func (a *NativeApp) moduleTimesView(c *ui.Context, first, last taskModule) {
 				continue
 			}
 			muted(c, moduleLabel(module)+" "+elapsedLabel(clock.duration(c.Now()))).FontFeatures("tnum").FontSize(em(c, captionSize)).SingleLine().Shrink(0)
-			if clock == a.activeTaskTiming {
+			if clock == a.activeTaskTiming || module == timingTranslation && a.translationRunning {
 				c.After(100 * time.Millisecond)
 			}
 		}
