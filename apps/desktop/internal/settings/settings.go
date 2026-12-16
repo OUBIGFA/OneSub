@@ -188,6 +188,11 @@ type Settings struct {
 	// that draws cover backgrounds; its key is kept with the other keys.
 	ImageEndpoint string `json:"imageEndpoint,omitempty"`
 	ImageModel    string `json:"imageModel,omitempty"`
+	// The teleprompter's script, scrolling speed in DIP a second and text
+	// size in DIP.
+	PrompterScript string  `json:"prompterScript,omitempty"`
+	PrompterSpeed  float64 `json:"prompterSpeed,omitempty"`
+	PrompterSize   float64 `json:"prompterSize,omitempty"`
 }
 
 // QueueResult is the outcome of one file queue item. Status is "running",

@@ -877,8 +877,11 @@ func (a *NativeApp) projectInspector(c *ui.Context) {
 			p.invalidateSequence()
 		})
 	})
-	inspectorBlock(c, locales.StudioCover(), nil, func() {
-		iconButton(c, locales.StudioCoverMake(), "palette").FillWidth().Disabled(a.busy).OnClick(a.openCover)
+	inspectorBlock(c, locales.StudioCreateTools(), nil, func() {
+		ui.Row(c).Gap(em(c, 8)).Children(func() {
+			iconButton(c, locales.StudioCoverMake(), "palette").Grow(1).Disabled(a.busy).OnClick(a.openCover)
+			iconButton(c, locales.PrompterTitle(), "scroll-text").Grow(1).OnClick(a.openPrompter)
+		})
 	})
 	inspectorBlock(c, locales.StudioEditRange(), nil, func() {
 		hasRange := n.RangeOut > n.RangeIn

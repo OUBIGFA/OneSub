@@ -146,6 +146,7 @@ type NativeApp struct {
 	translationItems                     []batchItem
 	batchSkips, translationSkips         queueSkips
 	oneBot                               oneBotState
+	prompter                             prompterState
 	translationList                      ui.ListState
 	translationRunning                   bool
 	translationLive                      *translationLive // what the running translation has shown

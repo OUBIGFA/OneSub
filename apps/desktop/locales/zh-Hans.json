@@ -1834,5 +1834,22 @@
   "studioCoverExport": "导出 PNG",
   "studioCoverIntro": "设为片头",
   "studioCoverIntroHint": "按项目画幅把封面作为 1 秒静帧放在时间线最前，所有轨道顺延 1 秒",
-  "errImageEndpointHTTPS": "图片服务地址须使用 HTTPS，本机地址可用 HTTP"
+  "errImageEndpointHTTPS": "图片服务地址须使用 HTTPS，本机地址可用 HTTP",
+  "studioCreateTools": "创作工具",
+  "prompterTitle": "提词器",
+  "prompterRead": "读稿",
+  "prompterWrite": "写稿",
+  "prompterFromSubtitles": "使用字幕文字",
+  "prompterRestart": "回到开头",
+  "prompterLineUp": "上一行",
+  "prompterLineDown": "下一行",
+  "prompterSpeed": "速度",
+  "prompterSize": "字号",
+  "prompterVoice": "语音跟读",
+  "prompterVoiceHint": "只在麦克风听到说话时滚动，使用本机第一个麦克风，不保存录音",
+  "prompterLevel": "麦克风 {db} dB",
+  "@prompterLevel": {"placeholders": {"db": {"type": "int"}}},
+  "prompterScript": "稿件",
+  "prompterScriptHint": "写下或粘贴稿件，每段一行",
+  "prompterNoMicrophone": "未找到麦克风，连接后重试"
 }

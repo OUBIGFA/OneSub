@@ -33,6 +33,7 @@ func (a *NativeApp) anyModalOpen() bool {
 	return a.palette.open ||
 		a.oneBot.open ||
 		a.production.cover.open ||
+		a.prompter.open ||
 		a.settingsOpen ||
 		a.modelOpen ||
 		a.modelRecycle != "" ||
@@ -184,6 +185,11 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 			ID: "cover", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.StudioCover(),
 			Detail: "", Keywords: "cover thumbnail youtube bilibili xiaohongshu douyin 封面 缩略图 片头 安全区",
 			Icon: "palette", Disabled: a.busy, Run: func() { a.initProduction(); a.studioPage = 1; a.openCover() },
+		},
+		{
+			ID: "teleprompter", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.PrompterTitle(),
+			Detail: "", Keywords: "teleprompter script read prompter 提词器 读稿 写稿",
+			Icon: "scroll-text", Run: a.openPrompter,
 		},
 		{
 			ID: "onebot", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.OneBotTitle(),

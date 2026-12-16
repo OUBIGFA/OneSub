@@ -133,6 +133,7 @@ func (a *NativeApp) view(c *ui.Context) {
 	a.commandPaletteView(c)
 	a.oneBotView(c)
 	a.coverView(c)
+	a.prompterView(c)
 	a.toastHostView(c)
 	a.observeStyle(c.Now())
 	// The panes keep the sizes the user drags them to, saved once the drag

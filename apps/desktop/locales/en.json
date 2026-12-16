@@ -2049,5 +2049,22 @@
   "studioCoverExport": "Export PNG",
   "studioCoverIntro": "Use as intro",
   "studioCoverIntroHint": "Put the cover before the timeline as a one-second still at the project frame; Every track moves one second later",
-  "errImageEndpointHTTPS": "The image service URL must use HTTPS, or HTTP on this computer"
+  "errImageEndpointHTTPS": "The image service URL must use HTTPS, or HTTP on this computer",
+  "studioCreateTools": "Create",
+  "prompterTitle": "Teleprompter",
+  "prompterRead": "Read",
+  "prompterWrite": "Write",
+  "prompterFromSubtitles": "Use subtitle text",
+  "prompterRestart": "Back to start",
+  "prompterLineUp": "Previous line",
+  "prompterLineDown": "Next line",
+  "prompterSpeed": "Speed",
+  "prompterSize": "Text size",
+  "prompterVoice": "Follow my voice",
+  "prompterVoiceHint": "Scroll only while the microphone hears speech; OneSub reads the first microphone on this computer and keeps no recording",
+  "prompterLevel": "Mic {db} dB",
+  "@prompterLevel": {"placeholders": {"db": {"type": "int"}}},
+  "prompterScript": "Script",
+  "prompterScriptHint": "Write or paste the script, one paragraph for each line",
+  "prompterNoMicrophone": "No microphone found; Connect one and try again"
 }
