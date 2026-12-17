@@ -57,6 +57,10 @@ type fileQueue struct {
 	// secondaryStatus optionally reports a companion stage for a finished item
 	// (such as the linked translation queue status for a recognized media file).
 	secondaryStatus func(item batchItem) (label string, tone pillTone, detail string)
+	// continueSecondary continues a failed or stopped companion stage in its
+	// own task slot, which secondaryBusy reports in use.
+	continueSecondary func()
+	secondaryBusy     func() bool
 }
 
 // queueSkips are the waiting files removed while their queue runs. The run
@@ -129,6 +133,10 @@ func (a *NativeApp) fileQueueView(c *ui.Context, q fileQueue) {
 						ui.Text(c, filepath.Base(item.Source)).SingleLine().Tooltip(item.Source).Grow(1).MinWidth(0)
 						if item.Status == batchFailed || item.Status == batchCancelled {
 							toolIcon(c, locales.QueueContinueFile(filepath.Base(item.Source)), "rotate-cw").Tooltip(locales.QueueContinueHint()).Disabled(q.busy()).OnClick(q.start)
+						} else if q.continueSecondary != nil {
+							if _, tone, _ := q.secondaryStatus(item); tone == pillDanger || tone == pillWarning {
+								toolIcon(c, locales.QueueContinueTranslation(filepath.Base(item.Source)), "rotate-cw").Tooltip(locales.QueueContinueHint()).Disabled(q.secondaryBusy()).OnClick(q.continueSecondary)
+							}
 						}
 						// A file the run has not reached yet can leave the queue.
 						toolIcon(c, locales.BatchRemoveFile(filepath.Base(item.Source)), "eraser").Disabled(q.busy() && item.Status != batchWaiting).OnClick(func() { a.removeQueueFile(q, item.Source) })

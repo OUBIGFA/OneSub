@@ -128,15 +128,8 @@ func (a *NativeApp) startBatchTranslation() {
 	if a.translationRunning || a.pendingTranslationCount() == 0 {
 		return
 	}
-	a.commitProviderModelInput()
-	a.reloadTranslationProfiles()
-	if strings.TrimSpace(a.settings.ProviderURL) == "" || strings.TrimSpace(a.settings.ProviderModel) == "" {
-		a.settingsOpen, a.settingsTab = true, 2
-		return
-	}
-	prefs := a.recognitionPreferences()
-	if err := translationReady(prefs); err != nil {
-		a.showError(locales.TranslationQueueTitle(), err.Error())
+	prefs, ok := a.translationQueuePrefs(locales.TranslationQueueTitle())
+	if !ok {
 		return
 	}
 	q := a.translationQueue()
@@ -156,6 +149,84 @@ func (a *NativeApp) startBatchTranslation() {
 	a.translationFeed.clear()
 	a.translationFeed.push(pending...)
 	a.startTranslationFeed(prefs, continuing)
+}
+
+// translationQueuePrefs freezes the settings of a queued translation after
+// checking the service, model, key and rebuild phase once.
+func (a *NativeApp) translationQueuePrefs(scope string) (settings.Settings, bool) {
+	a.commitProviderModelInput()
+	a.reloadTranslationProfiles()
+	if strings.TrimSpace(a.settings.ProviderURL) == "" || strings.TrimSpace(a.settings.ProviderModel) == "" {
+		a.settingsOpen, a.settingsTab = true, 2
+		return settings.Settings{}, false
+	}
+	prefs := a.recognitionPreferences()
+	if err := translationReady(prefs); err != nil {
+		a.showError(scope, err.Error())
+		return settings.Settings{}, false
+	}
+	return prefs, true
+}
+
+// linkedTranslation is the translation queue index of a recognized file's
+// subtitle, or -1.
+func (a *NativeApp) linkedTranslation(item batchItem) int {
+	if item.Status != batchDone || item.Output == "" {
+		return -1
+	}
+	return slices.IndexFunc(a.translationItems, func(ti batchItem) bool {
+		return strings.EqualFold(ti.Source, item.Output)
+	})
+}
+
+// linkedTranslationsContinue reports a recognized file whose translation
+// failed or stopped.
+func (a *NativeApp) linkedTranslationsContinue() bool {
+	return slices.ContainsFunc(a.batchItems, func(item batchItem) bool {
+		i := a.linkedTranslation(item)
+		return i >= 0 && (a.translationItems[i].Status == batchFailed || a.translationItems[i].Status == batchCancelled)
+	})
+}
+
+// continueLinkedTranslations continues, from the recognition queue, the
+// translations that failed or stopped there.
+func (a *NativeApp) continueLinkedTranslations() {
+	if a.translationRunning || !a.linkedTranslationsContinue() {
+		return
+	}
+	if prefs, ok := a.translationQueuePrefs(locales.BatchRecognizeTranslate()); ok {
+		a.resumeLinkedTranslations(prefs)
+	}
+}
+
+// resumeLinkedTranslations sends the failed or stopped translations of
+// recognized files back to the translation slot. Each keeps its cache scope,
+// so it resumes from its checkpoint and finished batches are not paid for
+// again.
+func (a *NativeApp) resumeLinkedTranslations(prefs settings.Settings) {
+	var resumed []batchItem
+	for _, item := range a.batchItems {
+		i := a.linkedTranslation(item)
+		if i < 0 || (a.translationItems[i].Status != batchFailed && a.translationItems[i].Status != batchCancelled) {
+			continue
+		}
+		ti := &a.translationItems[i]
+		ti.Status, ti.Stage, ti.Error, ti.Output = batchWaiting, "", "", ""
+		if ti.Scope == "" {
+			ti.Scope = uuid.NewString()
+		}
+		a.translationSkips.set(ti.Source, false)
+		resumed = append(resumed, batchItem{Source: ti.Source, Scope: ti.Scope})
+	}
+	if len(resumed) == 0 {
+		return
+	}
+	a.saveQueue(a.translationQueue())
+	a.translationFeed.resetAutoStop()
+	a.translationFeed.push(resumed...)
+	if !a.translationRunning {
+		a.startTranslationFeed(prefs, true)
+	}
 }
 
 // enqueueRecognizedForTranslation hands a newly recognized subtitle file to
@@ -249,12 +320,7 @@ func (a *NativeApp) startTranslationFeed(prefs settings.Settings, continuing boo
 // linkedTranslationStatus reports the companion translation queue state for a
 // recognized media file whose output subtitle entered the translation queue.
 func (a *NativeApp) linkedTranslationStatus(item batchItem) (string, pillTone, string) {
-	if item.Status != batchDone || item.Output == "" {
-		return "", pillNeutral, ""
-	}
-	idx := slices.IndexFunc(a.translationItems, func(ti batchItem) bool {
-		return strings.EqualFold(ti.Source, item.Output)
-	})
+	idx := a.linkedTranslation(item)
 	if idx < 0 {
 		return "", pillNeutral, ""
 	}

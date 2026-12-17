@@ -67,7 +67,14 @@ const (
 	// first byte included. Models that think before answering stay silent
 	// for a while, so it is generous.
 	idleTimeout = 4 * time.Minute
-	maxAnswer   = 8 << 20
+	// maxAnswer bounds the answer text a reply collects. The wire carries
+	// far more: every streamed token sits in its own JSON event, Responses
+	// repeats the whole text in its closing events and reasoning streams
+	// before the answer, so the stream as a whole is not bounded.
+	maxAnswer = 8 << 20
+	// maxEvent bounds one SSE line or a whole non-streamed body; a closing
+	// event can hold the full answer with the request's instructions.
+	maxEvent = 4 * maxAnswer
 )
 
 // service talks to the one OpenAI-compatible endpoint the user chose, for
@@ -317,19 +324,16 @@ func (s *service) send(ctx context.Context, r request, mode int, usage bool, str
 
 // answer collects one streamed reply.
 type answer struct {
-	content, thinking strings.Builder
-	refused           strings.Builder
-	finish            string
-	input, output     int
+	content, refused strings.Builder
+	thinking         string // only its end is shown
+	finish           string
+	input, output    int
 }
 
 // read takes Server-Sent Events, or the one JSON body a service that
 // ignores "stream" sends.
 func (s *service) read(body io.Reader, alive func(), stream streamed) (reply, error) {
-	// Bound the wire response before buffering a line. A service can ignore
-	// streaming or send one unterminated event larger than the answer limit.
-	limited := &io.LimitedReader{R: body, N: maxAnswer + 1}
-	reader := bufio.NewReaderSize(limited, 64<<10)
+	reader := bufio.NewReaderSize(body, 64<<10)
 	var a answer
 	partial := func(err error) (reply, error) {
 		return reply{text: a.content.String(), input: a.input, output: a.output}, err
@@ -337,15 +341,15 @@ func (s *service) read(body io.Reader, alive func(), stream streamed) (reply, er
 	started := false
 	done := false
 	for !done {
-		line, err := reader.ReadString('\n')
+		line, err := readLine(reader)
 		alive()
-		if limited.N == 0 {
+		if err == errLineSize {
 			return reply{}, errors.New(locales.ErrTranslateSize())
 		}
 		text := strings.TrimSpace(line)
 		if !started && strings.HasPrefix(text, "{") {
-			rest, readErr := io.ReadAll(reader)
-			if limited.N == 0 {
+			rest, readErr := io.ReadAll(io.LimitReader(reader, int64(maxEvent-len(line)+1)))
+			if len(line)+len(rest) > maxEvent {
 				return reply{}, errors.New(locales.ErrTranslateSize())
 			}
 			if err != nil && err != io.EOF {
@@ -367,11 +371,11 @@ func (s *service) read(body io.Reader, alive func(), stream streamed) (reply, er
 				return partial(eventErr)
 			}
 			done = finished
-			if a.content.Len()+a.thinking.Len()+a.refused.Len() > maxAnswer {
+			if a.content.Len()+a.refused.Len() > maxAnswer {
 				return reply{}, errors.New(locales.ErrTranslateSize())
 			}
 			if stream != nil {
-				stream(a.content.String(), tail(a.thinking.String(), 160))
+				stream(a.content.String(), tail(a.thinking, 160))
 			}
 		}
 		if err == io.EOF {
@@ -388,7 +392,39 @@ func (s *service) read(body io.Reader, alive func(), stream streamed) (reply, er
 	return a.reply()
 }
 
+var errLineSize = errors.New("line exceeds maxEvent")
+
+// readLine reads up to and including the next newline, refusing a line
+// longer than maxEvent before buffering all of it.
+func readLine(r *bufio.Reader) (string, error) {
+	var line []byte
+	for {
+		chunk, err := r.ReadSlice('\n')
+		if len(line)+len(chunk) > maxEvent {
+			return "", errLineSize
+		}
+		line = append(line, chunk...)
+		if err != bufio.ErrBufferFull {
+			return string(line), err
+		}
+	}
+}
+
+// think keeps the end of the reasoning, enough for what tail shows.
+func (a *answer) think(delta string) {
+	a.thinking += delta
+	if len(a.thinking) > 16<<10 {
+		a.thinking = a.thinking[len(a.thinking)-4<<10:]
+		for len(a.thinking) > 0 && !utf8.RuneStart(a.thinking[0]) {
+			a.thinking = a.thinking[1:]
+		}
+	}
+}
+
 func (a *answer) reply() (reply, error) {
+	if a.content.Len()+a.refused.Len() > maxAnswer {
+		return reply{}, errors.New(locales.ErrTranslateSize())
+	}
 	if a.content.Len() == 0 && a.refused.Len() > 0 {
 		return reply{}, refusal{a.refused.String()}
 	}
@@ -425,7 +461,7 @@ func (s *service) event(data []byte, a *answer) (bool, error) {
 		case "response.output_text.delta":
 			a.content.WriteString(ev.Delta)
 		case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
-			a.thinking.WriteString(ev.Delta)
+			a.think(ev.Delta)
 		case "response.refusal.delta":
 			a.refused.WriteString(ev.Delta)
 		case "response.completed":
@@ -481,7 +517,7 @@ func (s *service) event(data []byte, a *answer) (bool, error) {
 		// OpenRouter reasoning.
 		for _, part := range []*string{choice.Delta.ReasoningContent, choice.Delta.Reasoning} {
 			if part != nil {
-				a.thinking.WriteString(*part)
+				a.think(*part)
 			}
 		}
 		if choice.Delta.Refusal != nil {

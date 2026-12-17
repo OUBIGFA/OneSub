@@ -1832,6 +1832,7 @@
   "studioSearchStickers": "搜索贴纸",
   "studioStickerInk": "图标颜色",
   "queueContinueFile": "继续处理 {name}",
+  "queueContinueTranslation": "继续翻译 {name}",
   "queueContinueHint": "继续处理队列，已完成的批次直接复用，不重复计费",
   "batchContinue": "继续识别队列",
   "translationQueueContinue": "继续翻译队列",

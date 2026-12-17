@@ -24,6 +24,7 @@ func (a *NativeApp) recognitionQueue() fileQueue {
 		running: locales.BatchRunning(), emptyIcon: "file-video", empty: locales.BatchEmpty(), dropArea: locales.BatchDropArea(),
 		label: locales.A11yBatchList(), addLabel: locales.BatchAddFiles(), add: a.addBatchFiles, start: a.startBatchRecognition,
 		busy: func() bool { return a.busy }, secondaryStatus: a.linkedTranslationStatus,
+		continueSecondary: a.continueLinkedTranslations, secondaryBusy: func() bool { return a.translationRunning },
 	}
 }
 
@@ -190,19 +191,17 @@ func (a *NativeApp) startBatchRecognition() {
 // startBatchRecognitionWithTranslation validates both recognition and
 // translation readiness upfront, then transcribes the queue and hands each
 // finished subtitle immediately into the translation queue's independent slot.
+// Translations of recognized files that failed or stopped continue too.
 func (a *NativeApp) startBatchRecognitionWithTranslation() {
-	if a.workbenchBusy() || a.pendingBatchCount() == 0 {
+	if a.workbenchBusy() || (a.pendingBatchCount() == 0 && !a.linkedTranslationsContinue()) {
 		return
 	}
-	a.commitProviderModelInput()
-	a.reloadTranslationProfiles()
-	if strings.TrimSpace(a.settings.ProviderURL) == "" || strings.TrimSpace(a.settings.ProviderModel) == "" {
-		a.settingsOpen, a.settingsTab = true, 2
+	prefs, ok := a.translationQueuePrefs(locales.BatchRecognizeTranslate())
+	if !ok {
 		return
 	}
-	prefs := a.recognitionPreferences()
-	if err := translationReady(prefs); err != nil {
-		a.showError(locales.BatchRecognizeTranslate(), err.Error())
+	if a.pendingBatchCount() == 0 {
+		a.resumeLinkedTranslations(prefs)
 		return
 	}
 	a.runBatchRecognition(true)
@@ -287,6 +286,9 @@ func (a *NativeApp) runBatchRecognition(translateAfter bool) {
 			}
 		}, ctx.Err()
 	})
+	if translateAfter && a.busy {
+		a.resumeLinkedTranslations(prefs)
+	}
 }
 
 func (a *NativeApp) updateBatchItem(source string, change func(*batchItem)) {

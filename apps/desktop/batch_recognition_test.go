@@ -644,7 +644,7 @@ func TestBatchRecognizeTranslateQueueViewShowsLinkedStatus(t *testing.T) {
 				}
 				for _, want := range []string{
 					locales.BatchStart(),
-					locales.BatchStartTranslate(),
+					locales.BatchContinueTranslate(),
 					locales.BatchTranslationDone(),
 					locales.TranslationQueueRunning(),
 					locales.BatchTranslationWaiting(),
@@ -654,6 +654,9 @@ func TestBatchRecognizeTranslateQueueViewShowsLinkedStatus(t *testing.T) {
 						t.Fatalf("lang=%s dark=%v missing %q in %v", lang, dark, want, tt.Texts())
 					}
 				}
+				if _, ok := tt.Find(locales.QueueContinueTranslation("d.mp4")); !ok {
+					t.Fatalf("lang=%s dark=%v failed translation has no continue action", lang, dark)
+				}
 				mode := "light"
 				if dark {
 					mode = "dark"
@@ -661,5 +664,99 @@ func TestBatchRecognizeTranslateQueueViewShowsLinkedStatus(t *testing.T) {
 				captureRedesign(t, tt, "batch-pipeline-queue-"+lang+"-"+mode)
 			}
 		})
+	}
+}
+
+// A translation that failed or stopped after one-click recognition and
+// translation continues from the recognition queue: its row and the
+// transcribe & translate button both resume it with the same cache scope.
+func TestBatchRecognizeTranslateContinuesFailedTranslationInPlace(t *testing.T) {
+	var mu sync.Mutex
+	var sent []string
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Messages []struct{ Role, Content string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Messages) < 2 {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		var payload struct{ Units []struct{ ID, Text string } }
+		if err := json.Unmarshal([]byte(body.Messages[1].Content), &payload); err != nil || len(payload.Units) != 1 {
+			http.Error(w, "bad units", http.StatusBadRequest)
+			return
+		}
+		mu.Lock()
+		sent = append(sent, payload.Units[0].Text)
+		mu.Unlock()
+		answer, _ := json.Marshal(map[string]string{payload.Units[0].ID: "译-" + payload.Units[0].Text})
+		chunk, _ := json.Marshal(string(answer))
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%s},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", chunk)
+	}))
+	defer provider.Close()
+
+	for _, viaRow := range []bool{true, false} {
+		a := nativeForTest(t)
+		a.worker = subtitle.Client{Executable: os.Getenv("ONESUB_SUBTITLE_WORKER"), Scratch: t.TempDir()}
+		a.settings.Providers = []settings.Provider{{ID: "test", Name: "Test", URL: provider.URL + "/v1", API: "chat-completions"}}
+		a.settings.ActiveProvider = "test"
+		a.settings.ProviderURL, a.settings.ProviderAPI, a.settings.ProviderModel = provider.URL+"/v1", "chat-completions", "continue-test"
+		a.settings.OptimizeTimeline = false
+		uiQueue := make(chan func(), 64)
+		a.uiDispatch = func(fn func()) { uiQueue <- fn }
+		dir := t.TempDir()
+		var outputs []string
+		for _, name := range []string{"a", "b"} {
+			srt := filepath.Join(dir, name+".srt")
+			if err := os.WriteFile(srt, []byte("1\n00:00:00,100 --> 00:00:02,000\nClip-"+name+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			outputs = append(outputs, srt)
+			a.batchItems = append(a.batchItems, batchItem{Source: filepath.Join(dir, name+".mp4"), Status: batchDone, Output: srt})
+		}
+		a.translationItems = []batchItem{
+			{Source: outputs[0], Status: batchFailed, Error: "translation response exceeds 8 MiB", Scope: "scope-a"},
+			{Source: outputs[1], Status: batchCancelled, Scope: "scope-b"},
+		}
+		a.workflowTab, a.recognitionMode = 0, 1
+		tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.workflowPanel(c) }, 340, 760)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		for range 3 {
+			tt.Frame()
+		}
+		if !tt.HasText(locales.BatchContinueTranslate()) {
+			t.Fatalf("transcribe & translate does not offer to continue: %v", tt.Texts())
+		}
+		for _, name := range []string{"a.mp4", "b.mp4"} {
+			if _, ok := tt.Find(locales.QueueContinueTranslation(name)); !ok {
+				t.Fatalf("row %s has no continue action", name)
+			}
+		}
+		target := locales.BatchContinueTranslate()
+		if viaRow {
+			target = locales.QueueContinueTranslation("a.mp4")
+		}
+		if err := tt.Click(target); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.After(15 * time.Second)
+		for a.translationRunning || a.translationItems[0].Status != batchDone || a.translationItems[1].Status != batchDone {
+			select {
+			case fn := <-uiQueue:
+				fn()
+			case <-deadline:
+				t.Fatalf("translations did not continue: running=%v items=%+v err=%q", a.translationRunning, a.translationItems, a.errorText)
+			}
+		}
+		if a.busy || a.translationItems[0].Scope != "scope-a" || a.translationItems[1].Scope != "scope-b" {
+			t.Fatalf("continue changed recognition or cache scopes: busy=%v items=%+v", a.busy, a.translationItems)
+		}
+		if label, _, _ := a.linkedTranslationStatus(a.batchItems[0]); label != locales.BatchTranslationDone() {
+			t.Fatalf("linked status not refreshed: %q", label)
+		}
+	}
+	if len(sent) != 4 {
+		t.Fatalf("each continued file is sent once per run: %v", sent)
 	}
 }

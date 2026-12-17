@@ -2052,6 +2052,7 @@
   "studioSearchStickers": "Search stickers",
   "studioStickerInk": "Icon colour",
   "queueContinueFile": "Continue {name}",
+  "queueContinueTranslation": "Continue translating {name}",
   "queueContinueHint": "Continue the queue; Finished batches are reused and not paid for again",
   "batchContinue": "Continue queue",
   "translationQueueContinue": "Continue translation queue",

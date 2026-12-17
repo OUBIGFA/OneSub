@@ -56,11 +56,17 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 						label = locales.BatchContinue()
 						translateLabel = locales.BatchContinueTranslate()
 					}
+					// Failed or stopped translations of recognized files continue
+					// here too, even when every file is recognized.
+					translateDisabled := disabled
+					if a.pendingBatchCount() == 0 && a.linkedTranslationsContinue() {
+						translateLabel, translateDisabled = locales.BatchContinueTranslate(), a.workbenchBusy()
+					}
 					ui.Column(c).Gap(em(c, 8)).Children(func() {
 						startButton(c, label, "audio-lines", disabled, a.startBatchRecognition).
 							Tooltip(actionTooltip(label, reason, disabled))
-						startButton(c, translateLabel, "languages", disabled, a.startBatchRecognitionWithTranslation).
-							Tooltip(actionTooltip(translateLabel, reason, disabled))
+						startButton(c, translateLabel, "languages", translateDisabled, a.startBatchRecognitionWithTranslation).
+							Tooltip(actionTooltip(translateLabel, reason, translateDisabled))
 					})
 				} else {
 					disabled := a.workbenchBusy() || !hasMedia || manualUnavailable
