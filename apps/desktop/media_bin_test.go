@@ -264,3 +264,46 @@ func TestMediaBinViewsZoomRenameFilterAndPlacement(t *testing.T) {
 		t.Fatalf("subclip placed with wrong track/in/length: %+v", placed)
 	}
 }
+
+func TestEditWorkspaceImportMediaWithoutStore(t *testing.T) {
+	a := nativeForTest(t)
+	a.studioPage = 1
+	a.workflowTab, a.recognitionMode = 0, 1
+	a.translationRunning = true
+
+	tt := settled(a.view, 1600, 900)
+	var importButtons int
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleButton && node.Name == locales.StudioImportMedia() {
+			importButtons++
+			if node.Disabled {
+				t.Fatalf("edit workspace import button should stay enabled while only translation runs: %+v", node)
+			}
+		}
+	}
+	if importButtons < 2 {
+		t.Fatalf("expected top bar and media bin import buttons on edit workspace without store, got %d", importButtons)
+	}
+
+	probe := os.Getenv("ONESUB_FFPROBE")
+	if probe == "" {
+		return
+	}
+	ff, red, _ := programSources(t)
+	a.ffmpeg, a.probe = ff, probe
+	uiQueue := make(chan func(), 16)
+	a.uiDispatch = func(fn func()) { uiQueue <- fn }
+	a.addStudioMedia([]string{red})
+	select {
+	case fn := <-uiQueue:
+		fn()
+	case <-time.After(15 * time.Second):
+		t.Fatal("timed out waiting for addStudioMedia")
+	}
+	if len(a.batchItems) != 0 {
+		t.Fatalf("edit workspace media import should not route into recognition queue: %+v", a.batchItems)
+	}
+	if a.production.assetID == "" || a.production.assets[a.production.assetID] == nil {
+		t.Fatalf("expected asset to be added to edit media bin, got assetID=%q assets=%+v", a.production.assetID, a.production.assets)
+	}
+}

@@ -102,7 +102,7 @@ if ($CoreOnly) {
                 'StudioExportLayerEffects', 'ClipFrameMatching', 'EditedSubtitleTiming', 'ProjectKeepsTheStudioGraph',
                 'DynamicTracksSoloLinkageDetachAndBlendMask', 'TimelineScrubAndDeselect', 'EditWorkspaceActionsAndShortcuts',
                 'EditEffectsMathAndComposite', 'SequenceAdvancedFeaturesExportAndPreview', 'StudioTabsFillWidthAndShareSingleBaseline',
-                'StudioMonitorTabsCentered', 'TimelineHoverSpaceSwitchesToTimelineAndPlays', 'MediaBinViewsZoomRenameFilterAndPlacement',
+                'StudioMonitorTabsCentered', 'TimelineHoverSpaceSwitchesToTimelineAndPlays', 'EditWorkspaceImportMediaWithoutStore', 'MediaBinViewsZoomRenameFilterAndPlacement',
                 'MediaBinLargeSmallDifferenceAndSmoothZoom', 'CapCutSpeedSliderRangeAndAtempo', 'ParseSeekInput',
                 'StorageRedirectedRoot', 'StorageRejectsEscapingAndLinkedParentPaths', 'StorageRefusesChangedDirectoryLinks',
                 'StudioPanelResize', 'StudioMediaDrag', 'StudioPackedTrackDrag', 'StudioComfySettings', 'StudioRippleAndJoin', 'VoiceTuning',

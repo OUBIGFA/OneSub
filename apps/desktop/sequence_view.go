@@ -747,10 +747,6 @@ func (p *productionState) place(id string, target int, at time.Duration) {
 }
 
 func (a *NativeApp) importAssets() {
-	if a.store == nil {
-		a.pickFiles()
-		return
-	}
 	a.addStudioMedia(nil)
 }
 
@@ -783,6 +779,7 @@ func (a *NativeApp) addStudioMedia(paths []string) {
 			}
 		}
 		return func() {
+			a.initProduction()
 			p := &a.production
 			for i, path := range paths {
 				id := ""
@@ -801,13 +798,20 @@ func (a *NativeApp) addStudioMedia(paths []string) {
 					p.node(id).Name = name
 				}
 				p.recordAsset(id, path, infos[i])
+				a.loadStrip(id, p.assets[id])
 				p.assetID = id
-				p.track = 0
+				if infos[i].HasVideo() {
+					p.track = 0
+				} else {
+					p.audioTrack = 0
+				}
 				if p.graph.OutputDir == "" {
 					p.graph.OutputDir = filepath.Dir(path)
 				}
 			}
-			p.graph.Targets = []string{p.sequence}
+			if p.sequence != "" {
+				p.graph.Targets = []string{p.sequence}
+			}
 			if m := p.assets[p.assetID]; m != nil {
 				a.showStudioMedia(p.assetID, m.path, m.info)
 			}

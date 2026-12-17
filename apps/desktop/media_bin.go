@@ -553,6 +553,7 @@ func (a *NativeApp) probeAndApplyStudioMedia(ctx context.Context, probe string, 
 		return nil, firstErr
 	}
 	return func() {
+		a.initProduction()
 		p := &a.production
 		for i, path := range validPaths {
 			id := ""

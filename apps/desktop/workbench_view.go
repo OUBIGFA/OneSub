@@ -106,7 +106,7 @@ func (a *NativeApp) view(c *ui.Context) {
 		})
 	})
 	if paths := surface.DroppedFiles(); len(paths) > 0 {
-		if a.studioPage == 1 && a.store != nil {
+		if a.studioPage == 1 {
 			a.addStudioMedia(paths)
 		} else {
 			a.acceptFiles(paths)
@@ -386,7 +386,7 @@ func (a *NativeApp) paneSizes(c *ui.Context) (player, top, subtitles, editor flo
 }
 
 func (a *NativeApp) openWorkspaceFiles() {
-	if a.studioPage == 1 && a.store != nil {
+	if a.studioPage == 1 {
 		a.importAssets()
 		return
 	}
@@ -440,7 +440,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 				}
 			}
 			add := locales.ActionAddFiles()
-			if a.studioPage == 1 && a.store != nil {
+			if a.studioPage == 1 {
 				add = locales.StudioImportMedia()
 			}
 			var open ui.Element
@@ -450,7 +450,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 				open = iconButton(c, add, "folder-open").MinHeight(em(c, 30)).Height(em(c, 30)).Padding(0, em(c, 10))
 			}
 			openBusy := a.workbenchBusy()
-			if a.studioPage == 1 && a.store != nil {
+			if a.studioPage == 1 {
 				openBusy = a.busy
 			}
 			open.Disabled(openBusy).
