@@ -1,8 +1,12 @@
 package translator
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -57,5 +61,49 @@ func TestStreamLargerOnTheWireThanTheAnswerIsAccepted(t *testing.T) {
 	}
 	if !strings.HasSuffix(thinking, "think") {
 		t.Fatalf("thinking tail lost: %q", thinking)
+	}
+}
+
+func TestStreamAcceptsUnexpectedEOFAfterFinishReason(t *testing.T) {
+	chatBody := "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n" +
+		"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
+	s := &service{api: APIChatCompletions}
+	got, err := s.read(brokenBody{strings.NewReader(chatBody)}, func() {}, nil)
+	if err != nil || got.text != "hello" || got.finish != "stop" {
+		t.Fatalf("finished chat stream rejected on trailing unexpected EOF: %+v, %v", got, err)
+	}
+
+	responsesBody := "data: {\"type\":\"response.output_text.delta\",\"delta\":\"world\"}\n\n" +
+		"data: {\"type\":\"response.completed\",\"response\":{}}"
+	rs := &service{api: APIResponses}
+	got, err = rs.read(brokenBody{strings.NewReader(responsesBody)}, func() {}, nil)
+	if err != nil || got.text != "world" || got.finish != "stop" {
+		t.Fatalf("completed responses stream rejected on trailing unexpected EOF: %+v, %v", got, err)
+	}
+
+	truncated := "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n"
+	got, err = s.read(brokenBody{strings.NewReader(truncated)}, func() {}, nil)
+	if !errors.Is(err, io.ErrUnexpectedEOF) || got.text != "partial" {
+		t.Fatalf("truncated stream must still report unexpected EOF with partial text: %+v, %v", got, err)
+	}
+}
+
+func TestSendRequestsIdentityEncodingForSSE(t *testing.T) {
+	var acceptEncoding, cacheControl string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		acceptEncoding = r.Header.Get("Accept-Encoding")
+		cacheControl = r.Header.Get("Cache-Control")
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	svc := newService(server.URL, APIChatCompletions, "test-model", "", server.Client(), 1)
+	got, err := svc.send(context.Background(), request{system: "s", messages: []message{{Role: "user", Content: "u"}}}, modePlain, false, nil)
+	if err != nil || got.text != "ok" {
+		t.Fatalf("send failed: %+v, %v", got, err)
+	}
+	if acceptEncoding != "identity" || cacheControl != "no-cache" {
+		t.Fatalf("unexpected SSE headers: Accept-Encoding=%q Cache-Control=%q", acceptEncoding, cacheControl)
 	}
 }

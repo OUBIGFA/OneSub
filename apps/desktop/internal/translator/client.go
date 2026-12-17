@@ -303,6 +303,11 @@ func (s *service) send(ctx context.Context, r request, mode int, usage bool, str
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
+	// Prevent Go's Transport from auto-requesting gzip on SSE streams; proxies
+	// and gateways compressing or buffering SSE frequently drop the gzip
+	// trailer or close early, surfacing as io.ErrUnexpectedEOF.
+	req.Header.Set("Accept-Encoding", "identity")
+	req.Header.Set("Cache-Control", "no-cache")
 	if s.key != "" {
 		req.Header.Set("Authorization", "Bearer "+s.key)
 	}
@@ -377,11 +382,20 @@ func (s *service) read(body io.Reader, alive func(), stream streamed) (reply, er
 			if stream != nil {
 				stream(a.content.String(), tail(a.thinking, 160))
 			}
+			if done {
+				break
+			}
 		}
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
+			// Some proxies and OpenAI-compatible gateways close a chunked SSE
+			// stream without the terminal zero chunk after the model already
+			// sent its finish_reason. The reply is complete.
+			if a.finish != "" && errors.Is(err, io.ErrUnexpectedEOF) {
+				break
+			}
 			return partial(apperr.Wrap(locales.ErrTranslateNetwork(err.Error()), err))
 		}
 	}
