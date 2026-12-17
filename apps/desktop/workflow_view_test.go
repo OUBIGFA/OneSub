@@ -106,7 +106,7 @@ func TestWorkflowFolderActionsStayInsideNarrowPanels(t *testing.T) {
 							tt.Frame()
 						}
 						if a.recognitionMode == 1 {
-							for _, label := range []string{locales.BatchAddFiles(), locales.BatchStart(), locales.BatchRemove()} {
+							for _, label := range []string{locales.BatchAddFiles(), locales.BatchStart(), locales.BatchStartTranslate(), locales.BatchRemove()} {
 								box, ok := tt.Find(label)
 								if !ok || box.X < 0 || box.X+box.W > float32(width) || box.Y+box.H > 700 {
 									t.Fatal("clipped queue control", label, box)

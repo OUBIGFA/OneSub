@@ -143,7 +143,9 @@ type NativeApp struct {
 	recognitionRoute                     recognitionRoute
 	batchItems                           []batchItem
 	batchList                            ui.ListState
+	batchTranscribe                      func(context.Context, toolset, string, settings.Settings, styles.Style, float64) (string, string, error)
 	translationItems                     []batchItem
+	translationFeed                      translationQueueFeed
 	batchSkips, translationSkips         queueSkips
 	oneBot                               oneBotState
 	prompter                             prompterState

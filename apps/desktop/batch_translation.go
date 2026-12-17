@@ -2,17 +2,76 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/importing"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/google/uuid"
 )
+
+// translationQueueFeed coordinates FIFO subtitle handoff into the running
+// translation queue so recognized files can start translating immediately
+// while later files queue behind them without races.
+type translationQueueFeed struct {
+	mu                   sync.Mutex
+	pending              []batchItem
+	autoTranslateStopped bool
+}
+
+func (f *translationQueueFeed) push(items ...batchItem) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pending = append(f.pending, items...)
+}
+
+func (f *translationQueueFeed) pop() (batchItem, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.pending) == 0 {
+		return batchItem{}, false
+	}
+	item := f.pending[0]
+	f.pending = f.pending[1:]
+	return item, true
+}
+
+func (f *translationQueueFeed) hasPending() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.pending) > 0
+}
+
+func (f *translationQueueFeed) clear() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pending = nil
+}
+
+func (f *translationQueueFeed) resetAutoStop() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.autoTranslateStopped = false
+}
+
+func (f *translationQueueFeed) stopAuto() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.autoTranslateStopped = true
+}
+
+func (f *translationQueueFeed) isAutoStopped() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.autoTranslateStopped
+}
 
 var subtitleExtensions = []string{"srt", "vtt", "ass", "ssa"}
 
@@ -83,20 +142,65 @@ func (a *NativeApp) startBatchTranslation() {
 	q := a.translationQueue()
 	continuing := resetUnfinished(a.translationItems)
 	a.translationSkips.reset()
+	var pending []batchItem
 	for i := range a.translationItems {
-		if a.translationItems[i].Status != batchDone && a.translationItems[i].Scope == "" {
-			a.translationItems[i].Scope = uuid.NewString()
+		if a.translationItems[i].Status != batchDone {
+			if a.translationItems[i].Scope == "" {
+				a.translationItems[i].Scope = uuid.NewString()
+			}
+			pending = append(pending, a.translationItems[i])
 		}
 	}
 	a.saveQueue(q)
-	items := slices.Clone(a.translationItems)
+	a.translationFeed.resetAutoStop()
+	a.translationFeed.clear()
+	a.translationFeed.push(pending...)
+	a.startTranslationFeed(prefs, continuing)
+}
+
+// enqueueRecognizedForTranslation hands a newly recognized subtitle file to
+// the translation queue. If translation is idle it starts immediately; if
+// another file is already translating it waits in FIFO order behind it.
+func (a *NativeApp) enqueueRecognizedForTranslation(path string, prefs settings.Settings) {
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	scope := uuid.NewString()
+	idx := slices.IndexFunc(a.translationItems, func(item batchItem) bool {
+		return strings.EqualFold(item.Source, path)
+	})
+	if idx >= 0 {
+		if a.translationItems[idx].Status == batchRunning {
+			return
+		}
+		a.translationItems[idx] = batchItem{Source: path, Status: batchWaiting, Scope: scope}
+	} else {
+		a.translationItems = append(a.translationItems, batchItem{Source: path, Status: batchWaiting, Scope: scope})
+	}
+	a.translationSkips.set(path, false)
+	a.saveQueue(a.translationQueue())
+	if a.translationFeed.isAutoStopped() {
+		return
+	}
+	a.translationFeed.push(batchItem{Source: path, Scope: scope})
+	if !a.translationRunning {
+		a.startTranslationFeed(prefs, false)
+	}
+}
+
+func (a *NativeApp) startTranslationFeed(prefs settings.Settings, continuing bool) {
+	q := a.translationQueue()
 	t := a.toolset()
 	a.runTranslation(continuing, locales.TranslationQueueTitle(), func(ctx context.Context) (func(), error) {
-		for _, item := range items {
+		for {
 			if ctx.Err() != nil {
 				break
 			}
-			if item.Status == batchDone || a.translationSkips.has(item.Source) {
+			item, ok := a.translationFeed.pop()
+			if !ok {
+				break
+			}
+			if a.translationSkips.has(item.Source) {
 				continue
 			}
 			a.updateQueueItem(q, item.Source, func(item *batchItem) { item.Status = batchRunning })
@@ -121,7 +225,17 @@ func (a *NativeApp) startBatchTranslation() {
 				}
 			})
 		}
+		cancelled := ctx.Err() != nil
 		return func() {
+			if cancelled {
+				a.translationFeed.stopAuto()
+				a.translationFeed.clear()
+				return
+			}
+			if a.translationFeed.hasPending() {
+				a.startTranslationFeed(prefs, true)
+				return
+			}
 			done, failed := queueCounts(a.translationItems)
 			if failed > 0 {
 				a.status = locales.TranslationQueueDoneWithFailures(strconv.Itoa(done), strconv.Itoa(failed), strconv.Itoa(len(a.translationItems)))
@@ -130,4 +244,33 @@ func (a *NativeApp) startBatchTranslation() {
 			}
 		}, ctx.Err()
 	})
+}
+
+// linkedTranslationStatus reports the companion translation queue state for a
+// recognized media file whose output subtitle entered the translation queue.
+func (a *NativeApp) linkedTranslationStatus(item batchItem) (string, pillTone, string) {
+	if item.Status != batchDone || item.Output == "" {
+		return "", pillNeutral, ""
+	}
+	idx := slices.IndexFunc(a.translationItems, func(ti batchItem) bool {
+		return strings.EqualFold(ti.Source, item.Output)
+	})
+	if idx < 0 {
+		return "", pillNeutral, ""
+	}
+	ti := a.translationItems[idx]
+	switch ti.Status {
+	case batchWaiting:
+		return locales.BatchTranslationWaiting(), pillNeutral, ""
+	case batchRunning:
+		return locales.TranslationQueueRunning(), pillAccent, ti.Stage
+	case batchDone:
+		return locales.BatchTranslationDone(), pillSuccess, ti.Output
+	case batchFailed:
+		return locales.BatchTranslationFailed(), pillDanger, ti.Error
+	case batchCancelled:
+		return locales.BatchTranslationCancelled(), pillWarning, ""
+	default:
+		return "", pillNeutral, ""
+	}
 }

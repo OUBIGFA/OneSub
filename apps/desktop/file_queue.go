@@ -54,6 +54,9 @@ type fileQueue struct {
 	start     func()
 	// busy reports the queue's task slot in use.
 	busy func() bool
+	// secondaryStatus optionally reports a companion stage for a finished item
+	// (such as the linked translation queue status for a recognized media file).
+	secondaryStatus func(item batchItem) (label string, tone pillTone, detail string)
 }
 
 // queueSkips are the waiting files removed while their queue runs. The run
@@ -152,6 +155,17 @@ func (a *NativeApp) fileQueueView(c *ui.Context, q fileQueue) {
 						}
 						if item.Stage != "" {
 							muted(c, item.Stage).FontSize(em(c, captionSize)).Tooltip(item.Stage)
+						}
+						if q.secondaryStatus != nil {
+							if secLabel, secTone, secDetail := q.secondaryStatus(item); secLabel != "" {
+								metaPill(c, secLabel, secTone).Tooltip(secDetail)
+								if secTone == pillDanger && secDetail != "" {
+									reason, _, _ := strings.Cut(secDetail, "\n")
+									ui.Text(c, reason).FontSize(em(c, captionSize)).TextColor(c.Theme().Danger).SingleLine().Grow(1).MinWidth(0).Tooltip(secDetail)
+								} else if secTone == pillAccent && secDetail != "" {
+									muted(c, secDetail).FontSize(em(c, captionSize)).Tooltip(secDetail)
+								}
+							}
 						}
 					})
 				})
@@ -378,9 +392,5 @@ func (a *NativeApp) setQueueStage(q fileQueue, source, label string) {
 }
 
 func (a *NativeApp) batchUpdate(change func()) {
-	if a.win == nil {
-		change()
-		return
-	}
-	a.win.Update(change)
+	a.dispatchUI(change)
 }

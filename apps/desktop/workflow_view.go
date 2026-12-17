@@ -51,11 +51,17 @@ func (a *NativeApp) workflowPanel(c *ui.Context) {
 						reason = locales.HintNeedsModel()
 					}
 					label := locales.BatchStart()
+					translateLabel := locales.BatchStartTranslate()
 					if queueContinues(a.batchItems) {
 						label = locales.BatchContinue()
+						translateLabel = locales.BatchContinueTranslate()
 					}
-					startButton(c, label, "audio-lines", disabled, a.startBatchRecognition).
-						Tooltip(actionTooltip(label, reason, disabled))
+					ui.Column(c).Gap(em(c, 8)).Children(func() {
+						startButton(c, label, "audio-lines", disabled, a.startBatchRecognition).
+							Tooltip(actionTooltip(label, reason, disabled))
+						startButton(c, translateLabel, "languages", disabled, a.startBatchRecognitionWithTranslation).
+							Tooltip(actionTooltip(translateLabel, reason, disabled))
+					})
 				} else {
 					disabled := a.workbenchBusy() || !hasMedia || manualUnavailable
 					reason := locales.HintNeedsMedia()

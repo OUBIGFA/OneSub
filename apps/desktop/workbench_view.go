@@ -682,7 +682,7 @@ func (a *NativeApp) statusActions(c *ui.Context, compact bool, width float32) {
 		activeDownloads := a.activeModelDownloads()
 		hasDownloads := len(activeDownloads) > 0
 		backgroundCompose := a.busy && a.composeRunning && a.composeInBackground && !a.compressRunning && !a.audioExtractRunning
-		canCancel := a.busy && a.cancel != nil && !a.choosingFile && (!a.composeRunning || a.composeInBackground) && !a.recognitionRunning && !a.translationRunning && !backgroundCompose
+		canCancel := a.busy && a.cancel != nil && !a.choosingFile && (!a.composeRunning || a.composeInBackground) && !a.recognitionRunning && !backgroundCompose
 		canOpenOutput := a.lastOutput != "" && !a.busy
 		compact = compact || hasDownloads && width < em(c, 1920)
 		if hasDownloads {
@@ -742,7 +742,7 @@ func (a *NativeApp) statusActions(c *ui.Context, compact bool, width float32) {
 		if a.translationCancel != nil && !a.showsTranslationProgress() {
 			lobeButton(c, locales.TranslationStop()).MinHeight(em(c, 24)).Height(em(c, 24)).FontSize(em(c, captionSize)).LineHeight(1.1).Padding(em(c, 4), em(c, 12)).Shrink(0).OnClick(a.cancelTranslation)
 		}
-		if (backgroundCompose || canCancel) && len(counts) > 0 {
+		if (backgroundCompose || canCancel || (a.translationCancel != nil && !a.showsTranslationProgress())) && len(counts) > 0 {
 			separator(c).Height(em(c, 16)).AlignSelf(ui.Center)
 		}
 		if len(counts) > 0 {

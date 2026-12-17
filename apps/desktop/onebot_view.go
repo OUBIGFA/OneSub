@@ -108,11 +108,11 @@ func (a *NativeApp) oneBotExamples() []oneBotPromptPreset {
 		return []oneBotPromptPreset{
 			{lucide.Edit3(), locales.OneBotExampleShorten()},
 			{lucide.Search(), locales.OneBotExampleName()},
-			{lucide.Sparkles(), locales.OneBotExampleFillers()},
+			{lucide.Eraser(), locales.OneBotExampleFillers()},
 		}
 	}
 	return []oneBotPromptPreset{
-		{lucide.Sparkles(), locales.OneBotExampleFillers()},
+		{lucide.Eraser(), locales.OneBotExampleFillers()},
 		{lucide.Search(), locales.OneBotExampleName()},
 		{lucide.ListChecks(), locales.OneBotExampleCheck()},
 		{lucide.Edit3(), locales.OneBotExamplePolish()},
@@ -163,7 +163,6 @@ func (a *NativeApp) oneBotPanel(c *ui.Context, look studio) {
 	workbenchPanel(c, look, func() {
 		ui.Column(c).Fill().MinHeight(0).Label(locales.OneBotTitle()).Children(func() {
 			panelHeader(c, func() {
-				ui.Icon(c, lucide.Sparkles()).Size(em(c, iconSize), em(c, iconSize)).TextColor(t.Accent).Shrink(0)
 				panelTitle(c, locales.OneBotTitle())
 				metaPill(c, a.oneBotWorkspaceLabel(), pillViolet)
 			}, nil, func() {
@@ -194,7 +193,7 @@ func (a *NativeApp) oneBotPanel(c *ui.Context, look studio) {
 					}
 					if b.running && (len(b.entries) == 0 || b.entries[len(b.entries)-1].user || b.entries[len(b.entries)-1].tool) {
 						ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 4), em(c, 2)).Children(func() {
-							ui.Icon(c, lucide.Sparkles()).Size(em(c, 13), em(c, 13)).TextColor(t.Accent).Shrink(0)
+							ui.Icon(c, lucide.Loader2()).Size(em(c, iconSize), em(c, iconSize)).TextColor(t.Accent).Shrink(0)
 							muted(c, locales.OneBotWorking()+"…").FontSize(em(c, captionSize))
 						})
 					}
@@ -279,37 +278,53 @@ func (a *NativeApp) oneBotContextBar(c *ui.Context, look studio) {
 		if !shown {
 			muted(c, locales.OneBotContextEmpty()).FontSize(em(c, captionSize)).SingleLine().MinWidth(0)
 		}
-		ui.Spacer(c)
-		if a.settings.OneBotAutoApply {
-			pill := metaPill(c, locales.OneBotAutoApplyShort(), pillAccent).Cursor(ui.CursorPointer).Tooltip(locales.OneBotAutoApplyHint())
-			if pill.Clicked() {
-				a.toggleOneBotAutoApply()
-			}
-		}
 	})
+}
+
+func oneBotCardFill(c *ui.Context, look studio) ui.Color {
+	t := c.Theme()
+	if c.Preferences().HighContrast {
+		return t.Background
+	}
+	if t.Dark {
+		return t.Surface
+	}
+	return look.well
+}
+
+func oneBotComposerSurface(c *ui.Context, look studio) (bg, border ui.Color) {
+	t := c.Theme()
+	if c.Preferences().HighContrast {
+		return t.Background, t.Border
+	}
+	if t.Dark {
+		return t.Surface.Mix(t.SurfaceHover, 0.55), t.Border.Mix(t.Text, 0.12)
+	}
+	return look.panel, t.Border
 }
 
 func (a *NativeApp) oneBotEmptyView(c *ui.Context, look studio) {
 	b := &a.oneBot
 	t := c.Theme()
-	ui.Column(c).PaddingTop(em(c, 12)).Gap(em(c, 12)).Children(func() {
-		ui.Column(c).Gap(em(c, 8)).AlignItems(ui.Start).Children(func() {
-			ui.Box(c).Size(em(c, 34), em(c, 34)).Radius(em(c, 9)).Background(look.selected).Border(1, t.Accent.Alpha(0.28)).Center().Children(func() {
-				ui.Icon(c, lucide.Sparkles()).Size(em(c, 17), em(c, 17)).TextColor(t.Accent)
-			})
-			ui.Text(c, locales.OneBotEmpty()).FontSize(em(c, bodySize)).TextColor(t.TextMuted).LineHeight(1.45).Wrap()
-		})
+	cardBg := oneBotCardFill(c, look)
+	ui.Column(c).PaddingTop(em(c, 8)).Gap(em(c, 12)).Children(func() {
+		ui.Text(c, locales.OneBotEmpty()).FontSize(em(c, bodySize)).TextColor(t.TextMuted).LineHeight(1.5).Wrap()
 		ui.Column(c).Gap(em(c, 6)).Children(func() {
 			for i, example := range a.oneBotExamples() {
 				card := ui.ButtonBase(c.Key(i)).FillWidth().Row().Gap(em(c, 8)).AlignItems(ui.Center).
 					Padding(em(c, 8), em(c, 10)).Radius(em(c, 8)).
-					Background(look.well).Border(1, look.hairline).Cursor(ui.CursorPointer).Label(example.text)
+					Background(cardBg).Cursor(ui.CursorPointer).Label(example.text)
+				iconInk := t.TextMuted
 				if card.Hovered() {
-					card.Background(t.SurfaceHover).Border(1, t.Border)
+					card.Background(t.SurfaceHover)
+					iconInk = t.Accent
+				}
+				if c.Preferences().HighContrast {
+					card.Border(1, t.Border)
 				}
 				card.OnClick(func() { b.input, b.focus = example.text, true })
 				card.Children(func() {
-					ui.Icon(c, example.icon).Size(em(c, 13), em(c, 13)).TextColor(t.Accent).Shrink(0)
+					ui.Icon(c, example.icon).Size(em(c, iconSize), em(c, iconSize)).TextColor(iconInk).Shrink(0)
 					ui.Text(c, example.text).FontSize(em(c, bodySize)).TextColor(t.Text).Grow(1).MinWidth(0).Wrap()
 					ui.Icon(c, lucide.CornerDownLeft()).Size(em(c, 12), em(c, 12)).TextColor(t.TextMuted).Shrink(0)
 				})
@@ -323,7 +338,10 @@ func (a *NativeApp) oneBotEntryView(c *ui.Context, e *oneBotEntry, look studio, 
 	switch {
 	case e.user:
 		ui.Column(c).MarginLeft(em(c, 16)).Gap(em(c, 4)).Children(func() {
-			card := ui.Column(c).Padding(em(c, 8), em(c, 11)).Radius(em(c, 10)).Background(look.well).Border(1, look.hairline)
+			card := ui.Column(c).Padding(em(c, 8), em(c, 11)).Radius(em(c, 10)).Background(oneBotCardFill(c, look))
+			if c.Preferences().HighContrast {
+				card.Border(1, t.Border)
+			}
 			card.Children(func() {
 				ui.Text(c, e.text).FontSize(em(c, bodySize)).LineHeight(1.45).Wrap()
 			})
@@ -449,7 +467,7 @@ func (a *NativeApp) oneBotMarkdownView(c *ui.Context, src string, look studio, s
 
 func (a *NativeApp) oneBotReasoningView(c *ui.Context, e *oneBotEntry, look studio, live bool) {
 	t := c.Theme()
-	ui.Column(c).Radius(em(c, 8)).Background(look.stage).Border(1, look.hairline).Clip().Children(func() {
+	ui.Column(c).Radius(em(c, 8)).Background(look.well).Border(1, look.hairline).Clip().Children(func() {
 		label := locales.OneBotReasoning()
 		ink := t.TextMuted
 		if live {
@@ -474,7 +492,7 @@ func (a *NativeApp) oneBotReasoningView(c *ui.Context, e *oneBotEntry, look stud
 		if e.reasoningOpen {
 			ui.Divider(c).Background(look.hairline)
 			ui.Scroll(c).MaxHeight(em(c, 160)).Children(func() {
-				ui.Column(c).Padding(em(c, 7), em(c, 9)+scrollbarLane(c), em(c, 8), em(c, 9)).Children(func() {
+				ui.Column(c).Background(look.stage).Padding(em(c, 7), em(c, 9)+scrollbarLane(c), em(c, 8), em(c, 9)).Children(func() {
 					ui.Text(c, strings.TrimSpace(e.reasoning)).FontSize(em(c, captionSize)).TextColor(t.TextMuted).LineHeight(1.45).Wrap()
 				})
 			})
@@ -721,7 +739,7 @@ func (a *NativeApp) oneBotComposerView(c *ui.Context, look studio) {
 	minH := em(c, oneBotInputMinHeight)
 	maxH := min(em(c, oneBotInputMaxHeight), max(minH, winH*0.45))
 
-	ui.Column(c).Shrink(0).Gap(0).InsetShadow(0, 1, 0, 0, look.hairline).Children(func() {
+	ui.Column(c).Shrink(0).Gap(0).Children(func() {
 		// Drag handle on top of the composer: drag up/down to freely adjust height,
 		// double-click to return to content-driven auto-grow.
 		grip := ui.Box(c).FillWidth().Height(em(c, 10)).Center().Cursor(ui.CursorResizeNS).
@@ -782,15 +800,17 @@ func (a *NativeApp) oneBotComposerView(c *ui.Context, look studio) {
 				})
 			}
 
-			// Unified composer card: auto-growing / resizable borderless TextArea +
-			// inline provider & model switchers + reasoning / quick prompt / send controls.
+			// Unified composer card: lifted interactive surface, auto-growing /
+			// resizable borderless TextArea, borderless inline provider & model
+			// switchers, and reasoning / quick prompt / send controls.
 			var area ui.Element
 			var submitted bool
-			card := ui.Column(c).Padding(em(c, 8), em(c, 10)).Gap(em(c, 8)).Radius(em(c, 10)).Background(look.well)
+			cardBg, cardBorder := oneBotComposerSurface(c, look)
+			card := ui.Column(c).Padding(em(c, 8), em(c, 10)).Gap(em(c, 8)).Radius(em(c, 10)).Background(cardBg)
 			card.Children(func() {
-				area = ui.TextAreaBase(c, &b.input).Padding(em(c, 2), em(c, 2)).FontSize(em(c, bodySize)).
+				area = ui.TextAreaBase(c, &b.input).Padding(em(c, 2), em(c, 4)).FontSize(em(c, bodySize)).
 					TextColor(t.Text).Background(ui.Transparent).Cursor(ui.CursorText).FocusRing(false).
-					Label(locales.OneBotInput()).Placeholder(locales.OneBotInput()).PlaceholderColor(t.TextMuted.Alpha(0.68))
+					Label(locales.OneBotInput()).Placeholder(locales.OneBotInput()).PlaceholderColor(t.TextMuted.Alpha(0.85))
 				if b.inputHeight > 0 {
 					area.Height(min(max(b.inputHeight, minH), maxH))
 				} else {
@@ -802,18 +822,25 @@ func (a *NativeApp) oneBotComposerView(c *ui.Context, look studio) {
 				}
 				submitted = area.Shortcut(ui.Cmd, ui.KeyEnter)
 
-				// Inline Provider & Model switcher row: stable relative widths so
-				// switching between short and long names never shifts controls.
+				inlineHover := t.SurfaceHover
+				if t.Dark {
+					inlineHover = t.SurfacePressed
+				}
+				// Inline Provider & Model switcher row: borderless at rest to
+				// avoid box-in-box nesting, with stable relative widths.
 				ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
 					providerValue := a.settings.OneBotProvider
 					providerOpts := append([]option{{"", locales.OneBotFollowTranslation()}}, a.providerOptions()...)
-					idSelectWithProps(c, &providerValue, providerOpts, lobeField.SelectProps{
-						Variant:  lobeField.InputFilled,
+					providerSel := idSelectWithProps(c, &providerValue, providerOpts, lobeField.SelectProps{
+						Variant:  lobeField.InputBorderless,
 						Size:     lobeTheme.Small,
 						Disabled: b.running,
-					}).Grow(2).Basis(0).MinWidth(0).Label(locales.OneBotProvider()).Tooltip(locales.OneBotProvider() + ": " + a.oneBotProviderLabel()).OnChange(func() {
+					}).Padding(0, em(c, 4)).Grow(2).Basis(0).MinWidth(0).Label(locales.OneBotProvider()).Tooltip(locales.OneBotProvider() + ": " + a.oneBotProviderLabel()).OnChange(func() {
 						a.setOneBotProvider(providerValue)
 					})
+					if providerSel.Hovered() && !b.running {
+						providerSel.Background(inlineHover)
+					}
 
 					effectiveProvider := a.oneBotEffectiveProvider()
 					modelValue := a.oneBotEffectiveModel()
@@ -822,14 +849,17 @@ func (a *NativeApp) oneBotComposerView(c *ui.Context, look studio) {
 					if modelValue != "" {
 						modelTooltip += ": " + modelValue
 					}
-					idSelectWithProps(c, &modelValue, modelOpts, lobeField.SelectProps{
-						Variant:     lobeField.InputFilled,
+					modelSel := idSelectWithProps(c, &modelValue, modelOpts, lobeField.SelectProps{
+						Variant:     lobeField.InputBorderless,
 						Size:        lobeTheme.Small,
 						Placeholder: locales.OneBotNoModels(),
 						Disabled:    b.running || len(modelOpts) == 0,
-					}).Grow(3).Basis(0).MinWidth(0).Label(locales.OneBotModel()).Tooltip(modelTooltip).OnChange(func() {
+					}).Padding(0, em(c, 4)).Grow(3).Basis(0).MinWidth(0).Label(locales.OneBotModel()).Tooltip(modelTooltip).OnChange(func() {
 						a.setOneBotModel(modelValue)
 					})
+					if modelSel.Hovered() && !b.running && len(modelOpts) > 0 {
+						modelSel.Background(inlineHover)
+					}
 				})
 
 				// Bottom composer controls: quick prompts, reasoning level, auto-apply,
@@ -875,11 +905,19 @@ func (a *NativeApp) oneBotComposerView(c *ui.Context, look studio) {
 								ui.Icon(c, lucide.ArrowUp()).Size(em(c, 13), em(c, 13)).Shrink(0)
 								ui.Text(c, locales.OneBotSend()).SingleLine()
 							})
-						stylePrimaryDisabled(c, sendBtn, strings.TrimSpace(b.input) == "")
+						if strings.TrimSpace(b.input) == "" {
+							switch {
+							case c.Preferences().HighContrast:
+								sendBtn.Disabled(true).Background(t.Background).Border(1, t.Border).TextColor(t.TextMuted)
+							case t.Dark:
+								sendBtn.Disabled(true).Background(t.SurfaceHover.Alpha(0.55)).Border(1, ui.Transparent).TextColor(t.TextMuted.Alpha(0.75))
+							default:
+								sendBtn.Disabled(true).Background(t.Surface).Border(1, ui.Transparent).TextColor(t.TextMuted)
+							}
+						}
 					}
 				})
 			})
-			cardBorder := t.Border
 			if area.Focused() {
 				cardBorder = t.Accent
 			}

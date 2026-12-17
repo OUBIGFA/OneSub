@@ -2138,5 +2138,12 @@
   "oneBotDismissError": "Dismiss",
   "oneBotOpenModelSettings": "Configure services",
   "oneBotNoModels": "No models",
-  "oneBotMentionChecked": "Work on the checked lines"
+  "oneBotMentionChecked": "Work on the checked lines",
+  "batchRecognizeTranslate": "Batch transcribe & translate",
+  "batchStartTranslate": "Transcribe & translate queue",
+  "batchContinueTranslate": "Continue transcribe & translate",
+  "batchTranslationWaiting": "Queued to translate",
+  "batchTranslationDone": "Translated",
+  "batchTranslationFailed": "Translation failed",
+  "batchTranslationCancelled": "Translation stopped"
 }

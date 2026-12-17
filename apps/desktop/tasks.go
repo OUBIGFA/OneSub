@@ -43,7 +43,7 @@ func (a *NativeApp) runTimed(module taskModule, continuing bool, label string, w
 			clock.stop(time.Now())
 		}
 		cancel()
-		a.win.Update(func() { a.finishTask(label, apply, err) })
+		a.dispatchUI(func() { a.finishTask(label, apply, err) })
 	}()
 }
 
@@ -88,7 +88,7 @@ func (a *NativeApp) runTranslation(continuing bool, label string, work func(cont
 		apply, err := work(ctx)
 		clock.stop(time.Now())
 		cancel()
-		a.win.Update(func() { a.finishTranslation(label, apply, err) })
+		a.dispatchUI(func() { a.finishTranslation(label, apply, err) })
 	}()
 }
 

@@ -1918,5 +1918,12 @@
   "oneBotDismissError": "关闭提示",
   "oneBotOpenModelSettings": "配置模型服务",
   "oneBotNoModels": "未配置模型",
-  "oneBotMentionChecked": "针对已勾选的字幕行处理"
+  "oneBotMentionChecked": "针对已勾选的字幕行处理",
+  "batchRecognizeTranslate": "批量识别并翻译",
+  "batchStartTranslate": "识别并翻译队列",
+  "batchContinueTranslate": "继续识别并翻译",
+  "batchTranslationWaiting": "等待翻译",
+  "batchTranslationDone": "已翻译",
+  "batchTranslationFailed": "翻译失败",
+  "batchTranslationCancelled": "翻译已停止"
 }

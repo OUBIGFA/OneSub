@@ -23,7 +23,7 @@ func (a *NativeApp) recognitionQueue() fileQueue {
 		accepts: func(path string) bool { kind := importing.Kind(path); return kind == "video" || kind == "audio" },
 		running: locales.BatchRunning(), emptyIcon: "file-video", empty: locales.BatchEmpty(), dropArea: locales.BatchDropArea(),
 		label: locales.A11yBatchList(), addLabel: locales.BatchAddFiles(), add: a.addBatchFiles, start: a.startBatchRecognition,
-		busy: func() bool { return a.busy },
+		busy: func() bool { return a.busy }, secondaryStatus: a.linkedTranslationStatus,
 	}
 }
 
@@ -148,25 +148,16 @@ func (a *NativeApp) batchCounts() (done, failed int) {
 	return queueCounts(a.batchItems)
 }
 
-// A batch uses the normal task owner, including cancellation and "quit when
-// finished". The shared settings are frozen once for the entire queue. Copy
-// ModelPaths too: a shallow settings copy would let a later folder edit change
-// the models used by the remaining files.
-func (a *NativeApp) startBatchRecognition() {
-	if a.busy || a.pendingBatchCount() == 0 {
-		return
-	}
-	prefs, style, aspect := a.recognitionPreferences(), a.currentStyle, a.frameAspect
-	t := a.toolset()
+func (a *NativeApp) validateBatchRecognition(prefs settings.Settings, t toolset, scope string) bool {
 	if prefs.RecognitionMode == recognitionRouted {
 		if detector, err := models.ByID(models.LanguageDetector); err != nil {
-			a.showError(locales.BatchRecognition(), err.Error())
-			return
+			a.showError(scope, err.Error())
+			return false
 		} else if !detector.FilesPresent(t.modelPath(prefs, detector.ID)) {
 			missing := &missingRouteModelError{Detector: true, Message: locales.ErrLanguageDetectorNeeded()}
 			a.routePrompt = missing
-			a.showError(locales.BatchRecognition(), missing.Message)
-			return
+			a.showError(scope, missing.Message)
+			return false
 		}
 	} else if _, _, err := t.recognitionModels(prefs); err != nil {
 		if err.Error() == locales.ErrModelsNeeded() {
@@ -175,18 +166,70 @@ func (a *NativeApp) startBatchRecognition() {
 		if isCohereConfigError(err) {
 			a.maybeAutoExpandCohereSettings()
 		}
-		a.showError(locales.BatchRecognition(), err.Error())
-		return
+		a.showError(scope, err.Error())
+		return false
 	}
 	if _, _, err := prefs.CorrectionPhase(); err != nil {
-		a.showError(locales.BatchRecognition(), err.Error())
+		a.showError(scope, err.Error())
+		return false
+	}
+	return true
+}
+
+// A batch uses the normal task owner, including cancellation and "quit when
+// finished". The shared settings are frozen once for the entire queue. Copy
+// ModelPaths too: a shallow settings copy would let a later folder edit change
+// the models used by the remaining files.
+func (a *NativeApp) startBatchRecognition() {
+	if a.busy || a.pendingBatchCount() == 0 {
 		return
+	}
+	a.runBatchRecognition(false)
+}
+
+// startBatchRecognitionWithTranslation validates both recognition and
+// translation readiness upfront, then transcribes the queue and hands each
+// finished subtitle immediately into the translation queue's independent slot.
+func (a *NativeApp) startBatchRecognitionWithTranslation() {
+	if a.workbenchBusy() || a.pendingBatchCount() == 0 {
+		return
+	}
+	a.commitProviderModelInput()
+	a.reloadTranslationProfiles()
+	if strings.TrimSpace(a.settings.ProviderURL) == "" || strings.TrimSpace(a.settings.ProviderModel) == "" {
+		a.settingsOpen, a.settingsTab = true, 2
+		return
+	}
+	prefs := a.recognitionPreferences()
+	if err := translationReady(prefs); err != nil {
+		a.showError(locales.BatchRecognizeTranslate(), err.Error())
+		return
+	}
+	a.runBatchRecognition(true)
+}
+
+func (a *NativeApp) runBatchRecognition(translateAfter bool) {
+	prefs, style, aspect := a.recognitionPreferences(), a.currentStyle, a.frameAspect
+	t := a.toolset()
+	scope := locales.BatchRecognition()
+	if translateAfter {
+		scope = locales.BatchRecognizeTranslate()
+	}
+	if !a.validateBatchRecognition(prefs, t, scope) {
+		return
+	}
+	if translateAfter {
+		a.translationFeed.resetAutoStop()
 	}
 	continuing := resetUnfinished(a.batchItems)
 	a.batchSkips.reset()
 	a.saveBatchSources()
 	items := slices.Clone(a.batchItems)
-	a.runTimed(timingRecognition, continuing, locales.BatchRecognition(), func(ctx context.Context) (func(), error) {
+	transcribe := a.transcribeBatchFile
+	if a.batchTranscribe != nil {
+		transcribe = a.batchTranscribe
+	}
+	a.runTimed(timingRecognition, continuing, scope, func(ctx context.Context) (func(), error) {
 		var missingPrompt *missingRouteModelError
 		cohereConfigFailed := false
 		for _, item := range items {
@@ -198,7 +241,7 @@ func (a *NativeApp) startBatchRecognition() {
 				continue
 			}
 			a.updateBatchItem(item.Source, func(item *batchItem) { item.Status = batchRunning })
-			path, warning, err := a.transcribeBatchFile(ctx, t, item.Source, prefs, style, aspect)
+			path, warning, err := transcribe(ctx, t, item.Source, prefs, style, aspect)
 			// run releases its context before queued UI updates execute. Freeze
 			// cancellation now so cleanup cannot relabel a published file.
 			cancelled := ctx.Err() != nil
@@ -224,6 +267,10 @@ func (a *NativeApp) startBatchRecognition() {
 					a.lastOutput = path
 				}
 			})
+			if translateAfter && !cancelled && err == nil && path != "" {
+				recognizedPath := path
+				a.batchUpdate(func() { a.enqueueRecognizedForTranslation(recognizedPath, prefs) })
+			}
 		}
 		return func() {
 			if cohereConfigFailed {

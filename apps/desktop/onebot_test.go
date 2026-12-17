@@ -13,6 +13,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
+	"github.com/lobehub/lobe-mygo/pkg/lucide"
 	"github.com/weftbase/weft"
 	"github.com/weftbase/weft/wefttest"
 )
@@ -422,5 +423,94 @@ func TestOneBotRichFeaturesReasoningMarkdownSessionsAndGranularDiff(t *testing.T
 	a.switchOneBotSession(a.oneBot.sessions[0].id)
 	if len(a.oneBot.entries) == 0 || !strings.Contains(a.oneBot.entries[len(a.oneBot.entries)-1].text, "Updated **2 lines**") {
 		t.Fatalf("restoring session lost entries: %+v", a.oneBot.entries)
+	}
+}
+
+// OneBot keeps a single Sparkles icon anchor in the top bar (none in the panel
+// header, empty state, or prompt presets), and lifts the composer card surface
+// clearly above the dark panel / well while staying crisp white in light mode.
+func TestOneBotSingleIconAnchorAndLiftedComposerSurface(t *testing.T) {
+	a := nativeForTest(t)
+	sparkles := lucide.Sparkles()
+	for page := range 5 {
+		a.studioPage = page
+		for _, preset := range a.oneBotExamples() {
+			if preset.icon == sparkles {
+				t.Fatalf("workspace %d example %q reuses OneBot Sparkles icon", page, preset.text)
+			}
+		}
+	}
+	a.studioPage = 0
+	a.settings.OneBotOpen = true
+
+	for _, dark := range []bool{true, false} {
+		var bg, border ui.Color
+		var look studio
+		var theme ui.Theme
+		tt := ui.NewTester(func(c *ui.Context) {
+			look = applyStudioTheme(c)
+			theme = *c.Theme()
+			bg, border = oneBotComposerSurface(c, look)
+			a.oneBotPanel(c, look)
+		}, 380, 800)
+		tt.SetDark(dark)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		for range 3 {
+			tt.Frame()
+		}
+		if dark {
+			if bg.R <= look.well.R || bg.G <= look.well.G || bg.B <= look.well.B {
+				t.Fatalf("dark composer bg %v is not lighter than well %v", bg, look.well)
+			}
+			if bg.R <= look.panel.R {
+				t.Fatalf("dark composer bg %v is not lifted above panel %v", bg, look.panel)
+			}
+			if bg.R >= theme.SurfaceHover.R {
+				t.Fatalf("dark composer bg %v leaves no room for hover %v", bg, theme.SurfaceHover)
+			}
+			if border.R <= theme.Border.R {
+				t.Fatalf("dark composer border %v is not slightly clearer than base border %v", border, theme.Border)
+			}
+		} else if bg != look.panel {
+			t.Fatalf("light composer bg %v, want crisp panel white %v", bg, look.panel)
+		}
+		// Panel title starts directly at the panel left padding (no leading icon).
+		title, ok := tt.Find(locales.OneBotTitle())
+		if !ok {
+			t.Fatalf("dark=%v: OneBot panel title not found", dark)
+		}
+		if title.X > 20 {
+			t.Fatalf("dark=%v: OneBot panel header title shifted right (x=%.1f), suggesting a redundant leading icon", dark, title.X)
+		}
+		// Empty-state intro starts near the top of the scroll viewport (no 34px decorative badge above it).
+		emptyText, ok := tt.Find(locales.OneBotEmpty())
+		if !ok {
+			t.Fatalf("dark=%v: OneBot empty text not found", dark)
+		}
+		if emptyText.Y > 110 {
+			t.Fatalf("dark=%v: OneBot empty text sits too low (y=%.1f), suggesting a decorative badge remains", dark, emptyText.Y)
+		}
+	}
+
+	// Capture full docked workbench in both locales and themes for visual audit.
+	for _, lang := range []string{"zh-Hans", "en"} {
+		inLocale(t, lang, func() {
+			for _, dark := range []bool{true, false} {
+				a := withStyleCatalog(t)
+				morningWalk(a)
+				a.settings.OneBotOpen = true
+				tt := ui.NewTester(a.view, 1600, 900)
+				tt.SetDark(dark)
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				for range 3 {
+					tt.Frame()
+				}
+				mode := "light"
+				if dark {
+					mode = "dark"
+				}
+				captureRedesign(t, tt, "onebot-docked-empty-"+lang+"-"+mode)
+			}
+		})
 	}
 }
