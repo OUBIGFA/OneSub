@@ -875,7 +875,7 @@ func (a *NativeApp) removeSilence() {
 		return
 	}
 	ff, path, length := a.ffmpeg, m.path, time.Duration(m.length)*time.Millisecond
-	a.run(locales.StudioRemoveSilence(), func(ctx context.Context) (func(), error) {
+	a.runEdit(locales.StudioRemoveSilence(), func(ctx context.Context) (func(), error) {
 		spans, err := speechRanges(ctx, ff, path, length)
 		if err != nil {
 			return nil, err
@@ -967,7 +967,7 @@ func (p *productionState) applyCut(cut []timeline.Clip) {
 // addMusic imports an audio file and places it on A2 from the playhead.
 func (a *NativeApp) addMusic() {
 	probe := a.probe
-	a.run(locales.StudioMusic(), func(ctx context.Context) (func(), error) {
+	a.runEdit(locales.StudioMusic(), func(ctx context.Context) (func(), error) {
 		paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: locales.StudioMusic(), Filters: []mygo.FileFilter{{Name: locales.StudioAudio(), Extensions: []string{"mp3", "wav", "m4a", "aac", "flac", "ogg", "opus"}}}})
 		if err != nil || len(paths) == 0 {
 			return nil, err
@@ -1197,8 +1197,8 @@ func (a *NativeApp) titleLibrary(c *ui.Context, look studio, panelW float32) {
 						}
 					})
 				})
-			}).Tooltip(locales.StudioAddTitle()).Disabled(a.busy || p.isLaneLocked(laneTitle))
-			if card.Clicked() && !a.busy {
+			}).Tooltip(locales.StudioAddTitle()).Disabled(p.isLaneLocked(laneTitle))
+			if card.Clicked() && !p.isLaneLocked(laneTitle) {
 				a.addTitle(i)
 			}
 		}
@@ -1239,7 +1239,7 @@ func (a *NativeApp) captionLibrary(c *ui.Context, look studio) {
 					muted(c, locales.StudioNoSubtitles()).FontSize(em(c, captionSize)).Wrap()
 				}
 				show := n.Captions != nil
-				if inlineSwitch(c, &show, locales.StudioShowCaptions()).Disabled(a.busy).Changed() {
+				if inlineSwitch(c, &show, locales.StudioShowCaptions()).Changed() {
 					n.Captions = nil
 					if show {
 						n.Captions = &sequenceCaptions{}
@@ -1255,7 +1255,8 @@ func (a *NativeApp) captionLibrary(c *ui.Context, look studio) {
 				if count > 0 {
 					label = locales.StudioEditSubtitles()
 				}
-				iconButton(c, label, glyph).FillWidth().Disabled(a.busy || count == 0 && a.mediaPath == "").OnClick(func() {
+				autoDisabled := count == 0 && (a.workbenchBusy() || a.mediaPath == "")
+				iconButton(c, label, glyph).FillWidth().Disabled(autoDisabled).OnClick(func() {
 					if count > 0 {
 						a.studioPage = 0
 						return
@@ -1293,7 +1294,7 @@ func (a *NativeApp) lookLibrary(c *ui.Context, look studio, panelW float32) {
 						}
 						ui.Image(c, p.lookThumb(frameKey, frame, l.id)).Fill().Fit(ui.Cover)
 					})
-					if card.Clicked() && n != nil && !a.busy {
+					if card.Clicked() && n != nil {
 						p.pushNodeEdit(locales.StudioClipLook())
 						n.Look = l.id
 						p.invalidateSequence()
@@ -1308,7 +1309,7 @@ func (a *NativeApp) lookLibrary(c *ui.Context, look studio, panelW float32) {
 				ui.Column(c).Gap(em(c, 10)).PaddingTop(em(c, 8)).InsetShadow(0, 1, 0, 0, look.hairline).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
 						ui.Text(c, locales.StudioAdjustments()).FontWeight(600).Grow(1).MinWidth(0)
-						quietIconButton(c, locales.StudioReset(), "rotate-cw").Disabled(a.busy || adjustIsZero(adj)).OnClick(func() {
+						quietIconButton(c, locales.StudioReset(), "rotate-cw").Disabled(adjustIsZero(adj)).OnClick(func() {
 							p.pushNodeEdit(locales.StudioReset())
 							n.Adjust = nil
 							p.invalidateSequence()
@@ -1323,11 +1324,11 @@ func (a *NativeApp) lookLibrary(c *ui.Context, look studio, panelW float32) {
 						}
 						p.invalidateSequence()
 					}
-					adjustSliderRow(c, locales.StudioBrightness(), &adj.Brightness, -1, 1, a.busy, func() { applyAdj(adj) })
-					adjustSliderRow(c, locales.StudioContrast(), &adj.Contrast, -1, 1, a.busy, func() { applyAdj(adj) })
-					adjustSliderRow(c, locales.StudioSaturation(), &adj.Saturation, -1, 1, a.busy, func() { applyAdj(adj) })
-					adjustSliderRow(c, locales.StudioWarmth(), &adj.Warmth, -1, 1, a.busy, func() { applyAdj(adj) })
-					adjustSliderRow(c, locales.StudioVignette(), &adj.Vignette, 0, 1, a.busy, func() { applyAdj(adj) })
+					adjustSliderRow(c, locales.StudioBrightness(), &adj.Brightness, -1, 1, false, func() { applyAdj(adj) })
+					adjustSliderRow(c, locales.StudioContrast(), &adj.Contrast, -1, 1, false, func() { applyAdj(adj) })
+					adjustSliderRow(c, locales.StudioSaturation(), &adj.Saturation, -1, 1, false, func() { applyAdj(adj) })
+					adjustSliderRow(c, locales.StudioWarmth(), &adj.Warmth, -1, 1, false, func() { applyAdj(adj) })
+					adjustSliderRow(c, locales.StudioVignette(), &adj.Vignette, 0, 1, false, func() { applyAdj(adj) })
 				})
 			}
 		})

@@ -32,6 +32,7 @@ type paletteCommand struct {
 func (a *NativeApp) anyModalOpen() bool {
 	return a.palette.open ||
 		a.production.cover.open ||
+		a.production.runReview.open ||
 		a.prompter.open ||
 		a.settingsOpen ||
 		a.modelOpen ||
@@ -138,12 +139,12 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		{
 			ID: "compose-video", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionCompose(),
 			Detail: disabledReason(!hasMedia, locales.HintNeedsMedia()), Keywords: "compose burn embed mp4 mkv size target mb 合成 压制 视频 按大小 导出",
-			Icon: "clapperboard", Disabled: a.busy || !hasMedia, Run: a.compose,
+			Icon: "clapperboard", Disabled: a.composeSlotBusy() || !hasMedia, Run: a.compose,
 		},
 		{
 			ID: "media-tools", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionCompress(),
 			Detail: disabledReason(!hasMedia, locales.HintNeedsMedia()), Keywords: "compress extract audio mp4 wav 压缩 音视频 提取",
-			Icon: "file-video", Disabled: a.busy || !hasMedia, Run: func() { a.compressOpen = true },
+			Icon: "file-video", Disabled: a.composeSlotBusy() || !hasMedia, Run: func() { a.compressOpen = true },
 		},
 		{
 			ID: "clear-workbench", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionClearWorkbench(),
@@ -183,7 +184,7 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		{
 			ID: "cover", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.StudioCover(),
 			Detail: "", Keywords: "cover thumbnail youtube bilibili xiaohongshu douyin 封面 缩略图 片头 安全区",
-			Icon: "palette", Disabled: a.busy, Run: func() { a.initProduction(); a.studioPage = 1; a.openCover() },
+			Icon: "palette", Disabled: a.editActionBusy(), Run: func() { a.initProduction(); a.studioPage = 1; a.openCover() },
 		},
 		{
 			ID: "teleprompter", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.PrompterTitle(),
@@ -437,42 +438,42 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 			{
 				ID: "cut-split", Group: locales.StudioCut(), Label: locales.StudioSplitAll(),
 				Keywords: "split cut razor blade 分割 剪断", Icon: "scissors", Hotkey: "mod+b",
-				Disabled: a.busy || !p.canSplitAny(), Run: func() { p.splitAtPlayhead() },
+				Disabled: !p.canSplitAny(), Run: func() { p.splitAtPlayhead() },
 			},
 			{
 				ID: "cut-duplicate", Group: locales.StudioCut(), Label: locales.StudioDuplicateClip(),
 				Keywords: "duplicate copy clip 复制 片段", Icon: "copy-check", Hotkey: "mod+d",
-				Disabled: a.busy || !hasChosen, Run: func() { p.duplicateClip(chosenIdx) },
+				Disabled: !hasChosen, Run: func() { p.duplicateClip(chosenIdx) },
 			},
 			{
 				ID: "cut-freeze", Group: locales.StudioCut(), Label: locales.StudioFreeze(),
 				Keywords: "freeze frame still 定格 静帧", Icon: "pause", Hotkey: "f",
-				Disabled: a.busy || len(p.clips) == 0, Run: func() { p.freezeAtPlayhead() },
+				Disabled: len(p.clips) == 0, Run: func() { p.freezeAtPlayhead() },
 			},
 			{
 				ID: "cut-dissolve", Group: locales.StudioCut(), Label: locales.StudioToggleDissolve(),
 				Keywords: "dissolve transition fade 转场 叠化", Icon: "sliders-horizontal", Hotkey: "d",
-				Disabled: a.busy || !hasVideoChosen, Run: func() { p.toggleDissolve(chosenIdx) },
+				Disabled: !hasVideoChosen, Run: func() { p.toggleDissolve(chosenIdx) },
 			},
 			{
 				ID: "cut-marker", Group: locales.StudioCut(), Label: locales.StudioAddMarker(),
 				Keywords: "marker bookmark flag 标记 书签", Icon: "info", Hotkey: "m",
-				Disabled: a.busy || n == nil, Run: func() { p.addMarker(p.playhead) },
+				Disabled: n == nil, Run: func() { p.addMarker(p.playhead) },
 			},
 			{
 				ID: "cut-range-in", Group: locales.StudioCut(), Label: locales.StudioSetIn(),
 				Keywords: "in point range start 入点 区间", Icon: "chevron-right", Hotkey: "i",
-				Disabled: a.busy || n == nil, Run: func() { p.setRangeIn(p.playhead) },
+				Disabled: n == nil, Run: func() { p.setRangeIn(p.playhead) },
 			},
 			{
 				ID: "cut-range-out", Group: locales.StudioCut(), Label: locales.StudioSetOut(),
 				Keywords: "out point range end 出点 区间", Icon: "chevron-left", Hotkey: "o",
-				Disabled: a.busy || n == nil, Run: func() { p.setRangeOut(p.playhead) },
+				Disabled: n == nil, Run: func() { p.setRangeOut(p.playhead) },
 			},
 			{
 				ID: "cut-range-clear", Group: locales.StudioCut(), Label: locales.StudioClearRange(),
 				Keywords: "clear range in out 清除 区间", Icon: "eraser", Hotkey: "alt+x",
-				Disabled: a.busy || !hasRange, Run: p.clearRange,
+				Disabled: !hasRange, Run: p.clearRange,
 			},
 			{
 				ID: "cut-snap", Group: locales.StudioCut(), Label: locales.StudioSnap(),

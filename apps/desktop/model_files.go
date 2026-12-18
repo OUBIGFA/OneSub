@@ -398,10 +398,10 @@ func (a *NativeApp) downloadModel(m models.Model) {
 				a.showError("model-download:"+m.ID, m.Label+": "+err.Error())
 				a.refreshDownloadedAsrModels()
 			}
-			if a.quitAfterTask && !a.busy && !a.translationRunning && !a.hasActiveModelDownloads() {
+			if a.quitAfterTask && !a.anyTaskRunning() && !a.hasActiveModelDownloads() {
 				a.quitAfterTask = false
 				a.requestExit()
-			} else if !a.busy && !a.hasActiveModelDownloads() {
+			} else if !a.anyTaskRunning() && !a.hasActiveModelDownloads() {
 				a.installAutomaticUpdate()
 			}
 		})

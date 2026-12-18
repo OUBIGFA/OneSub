@@ -452,7 +452,7 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 				}
 			}
 		})
-		if a.composeRunning && !a.composeInBackground {
+		if a.composeRunning && !a.composeInBackground && a.composeShowsInWorkspace() {
 			a.composeProgressView(c)
 			return
 		}
@@ -736,24 +736,70 @@ func drawSafeZones(pt *ui.Painter, r ui.Rect, fw, fh int, aspect string) {
 	pt.Stroke(ui.Rect{X: tx, Y: ty, W: frame.W * 0.8, H: frame.H * 0.8}, danger, 1, 0)
 }
 
-// sourceSurface is the source viewer: the chosen asset, or the workbench's
-// own player until one is chosen.
+// sourceSurface is the source viewer: it always shares the exact same monitor
+// surface + monitorTransport chrome as the Timeline viewer (programSurface) so
+// switching between Timeline and Source, or displaying them side-by-side in
+// split mode, keeps identical control height and layout with zero height drift.
 func (a *NativeApp) sourceSurface(c *ui.Context, width float32) {
 	p := &a.production
 	m := p.monitorPlayer
 	if m == nil {
-		ui.Column(c).Grow(1).MinHeight(0).Children(func() { a.playerViewAtWidth(c, width) })
+		// Workbench media fallback: render the same black video canvas + unified
+		// monitorTransport (never the taller workbench playerView/transportBar).
+		surface := ui.Column(c).Grow(1).MinHeight(0).Background(ui.RGB(0, 0, 0)).Center().Clip().Role(ui.RoleImage).Label(locales.StudioSourceView())
+		surface.Children(func() {
+			switch {
+			case a.mediaPath == "":
+				monitorInk := ui.Hex("#8C8C96")
+				if c.Preferences().HighContrast {
+					monitorInk = c.Theme().TextMuted
+				}
+				icon(c, "file-video").Size(em(c, 28), em(c, 28)).TextColor(monitorInk)
+			case a.player != nil && a.player.video != nil:
+				aspect := a.frameAspect
+				if !(aspect > 0) || math.IsInf(aspect, 0) {
+					aspect = 16.0 / 9
+				}
+				correction := 1.0
+				if a.player.codedAspect > 0 {
+					correction = aspect / a.player.codedAspect
+				}
+				if w, h := a.player.video.Size(); w > 0 && h > 0 {
+					correction = aspect / (float64(w) / float64(h))
+				}
+				ui.Video(c, a.player.video).WidthPercent(float32(100/correction)).HeightPercent(100).MinWidth(0).MinHeight(0).Shrink(0).Fit(ui.Contain).Scale(float32(correction), 1)
+			default:
+				icon(c, "audio-lines").Size(em(c, 36), em(c, 36)).TextColor(ui.RGB(230, 230, 230))
+			}
+		})
+		if surface.Clicked() && a.playbackAvailable() {
+			a.togglePlayback()
+		}
+		a.syncPlayer(c)
+		pos := time.Duration(math.Round(a.position * float64(time.Second)))
+		length := time.Duration(math.Round(a.duration * float64(time.Second)))
+		playing := a.player != nil && a.player.Playing()
+		disabled := !a.playbackAvailable()
+		a.monitorTransport(c, width, playing, pos, length, 30, disabled, false, a.togglePlayback, func(d time.Duration) {
+			a.seekPlayback(d.Seconds())
+		})
 		return
 	}
-	ui.Column(c).Grow(1).MinHeight(0).Background(ui.RGB(0, 0, 0)).Center().Children(func() {
+	surface := ui.Column(c).Grow(1).MinHeight(0).Background(ui.RGB(0, 0, 0)).Center().Clip().Role(ui.RoleImage).Label(locales.StudioSourceView())
+	surface.Children(func() {
 		if m.video != nil {
 			ui.Video(c, m.video).Fill().Fit(ui.Contain)
 		} else {
 			icon(c, "audio-lines").Size(em(c, 36), em(c, 36)).TextColor(ui.RGB(230, 230, 230))
 		}
+		if err := m.Err(); err != nil {
+			ui.Text(c, err.Error()).FontSize(em(c, captionSize)).TextColor(c.Theme().Danger).
+				Background(ui.RGB(0, 0, 0).Alpha(0.75)).Padding(em(c, 4), em(c, 10)).Radius(em(c, 6)).
+				Absolute().Bottom(em(c, 8)).Left(em(c, 12)).Right(em(c, 12)).Wrap()
+		}
 	})
-	if err := m.Err(); err != nil {
-		ui.Text(c, err.Error()).TextColor(c.Theme().Danger).PaddingX(em(c, 16))
+	if surface.Clicked() && m.Ready() {
+		p.toggleMonitor()
 	}
 	a.monitorTransport(c, width, m.Playing(), m.Position(), m.Duration(), 30, !m.Ready(), false, p.toggleMonitor, m.Seek)
 	if !m.Ready() || m.Playing() {
@@ -761,16 +807,18 @@ func (a *NativeApp) sourceSurface(c *ui.Context, width float32) {
 	}
 }
 
-// monitorTransport is an editor's transport: the scrub bar, then frame
-// steps around play, with the timecode at the side.
+// monitorTransport is the one unified transport shared by both the Timeline
+// (program) viewer and the Source viewer: fixed scrub row height + fixed 32 DIP
+// control row so Source and Timeline always match to the pixel and never jitter
+// when toggling play/pause, subclip tools, or resize thresholds.
 func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool, pos, length time.Duration, fps frameRate, disabled bool, isProgram bool, toggle func(), seek func(time.Duration)) {
 	p := &a.production
 	look := studioColors(c)
 	t := c.Theme()
 	srcAsset := a.activeSourceAsset()
-	ui.Column(c).Shrink(0).Padding(em(c, 8), em(c, 14), em(c, 10), em(c, 14)).Gap(em(c, 6)).Background(look.panel).Label(locales.A11yPlayerControls()).Children(func() {
+	ui.Column(c).Shrink(0).Height(em(c, 76)).Padding(em(c, 8), em(c, 14), em(c, 10), em(c, 14)).Gap(em(c, 6)).Background(look.panel).Label(locales.A11yPlayerControls()).Children(func() {
 		at := pos.Seconds()
-		scrubRow := ui.Box(c).FillWidth()
+		scrubRow := ui.Box(c).FillWidth().Height(em(c, 20)).AlignItems(ui.Center)
 		scrubRow.Children(func() {
 			lobeSlider(c, &at, 0, max(.001, length.Seconds())).FillWidth().Label(locales.PlayerPosition()).Disabled(disabled).OnChange(func() { seek(time.Duration(at * float64(time.Second))) })
 		})
@@ -787,7 +835,7 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 				}
 			})
 		}
-		ui.Grid(c).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+		ui.Grid(c).Height(em(c, 32)).ColumnTracks(ui.Fr(1), ui.FitContent(), ui.Fr(1)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			seekKey := "mon-src-pos"
 			if isProgram {
 				seekKey = "mon-prog-pos"
@@ -840,7 +888,7 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 					toolIcon(c, locales.PlayerEnd(), "skip-forward").Size(em(c, 26), em(c, 26)).Tooltip(tooltipWithShortcut(locales.PlayerEnd(), "End")).Disabled(disabled).OnClick(func() { seek(length) })
 				}
 			}).Gap(em(c, 2)).Padding(0).AlignItems(ui.Center).JustifySelf(ui.Center)
-			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).JustifySelf(ui.End).Children(func() {
+			ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).JustifySelf(ui.End).Children(func() {
 				if !isProgram && a.studioPage == 1 && srcAsset != nil && width >= em(c, 500) {
 					a.sourceSubclipTools(c, srcAsset, pos, disabled)
 				}

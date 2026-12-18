@@ -75,13 +75,13 @@ func (a *NativeApp) projectCommands() []menuCommand {
 		}
 	}
 	commands = append(commands, menuCommand{Divider: true},
-		menuCommand{Label: locales.ProjectSave(), Icon: "save", Hotkey: "Ctrl+Alt+S", Disabled: a.workbenchBusy() || a.store == nil, Run: func() { a.saveProject(true) }},
+		menuCommand{Label: locales.ProjectSave(), Icon: "save", Hotkey: "Ctrl+Alt+S", Disabled: a.store == nil, Run: func() { a.saveProject(true) }},
 		menuCommand{Label: locales.ProjectSaveAs(), Disabled: a.workbenchBusy() || a.store == nil, Run: a.saveProjectAs},
 	)
 	if a.studioPage == 3 {
 		commands = append(commands, menuCommand{Divider: true},
-			menuCommand{Label: locales.StudioImport(), Icon: "arrow-down-to-line", Disabled: a.workbenchBusy(), Run: func() { a.workflowFile("import") }},
-			menuCommand{Label: locales.StudioExport(), Icon: "arrow-up-to-line", Disabled: a.workbenchBusy(), Run: func() { a.workflowFile("export") }},
+			menuCommand{Label: locales.StudioImport(), Icon: "arrow-down-to-line", Disabled: a.nodeActionBusy(), Run: func() { a.workflowFile("import") }},
+			menuCommand{Label: locales.StudioExport(), Icon: "arrow-up-to-line", Disabled: a.nodeActionBusy(), Run: func() { a.workflowFile("export") }},
 		)
 	}
 	return commands

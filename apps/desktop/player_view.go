@@ -61,9 +61,9 @@ func (a *NativeApp) playerSurface(c *ui.Context) {
 		})
 		ui.Column(c.Key("player-overlay")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Children(func() {
 			switch {
-			case a.recognitionRunning:
+			case a.recognitionRunning && a.studioPage == 0:
 				ui.Column(c).Fill().Background(c.Theme().Background).Children(func() { a.recognitionProgressView(c) })
-			case a.composeRunning && !a.composeInBackground:
+			case a.composeRunning && !a.composeInBackground && a.composeShowsInWorkspace():
 				ui.Column(c).Fill().Background(c.Theme().Background).Children(func() { a.composeProgressView(c) })
 			default:
 				a.playerOverlay(c)
@@ -266,7 +266,7 @@ func (a *NativeApp) playerOverlay(c *ui.Context) {
 // Progress owns the player's interaction until the task ends. All native
 // playback entry points share this gate; unrelated busy operations do not.
 func (a *NativeApp) playbackAvailable() bool {
-	return a.mediaPath != "" && a.playerLoadCancel == nil && a.playerError == "" && (!a.composeRunning || a.composeInBackground) && !a.recognitionRunning
+	return a.mediaPath != "" && a.playerLoadCancel == nil && a.playerError == "" && (!a.composeRunning || a.composeInBackground || !a.composeShowsInWorkspace()) && !(a.recognitionRunning && a.studioPage == 0)
 }
 
 func (a *NativeApp) togglePlayback() {

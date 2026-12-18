@@ -338,10 +338,10 @@ func (a *NativeApp) setSourceMark(in bool, pos time.Duration) {
 func (a *NativeApp) sourceSubclipTools(c *ui.Context, m *studioAsset, pos time.Duration, disabled bool) {
 	p := &a.production
 	id := a.activeSourceID()
-	inBtn := svgToolIcon(c, locales.StudioMarkSourceIn(), lucide.ArrowLeftToLine(), em(c, 28)).
+	inBtn := svgToolIcon(c, locales.StudioMarkSourceIn(), lucide.ArrowLeftToLine(), em(c, 26)).
 		Tooltip(tooltipWithShortcut(locales.StudioMarkSourceIn(), "I")).Disabled(disabled).
 		OnClick(func() { a.setSourceMark(true, pos) })
-	outBtn := svgToolIcon(c, locales.StudioMarkSourceOut(), lucide.ArrowRightToLine(), em(c, 28)).
+	outBtn := svgToolIcon(c, locales.StudioMarkSourceOut(), lucide.ArrowRightToLine(), em(c, 26)).
 		Tooltip(tooltipWithShortcut(locales.StudioMarkSourceOut(), "O")).Disabled(disabled).
 		OnClick(func() { a.setSourceMark(false, pos) })
 	if m.markIn > 0 {
@@ -351,15 +351,15 @@ func (a *NativeApp) sourceSubclipTools(c *ui.Context, m *studioAsset, pos time.D
 		outBtn.Background(studioColors(c).selected).TextColor(navigationInk(c.Theme()))
 	}
 	if m.hasSubclip() {
-		svgToolIcon(c, locales.StudioClearSourceRange(), lucide.X(), em(c, 28)).
+		svgToolIcon(c, locales.StudioClearSourceRange(), lucide.X(), em(c, 26)).
 			Tooltip(tooltipWithShortcut(locales.StudioClearSourceRange(), "Alt+X")).
 			OnClick(func() { m.markIn, m.markOut = 0, 0 })
 	}
 	if id != "" {
 		target := p.activeTargetFor(m, p.libraryTab == 1)
-		svgToolIcon(c, locales.StudioPlace(), lucide.Plus(), em(c, 28)).
+		svgToolIcon(c, locales.StudioPlace(), lucide.Plus(), em(c, 26)).
 			Tooltip(tooltipWithShortcut(locales.StudioQuickPlace(targetShortName(target, m)), "E")).
-			Disabled(a.busy || len(placeTracks(m, target)) == 0).
+			Disabled(len(placeTracks(m, target)) == 0).
 			OnClick(func() {
 				p.assetID = id
 				p.place(id, target, p.playhead)
@@ -369,7 +369,7 @@ func (a *NativeApp) sourceSubclipTools(c *ui.Context, m *studioAsset, pos time.D
 
 func (a *NativeApp) sourceKeys(c *ui.Context) {
 	p := &a.production
-	if a.studioPage != 1 || a.busy || c.FocusTakesText() || c.ShortcutRepeated() || p.timelineHovered || p.monitorMode != 1 || p.splitMonitor {
+	if a.studioPage != 1 || c.FocusTakesText() || c.ShortcutRepeated() || p.timelineHovered || p.monitorMode != 1 || p.splitMonitor {
 		return
 	}
 	m := a.activeSourceAsset()
@@ -503,11 +503,11 @@ func collectMediaPaths(inputs []string, soundsOnly bool) []string {
 }
 
 func (a *NativeApp) importMediaFolder(sounds bool) {
-	if a.busy {
+	if a.editActionBusy() {
 		return
 	}
 	probe := a.probe
-	a.run(locales.StudioImportFolder(), func(ctx context.Context) (func(), error) {
+	a.runEdit(locales.StudioImportFolder(), func(ctx context.Context) (func(), error) {
 		dirs, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: locales.StudioImportFolder(), Directory: true})
 		if err != nil || len(dirs) == 0 {
 			return nil, err
@@ -521,11 +521,11 @@ func (a *NativeApp) importMediaFolder(sounds bool) {
 }
 
 func (a *NativeApp) importDroppedStudioMedia(dropped []string, sounds bool) {
-	if a.busy || len(dropped) == 0 {
+	if a.editActionBusy() || len(dropped) == 0 {
 		return
 	}
 	probe := a.probe
-	a.run(locales.StudioImportMedia(), func(ctx context.Context) (func(), error) {
+	a.runEdit(locales.StudioImportMedia(), func(ctx context.Context) (func(), error) {
 		paths := collectMediaPaths(dropped, sounds)
 		if len(paths) == 0 {
 			return nil, nil
@@ -590,11 +590,11 @@ func (a *NativeApp) probeAndApplyStudioMedia(ctx context.Context, probe string, 
 }
 
 func (a *NativeApp) replaceStudioAsset(id string) {
-	if a.busy || id == "" {
+	if a.editActionBusy() || id == "" {
 		return
 	}
 	probe := a.probe
-	a.run(locales.StudioReplaceMedia(), func(ctx context.Context) (func(), error) {
+	a.runEdit(locales.StudioReplaceMedia(), func(ctx context.Context) (func(), error) {
 		paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: locales.StudioReplaceMedia()})
 		if err != nil || len(paths) == 0 {
 			return nil, err
@@ -646,7 +646,7 @@ func (a *NativeApp) replaceStudioAsset(id string) {
 
 func (a *NativeApp) removeStudioAsset(id string) {
 	p := &a.production
-	if a.busy || id == "" {
+	if id == "" {
 		return
 	}
 	seq := p.node(p.sequence)
@@ -765,27 +765,27 @@ func (a *NativeApp) attachAssetContextMenu(c *ui.Context, target ui.Element, id 
 			if m != nil && m.video {
 				vNames := strings.Split(locales.StudioVideoTargets(), "|")
 				items = append(items,
-					lobeOverlay.MenuItem{Key: "place-0", Label: locales.StudioQuickPlace(vNames[0]), Icon: lucide.Plus(), Extra: "E", Disabled: a.busy || len(placeTracks(m, 0)) == 0},
-					lobeOverlay.MenuItem{Key: "place-1", Label: locales.StudioQuickPlace(vNames[1]), Icon: lucide.Plus(), Disabled: a.busy || len(placeTracks(m, 1)) == 0},
+					lobeOverlay.MenuItem{Key: "place-0", Label: locales.StudioQuickPlace(vNames[0]), Icon: lucide.Plus(), Extra: "E", Disabled: len(placeTracks(m, 0)) == 0},
+					lobeOverlay.MenuItem{Key: "place-1", Label: locales.StudioQuickPlace(vNames[1]), Icon: lucide.Plus(), Disabled: len(placeTracks(m, 1)) == 0},
 				)
 				if m.audio && len(vNames) > 2 {
-					items = append(items, lobeOverlay.MenuItem{Key: "place-2", Label: locales.StudioQuickPlace(vNames[2]), Icon: lucide.Plus(), Disabled: a.busy || len(placeTracks(m, 2)) == 0})
+					items = append(items, lobeOverlay.MenuItem{Key: "place-2", Label: locales.StudioQuickPlace(vNames[2]), Icon: lucide.Plus(), Disabled: len(placeTracks(m, 2)) == 0})
 				}
 			} else if m != nil && m.audio {
 				aNames := strings.Split(locales.StudioAudioTargets(), "|")
 				items = append(items,
-					lobeOverlay.MenuItem{Key: "place-2", Label: locales.StudioQuickPlace(aNames[0]), Icon: lucide.Plus(), Extra: "E", Disabled: a.busy || len(placeTracks(m, 2)) == 0},
-					lobeOverlay.MenuItem{Key: "place-3", Label: locales.StudioQuickPlace(aNames[1]), Icon: lucide.Plus(), Disabled: a.busy || len(placeTracks(m, 3)) == 0},
+					lobeOverlay.MenuItem{Key: "place-2", Label: locales.StudioQuickPlace(aNames[0]), Icon: lucide.Plus(), Extra: "E", Disabled: len(placeTracks(m, 2)) == 0},
+					lobeOverlay.MenuItem{Key: "place-3", Label: locales.StudioQuickPlace(aNames[1]), Icon: lucide.Plus(), Disabled: len(placeTracks(m, 3)) == 0},
 				)
 			}
 			items = append(items,
-				lobeOverlay.MenuItem{Key: "append", Label: locales.StudioAppendEnd(), Icon: lucide.ListEnd(), Extra: "Shift+E", Disabled: a.busy || m == nil || m.length <= 0},
+				lobeOverlay.MenuItem{Key: "append", Label: locales.StudioAppendEnd(), Icon: lucide.ListEnd(), Extra: "Shift+E", Disabled: m == nil || m.length <= 0},
 				lobeOverlay.MenuItem{Divider: true},
-				lobeOverlay.MenuItem{Key: "rename", Label: locales.StudioRenameAsset(), Icon: lucide.Pencil(), Extra: "F2", Disabled: a.busy},
-				lobeOverlay.MenuItem{Key: "replace", Label: locales.StudioReplaceMedia(), Icon: lucide.RefreshCw(), Disabled: a.busy},
+				lobeOverlay.MenuItem{Key: "rename", Label: locales.StudioRenameAsset(), Icon: lucide.Pencil(), Extra: "F2"},
+				lobeOverlay.MenuItem{Key: "replace", Label: locales.StudioReplaceMedia(), Icon: lucide.RefreshCw(), Disabled: a.editActionBusy()},
 				lobeOverlay.MenuItem{Key: "reveal", Label: locales.StudioRevealInExplorer(), Icon: lucide.ExternalLink(), Disabled: m == nil || m.path == ""},
 				lobeOverlay.MenuItem{Divider: true},
-				lobeOverlay.MenuItem{Key: "remove", Label: locales.StudioRemoveFromBin(), Icon: lucide.Trash2(), Danger: true, Disabled: a.busy},
+				lobeOverlay.MenuItem{Key: "remove", Label: locales.StudioRemoveFromBin(), Icon: lucide.Trash2(), Danger: true},
 			)
 			return items
 		},
@@ -848,7 +848,7 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW flo
 			p.assetID = allIDs[0]
 		}
 	}
-	if !a.busy && !c.FocusTakesText() && !c.ShortcutRepeated() && p.assetID != "" && slices.Contains(allIDs, p.assetID) {
+	if !c.FocusTakesText() && !c.ShortcutRepeated() && p.assetID != "" && slices.Contains(allIDs, p.assetID) {
 		if c.Shortcut(0, ui.KeyF2) {
 			a.beginRenameAsset(p.assetID)
 		}
@@ -862,10 +862,10 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW flo
 	zoom := a.binZoom()
 
 	root := ui.Column(c).Grow(1).MinHeight(0).MinWidth(0)
-	if root.FileDragOver() && !a.busy {
+	if root.FileDragOver() && !a.editActionBusy() {
 		root.Border(2, t.Accent)
 	}
-	if dropped := root.DroppedFiles(); len(dropped) > 0 && !a.busy {
+	if dropped := root.DroppedFiles(); len(dropped) > 0 && !a.editActionBusy() {
 		a.importDroppedStudioMedia(dropped, sounds)
 	}
 
@@ -932,11 +932,11 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW flo
 				a.settings.StudioBinDesc = true
 				a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
 			}
-			svgToolIcon(c, locales.StudioImportFolder(), lucide.FolderInput(), em(c, 32)).Shrink(0).Disabled(a.busy).OnClick(func() { a.importMediaFolder(sounds) })
+			svgToolIcon(c, locales.StudioImportFolder(), lucide.FolderInput(), em(c, 32)).Shrink(0).Disabled(a.editActionBusy()).OnClick(func() { a.importMediaFolder(sounds) })
 			if panelW >= em(c, 350) {
-				iconButton(c, importLabel, "folder-open").Shrink(0).Disabled(a.busy).OnClick(importAction)
+				iconButton(c, importLabel, "folder-open").Shrink(0).Disabled(a.editActionBusy()).OnClick(importAction)
 			} else {
-				toolIcon(c, importLabel, "folder-open").Size(em(c, 32), em(c, 32)).Shrink(0).Disabled(a.busy).OnClick(importAction)
+				toolIcon(c, importLabel, "folder-open").Size(em(c, 32), em(c, 32)).Shrink(0).Disabled(a.editActionBusy()).OnClick(importAction)
 			}
 		})
 
@@ -990,7 +990,7 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW flo
 				}
 				icon(c, glyph).Size(em(c, 28), em(c, 28)).TextColor(t.TextMuted)
 				muted(c, text).TextAlign(ui.Center).Wrap()
-				iconButton(c, importLabel, "folder-open").Disabled(a.busy).OnClick(importAction)
+				iconButton(c, importLabel, "folder-open").Disabled(a.editActionBusy()).OnClick(importAction)
 			})
 			return
 		}
@@ -1097,7 +1097,7 @@ func (a *NativeApp) renderAssetThumbnail(c *ui.Context, owner ui.Element, id str
 				Background(ui.Hex("#0B0D12").Alpha(0.82)).Padding(em(c, 1.5), em(c, 5)).Radius(em(c, 4)).
 				Absolute().Right(em(c, 5)).Bottom(em(c, 5)).SingleLine().IgnoreInput(true)
 		}
-		if showQuickAdd && !a.busy && m.length > 0 && thumbW >= em(c, 72) {
+		if showQuickAdd && m.length > 0 && thumbW >= em(c, 72) {
 			target := p.activeTargetFor(m, sounds)
 			if len(placeTracks(m, target)) > 0 {
 				tip := locales.StudioQuickPlace(targetShortName(target, m))
@@ -1237,7 +1237,7 @@ func (a *NativeApp) binGridCard(c *ui.Context, look studio, id string, m *studio
 	})
 	if !renaming {
 		target := p.activeTargetFor(m, sounds)
-		if card.DoubleClicked() && !a.busy {
+		if card.DoubleClicked() {
 			p.assetID = id
 			p.place(id, target, p.playhead)
 		} else if card.Clicked() {
@@ -1292,7 +1292,7 @@ func (a *NativeApp) binListRow(c *ui.Context, look studio, id string, m *studioA
 				}
 			}
 		})
-		if !renaming && (hovered || chosen) && !a.busy {
+		if !renaming && (hovered || chosen) {
 			target := p.activeTargetFor(m, sounds)
 			if len(placeTracks(m, target)) > 0 {
 				tip := locales.StudioQuickPlace(targetShortName(target, m))
@@ -1306,7 +1306,7 @@ func (a *NativeApp) binListRow(c *ui.Context, look studio, id string, m *studioA
 	})
 	if !renaming {
 		target := p.activeTargetFor(m, sounds)
-		if row.DoubleClicked() && !a.busy {
+		if row.DoubleClicked() {
 			p.assetID = id
 			p.place(id, target, p.playhead)
 		} else if row.Clicked() {
@@ -1334,7 +1334,7 @@ func (a *NativeApp) binPlacementDock(c *ui.Context, look studio, sounds bool) {
 				span := timeline.Clock(time.Duration(m.markIn)*time.Millisecond) + "–" + timeline.Clock(time.Duration(m.effectiveOut())*time.Millisecond)
 				metaPill(c, locales.StudioSubclipRange(span), pillAccent)
 			}
-			if p.renamingAsset != p.assetID && !a.busy {
+			if p.renamingAsset != p.assetID {
 				svgToolIcon(c, locales.StudioRenameAsset(), lucide.Pencil(), em(c, 22)).Shrink(0).
 					Tooltip(tooltipWithShortcut(locales.StudioRenameAsset(), "F2")).
 					OnClick(func() { a.beginRenameAsset(p.assetID) })
@@ -1402,7 +1402,7 @@ func (a *NativeApp) binPlacementDock(c *ui.Context, look studio, sounds bool) {
 		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).MinWidth(0).Children(func() {
 			lobeAction.Button(c, "", lobeAction.ButtonProps{Variant: lobeAction.Default}).
 				Label(locales.StudioPlace()).Tooltip(tooltipWithShortcut(btnLabel, "E")).
-				Grow(1).MinWidth(0).Disabled(a.busy || !canPlace).
+				Grow(1).MinWidth(0).Disabled(!canPlace).
 				OnClick(func() { p.place(p.assetID, activeTarget, p.playhead) }).
 				Children(func() {
 					ui.Icon(c, lucide.Plus()).Size(em(c, 15), em(c, 15)).Shrink(0).Label(locales.A11yIconOf(locales.StudioPlace()))
@@ -1410,7 +1410,7 @@ func (a *NativeApp) binPlacementDock(c *ui.Context, look studio, sounds bool) {
 				})
 			svgToolIcon(c, locales.StudioAppendEnd(), lucide.ListEnd(), em(c, 28)).Shrink(0).
 				Tooltip(tooltipWithShortcut(locales.StudioAppendEnd(), "Shift+E")).
-				Disabled(a.busy || !canPlace).
+				Disabled(!canPlace).
 				OnClick(func() { p.place(p.assetID, activeTarget, -1) })
 		})
 	})

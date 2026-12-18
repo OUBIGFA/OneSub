@@ -752,7 +752,7 @@ func (a *NativeApp) importAssets() {
 
 func (a *NativeApp) addStudioMedia(paths []string) {
 	probe, ff, stills := a.probe, a.ffmpeg, filepath.Join(a.dataRoot, "cache", "worker", "stills")
-	a.run(locales.StudioImportMedia(), func(ctx context.Context) (func(), error) {
+	a.runEdit(locales.StudioImportMedia(), func(ctx context.Context) (func(), error) {
 		var err error
 		if len(paths) == 0 {
 			paths, err = a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: locales.StudioImportMedia(), Multiple: true})
@@ -1130,7 +1130,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		}
 	}
 	p.edit.OnLaneResize = func(lane int, heightDIP float32, done bool) {
-		if a.busy || n == nil || lane < 0 || lane >= totalLanes {
+		if n == nil || lane < 0 || lane >= totalLanes {
 			return
 		}
 		if !p.trackResizePushed {
@@ -1161,12 +1161,12 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 					}
 				}
 				return []lobeOverlay.MenuItem{
-					{Key: "compact", Label: locales.StudioTrackHeightCompact(), Disabled: a.busy},
-					{Key: "standard", Label: locales.StudioTrackHeightStandard(), Disabled: a.busy},
-					{Key: "tall", Label: locales.StudioTrackHeightTall(), Disabled: a.busy},
+					{Key: "compact", Label: locales.StudioTrackHeightCompact()},
+					{Key: "standard", Label: locales.StudioTrackHeightStandard()},
+					{Key: "tall", Label: locales.StudioTrackHeightTall()},
 					{Divider: true},
-					{Key: "reset", Label: locales.StudioResetTrackHeight(), Disabled: a.busy || !hasCustom},
-					{Key: "reset-all", Label: locales.StudioResetAllTrackHeights(), Disabled: a.busy || !anyCustom},
+					{Key: "reset", Label: locales.StudioResetTrackHeight(), Disabled: !hasCustom},
+					{Key: "reset-all", Label: locales.StudioResetAllTrackHeights(), Disabled: !anyCustom},
 				}
 			},
 		})
@@ -1233,11 +1233,11 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 				if locked {
 					lTip = locales.StudioTrackUnlock()
 				}
-				trackControlBadge(c, fmt.Sprintf("tm-%d", lane), "M", mTip, muted, c.Theme().Danger, a.busy, func() { p.toggleTrackMute(lane) })
-				trackControlBadge(c, fmt.Sprintf("ts-%d", lane), "S", sTip, solo, c.Theme().Warning, a.busy, func() { p.toggleTrackSolo(lane) })
-				trackControlBadge(c, fmt.Sprintf("tl-%d", lane), "L", lTip, locked, c.Theme().Accent, a.busy, func() { p.toggleTrackLock(lane) })
+				trackControlBadge(c, fmt.Sprintf("tm-%d", lane), "M", mTip, muted, c.Theme().Danger, false, func() { p.toggleTrackMute(lane) })
+				trackControlBadge(c, fmt.Sprintf("ts-%d", lane), "S", sTip, solo, c.Theme().Warning, false, func() { p.toggleTrackSolo(lane) })
+				trackControlBadge(c, fmt.Sprintf("tl-%d", lane), "L", lTip, locked, c.Theme().Accent, false, func() { p.toggleTrackLock(lane) })
 				if p.canRemoveTrack(lane) {
-					trackControlBadge(c, fmt.Sprintf("tr-%d", lane), "×", locales.StudioRemoveTrack(), false, c.Theme().Danger, a.busy, func() { p.removeTrack(lane) })
+					trackControlBadge(c, fmt.Sprintf("tr-%d", lane), "×", locales.StudioRemoveTrack(), false, c.Theme().Danger, false, func() { p.removeTrack(lane) })
 				}
 				return
 			}
@@ -1246,17 +1246,17 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 			if hidden {
 				hTip = locales.StudioTrackShow()
 			}
-			trackControlBadge(c, fmt.Sprintf("th-%d", lane), "H", hTip, hidden, c.Theme().TextMuted, a.busy, func() { p.toggleTrackHide(lane) })
+			trackControlBadge(c, fmt.Sprintf("th-%d", lane), "H", hTip, hidden, c.Theme().TextMuted, false, func() { p.toggleTrackHide(lane) })
 			if lane > laneCaption {
 				locked := trackLocked(n.Tracks, lane)
 				lTip := locales.StudioTrackLock()
 				if locked {
 					lTip = locales.StudioTrackUnlock()
 				}
-				trackControlBadge(c, fmt.Sprintf("tl-%d", lane), "L", lTip, locked, c.Theme().Accent, a.busy, func() { p.toggleTrackLock(lane) })
+				trackControlBadge(c, fmt.Sprintf("tl-%d", lane), "L", lTip, locked, c.Theme().Accent, false, func() { p.toggleTrackLock(lane) })
 			}
 			if p.canRemoveTrack(lane) {
-				trackControlBadge(c, fmt.Sprintf("tr-%d", lane), "×", locales.StudioRemoveTrack(), false, c.Theme().Danger, a.busy, func() { p.removeTrack(lane) })
+				trackControlBadge(c, fmt.Sprintf("tr-%d", lane), "×", locales.StudioRemoveTrack(), false, c.Theme().Danger, false, func() { p.removeTrack(lane) })
 			}
 		})
 	}
@@ -1283,7 +1283,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 	p.edit.ZoomHint = locales.StudioZoomHint()
 	p.edit.Viewport = timelineViewport(c, w)
 	if !a.anyModalOpen() && !p.edit.Dragging() {
-		if !a.busy && !c.FocusTakesText() && !c.ShortcutRepeated() {
+		if !c.FocusTakesText() && !c.ShortcutRepeated() {
 			chosenIdx, hasChosen := p.edit.Chosen()
 			hasChosen = hasChosen && chosenIdx < len(p.clips) && !isCaption(p.clips[chosenIdx]) && !p.isLaneLocked(p.clips[chosenIdx].Track)
 			mkIdx, hasMk := p.edit.ChosenMarker()
@@ -1371,9 +1371,6 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 	p.edit.Base, p.edit.Lane, p.edit.Line = look.lane, look.panel, look.hairline
 	p.edit.ZoomOutIcon, p.edit.ZoomInIcon = icons["zoom-out"], icons["zoom-in"]
 	p.edit.OnRazorSplit = func(clipIdx int, at time.Duration) bool {
-		if a.busy {
-			return false
-		}
 		return p.splitClipAt(clipIdx, at)
 	}
 	p.edit.OnClipContext = func(c *ui.Context, el ui.Element, idx int) {
@@ -1392,29 +1389,29 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 					disableLbl = locales.StudioEnableClip()
 				}
 				items := []lobeOverlay.MenuItem{
-					{Key: "split", Label: locales.StudioSplit(), Icon: lucide.Scissors(), Extra: "S", Disabled: a.busy || !canSplitHere},
-					{Key: "trim-l", Label: locales.StudioRippleIn(), Extra: "Q", Disabled: a.busy || !canSplitHere},
-					{Key: "trim-r", Label: locales.StudioRippleOut(), Extra: "W", Disabled: a.busy || !canSplitHere},
+					{Key: "split", Label: locales.StudioSplit(), Icon: lucide.Scissors(), Extra: "S", Disabled: !canSplitHere},
+					{Key: "trim-l", Label: locales.StudioRippleIn(), Extra: "Q", Disabled: !canSplitHere},
+					{Key: "trim-r", Label: locales.StudioRippleOut(), Extra: "W", Disabled: !canSplitHere},
 					{Divider: true},
-					{Key: "copy", Label: locales.StudioCopyClip(), Icon: lucide.Copy(), Extra: "Ctrl+C", Disabled: a.busy},
-					{Key: "paste", Label: locales.StudioPasteClip(), Icon: lucide.Clipboard(), Extra: "Ctrl+V", Disabled: a.busy || len(p.copiedClips) == 0},
-					{Key: "dup", Label: locales.StudioDuplicateClip(), Extra: "Ctrl+D", Disabled: a.busy || locked},
+					{Key: "copy", Label: locales.StudioCopyClip(), Icon: lucide.Copy(), Extra: "Ctrl+C"},
+					{Key: "paste", Label: locales.StudioPasteClip(), Icon: lucide.Clipboard(), Extra: "Ctrl+V", Disabled: len(p.copiedClips) == 0},
+					{Key: "dup", Label: locales.StudioDuplicateClip(), Extra: "Ctrl+D", Disabled: locked},
 				}
 				if isV {
 					items = append(items,
 						lobeOverlay.MenuItem{Divider: true},
-						lobeOverlay.MenuItem{Key: "detach", Label: locales.StudioDetachAudio(), Icon: lucide.Unlink(), Disabled: a.busy || !canDetach},
-						lobeOverlay.MenuItem{Key: "freeze", Label: locales.StudioFreeze(), Extra: "F", Disabled: a.busy || locked || p.playhead < cl.Start || p.playhead > cl.End()},
-						lobeOverlay.MenuItem{Key: "dissolve", Label: locales.StudioToggleDissolve(), Extra: "D", Disabled: a.busy || locked},
+						lobeOverlay.MenuItem{Key: "detach", Label: locales.StudioDetachAudio(), Icon: lucide.Unlink(), Disabled: !canDetach},
+						lobeOverlay.MenuItem{Key: "freeze", Label: locales.StudioFreeze(), Extra: "F", Disabled: locked || p.playhead < cl.Start || p.playhead > cl.End()},
+						lobeOverlay.MenuItem{Key: "dissolve", Label: locales.StudioToggleDissolve(), Extra: "D", Disabled: locked},
 					)
 				}
 				if cl.Input >= 0 {
-					items = append(items, lobeOverlay.MenuItem{Key: "disable", Label: disableLbl, Disabled: a.busy || locked})
+					items = append(items, lobeOverlay.MenuItem{Key: "disable", Label: disableLbl, Disabled: locked})
 				}
 				items = append(items,
 					lobeOverlay.MenuItem{Divider: true},
-					lobeOverlay.MenuItem{Key: "del", Label: locales.StudioRemove(), Icon: lucide.Trash2(), Extra: "Del", Danger: true, Disabled: a.busy || locked},
-					lobeOverlay.MenuItem{Key: "rdel", Label: locales.StudioRippleDelete(), Icon: lucide.Trash2(), Extra: "Shift+Del", Danger: true, Disabled: a.busy || locked},
+					lobeOverlay.MenuItem{Key: "del", Label: locales.StudioRemove(), Icon: lucide.Trash2(), Extra: "Del", Danger: true, Disabled: locked},
+					lobeOverlay.MenuItem{Key: "rdel", Label: locales.StudioRippleDelete(), Icon: lucide.Trash2(), Extra: "Shift+Del", Danger: true, Disabled: locked},
 				)
 				return items
 			},
@@ -1458,11 +1455,11 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 			ItemsFunc: func() []lobeOverlay.MenuItem {
 				hasRange := n != nil && n.RangeOut > n.RangeIn
 				return []lobeOverlay.MenuItem{
-					{Key: "marker", Label: locales.StudioAddMarker(), Icon: lucide.Bookmark(), Extra: "M", Disabled: a.busy || n == nil},
+					{Key: "marker", Label: locales.StudioAddMarker(), Icon: lucide.Bookmark(), Extra: "M", Disabled: n == nil},
 					{Divider: true},
-					{Key: "in", Label: locales.StudioSetIn(), Extra: "I", Disabled: a.busy || n == nil},
-					{Key: "out", Label: locales.StudioSetOut(), Extra: "O", Disabled: a.busy || n == nil},
-					{Key: "clear", Label: locales.StudioClearRange(), Extra: "Alt+X", Disabled: a.busy || !hasRange},
+					{Key: "in", Label: locales.StudioSetIn(), Extra: "I", Disabled: n == nil},
+					{Key: "out", Label: locales.StudioSetOut(), Extra: "O", Disabled: n == nil},
+					{Key: "clear", Label: locales.StudioClearRange(), Extra: "Alt+X", Disabled: !hasRange},
 				}
 			},
 		})
@@ -1542,29 +1539,29 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 				ui.Text(c, code).Font(monoFont).FontSize(em(c, 11.5)).FontWeight(700).TextColor(ink).SingleLine()
 			})
 		}
-		addTrackBtn("add-v", "+V", locales.StudioAddVideoTrack(), look.trackSteel.Mix(c.Theme().Text, 0.35), a.busy || n == nil || vCount >= maxVideoTracks, func() { p.addVideoTrack() })
-		addTrackBtn("add-a", "+A", locales.StudioAddAudioTrack(), look.trackTeal.Mix(c.Theme().Text, 0.35), a.busy || n == nil || aCount >= maxAudioTracks, func() { p.addAudioTrack() })
-		svgToolIcon(c, locales.StudioAddMarker(), lucide.Bookmark(), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioAddMarker(), "M")).Disabled(a.busy || n == nil).OnClick(func() { p.addMarker(p.playhead) })
+		addTrackBtn("add-v", "+V", locales.StudioAddVideoTrack(), look.trackSteel.Mix(c.Theme().Text, 0.35), n == nil || vCount >= maxVideoTracks, func() { p.addVideoTrack() })
+		addTrackBtn("add-a", "+A", locales.StudioAddAudioTrack(), look.trackTeal.Mix(c.Theme().Text, 0.35), n == nil || aCount >= maxAudioTracks, func() { p.addAudioTrack() })
+		svgToolIcon(c, locales.StudioAddMarker(), lucide.Bookmark(), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioAddMarker(), "M")).Disabled(n == nil).OnClick(func() { p.addMarker(p.playhead) })
 		ui.Box(c).Width(1).Height(em(c, 14)).Background(look.hairline).Margin(0, em(c, 2))
 		toolIcon(c, label, glyph).Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(label, "Space")).Disabled(program == nil).OnClick(a.toggleProgram)
 		toolIcon(c, locales.EditorUndo(), "undo-2").Size(em(c, 24), em(c, 24)).Tooltip(p.undoTooltip()).Disabled(len(p.undo) == 0).OnClick(func() { p.history(false) })
 		toolIcon(c, locales.EditorRedo(), "redo-2").Size(em(c, 24), em(c, 24)).Tooltip(p.redoTooltip()).Disabled(len(p.redo) == 0).OnClick(func() { p.history(true) })
 		ui.Box(c).Width(1).Height(em(c, 14)).Background(look.hairline).Margin(0, em(c, 2))
-		toolIcon(c, locales.StudioSplit(), "scissors").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S / Ctrl+B")).Disabled(a.busy || !canSplit).OnClick(func() { p.splitAtPlayhead() })
-		toolIcon(c, locales.StudioDuplicateClip(), "copy-check").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioDuplicateClip(), "Ctrl+D")).Disabled(a.busy || !ok).OnClick(func() { p.duplicateClip(i) })
-		toolIcon(c, locales.StudioFreeze(), "pause").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioFreezeHint(), "F")).Disabled(a.busy || len(p.clips) == 0).OnClick(func() { p.freezeAtPlayhead() })
-		toolIcon(c, locales.StudioRemove(), "trash-2").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioRemove(), "Delete")).Disabled(a.busy || !ok).OnClick(func() { p.deleteSelected(false) })
+		toolIcon(c, locales.StudioSplit(), "scissors").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioSplit(), "S / Ctrl+B")).Disabled(!canSplit).OnClick(func() { p.splitAtPlayhead() })
+		toolIcon(c, locales.StudioDuplicateClip(), "copy-check").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioDuplicateClip(), "Ctrl+D")).Disabled(!ok).OnClick(func() { p.duplicateClip(i) })
+		toolIcon(c, locales.StudioFreeze(), "pause").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioFreezeHint(), "F")).Disabled(len(p.clips) == 0).OnClick(func() { p.freezeAtPlayhead() })
+		toolIcon(c, locales.StudioRemove(), "trash-2").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioRemove(), "Delete")).Disabled(!ok).OnClick(func() { p.deleteSelected(false) })
 		ui.Box(c).Width(1).Height(em(c, 14)).Background(look.hairline).Margin(0, em(c, 2))
 		if compact {
-			toolIcon(c, locales.StudioAddTitle(), "type").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioAddTitle(), "T")).Disabled(a.busy || n == nil || p.isLaneLocked(laneTitle)).OnClick(func() { a.addTitle(0) })
-			toolIcon(c, locales.StudioAutoCaptions(), "subtitles").Size(em(c, 24), em(c, 24)).Disabled(a.busy || a.mediaPath == "").OnClick(a.autoCaptions)
-			toolIcon(c, locales.StudioRemoveSilence(), "soundwave").Size(em(c, 24), em(c, 24)).Tooltip(actionTooltip(locales.StudioRemoveSilenceHint(), locales.StudioRemoveSilenceUnavailable(), !canCut)).Disabled(a.busy || !canCut).OnClick(a.removeSilence)
-			toolIcon(c, locales.StudioMusic(), "music").Size(em(c, 24), em(c, 24)).Disabled(a.busy).OnClick(a.addMusic)
+			toolIcon(c, locales.StudioAddTitle(), "type").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.StudioAddTitle(), "T")).Disabled(n == nil || p.isLaneLocked(laneTitle)).OnClick(func() { a.addTitle(0) })
+			toolIcon(c, locales.StudioAutoCaptions(), "subtitles").Size(em(c, 24), em(c, 24)).Disabled(a.workbenchBusy() || a.mediaPath == "").OnClick(a.autoCaptions)
+			toolIcon(c, locales.StudioRemoveSilence(), "soundwave").Size(em(c, 24), em(c, 24)).Tooltip(actionTooltip(locales.StudioRemoveSilenceHint(), locales.StudioRemoveSilenceUnavailable(), !canCut)).Disabled(a.editActionBusy() || !canCut).OnClick(a.removeSilence)
+			toolIcon(c, locales.StudioMusic(), "music").Size(em(c, 24), em(c, 24)).Disabled(a.editActionBusy()).OnClick(a.addMusic)
 		} else {
-			toolCommand(c, locales.StudioAddTitle(), "type", "T", a.busy || n == nil || p.isLaneLocked(laneTitle)).OnClick(func() { a.addTitle(0) })
-			toolCommand(c, locales.StudioAutoCaptions(), "subtitles", "", a.busy || a.mediaPath == "").OnClick(a.autoCaptions)
-			toolCommand(c, locales.StudioRemoveSilence(), "soundwave", "", a.busy || !canCut).Tooltip(actionTooltip(locales.StudioRemoveSilenceHint(), locales.StudioRemoveSilenceUnavailable(), !canCut)).OnClick(a.removeSilence)
-			toolCommand(c, locales.StudioMusic(), "music", "", a.busy).OnClick(a.addMusic)
+			toolCommand(c, locales.StudioAddTitle(), "type", "T", n == nil || p.isLaneLocked(laneTitle)).OnClick(func() { a.addTitle(0) })
+			toolCommand(c, locales.StudioAutoCaptions(), "subtitles", "", a.workbenchBusy() || a.mediaPath == "").OnClick(a.autoCaptions)
+			toolCommand(c, locales.StudioRemoveSilence(), "soundwave", "", a.editActionBusy() || !canCut).Tooltip(actionTooltip(locales.StudioRemoveSilenceHint(), locales.StudioRemoveSilenceUnavailable(), !canCut)).OnClick(a.removeSilence)
+			toolCommand(c, locales.StudioMusic(), "music", "", a.editActionBusy()).OnClick(a.addMusic)
 		}
 	}
 	// GoCut-style right toolbar group right before the zoom slider: Linkage, Ripple, Magnet Snap, Fit.
@@ -1639,7 +1636,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 			pt.TextLayout(shaped, r.X+headerW+(r.W-headerW-tw)/2, r.Y+topY+(availH-th)/2, hintColor)
 		})
 	}
-	if v, ok := ui.Drop[binItem](pane); ok && !a.busy {
+	if v, ok := ui.Drop[binItem](pane); ok {
 		p.assetID = v.id
 		m := p.assets[v.id]
 		dropLane := p.edit.LaneAt(py)
@@ -1652,7 +1649,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 		}
 		p.place(v.id, target, dropAt)
 	}
-	if item, ok := ui.DragOver[binItem](pane); ok && !a.busy {
+	if item, ok := ui.DragOver[binItem](pane); ok {
 		if m := p.assets[item.id]; m != nil {
 			dropLane := p.edit.LaneAt(py)
 			target := p.dropTargetForDynamicLane(m, dropLane, p.libraryTab == 1)

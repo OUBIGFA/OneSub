@@ -613,7 +613,7 @@ func (a *NativeApp) composeDestination(c *ui.Context) {
 			dir = a.settings.OutputDir
 		}
 		dialogSection(c, locales.RecognitionDirectory(), action, func() {
-			pathRow(c, dir, locales.RecognitionBesideMedia(), a.busy, false, func() {
+			pathRow(c, dir, locales.RecognitionBesideMedia(), a.composeSlotBusy(), false, func() {
 				a.run(locales.RecognitionChooseFolder(), func(context.Context) (func(), error) {
 					paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: locales.RecognitionChooseFolder(), Directory: true, DefaultPath: dir})
 					if err != nil || len(paths) == 0 {
@@ -650,7 +650,7 @@ func (a *NativeApp) outputDestination(c *ui.Context) {
 		action = func() { inlineSwitch(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings) }
 	}
 	dialogSection(c, locales.RecognitionDirectory(), action, func() {
-		pathRow(c, a.settings.OutputDir, locales.RecognitionBesideMedia(), a.busy, false, a.pickComposeDir, func() { a.settings.OutputDir = ""; a.saveSettings() })
+		pathRow(c, a.settings.OutputDir, locales.RecognitionBesideMedia(), a.composeSlotBusy(), false, a.pickComposeDir, func() { a.settings.OutputDir = ""; a.saveSettings() })
 		if action == nil {
 			inlineSwitch(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings)
 		}
@@ -679,21 +679,34 @@ func (a *NativeApp) composeProgressView(c *ui.Context) {
 		}
 		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 			if a.composeRunning && !a.compressRunning && !a.audioExtractRunning {
-				iconButton(c, locales.ComposeBackground(), "arrow-down-to-line").Disabled(a.cancel == nil).OnClick(a.runComposeInBackground)
+				iconButton(c, locales.ComposeBackground(), "arrow-down-to-line").Disabled(!a.composeCanCancel()).OnClick(a.runComposeInBackground)
 			}
-			lobeButton(c, cancel).Disabled(a.cancel == nil).OnClick(func() {
-				if a.cancel != nil {
-					a.cancel()
-				}
-			})
+			lobeButton(c, cancel).Disabled(!a.composeCanCancel()).OnClick(a.cancelCompose)
 		})
 	})
+}
+
+// composeShowsInWorkspace reports whether the foreground compose overlay
+// belongs to the active workspace so a Subtitle-workspace video export never
+// hijacks the Edit or Dubbing monitor.
+func (a *NativeApp) composeShowsInWorkspace() bool {
+	if !a.composeRunning {
+		return false
+	}
+	switch a.composeScope {
+	case composeScopeEdit:
+		return a.studioPage == 1
+	case composeScopeDeliver:
+		return a.studioPage == 4
+	default:
+		return a.studioPage == 0
+	}
 }
 
 // runComposeInBackground releases only the player surface. The same context,
 // frozen export options and cancellation handle continue on the worker.
 func (a *NativeApp) runComposeInBackground() {
-	if !a.composeRunning || a.compressRunning || a.audioExtractRunning || a.cancel == nil {
+	if !a.composeRunning || a.compressRunning || a.audioExtractRunning || !a.composeCanCancel() {
 		return
 	}
 	a.composeInBackground = true
@@ -770,7 +783,7 @@ func (a *NativeApp) startScopedCompose(sample bool) {
 // Exports freeze inputs and share atomic publication and cancellation.
 // Compression and audio extraction bypass the subtitle pipeline.
 func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*media.SizeExportOptions) {
-	if a.busy || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "" {
+	if a.composeSlotBusy() || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "" {
 		return
 	}
 	if !a.commitEdit(true) {
@@ -834,7 +847,7 @@ func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*medi
 	if compress {
 		module = timingMedia
 	}
-	a.runTimed(module, false, title, func(ctx context.Context) (func(), error) {
+	a.runCompose(module, title, func(ctx context.Context) (func(), error) {
 		progress := func(p media.ComposeProgress) {
 			a.win.Update(func() { a.composeProgress = p; a.status = composeStageLabel(p.Stage) })
 		}
@@ -1054,7 +1067,7 @@ func (a *NativeApp) primaryGraphSourcePath(in workflowInput, seqID string) strin
 }
 
 func (a *NativeApp) startSequenceExport(sample bool) {
-	if a.busy || !a.commitEdit(true) {
+	if a.composeSlotBusy() || !a.commitEdit(true) {
 		return
 	}
 	if err := a.editExportPreflightError(); err != nil {
@@ -1118,7 +1131,7 @@ func (a *NativeApp) startSequenceExport(sample bool) {
 		p.program.Pause()
 	}
 	s := mcpServer{tools: a.toolset(), settings: filepath.Join(a.dataRoot, "settings.json")}
-	a.runTimed(timingCompose, false, title, func(ctx context.Context) (func(), error) {
+	a.runCompose(timingCompose, title, func(ctx context.Context) (func(), error) {
 		progress := func(pr media.ComposeProgress) {
 			a.win.Update(func() { a.composeProgress = pr; a.status = composeStageLabel(pr.Stage) })
 		}
@@ -1223,7 +1236,7 @@ func copyPublishedArtifact(src, dst string) error {
 }
 
 func (a *NativeApp) startDeliverExport() {
-	if a.busy || !a.commitEdit(true) {
+	if a.composeSlotBusy() || !a.commitEdit(true) {
 		return
 	}
 	p := &a.production
@@ -1287,7 +1300,7 @@ func (a *NativeApp) startDeliverExport() {
 		p.program.Pause()
 	}
 	s := mcpServer{tools: a.toolset(), settings: filepath.Join(a.dataRoot, "settings.json")}
-	a.runTimed(timingCompose, false, title, func(ctx context.Context) (func(), error) {
+	a.runCompose(timingCompose, title, func(ctx context.Context) (func(), error) {
 		progress := func(pr media.ComposeProgress) {
 			a.win.Update(func() { a.composeProgress = pr; a.status = composeStageLabel(pr.Stage) })
 		}

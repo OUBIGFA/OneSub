@@ -137,7 +137,7 @@ func (a *NativeApp) compose() {
 }
 
 func (a *NativeApp) openEditExport() {
-	if a.workbenchBusy() || !a.commitEdit(true) {
+	if a.composeSlotBusy() || !a.commitEdit(true) {
 		return
 	}
 	a.initProduction()
@@ -156,7 +156,7 @@ func (a *NativeApp) deliverHasVideoTarget() bool {
 }
 
 func (a *NativeApp) openDeliverExport() {
-	if a.workbenchBusy() || !a.commitEdit(true) {
+	if a.composeSlotBusy() || !a.commitEdit(true) {
 		return
 	}
 	a.initProduction()

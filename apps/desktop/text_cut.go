@@ -45,7 +45,7 @@ func (a *NativeApp) cutTextLines() {
 		}
 		ranges = append(ranges, [2]time.Duration{start, end})
 	}
-	if a.busy || len(ranges) == 0 {
+	if len(ranges) == 0 {
 		return
 	}
 	p.noteEdit(locales.StudioCutChecked())
@@ -53,7 +53,7 @@ func (a *NativeApp) cutTextLines() {
 	p.textCut.checked = nil
 	depth := len(p.undo)
 	a.notifyUndo(locales.StudioTextCutDone(count), func() {
-		if !a.busy && len(p.undo) == depth && p.undo[depth-1].label == locales.StudioCutChecked() {
+		if len(p.undo) == depth && p.undo[depth-1].label == locales.StudioCutChecked() {
 			p.history(false)
 		}
 	})
@@ -96,14 +96,14 @@ func (a *NativeApp) fillerWordRanges() [][2]time.Duration {
 func (a *NativeApp) cutFillerWords() {
 	p := &a.production
 	ranges := a.fillerWordRanges()
-	if a.busy || len(ranges) == 0 {
+	if len(ranges) == 0 {
 		return
 	}
 	p.noteEdit(locales.StudioCutFillerWords())
 	p.rippleRanges(ranges)
 	depth := len(p.undo)
 	a.notifyUndo(locales.StudioFillerWordsCut(len(ranges)), func() {
-		if !a.busy && len(p.undo) == depth && p.undo[depth-1].label == locales.StudioCutFillerWords() {
+		if len(p.undo) == depth && p.undo[depth-1].label == locales.StudioCutFillerWords() {
 			p.history(false)
 		}
 	})
@@ -182,14 +182,14 @@ func (a *NativeApp) textCutView(c *ui.Context, look studio) {
 	}
 	ui.Column(c).Grow(1).MinHeight(0).Padding(em(c, 12), em(c, 14), em(c, 14), em(c, 14)).Gap(em(c, 12)).Children(func() {
 		ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Shrink(0).Children(func() {
-			lobeButton(c, locales.StudioSelectFillers()).Disabled(a.busy || len(lines) == 0).OnClick(a.checkFillerLines)
-			lobeButton(c, locales.StudioCutChecked()).Disabled(a.busy || checked == 0).OnClick(a.cutTextLines)
+			lobeButton(c, locales.StudioSelectFillers()).Disabled(len(lines) == 0).OnClick(a.checkFillerLines)
+			lobeButton(c, locales.StudioCutChecked()).Disabled(checked == 0).OnClick(a.cutTextLines)
 			words := a.fillerWordRanges()
-			lobeButton(c, locales.StudioCutFillerWordsCount(len(words))).Tooltip(actionTooltip(locales.StudioCutFillerWordsHint(), locales.StudioNoFillerWords(), len(words) == 0)).Disabled(a.busy || len(words) == 0).OnClick(a.cutFillerWords)
+			lobeButton(c, locales.StudioCutFillerWordsCount(len(words))).Tooltip(actionTooltip(locales.StudioCutFillerWordsHint(), locales.StudioNoFillerWords(), len(words) == 0)).Disabled(len(words) == 0).OnClick(a.cutFillerWords)
 			lobeButton(c, locales.SubtitleHideFillers()).Tooltip(locales.SubtitleHideFillersHint()).Disabled(a.workbenchBusy() || len(lines) == 0).OnClick(a.hideFillers)
 			ui.Spacer(c)
 			if checked > 0 {
-				toolIcon(c, locales.StudioClearChecks(), "eraser").Disabled(a.busy).OnClick(func() { p.textCut.checked = nil })
+				toolIcon(c, locales.StudioClearChecks(), "eraser").OnClick(func() { p.textCut.checked = nil })
 			}
 			metaPill(c, locales.StudioTextCutCount(checked), pillNeutral)
 			infoHint(c, locales.StudioTextCutHint())
@@ -216,7 +216,7 @@ func (a *NativeApp) textCutView(c *ui.Context, look studio) {
 				a.seekProgram(time.Duration(cue.StartMs) * time.Millisecond)
 			})
 			row.Children(func() {
-				lobeCheckbox(c, &on, "").Label(locales.StudioTextCutLine(i + 1)).Disabled(a.busy).OnChange(func() {
+				lobeCheckbox(c, &on, "").Label(locales.StudioTextCutLine(i + 1)).OnChange(func() {
 					if p.textCut.checked == nil {
 						p.textCut.checked = map[[2]int64]bool{}
 					}

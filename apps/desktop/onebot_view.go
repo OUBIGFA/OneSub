@@ -94,7 +94,7 @@ func (a *NativeApp) oneBotModelLabel() string {
 }
 
 // oneBotExamples are workspace-tailored quick prompts shown in the empty state
-// and quick-prompt menu.
+// and quick-prompt menu. Never uses lucide.Sparkles (reserved for topbar anchor).
 func (a *NativeApp) oneBotExamples() []oneBotPromptPreset {
 	switch a.studioPage {
 	case 1:
@@ -109,6 +109,13 @@ func (a *NativeApp) oneBotExamples() []oneBotPromptPreset {
 			{lucide.Edit3(), locales.OneBotExampleShorten()},
 			{lucide.Search(), locales.OneBotExampleName()},
 			{lucide.Eraser(), locales.OneBotExampleFillers()},
+		}
+	case 3:
+		return []oneBotPromptPreset{
+			{lucide.Workflow(), locales.OneBotExampleBuildDrama()},
+			{lucide.Users(), locales.OneBotExampleAddEntities()},
+			{lucide.LayoutGrid(), locales.OneBotExampleTidyCanvas()},
+			{lucide.GitBranch(), locales.OneBotExampleReviewCanvas()},
 		}
 	}
 	return []oneBotPromptPreset{
@@ -151,6 +158,13 @@ func (a *NativeApp) estimateOneBotInputHeight(c *ui.Context, minH, maxH float32)
 	return min(max(estimated, minH), maxH)
 }
 
+func formatDurationShort(ms int64) string {
+	if ms < 1000 {
+		return fmt.Sprintf("%dms", max(int64(1), ms))
+	}
+	return fmt.Sprintf("%.1fs", float64(ms)/1000.0)
+}
+
 func (a *NativeApp) oneBotPanel(c *ui.Context, look studio) {
 	b := &a.oneBot
 	t := c.Theme()
@@ -166,8 +180,16 @@ func (a *NativeApp) oneBotPanel(c *ui.Context, look studio) {
 				panelTitle(c, locales.OneBotTitle())
 				metaPill(c, a.oneBotWorkspaceLabel(), pillViolet)
 			}, nil, func() {
-				a.oneBotHistoryMenuButton(c)
+				drawerBtn := svgToolIcon(c, locales.OneBotHistoryMenu(), lucide.History(), em(c, 26)).
+					Disabled(b.running && !b.drawerOpen).
+					OnClick(func() { b.drawerOpen = !b.drawerOpen })
+				if b.drawerOpen {
+					drawerBtn.Background(look.selected).TextColor(t.Accent)
+				}
 				svgToolIcon(c, locales.OneBotNew(), lucide.SquarePen(), em(c, 26)).Disabled(b.running || len(b.entries) == 0).OnClick(a.newOneBotConversation)
+				if len(b.entries) > 0 {
+					a.oneBotSessionMoreMenu(c)
+				}
 				svgToolIcon(c, locales.OneBotSettings(), lucide.Settings2(), em(c, 26)).OnClick(func() {
 					a.reloadTranslationProfiles()
 					a.settingsTab, a.settingsOpen = oneBotTab, true
@@ -175,8 +197,14 @@ func (a *NativeApp) oneBotPanel(c *ui.Context, look studio) {
 				svgToolIcon(c, locales.OneBotClose(), lucide.PanelRightClose(), em(c, 26)).OnClick(a.toggleOneBot)
 			})
 			a.oneBotContextBar(c, look)
+			if b.drawerOpen {
+				a.oneBotSessionDrawer(c, look)
+			}
 			ui.Scroll(c).Grow(1).MinHeight(0).TrackScroll(&b.scroll).Children(func() {
 				ui.Column(c).Padding(em(c, 10), em(c, panelPad)+scrollbarLane(c), em(c, 14), em(c, panelPad)).Gap(em(c, 10)).Children(func() {
+					if len(b.livePlan) > 0 {
+						a.oneBotLivePlanCard(c, look)
+					}
 					if len(b.entries) == 0 {
 						a.oneBotEmptyView(c, look)
 					}
@@ -187,9 +215,23 @@ func (a *NativeApp) oneBotPanel(c *ui.Context, look studio) {
 							break
 						}
 					}
-					for i := range b.entries {
+					for i := 0; i < len(b.entries); {
+						// Group 2+ consecutive completed read-only tool checks into a
+						// compact expandable OpenTV-style inspection summary row.
+						if b.entries[i].tool && b.entries[i].done && b.entries[i].readOnly && !b.entries[i].failed && !b.entries[i].expanded {
+							j := i + 1
+							for j < len(b.entries) && b.entries[j].tool && b.entries[j].done && b.entries[j].readOnly && !b.entries[j].failed && !b.entries[j].expanded {
+								j++
+							}
+							if j-i >= 2 {
+								a.oneBotPrepGroupView(c.Key(fmt.Sprintf("prep-%d-%d", i, j)), i, j, look)
+								i = j
+								continue
+							}
+						}
 						streaming := b.running && i == len(b.entries)-1 && !b.entries[i].user && !b.entries[i].tool
 						a.oneBotEntryView(c.Key(i), &b.entries[i], look, i == lastAssistant, streaming)
+						i++
 					}
 					if b.running && (len(b.entries) == 0 || b.entries[len(b.entries)-1].user || b.entries[len(b.entries)-1].tool) {
 						ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 4), em(c, 2)).Children(func() {
@@ -202,49 +244,209 @@ func (a *NativeApp) oneBotPanel(c *ui.Context, look studio) {
 			if b.changes.count() > 0 || len(b.changes.commands) > 0 {
 				a.oneBotChangesView(c, look)
 			}
+			if len(b.queued) > 0 {
+				a.oneBotQueuedTray(c, look)
+			}
 			a.oneBotComposerView(c, look)
 		})
 	})
 }
 
-func (a *NativeApp) oneBotHistoryMenuButton(c *ui.Context) {
+func (a *NativeApp) oneBotSessionMoreMenu(c *ui.Context) {
 	b := &a.oneBot
-	open := ui.Local(ui.Box(c).Absolute().Size(0, 0), "onebot-history-open", func() bool { return false })
+	open := ui.Local(ui.Box(c).Absolute().Size(0, 0), "onebot-more-open", func() bool { return false })
 	props := lobeOverlay.DropdownMenuProps{
 		ItemsFunc: func() []lobeOverlay.MenuItem {
-			if len(b.sessions) == 0 {
-				return []lobeOverlay.MenuItem{{Key: "_empty", Label: locales.OneBotHistoryEmpty(), Disabled: true}}
+			return []lobeOverlay.MenuItem{
+				{Key: "compact", Label: locales.OneBotCompactContext(), Icon: lucide.Minimize2(), Disabled: b.running || len(b.history) <= 6},
+				{Key: "export", Label: locales.OneBotExportMarkdown(), Icon: lucide.Download(), Disabled: len(b.entries) == 0},
 			}
-			items := make([]lobeOverlay.MenuItem, 0, len(b.sessions)+2)
-			for _, sess := range b.sessions {
-				items = append(items, lobeOverlay.MenuItem{
-					Key:       "sess:" + sess.id,
-					Label:     sess.title,
-					Icon:      lucide.MessageSquare(),
-					Checkable: true,
-					Checked:   sess.id == b.activeSession,
-				})
-			}
-			items = append(items,
-				lobeOverlay.MenuItem{Divider: true},
-				lobeOverlay.MenuItem{Key: "_clear", Label: locales.OneBotHistoryClear(), Icon: lucide.Trash(), Danger: true},
-			)
-			return items
 		},
 	}
 	chosen := lobeOverlay.DropdownMenu(c, open, props, func(tr ui.Element) {
-		lobeAction.StyleActionIcon(c, tr, lucide.History(), lobeAction.ActionIconProps{
+		lobeAction.StyleActionIcon(c, tr, lucide.MoreHorizontal(), lobeAction.ActionIconProps{
 			Size:      lobeTheme.Middle,
-			Title:     locales.OneBotHistoryMenu(),
-			IconLabel: locales.A11yIconOf(locales.OneBotHistoryMenu()),
-		}).Label(locales.OneBotHistoryMenu()).Tooltip(locales.OneBotHistoryMenu()).Size(em(c, 26), em(c, 26)).Disabled(b.running || len(b.sessions) == 0)
+			Title:     locales.OneBotSessionTools(),
+			IconLabel: locales.A11yIconOf(locales.OneBotSessionTools()),
+		}).Size(em(c, 26), em(c, 26)).Tooltip(locales.OneBotSessionTools())
 	})
-	switch {
-	case chosen == "_clear":
-		a.clearOneBotHistory()
-	case strings.HasPrefix(chosen, "sess:"):
-		a.switchOneBotSession(strings.TrimPrefix(chosen, "sess:"))
+	switch chosen {
+	case "compact":
+		a.compactOneBotContext()
+	case "export":
+		a.exportOneBotMarkdown()
 	}
+}
+
+func (a *NativeApp) oneBotSessionDrawer(c *ui.Context, look studio) {
+	b := &a.oneBot
+	t := c.Theme()
+	ui.Column(c).Shrink(0).Padding(em(c, 8), em(c, panelPad)).Gap(em(c, 6)).Background(look.well).InsetShadow(0, -1, 0, 0, look.hairline).Label(locales.OneBotHistoryMenu()).Children(func() {
+		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+			lobeField.Input(c, &b.drawerQuery, lobeField.InputProps{
+				Placeholder: locales.OneBotSessionSearch(),
+				Size:        lobeTheme.Small,
+			}).Grow(1).MinWidth(0)
+			if len(b.sessions) > 0 {
+				lobeAction.ActionIcon(c, lucide.Trash(), lobeAction.ActionIconProps{
+					Variant:   lobeAction.ActionIconBorderless,
+					Size:      lobeTheme.Small,
+					Title:     locales.OneBotHistoryClear(),
+					IconLabel: locales.A11yIconOf(locales.OneBotHistoryClear()),
+				}).Size(em(c, 24), em(c, 24)).Disabled(b.running).OnClick(a.clearOneBotHistory)
+			}
+		})
+		q := strings.ToLower(strings.TrimSpace(b.drawerQuery))
+		shown := 0
+		ui.Scroll(c).MaxHeight(em(c, 180)).Children(func() {
+			ui.Column(c).Gap(em(c, 4)).PaddingRight(scrollbarLane(c)).Children(func() {
+				for _, sess := range b.sessions {
+					if q != "" && !strings.Contains(strings.ToLower(sess.title), q) {
+						continue
+					}
+					shown++
+					sessID := sess.id
+					active := sessID == b.activeSession
+					bg := look.panel
+					if active {
+						bg = look.selected
+					}
+					ui.Row(c.Key("sess-"+sessID)).Gap(em(c, 4)).AlignItems(ui.Center).Padding(em(c, 5), em(c, 8)).Radius(em(c, 6)).Background(bg).Border(1, look.hairline).Children(func() {
+						if b.renamingSession == sessID {
+							lobeField.Input(c, &b.renameDraft, lobeField.InputProps{Size: lobeTheme.Small}).Grow(1).MinWidth(0)
+							lobeAction.ActionIcon(c, lucide.Check(), lobeAction.ActionIconProps{Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small, Title: locales.ActionConfirm()}).Size(em(c, 20), em(c, 20)).OnClick(func() {
+								a.renameOneBotSession(sessID, b.renameDraft)
+								b.renamingSession = ""
+							})
+							lobeAction.ActionIcon(c, lucide.X(), lobeAction.ActionIconProps{Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small, Title: locales.ActionCancel()}).Size(em(c, 20), em(c, 20)).OnClick(func() {
+								b.renamingSession = ""
+							})
+							return
+						}
+						btn := ui.ButtonBase(c).Grow(1).MinWidth(0).Row().Gap(em(c, 6)).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(sess.title).Disabled(b.running).OnClick(func() {
+							a.switchOneBotSession(sessID)
+						})
+						btn.Children(func() {
+							if sess.pinned {
+								ui.Icon(c, lucide.Pin()).Size(em(c, 11), em(c, 11)).TextColor(t.Accent).Shrink(0)
+							}
+							elidedText(c, sess.title).FontSize(em(c, captionSize)).FontWeight(500).TextColor(t.Text).Grow(1).MinWidth(0)
+						})
+						pinBtn := lobeAction.ActionIcon(c, lucide.Pin(), lobeAction.ActionIconProps{
+							Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small, Active: sess.pinned,
+							Title: locales.OneBotPinSession(), IconLabel: locales.A11yIconOf(locales.OneBotPinSession()),
+						}).Size(em(c, 20), em(c, 20)).OnClick(func() { a.togglePinOneBotSession(sessID) })
+						if sess.pinned {
+							pinBtn.TextColor(t.Accent)
+						}
+						lobeAction.ActionIcon(c, lucide.Pencil(), lobeAction.ActionIconProps{
+							Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small,
+							Title: locales.OneBotRenameSession(), IconLabel: locales.A11yIconOf(locales.OneBotRenameSession()),
+						}).Size(em(c, 20), em(c, 20)).OnClick(func() {
+							b.renamingSession = sessID
+							b.renameDraft = sess.title
+						})
+						lobeAction.ActionIcon(c, lucide.Trash2(), lobeAction.ActionIconProps{
+							Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small,
+							Title: locales.OneBotDeleteSession(), IconLabel: locales.A11yIconOf(locales.OneBotDeleteSession()),
+						}).Size(em(c, 20), em(c, 20)).Disabled(b.running).OnClick(func() { a.deleteOneBotSession(sessID) })
+					})
+				}
+				if shown == 0 {
+					muted(c, locales.OneBotHistoryEmpty()).FontSize(em(c, captionSize))
+				}
+			})
+		})
+	})
+}
+
+func (a *NativeApp) oneBotLivePlanCard(c *ui.Context, look studio) {
+	b := &a.oneBot
+	t := c.Theme()
+	done := 0
+	for _, s := range b.livePlan {
+		if s.Status == "completed" {
+			done++
+		}
+	}
+	collapsed := ui.Local(ui.Box(c).Absolute().Size(0, 0), "onebot-plan-collapsed", func() bool { return false })
+	ui.Column(c).Radius(em(c, 8)).Background(look.well).Border(1, look.hairline).Clip().Label(locales.OneBotLivePlan()).Children(func() {
+		head := ui.ButtonBase(c).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 7), em(c, 10)).Cursor(ui.CursorPointer).Label(locales.OneBotLivePlan())
+		if head.Hovered() {
+			head.Background(t.SurfaceHover.Alpha(0.55))
+		}
+		head.OnClick(func() { *collapsed = !*collapsed })
+		head.Children(func() {
+			ui.Icon(c, lucide.ListTodo()).Size(em(c, 13), em(c, 13)).TextColor(t.Accent).Shrink(0)
+			ui.Text(c, locales.OneBotLivePlan()).FontSize(em(c, captionSize)).FontWeight(600).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+			metaPill(c, fmt.Sprintf("%d/%d", done, len(b.livePlan)), pillNeutral)
+			chev := lucide.ChevronDown()
+			if *collapsed {
+				chev = lucide.ChevronRight()
+			}
+			ui.Icon(c, chev).Size(em(c, 12), em(c, 12)).TextColor(t.TextMuted).Shrink(0)
+		})
+		if !*collapsed {
+			ui.Divider(c).Background(look.hairline)
+			ui.Column(c).Padding(em(c, 6), em(c, 10), em(c, 8), em(c, 10)).Gap(em(c, 4)).Children(func() {
+				for i, step := range b.livePlan {
+					ui.Row(c.Key(i)).Gap(em(c, 6)).AlignItems(ui.Start).Children(func() {
+						ic, col, txtCol := lucide.Circle(), t.TextMuted, t.TextMuted
+						switch step.Status {
+						case "completed":
+							ic, col, txtCol = lucide.CheckCircle2(), t.Success, t.TextMuted
+						case "in_progress":
+							ic, col, txtCol = lucide.Loader2(), t.Accent, t.Text
+						}
+						ui.Icon(c, ic).Size(em(c, 12), em(c, 12)).TextColor(col).MarginTop(em(c, 2)).Shrink(0)
+						tx := ui.Text(c, step.Content).FontSize(em(c, captionSize)).TextColor(txtCol).Grow(1).MinWidth(0).Wrap()
+						if step.Status == "completed" {
+							tx.Strikethrough()
+						}
+					})
+				}
+			})
+		}
+	})
+}
+
+func (a *NativeApp) oneBotPrepGroupView(c *ui.Context, start, end int, look studio) {
+	b := &a.oneBot
+	t := c.Theme()
+	open := ui.Local(ui.Box(c).Absolute().Size(0, 0), fmt.Sprintf("prep-%d-%d", start, end), func() bool { return false })
+	var totalMs int64
+	for i := start; i < end; i++ {
+		totalMs += b.entries[i].durationMs
+	}
+	count := end - start
+	title := locales.OneBotPrepGroup(count)
+	ui.Column(c).Radius(em(c, 8)).Background(look.well).Border(1, look.hairline).Clip().Children(func() {
+		head := ui.ButtonBase(c).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 6), em(c, 8)).Cursor(ui.CursorPointer).Label(title)
+		if head.Hovered() {
+			head.Background(t.SurfaceHover.Alpha(0.6))
+		}
+		head.OnClick(func() { *open = !*open })
+		head.Children(func() {
+			ui.Icon(c, lucide.Check()).Size(em(c, 12), em(c, 12)).TextColor(t.Success).Shrink(0)
+			ui.Text(c, title).FontSize(em(c, captionSize)).FontWeight(500).TextColor(t.TextMuted).SingleLine().Grow(1).MinWidth(0)
+			if totalMs > 0 {
+				ui.Text(c, formatDurationShort(totalMs)).Font(monoFont).FontSize(em(c, 10.5)).TextColor(t.TextMuted).Shrink(0)
+			}
+			chev := lucide.ChevronRight()
+			if *open {
+				chev = lucide.ChevronDown()
+			}
+			ui.Icon(c, chev).Size(em(c, 12), em(c, 12)).TextColor(t.TextMuted).Shrink(0)
+		})
+		if *open {
+			ui.Divider(c).Background(look.hairline)
+			ui.Column(c).Padding(em(c, 6), em(c, 6)).Gap(em(c, 4)).Children(func() {
+				for i := start; i < end; i++ {
+					a.oneBotToolStepView(c.Key(i), &b.entries[i], look)
+				}
+			})
+		}
+	})
 }
 
 func (a *NativeApp) oneBotContextBar(c *ui.Context, look studio) {
@@ -257,7 +459,25 @@ func (a *NativeApp) oneBotContextBar(c *ui.Context, look studio) {
 				shown = true
 			}
 		}
-		if a.snapshot != nil {
+		if a.studioPage == 3 {
+			p := &a.production
+			if len(p.graph.Nodes) > 0 {
+				metaPill(c, locales.OneBotContextNodes(len(p.graph.Nodes)), pillNeutral)
+				shown = true
+			}
+			if sel := p.node(p.selected); sel != nil {
+				selLabel := kindLabel(sel.Kind)
+				if strings.TrimSpace(sel.Name) != "" {
+					selLabel = strings.TrimSpace(sel.Name)
+				}
+				pill := metaPill(c, "@"+selLabel, pillAccent).Cursor(ui.CursorPointer).Tooltip(locales.OneBotMentionAdd())
+				if pill.Clicked() {
+					a.addOneBotMention(oneBotMention{Kind: "node", ID: sel.ID, Label: selLabel})
+				}
+				shown = true
+			}
+		}
+		if a.snapshot != nil && a.studioPage != 3 {
 			if orig := len(a.oneBotTrackDoc("original").Cues); orig > 0 {
 				metaPill(c, locales.OneBotContextLines(locales.OneBotTrackOriginal(), orig), pillNeutral)
 				shown = true
@@ -365,7 +585,10 @@ func (a *NativeApp) oneBotEntryView(c *ui.Context, e *oneBotEntry, look studio, 
 			if body := strings.TrimSpace(e.text); body != "" {
 				a.oneBotMarkdownView(c, body, look, streaming)
 			}
-			if !streaming && strings.TrimSpace(e.text) != "" {
+			if e.choiceCard != nil {
+				a.oneBotChoiceCardView(c, e.choiceCard, look)
+			}
+			if !streaming && (strings.TrimSpace(e.text) != "" || e.choiceCard != nil) {
 				ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
 					usageText := e.usage
 					if e.inputTokens+e.outputTokens > 0 {
@@ -373,15 +596,20 @@ func (a *NativeApp) oneBotEntryView(c *ui.Context, e *oneBotEntry, look studio, 
 					}
 					if e.model != "" {
 						elidedText(c, e.model).FontSize(em(c, 11)).FontWeight(500).TextColor(t.TextMuted).Shrink(1).MinWidth(0)
-						if usageText != "" {
+						if usageText != "" || e.durationMs > 0 {
 							ui.Text(c, "·").FontSize(em(c, 11)).TextColor(t.TextMuted.Alpha(0.6)).Shrink(0)
 						}
 					}
 					if usageText != "" {
 						muted(c, usageText).FontSize(em(c, 11)).SingleLine().MinWidth(0).Tooltip(usageText)
 					}
+					if e.durationMs > 0 {
+						ui.Text(c, formatDurationShort(e.durationMs)).Font(monoFont).FontSize(em(c, 10.5)).TextColor(t.TextMuted).Shrink(0)
+					}
 					ui.Spacer(c)
-					lobeAction.CopyButton(c, strings.TrimSpace(e.text), lobeAction.CopyButtonProps{Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small})
+					if strings.TrimSpace(e.text) != "" {
+						lobeAction.CopyButton(c, strings.TrimSpace(e.text), lobeAction.CopyButtonProps{Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small})
+					}
 					if isLastAssistant {
 						lobeAction.ActionIcon(c, lucide.RotateCcw(), lobeAction.ActionIconProps{
 							Variant:   lobeAction.ActionIconBorderless,
@@ -397,6 +625,127 @@ func (a *NativeApp) oneBotEntryView(c *ui.Context, e *oneBotEntry, look studio, 
 			}
 		})
 	}
+}
+
+func (a *NativeApp) oneBotChoiceCardView(c *ui.Context, card *oneBotChoiceCard, look studio) {
+	t := c.Theme()
+	if card.Submitted {
+		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 7), em(c, 10)).Radius(em(c, 8)).Background(t.Success.Alpha(0.12)).Border(1, t.Success.Alpha(0.35)).Children(func() {
+			ui.Icon(c, lucide.CheckCircle2()).Size(em(c, 13), em(c, 13)).TextColor(t.Success).Shrink(0)
+			elidedText(c, card.Title+" · "+locales.OneBotChoiceSubmitted()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(t.Text).Grow(1).MinWidth(0)
+		})
+		return
+	}
+	ui.Column(c).Padding(em(c, 10), em(c, 11)).Gap(em(c, 8)).Radius(em(c, 10)).Background(look.well).Border(1, t.Accent.Alpha(0.35)).Label(card.Title).Children(func() {
+		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, card.Title).FontSize(em(c, bodySize)).FontWeight(600).TextColor(t.Text).Grow(1).MinWidth(0).Wrap()
+			if len(card.Groups) > 1 {
+				modeText := locales.OneBotChoiceShowAll()
+				if card.ShowAll {
+					modeText = locales.OneBotChoiceStepMode()
+				}
+				lobeAction.Button(c, modeText, lobeAction.ButtonProps{Variant: lobeAction.Text, Size: lobeTheme.Small}).OnClick(func() {
+					card.ShowAll = !card.ShowAll
+				})
+			}
+		})
+		if card.Subtitle != "" {
+			muted(c, card.Subtitle).FontSize(em(c, captionSize)).Wrap()
+		}
+		startIdx, endIdx := 0, len(card.Groups)
+		if !card.ShowAll && len(card.Groups) > 1 {
+			if card.StepIndex < 0 || card.StepIndex >= len(card.Groups) {
+				card.StepIndex = 0
+			}
+			startIdx, endIdx = card.StepIndex, card.StepIndex+1
+		}
+		for gi := startIdx; gi < endIdx; gi++ {
+			grp := card.Groups[gi]
+			ui.Column(c.Key(grp.ID)).Gap(em(c, 4)).Children(func() {
+				ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, grp.Label).FontSize(em(c, captionSize)).FontWeight(600).TextColor(t.Text).Grow(1).MinWidth(0)
+					if !card.ShowAll && len(card.Groups) > 1 {
+						muted(c, fmt.Sprintf("%d/%d", gi+1, len(card.Groups))).FontSize(em(c, 11))
+					}
+				})
+				for _, opt := range grp.Options {
+					optID := opt.ID
+					selected := slices.Contains(card.Selections[grp.ID], optID)
+					isDefault := slices.Contains(grp.DefaultOptionIDs, optID)
+					bg, border := look.panel, look.hairline
+					if selected {
+						bg, border = look.selected, t.Accent
+					}
+					btn := ui.ButtonBase(c.Key(optID)).FillWidth().Column().AlignItems(ui.Stretch).Justify(ui.Start).Gap(em(c, 3)).Padding(em(c, 7), em(c, 9)).Radius(em(c, 7)).
+						Background(bg).Border(1, border).Cursor(ui.CursorPointer).Label(opt.Label)
+					if btn.Hovered() && !selected {
+						btn.Background(t.SurfaceHover)
+					}
+					btn.OnClick(func() {
+						if grp.SelectionMode == "multi" {
+							cur := slices.Clone(card.Selections[grp.ID])
+							if idx := slices.Index(cur, optID); idx >= 0 {
+								if len(cur) > 1 {
+									cur = slices.Delete(cur, idx, idx+1)
+								}
+							} else {
+								cur = append(cur, optID)
+							}
+							card.Selections[grp.ID] = cur
+						} else {
+							card.Selections[grp.ID] = []string{optID}
+						}
+					})
+					btn.Children(func() {
+						ui.Row(c).FillWidth().Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+							ic := lucide.Circle()
+							icCol := t.TextMuted
+							if selected {
+								ic, icCol = lucide.CheckCircle2(), t.Accent
+							}
+							ui.Icon(c, ic).Size(em(c, 13), em(c, 13)).TextColor(icCol).Shrink(0)
+							ui.Text(c, opt.Label).FontSize(em(c, captionSize)).FontWeight(500).TextColor(t.Text).Grow(1).MinWidth(0).Wrap()
+							if isDefault {
+								metaPill(c, locales.OneBotChoiceRecommended(), pillAccent)
+							}
+						})
+						if opt.Description != "" {
+							muted(c, opt.Description).FillWidth().FontSize(em(c, 11)).PaddingLeft(em(c, 19)).Wrap()
+						}
+					})
+				}
+			})
+		}
+		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+			if !card.ShowAll && len(card.Groups) > 1 {
+				if card.StepIndex > 0 {
+					lobeQuietButton(c, locales.OneBotChoicePrev()).OnClick(func() { card.StepIndex-- })
+				}
+				if card.StepIndex < len(card.Groups)-1 {
+					lobeButton(c, locales.OneBotChoiceNext()).OnClick(func() { card.StepIndex++ })
+				}
+			}
+			ui.Spacer(c)
+			defLabel := card.DefaultActionLabel
+			if defLabel == "" {
+				defLabel = locales.OneBotChoiceUseDefaults()
+			}
+			confirmLabel := card.ConfirmActionLabel
+			if confirmLabel == "" {
+				confirmLabel = locales.OneBotChoiceConfirm()
+			}
+			if card.isDirty() {
+				lobeQuietButton(c, locales.OneBotChoiceReset()).OnClick(func() {
+					for _, g := range card.Groups {
+						card.Selections[g.ID] = slices.Clone(g.DefaultOptionIDs)
+					}
+				})
+				lobePrimaryButton(c, confirmLabel).OnClick(func() { a.submitOneBotChoiceCard(card, false) })
+			} else {
+				lobePrimaryButton(c, defLabel).OnClick(func() { a.submitOneBotChoiceCard(card, true) })
+			}
+		})
+	})
 }
 
 func (a *NativeApp) oneBotMarkdownView(c *ui.Context, src string, look studio, streaming bool) {
@@ -523,40 +872,52 @@ func (a *NativeApp) oneBotToolStepView(c *ui.Context, e *oneBotEntry, look studi
 				summary = a.oneBotToolArgsSummary(e.toolName, e.args)
 			}
 		}
-		row := ui.ButtonBase(c).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).
-			Padding(em(c, 6), em(c, 8)).Label(label)
-		if hasDetail {
-			row.Cursor(ui.CursorPointer).OnClick(func() { e.expanded = !e.expanded })
-			if row.Hovered() {
-				row.Background(t.SurfaceHover.Alpha(0.65))
-			}
-		}
-		if e.failed && e.detail != "" {
-			row.Tooltip(e.detail)
-		}
-		row.Children(func() {
-			statusIcon := lucide.Check()
-			iconInk := t.Success
-			textInk := t.Text
-			switch {
-			case !e.done:
-				statusIcon, iconInk, textInk = lucide.Clock(), t.Accent, t.Text
-			case e.failed:
-				statusIcon, iconInk, textInk = lucide.AlertCircle(), t.Danger, t.Danger
-			}
-			ui.Icon(c, statusIcon).Size(em(c, 12), em(c, 12)).TextColor(iconInk).Shrink(0)
-			ui.Text(c, label).FontSize(em(c, groupHeadingSize)).FontWeight(500).TextColor(textInk).SingleLine().Shrink(0)
-			if summary != "" {
-				elidedText(c, summary).FontSize(em(c, 11)).TextColor(t.TextMuted).Grow(1).MinWidth(0)
-			} else {
-				ui.Spacer(c)
-			}
+		ui.Row(c).AlignItems(ui.Center).Children(func() {
+			row := ui.ButtonBase(c).Grow(1).MinWidth(0).Row().Gap(em(c, 6)).AlignItems(ui.Center).
+				Padding(em(c, 6), em(c, 8)).Label(label)
 			if hasDetail {
-				chev := lucide.ChevronRight()
-				if e.expanded {
-					chev = lucide.ChevronDown()
+				row.Cursor(ui.CursorPointer).OnClick(func() { e.expanded = !e.expanded })
+				if row.Hovered() {
+					row.Background(t.SurfaceHover.Alpha(0.65))
 				}
-				ui.Icon(c, chev).Size(em(c, 12), em(c, 12)).TextColor(t.TextMuted).Shrink(0)
+			}
+			if e.failed && e.detail != "" {
+				row.Tooltip(e.detail)
+			}
+			row.Children(func() {
+				statusIcon := lucide.Check()
+				iconInk := t.Success
+				textInk := t.Text
+				switch {
+				case !e.done:
+					statusIcon, iconInk, textInk = lucide.Clock(), t.Accent, t.Text
+				case e.failed:
+					statusIcon, iconInk, textInk = lucide.AlertCircle(), t.Danger, t.Danger
+				}
+				ui.Icon(c, statusIcon).Size(em(c, 12), em(c, 12)).TextColor(iconInk).Shrink(0)
+				ui.Text(c, label).FontSize(em(c, groupHeadingSize)).FontWeight(500).TextColor(textInk).SingleLine().Shrink(0)
+				if summary != "" {
+					elidedText(c, summary).FontSize(em(c, 11)).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+				} else {
+					ui.Spacer(c)
+				}
+				if e.done && e.durationMs > 0 {
+					ui.Text(c, formatDurationShort(e.durationMs)).Font(monoFont).FontSize(em(c, 10.5)).TextColor(t.TextMuted).Shrink(0)
+				}
+				if hasDetail {
+					chev := lucide.ChevronRight()
+					if e.expanded {
+						chev = lucide.ChevronDown()
+					}
+					ui.Icon(c, chev).Size(em(c, 12), em(c, 12)).TextColor(t.TextMuted).Shrink(0)
+				}
+			})
+			if e.nodeID != "" && a.production.node(e.nodeID) != nil {
+				nid := e.nodeID
+				lobeAction.ActionIcon(c, lucide.Crosshair(), lobeAction.ActionIconProps{
+					Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small,
+					Title: locales.OneBotLocateNode(), IconLabel: locales.A11yIconOf(locales.OneBotLocateNode()),
+				}).Size(em(c, 22), em(c, 22)).MarginRight(em(c, 4)).OnClick(func() { a.focusOneBotNode(nid) })
 			}
 		})
 		if e.expanded && hasDetail {
@@ -592,12 +953,29 @@ func clipOneBotPreview(s string, maxRunes int) string {
 	return string([]rune(s)[:maxRunes]) + "…"
 }
 
+func oneBotGraphOpLabel(op oneBotGraphOp) string {
+	switch op.Kind {
+	case "entity":
+		if op.Entity != nil {
+			return locales.OneBotGraphAddEntity(op.Entity.Name)
+		}
+	case "batch_build":
+		if op.Batch != nil {
+			return locales.OneBotGraphBatchBuild(len(op.Batch.Nodes))
+		}
+	case "layout":
+		return locales.NodeAutoLayout()
+	}
+	return op.Summary
+}
+
 // oneBotChangesView lists the staged changes above the input, with collapsible
-// diff review, jump-to-line navigation, per-item discard, and one primary action.
+// diff review, jump-to-line/node navigation, per-item discard, and one primary action.
 func (a *NativeApp) oneBotChangesView(c *ui.Context, look studio) {
 	b := &a.oneBot
 	ch := b.changes
 	t := c.Theme()
+	applyDisabled := b.running || (ch.textCount() > 0 && a.workbenchBusy() && len(ch.graphOps) == 0 && len(ch.ranges) == 0 && len(ch.markers) == 0)
 	ui.Column(c).Padding(em(c, 8), em(c, panelPad)).Gap(em(c, 8)).Shrink(0).InsetShadow(0, 1, 0, 0, look.hairline).Label(locales.OneBotChanges(ch.count())).Children(func() {
 		if ch.count() > 0 {
 			toggleLabel := locales.OneBotCollapseChanges()
@@ -617,6 +995,28 @@ func (a *NativeApp) oneBotChangesView(c *ui.Context, look studio) {
 				bothTracks := len(ch.text["original"]) > 0 && len(ch.text["translation"]) > 0
 				ui.Scroll(c).MaxHeight(em(c, 220)).Children(func() {
 					ui.Column(c).Gap(em(c, 6)).PaddingRight(scrollbarLane(c)).Children(func() {
+						if len(ch.graphOps) > 0 {
+							ui.Column(c).Gap(em(c, 4)).Children(func() {
+								ui.Text(c, locales.OneBotGraphChanges(len(ch.graphOps))).FontSize(em(c, captionSize)).FontWeight(500).Wrap()
+								for idx, op := range ch.graphOps {
+									opIdx, nid := idx, op.NodeID
+									ui.Row(c.Key("gop-"+op.ID)).Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 5), em(c, 8)).Radius(em(c, 6)).Background(look.well).Border(1, look.hairline).Children(func() {
+										ui.Icon(c, lucide.Workflow()).Size(em(c, 12), em(c, 12)).TextColor(look.violet).Shrink(0)
+										elidedText(c, oneBotGraphOpLabel(op)).FontSize(em(c, captionSize)).TextColor(t.Text).Grow(1).MinWidth(0)
+										if nid != "" && a.production.node(nid) != nil {
+											lobeAction.ActionIcon(c, lucide.Crosshair(), lobeAction.ActionIconProps{
+												Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small,
+												Title: locales.OneBotLocateNode(), IconLabel: locales.A11yIconOf(locales.OneBotLocateNode()),
+											}).Size(em(c, 20), em(c, 20)).OnClick(func() { a.focusOneBotNode(nid) })
+										}
+										lobeAction.ActionIcon(c, lucide.X(), lobeAction.ActionIconProps{
+											Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small,
+											Title: locales.OneBotRemoveChange(), IconLabel: locales.A11yIconOf(locales.OneBotRemoveChange()),
+										}).Size(em(c, 20), em(c, 20)).Disabled(b.running).OnClick(func() { a.discardOneBotGraphOp(opIdx) })
+									})
+								}
+							})
+						}
 						shown := 0
 						for _, track := range oneBotTracks {
 							edits := ch.text[track]
@@ -714,7 +1114,7 @@ func (a *NativeApp) oneBotChangesView(c *ui.Context, look studio) {
 		for _, id := range ch.commands {
 			cmdID := id
 			ui.Row(c.Key("cmd-"+cmdID)).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
-				lobeButton(c, locales.OneBotRunCommand(a.oneBotCommandLabel(cmdID))).Disabled(a.busy).OnClick(func() { a.runOneBotCommand(cmdID) })
+				lobeButton(c, locales.OneBotRunCommand(a.oneBotCommandLabel(cmdID))).OnClick(func() { a.runOneBotCommand(cmdID) })
 				lobeAction.ActionIcon(c, lucide.X(), lobeAction.ActionIconProps{
 					Variant:   lobeAction.ActionIconBorderless,
 					Size:      lobeTheme.Small,
@@ -726,9 +1126,151 @@ func (a *NativeApp) oneBotChangesView(c *ui.Context, look studio) {
 		if ch.count() > 0 {
 			ui.Row(c).Gap(em(c, 8)).Justify(ui.End).Children(func() {
 				lobeQuietButton(c, locales.OneBotDiscard()).Disabled(b.running).OnClick(a.discardOneBot)
-				stylePrimaryDisabled(c, lobePrimaryButton(c, locales.OneBotApply()), a.busy || b.running).OnClick(a.applyOneBot)
+				stylePrimaryDisabled(c, lobePrimaryButton(c, locales.OneBotApply()), applyDisabled).OnClick(a.applyOneBot)
 			})
 		}
+	})
+}
+
+func (a *NativeApp) oneBotQueuedTray(c *ui.Context, look studio) {
+	b := &a.oneBot
+	t := c.Theme()
+	ui.Column(c).Shrink(0).Padding(em(c, 6), em(c, panelPad)).Gap(em(c, 4)).Background(look.well).InsetShadow(0, 1, 0, 0, look.hairline).Children(func() {
+		head := ui.ButtonBase(c).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(locales.OneBotQueuedCount(len(b.queued)))
+		head.OnClick(func() { b.queueOpen = !b.queueOpen })
+		head.Children(func() {
+			ui.Icon(c, lucide.Clock()).Size(em(c, 12), em(c, 12)).TextColor(t.Accent).Shrink(0)
+			ui.Text(c, locales.OneBotQueuedCount(len(b.queued))).FontSize(em(c, captionSize)).FontWeight(600).TextColor(t.Text).Grow(1).MinWidth(0)
+			chev := lucide.ChevronUp()
+			if b.queueOpen {
+				chev = lucide.ChevronDown()
+			}
+			ui.Icon(c, chev).Size(em(c, 12), em(c, 12)).TextColor(t.TextMuted).Shrink(0)
+		})
+		if b.queueOpen || len(b.queued) <= 2 {
+			for _, q := range b.queued {
+				qid := q.ID
+				ui.Row(c.Key("q-"+qid)).Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 4), em(c, 8)).Radius(em(c, 6)).Background(look.panel).Border(1, look.hairline).Children(func() {
+					elidedText(c, q.Text).FontSize(em(c, captionSize)).TextColor(t.Text).Grow(1).MinWidth(0)
+					lobeAction.ActionIcon(c, lucide.Send(), lobeAction.ActionIconProps{
+						Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small,
+						Title: locales.OneBotSendNow(), IconLabel: locales.A11yIconOf(locales.OneBotSendNow()),
+					}).Size(em(c, 20), em(c, 20)).OnClick(func() { a.sendQueuedOneBotNow(qid) })
+					lobeAction.ActionIcon(c, lucide.X(), lobeAction.ActionIconProps{
+						Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small,
+						Title: locales.OneBotRemoveChange(), IconLabel: locales.A11yIconOf(locales.OneBotRemoveChange()),
+					}).Size(em(c, 20), em(c, 20)).OnClick(func() { a.removeQueuedOneBot(qid) })
+				})
+			}
+		}
+	})
+}
+
+func (a *NativeApp) oneBotMentionPicker(c *ui.Context, look studio) {
+	b := &a.oneBot
+	t := c.Theme()
+	a.initProduction()
+	p := &a.production
+	ui.Column(c).Padding(em(c, 8), em(c, 8)).Gap(em(c, 6)).Radius(em(c, 8)).Background(look.well).Border(1, look.hairline).Label(locales.OneBotMentionTitle()).Children(func() {
+		ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
+			tabs := []string{locales.StudioNodes(), locales.NodeTabEntities(), locales.StudioTranslate(), locales.NodeTabTemplates()}
+			for i, label := range tabs {
+				idx := i
+				active := b.mentionTab == idx
+				btn := ui.ButtonBase(c.Key(idx)).Padding(em(c, 3), em(c, 7)).Radius(em(c, 5)).Cursor(ui.CursorPointer).Label(label).OnClick(func() { b.mentionTab = idx })
+				if active {
+					btn.Background(look.selected)
+				}
+				btn.Children(func() {
+					col := t.TextMuted
+					if active {
+						col = t.Accent
+					}
+					ui.Text(c, label).FontSize(em(c, 11)).FontWeight(500).TextColor(col).SingleLine()
+				})
+			}
+			ui.Spacer(c)
+			lobeAction.ActionIcon(c, lucide.X(), lobeAction.ActionIconProps{Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small, Title: locales.ActionClose()}).Size(em(c, 20), em(c, 20)).OnClick(func() { b.mentionOpen = false })
+		})
+		ui.Scroll(c).MaxHeight(em(c, 130)).Children(func() {
+			ui.Column(c).Gap(em(c, 3)).PaddingRight(scrollbarLane(c)).Children(func() {
+				count := 0
+				switch b.mentionTab {
+				case 0:
+					for _, n := range p.graph.Nodes {
+						node := n
+						count++
+						row := ui.ButtonBase(c.Key("mn-"+node.ID)).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 4), em(c, 7)).Radius(em(c, 5)).Cursor(ui.CursorPointer).Label(a.nodeSummary(node))
+						if row.Hovered() {
+							row.Background(t.SurfaceHover)
+						}
+						row.OnClick(func() {
+							a.addOneBotMention(oneBotMention{Kind: "node", ID: node.ID, Label: a.nodeSummary(node)})
+						})
+						row.Children(func() {
+							ui.Text(c, kindLabel(node.Kind)).FontSize(em(c, 10.5)).TextColor(t.TextMuted).Shrink(0)
+							elidedText(c, a.nodeSummary(node)).FontSize(em(c, captionSize)).TextColor(t.Text).Grow(1).MinWidth(0)
+						})
+					}
+				case 1:
+					for _, ent := range p.graph.Entities {
+						e := ent
+						count++
+						row := ui.ButtonBase(c.Key("me-"+e.ID)).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 4), em(c, 7)).Radius(em(c, 5)).Cursor(ui.CursorPointer).Label(e.Name)
+						if row.Hovered() {
+							row.Background(t.SurfaceHover)
+						}
+						row.OnClick(func() {
+							a.addOneBotMention(oneBotMention{Kind: "entity", ID: e.ID, Label: e.Name})
+						})
+						row.Children(func() {
+							metaPill(c, entityKindLabel(e.Kind), pillViolet)
+							elidedText(c, e.Name).FontSize(em(c, captionSize)).TextColor(t.Text).Grow(1).MinWidth(0)
+						})
+					}
+				case 2:
+					for _, tr := range oneBotTracks {
+						if n := len(a.oneBotTrackDoc(tr).Cues); n > 0 {
+							trackID := tr
+							label := locales.OneBotTrackOriginal()
+							if tr == "translation" {
+								label = locales.OneBotTrackTranslation()
+							}
+							count++
+							row := ui.ButtonBase(c.Key("mt-"+trackID)).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 4), em(c, 7)).Radius(em(c, 5)).Cursor(ui.CursorPointer).Label(label)
+							if row.Hovered() {
+								row.Background(t.SurfaceHover)
+							}
+							row.OnClick(func() {
+								a.addOneBotMention(oneBotMention{Kind: "track", ID: trackID, Label: label})
+							})
+							row.Children(func() {
+								ui.Text(c, label).FontSize(em(c, captionSize)).TextColor(t.Text).Grow(1).MinWidth(0)
+								muted(c, strconv.Itoa(n)).FontSize(em(c, 11))
+							})
+						}
+					}
+				case 3:
+					for _, tpl := range builtinWorkflowTemplates {
+						template := tpl
+						count++
+						row := ui.ButtonBase(c.Key("mp-"+template.ID)).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 4), em(c, 7)).Radius(em(c, 5)).Cursor(ui.CursorPointer).Label(template.Name())
+						if row.Hovered() {
+							row.Background(t.SurfaceHover)
+						}
+						row.OnClick(func() {
+							a.addOneBotMention(oneBotMention{Kind: "template", ID: template.ID, Label: template.Name()})
+						})
+						row.Children(func() {
+							elidedText(c, template.Name()).FontSize(em(c, captionSize)).TextColor(t.Text).Grow(1).MinWidth(0)
+						})
+					}
+				}
+				if count == 0 {
+					muted(c, locales.OneBotMentionEmpty()).FontSize(em(c, captionSize))
+				}
+			})
+		})
 	})
 }
 
@@ -800,14 +1342,33 @@ func (a *NativeApp) oneBotComposerView(c *ui.Context, look studio) {
 				})
 			}
 
-			// Unified composer card: lifted interactive surface, auto-growing /
-			// resizable borderless TextArea, borderless inline provider & model
-			// switchers, and reasoning / quick prompt / send controls.
+			if b.mentionOpen {
+				a.oneBotMentionPicker(c, look)
+			}
+
+			// Unified composer card: lifted interactive surface, active @mention chips,
+			// auto-growing / resizable borderless TextArea, borderless inline provider & model
+			// switchers, mode selector, reasoning / quick prompt / @mention / send controls.
 			var area ui.Element
 			var submitted bool
 			cardBg, cardBorder := oneBotComposerSurface(c, look)
 			card := ui.Column(c).Padding(em(c, 8), em(c, 10)).Gap(em(c, 8)).Radius(em(c, 10)).Background(cardBg)
 			card.Children(func() {
+				if len(b.mentions) > 0 {
+					ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
+						for _, m := range b.mentions {
+							mk, mid := m.Kind, m.ID
+							ui.Row(c.Key(mk+"-"+mid)).Gap(em(c, 4)).AlignItems(ui.Center).Padding(em(c, 2), em(c, 6)).Radius(em(c, 5)).Background(look.selected).Children(func() {
+								ui.Text(c, "@"+m.Label).FontSize(em(c, 11)).TextColor(t.Accent).SingleLine()
+								rm := ui.ButtonBase(c).Cursor(ui.CursorPointer).Label(locales.OneBotRemoveChange()).OnClick(func() { a.removeOneBotMention(mk, mid) })
+								rm.Children(func() {
+									ui.Icon(c, lucide.X()).Size(em(c, 10), em(c, 10)).TextColor(t.Accent)
+								})
+							})
+						}
+					})
+				}
+
 				area = ui.TextAreaBase(c, &b.input).Padding(em(c, 2), em(c, 4)).FontSize(em(c, bodySize)).
 					TextColor(t.Text).Background(ui.Transparent).Cursor(ui.CursorText).FocusRing(false).
 					Label(locales.OneBotInput()).Placeholder(locales.OneBotInput()).PlaceholderColor(t.TextMuted.Alpha(0.85))
@@ -862,9 +1423,20 @@ func (a *NativeApp) oneBotComposerView(c *ui.Context, look studio) {
 					}
 				})
 
-				// Bottom composer controls: quick prompts, reasoning level, auto-apply,
-				// height reset (when manually resized), and Send/Stop.
+				// Bottom composer controls: @mention, mode, quick prompts, reasoning level,
+				// auto-apply, height reset, and Send / Queue / Stop.
 				ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
+					mentionBtn := lobeAction.ActionIcon(c, lucide.AtSign(), lobeAction.ActionIconProps{
+						Variant:   lobeAction.ActionIconBorderless,
+						Size:      lobeTheme.Small,
+						Active:    b.mentionOpen,
+						Title:     locales.OneBotMentionAdd(),
+						IconLabel: locales.A11yIconOf(locales.OneBotMentionAdd()),
+					}).Size(em(c, 24), em(c, 24)).Tooltip(locales.OneBotMentionAdd()).OnClick(func() { b.mentionOpen = !b.mentionOpen })
+					if b.mentionOpen {
+						mentionBtn.Background(look.selected).TextColor(t.Accent)
+					}
+					a.oneBotModeMenu(c, look)
 					a.oneBotQuickPromptMenu(c)
 					a.oneBotThinkingMenu(c, look)
 					autoBtn := lobeAction.ActionIcon(c, lucide.CheckCircle(), lobeAction.ActionIconProps{
@@ -891,6 +1463,15 @@ func (a *NativeApp) oneBotComposerView(c *ui.Context, look studio) {
 					}
 					ui.Spacer(c)
 					if b.running {
+						if strings.TrimSpace(b.input) != "" {
+							qLabel := locales.OneBotQueueSend()
+							if b.followUpMode == "steer" {
+								qLabel = locales.OneBotSteerSend()
+							}
+							lobeAction.Button(c, qLabel, lobeAction.ButtonProps{Variant: lobeAction.Primary, Size: lobeTheme.Small}).OnClick(func() {
+								a.sendOneBot()
+							})
+						}
 						lobeAction.Button(c, "", lobeAction.ButtonProps{Variant: lobeAction.Default, Size: lobeTheme.Small}).Label(locales.OneBotStop()).OnClick(a.stopOneBot).Children(func() {
 							ui.Icon(c, lucide.Square()).Size(em(c, 11), em(c, 11)).TextColor(t.Danger).Shrink(0)
 							ui.Text(c, locales.OneBotStop()).SingleLine()
@@ -928,6 +1509,69 @@ func (a *NativeApp) oneBotComposerView(c *ui.Context, look studio) {
 			}
 		})
 	})
+}
+
+func (a *NativeApp) oneBotModeMenu(c *ui.Context, look studio) {
+	b := &a.oneBot
+	t := c.Theme()
+	open := ui.Local(ui.Box(c).Absolute().Size(0, 0), "onebot-mode-open", func() bool { return false })
+	modeVal := b.mode
+	if modeVal == "" {
+		modeVal = "full"
+	}
+	modes := []option{
+		{"full", locales.OneBotModeFull()},
+		{"plan", locales.OneBotModePlan()},
+		{"canvas", locales.OneBotModeCanvas()},
+	}
+	curLabel := locales.OneBotModeFull()
+	for _, m := range modes {
+		if m.ID == modeVal {
+			curLabel = m.Label
+		}
+	}
+	props := lobeOverlay.DropdownMenuProps{
+		ItemsFunc: func() []lobeOverlay.MenuItem {
+			items := make([]lobeOverlay.MenuItem, 0, len(modes)+3)
+			for _, m := range modes {
+				items = append(items, lobeOverlay.MenuItem{
+					Key:       "mode:" + m.ID,
+					Label:     m.Label,
+					Checkable: true,
+					Checked:   m.ID == modeVal,
+				})
+			}
+			items = append(items,
+				lobeOverlay.MenuItem{Divider: true},
+				lobeOverlay.MenuItem{Key: "follow:queue", Label: locales.OneBotFollowQueue(), Checkable: true, Checked: b.followUpMode != "steer"},
+				lobeOverlay.MenuItem{Key: "follow:steer", Label: locales.OneBotFollowSteer(), Checkable: true, Checked: b.followUpMode == "steer"},
+			)
+			return items
+		},
+	}
+	chosen := lobeOverlay.DropdownMenu(c, open, props, func(tr ui.Element) {
+		if modeVal == "full" {
+			lobeAction.StyleActionIcon(c, tr, lucide.SlidersHorizontal(), lobeAction.ActionIconProps{
+				Size:      lobeTheme.Small,
+				Title:     locales.OneBotModeTitle(),
+				IconLabel: locales.A11yIconOf(locales.OneBotModeTitle()),
+			}).Size(em(c, 24), em(c, 24)).Tooltip(locales.OneBotModeTitle() + ": " + curLabel)
+			return
+		}
+		btn := lobeAction.StyleButton(c, tr, "", lobeAction.ButtonProps{Variant: lobeAction.Text, Size: lobeTheme.Small}).
+			Label(locales.OneBotModeTitle() + ": " + curLabel).Tooltip(locales.OneBotModeTitle() + ": " + curLabel).
+			Background(look.selected).TextColor(t.Accent)
+		btn.Children(func() {
+			ui.Icon(c, lucide.SlidersHorizontal()).Size(em(c, 12), em(c, 12)).Shrink(0)
+			ui.Text(c, curLabel).FontSize(em(c, 11)).SingleLine()
+		})
+	})
+	switch {
+	case strings.HasPrefix(chosen, "mode:"):
+		b.mode = strings.TrimPrefix(chosen, "mode:")
+	case strings.HasPrefix(chosen, "follow:"):
+		b.followUpMode = strings.TrimPrefix(chosen, "follow:")
+	}
 }
 
 func (a *NativeApp) oneBotQuickPromptMenu(c *ui.Context) {

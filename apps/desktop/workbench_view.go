@@ -189,10 +189,10 @@ func (a *NativeApp) view(c *ui.Context) {
 		if c.Shortcut(ui.Cmd, ui.KeyJ) {
 			a.toggleOneBot()
 		}
-		if c.Shortcut(ui.Cmd, ui.KeyS) && !a.busy && a.store != nil {
+		if c.Shortcut(ui.Cmd, ui.KeyS) && a.store != nil {
 			a.saveProject(true)
 		}
-		if a.studioPage == 1 && !a.busy {
+		if a.studioPage == 1 {
 			if c.Shortcut(ui.Cmd, ui.KeyZ) {
 				a.production.history(false)
 			}
@@ -200,7 +200,7 @@ func (a *NativeApp) view(c *ui.Context) {
 				a.production.history(true)
 			}
 		}
-		if c.Shortcut(ui.Cmd, ui.KeyO) && !a.busy {
+		if c.Shortcut(ui.Cmd, ui.KeyO) && !a.editActionBusy() {
 			a.openWorkspaceFiles()
 		}
 		// Space plays and pauses wherever the focus is, as in an editor: the
@@ -401,7 +401,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 	// the workspace changes the number of actions on the right.
 	compact := width < em(c, 1280)
 	wide := width >= em(c, 1680)
-	side := em(c, 520)
+	side := em(c, 580)
 	if compact {
 		side = em(c, 354)
 	} else if wide {
@@ -451,7 +451,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 			}
 			openBusy := a.workbenchBusy()
 			if a.studioPage == 1 {
-				openBusy = a.busy
+				openBusy = a.editActionBusy()
 			}
 			open.Disabled(openBusy).
 				Tooltip(actionTooltip(tooltipWithShortcut(add, "Ctrl+O"), busyHint, openBusy)).OnClick(a.openWorkspaceFiles)
@@ -502,8 +502,12 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 				if a.studioPage == 0 {
 					command(locales.MenuExportSubtitles(), "file-down").Disabled(a.busy || !hasCues).
 						Tooltip(actionTooltip(tooltipWithShortcut(locales.MenuExportSubtitles(), "Ctrl+E"), exportReason, a.busy || !hasCues)).OnClick(a.requestExport)
-					command(locales.ActionCompress(), "file-video").Disabled(a.busy || !hasMedia).
-						Tooltip(actionTooltip(locales.ActionCompress(), mediaReason, a.busy || !hasMedia)).OnClick(func() { a.compressOpen = true })
+					mediaDisabled := a.composeSlotBusy() || !hasMedia
+					if a.composeSlotBusy() {
+						mediaReason = locales.HintBusy()
+					}
+					command(locales.ActionCompress(), "file-video").Disabled(mediaDisabled).
+						Tooltip(actionTooltip(locales.ActionCompress(), mediaReason, mediaDisabled)).OnClick(func() { a.compressOpen = true })
 				}
 				if !compact && (!wide || width >= em(c, 1920)) && !a.composeInBackground {
 					label := locales.CommandPaletteTitle()
@@ -550,13 +554,13 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 				return
 			}
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
-				label, disabled, run := locales.ActionCompose(), a.busy || !hasMedia, a.compose
+				label, disabled, run := locales.ActionCompose(), a.composeSlotBusy() || !hasMedia, a.compose
 				// Reopen a background export from the same place it started.
 				if a.composeRunning && a.composeInBackground && !a.compressRunning && !a.audioExtractRunning {
 					label, disabled, run = locales.ComposeShowProgress(), false, a.showComposeProgress
 				}
 				composeReason := locales.HintNeedsMedia()
-				if a.busy {
+				if a.composeSlotBusy() {
 					composeReason = locales.HintBusy()
 				}
 				stylePrimaryDisabled(c, primaryPillButton(c, label, "clapperboard"), disabled).
@@ -681,9 +685,11 @@ func (a *NativeApp) statusActions(c *ui.Context, compact bool, width float32) {
 	ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 		activeDownloads := a.activeModelDownloads()
 		hasDownloads := len(activeDownloads) > 0
-		backgroundCompose := a.busy && a.composeRunning && a.composeInBackground && !a.compressRunning && !a.audioExtractRunning
-		canCancel := a.busy && a.cancel != nil && !a.choosingFile && (!a.composeRunning || a.composeInBackground) && !a.recognitionRunning && !backgroundCompose
-		canOpenOutput := a.lastOutput != "" && !a.busy
+		backgroundCompose := a.composeRunning && (a.composeInBackground || !a.composeShowsInWorkspace()) && !a.compressRunning && !a.audioExtractRunning
+		canCancel := a.busy && a.cancel != nil && !a.choosingFile && !a.recognitionRunning
+		canCancelCompose := a.composeRunning && !backgroundCompose && !a.composeShowsInWorkspace() && a.composeCanCancel()
+		canCancelNodes := a.nodeTaskRunning && a.nodeTaskCancel != nil
+		canOpenOutput := a.lastOutput != "" && !a.busy && !a.composeRunning
 		compact = compact || hasDownloads && width < em(c, 1920)
 		if hasDownloads {
 			var sumDone, sumTotal int64
@@ -733,16 +739,24 @@ func (a *NativeApp) statusActions(c *ui.Context, compact bool, width float32) {
 				if a.composeProgress.Fraction >= 0 {
 					muted(c, locales.Percent(100*a.composeProgress.Fraction)).SingleLine().FontFeatures("tnum").Shrink(0)
 				}
+				if a.composeCanCancel() && !a.composeShowsInWorkspace() {
+					lobeButton(c, locales.ActionCancelTask()).MinHeight(em(c, 22)).Height(em(c, 22)).FontSize(em(c, captionSize)).Padding(em(c, 2), em(c, 8)).Shrink(0).OnClick(a.cancelCompose)
+				}
 			})
+		} else if canCancelCompose {
+			lobeButton(c, locales.StatusOwnerTask()+locales.ActionCancelTask()).MinHeight(em(c, 24)).Height(em(c, 24)).FontSize(em(c, captionSize)).LineHeight(1.1).Padding(em(c, 4), em(c, 12)).Shrink(0).OnClick(a.cancelCompose)
 		} else if canCancel {
 			lobeButton(c, locales.StatusOwnerTask()+locales.ActionCancelTask()).MinHeight(em(c, 24)).Height(em(c, 24)).FontSize(em(c, captionSize)).LineHeight(1.1).Padding(em(c, 4), em(c, 12)).Shrink(0).OnClick(func() { a.cancel() })
+		}
+		if canCancelNodes {
+			lobeButton(c, locales.StatusOwnerTask()+locales.ActionCancelTask()).MinHeight(em(c, 24)).Height(em(c, 24)).FontSize(em(c, captionSize)).LineHeight(1.1).Padding(em(c, 4), em(c, 12)).Shrink(0).OnClick(func() { a.nodeTaskCancel() })
 		}
 		// A translation runs beside other work; it can be stopped from any
 		// workspace without its progress view.
 		if a.translationCancel != nil && !a.showsTranslationProgress() {
 			lobeButton(c, locales.TranslationStop()).MinHeight(em(c, 24)).Height(em(c, 24)).FontSize(em(c, captionSize)).LineHeight(1.1).Padding(em(c, 4), em(c, 12)).Shrink(0).OnClick(a.cancelTranslation)
 		}
-		if (backgroundCompose || canCancel || (a.translationCancel != nil && !a.showsTranslationProgress())) && len(counts) > 0 {
+		if (backgroundCompose || canCancel || canCancelCompose || canCancelNodes || (a.translationCancel != nil && !a.showsTranslationProgress())) && len(counts) > 0 {
 			separator(c).Height(em(c, 16)).AlignSelf(ui.Center)
 		}
 		if len(counts) > 0 {

@@ -117,7 +117,7 @@ func (a *NativeApp) videoClipInspector(c *ui.Context, i int) {
 func (a *NativeApp) clipEditTab(c *ui.Context, i int, ex *sequenceClip) {
 	p := &a.production
 	cl := &p.clips[i]
-	locked := a.busy || p.isLaneLocked(cl.Track)
+	locked := p.isLaneLocked(cl.Track)
 	a.clipTimingAndActions(c, i, true)
 	inspectorBlock(c, locales.StudioFades(), nil, func() {
 		maxFade := min(5.0, cl.Length.Seconds())
@@ -173,7 +173,7 @@ func (a *NativeApp) clipEditTab(c *ui.Context, i int, ex *sequenceClip) {
 func (a *NativeApp) clipTransformTab(c *ui.Context, i int, ex *sequenceClip) {
 	p := &a.production
 	cl := &p.clips[i]
-	locked := a.busy || p.isLaneLocked(cl.Track)
+	locked := p.isLaneLocked(cl.Track)
 	inspectorBlock(c, locales.StudioTransform(), nil, func() {
 		if inlineSwitch(c, &cl.Fill, locales.StudioFillFrame()).Disabled(locked).Changed() {
 			p.noteEdit(locales.StudioFillFrame())
@@ -299,7 +299,7 @@ func (a *NativeApp) clipTransformTab(c *ui.Context, i int, ex *sequenceClip) {
 func (a *NativeApp) clipSpeedTab(c *ui.Context, i int) {
 	p := &a.production
 	cl := &p.clips[i]
-	locked := a.busy || p.isLaneLocked(cl.Track)
+	locked := p.isLaneLocked(cl.Track)
 	disabled := locked || cl.Freeze
 	inspectorBlock(c, locales.StudioSpeed(), nil, func() {
 		rate := cl.Rate()
@@ -362,7 +362,7 @@ func (a *NativeApp) clipColorTab(c *ui.Context, i int) {
 			}
 		}
 		designField(c, locales.StudioClipLook(), func() ui.Element {
-			return idSelect(c, &ex.Look, lookOpts).Label(locales.StudioClipLook()).Disabled(a.busy).OnChange(func() {
+			return idSelect(c, &ex.Look, lookOpts).Label(locales.StudioClipLook()).OnChange(func() {
 				p.noteEdit(locales.StudioClipLook())
 				p.commitSequence()
 			})
@@ -381,18 +381,18 @@ func (a *NativeApp) clipColorTab(c *ui.Context, i int) {
 			p.noteEdit(locales.StudioAdjustments())
 			p.commitSequence()
 		}
-		adjustSliderRow(c, locales.StudioBrightness(), &adj.Brightness, -1, 1, a.busy, applyAdj)
-		adjustSliderRow(c, locales.StudioContrast(), &adj.Contrast, -1, 1, a.busy, applyAdj)
-		adjustSliderRow(c, locales.StudioSaturation(), &adj.Saturation, -1, 1, a.busy, applyAdj)
-		adjustSliderRow(c, locales.StudioWarmth(), &adj.Warmth, -1, 1, a.busy, applyAdj)
-		adjustSliderRow(c, locales.StudioVignette(), &adj.Vignette, 0, 1, a.busy, applyAdj)
+		adjustSliderRow(c, locales.StudioBrightness(), &adj.Brightness, -1, 1, false, applyAdj)
+		adjustSliderRow(c, locales.StudioContrast(), &adj.Contrast, -1, 1, false, applyAdj)
+		adjustSliderRow(c, locales.StudioSaturation(), &adj.Saturation, -1, 1, false, applyAdj)
+		adjustSliderRow(c, locales.StudioWarmth(), &adj.Warmth, -1, 1, false, applyAdj)
+		adjustSliderRow(c, locales.StudioVignette(), &adj.Vignette, 0, 1, false, applyAdj)
 		effNames := strings.Split(locales.StudioEffects(), "|")
 		var effOpts []option
 		for idx, id := range clipEffects {
 			effOpts = append(effOpts, option{id, effNames[idx]})
 		}
 		designField(c, locales.StudioEffect(), func() ui.Element {
-			return idSelect(c, &ex.Effect, effOpts).Label(locales.StudioEffect()).Disabled(a.busy).OnChange(func() {
+			return idSelect(c, &ex.Effect, effOpts).Label(locales.StudioEffect()).OnChange(func() {
 				if ex.Effect != "" && ex.EffectAmt == 0 {
 					ex.EffectAmt = 0.6
 				}
@@ -402,18 +402,18 @@ func (a *NativeApp) clipColorTab(c *ui.Context, i int) {
 		})
 		if ex.Effect != "" {
 			amt := ex.EffectAmt * 100
-			labeledSliderRow(c, locales.StudioEffectAmount(), fmt.Sprintf("%.0f%%", amt), &amt, 5, 100, a.busy, func() {
+			labeledSliderRow(c, locales.StudioEffectAmount(), fmt.Sprintf("%.0f%%", amt), &amt, 5, 100, false, func() {
 				ex.EffectAmt = clampF(amt/100, 0.05, 1)
 				p.noteEdit(locales.StudioEffect())
 				p.commitSequence()
 			})
 		}
 		ui.Row(c).Gap(em(c, 8)).PaddingTop(em(c, 4)).Children(func() {
-			lobeButton(c, locales.StudioCopyGrade()).Grow(1).Disabled(a.busy).OnClick(func() { p.copyGrade(i) })
-			lobeButton(c, locales.StudioPasteGrade()).Grow(1).Disabled(a.busy || p.copiedGrade == nil).OnClick(func() { p.pasteGrade(i) })
+			lobeButton(c, locales.StudioCopyGrade()).Grow(1).OnClick(func() { p.copyGrade(i) })
+			lobeButton(c, locales.StudioPasteGrade()).Grow(1).Disabled(p.copiedGrade == nil).OnClick(func() { p.pasteGrade(i) })
 		})
 		hasGrade := ex.Look != "" || ex.Adjust != nil || ex.Effect != ""
-		lobeButton(c, locales.StudioReset()).FillWidth().Disabled(a.busy || !hasGrade).OnClick(func() {
+		lobeButton(c, locales.StudioReset()).FillWidth().Disabled(!hasGrade).OnClick(func() {
 			ex.Look, ex.Adjust, ex.Effect, ex.EffectAmt = "", nil, "", 0
 			p.noteEdit(locales.StudioReset())
 			p.commitSequence()
@@ -468,7 +468,7 @@ func (a *NativeApp) clipKeyframeTab(c *ui.Context, i int, audioOnly bool) {
 			easeOpts = append(easeOpts, option{id, curveNames[idx]})
 		}
 		designField(c, locales.StudioFadeCurve(), func() ui.Element {
-			return idSelect(c, &easeID, easeOpts).Label(locales.StudioFadeCurve()).Disabled(a.busy).OnChange(func() {
+			return idSelect(c, &easeID, easeOpts).Label(locales.StudioFadeCurve()).OnChange(func() {
 				if k := slices.Index(fadeCurves, easeID); k >= 0 {
 					p.kfEase = k
 				}
@@ -496,19 +496,19 @@ func (a *NativeApp) clipKeyframeTab(c *ui.Context, i int, audioOnly bool) {
 			p.commitSequence()
 		}
 		if audioOnly {
-			lobeButton(c, locales.StudioAddKeyframe()+" · "+paramNames[5]).FillWidth().Disabled(a.busy || !inside).OnClick(func() {
+			lobeButton(c, locales.StudioAddKeyframe()+" · "+paramNames[5]).FillWidth().Disabled(!inside).OnClick(func() {
 				addKF("volume", cl.Gain)
 			})
 		} else {
 			ui.Column(c).Gap(em(c, 6)).Children(func() {
 				ui.Row(c).Gap(em(c, 6)).Children(func() {
-					lobeButton(c, paramNames[0]).Grow(1).Disabled(a.busy || !inside).OnClick(func() { addKF("scale", effectiveScale(ex.Scale)) })
-					lobeButton(c, paramNames[4]).Grow(1).Disabled(a.busy || !inside).OnClick(func() { addKF("opacity", effectiveOpacity(ex.Opacity)) })
+					lobeButton(c, paramNames[0]).Grow(1).Disabled(!inside).OnClick(func() { addKF("scale", effectiveScale(ex.Scale)) })
+					lobeButton(c, paramNames[4]).Grow(1).Disabled(!inside).OnClick(func() { addKF("opacity", effectiveOpacity(ex.Opacity)) })
 				})
 				ui.Row(c).Gap(em(c, 6)).Children(func() {
-					lobeButton(c, paramNames[1]).Grow(1).Disabled(a.busy || !inside).OnClick(func() { addKF("x", ex.PosX) })
-					lobeButton(c, paramNames[2]).Grow(1).Disabled(a.busy || !inside).OnClick(func() { addKF("y", ex.PosY) })
-					lobeButton(c, paramNames[3]).Grow(1).Disabled(a.busy || !inside).OnClick(func() { addKF("rotation", ex.Rotation) })
+					lobeButton(c, paramNames[1]).Grow(1).Disabled(!inside).OnClick(func() { addKF("x", ex.PosX) })
+					lobeButton(c, paramNames[2]).Grow(1).Disabled(!inside).OnClick(func() { addKF("y", ex.PosY) })
+					lobeButton(c, paramNames[3]).Grow(1).Disabled(!inside).OnClick(func() { addKF("rotation", ex.Rotation) })
 				})
 			})
 		}
@@ -522,7 +522,7 @@ func (a *NativeApp) clipKeyframeTab(c *ui.Context, i int, audioOnly bool) {
 							Justify(ui.Start).Grow(1).MinWidth(0).OnClick(func() {
 							a.seekProgram(cl.Start + time.Duration(kf.At)*time.Millisecond)
 						})
-						toolIcon(c, locales.StudioRemove(), "trash-2").Size(em(c, 26), em(c, 26)).Disabled(a.busy).OnClick(func() {
+						toolIcon(c, locales.StudioRemove(), "trash-2").Size(em(c, 26), em(c, 26)).OnClick(func() {
 							ex.Keyframes = slices.Delete(ex.Keyframes, idx, idx+1)
 							p.noteEdit(locales.StudioKeyframes())
 							p.syncClipExtras()
@@ -530,7 +530,7 @@ func (a *NativeApp) clipKeyframeTab(c *ui.Context, i int, audioOnly bool) {
 						})
 					})
 				}
-				lobeButton(c, locales.StudioClearKeyframes()).FillWidth().Disabled(a.busy).OnClick(func() {
+				lobeButton(c, locales.StudioClearKeyframes()).FillWidth().OnClick(func() {
 					ex.Keyframes = nil
 					p.noteEdit(locales.StudioClearKeyframes())
 					p.syncClipExtras()
@@ -546,7 +546,7 @@ func (a *NativeApp) audioClipInspector(c *ui.Context, i int) {
 	cl := &p.clips[i]
 	ex := clipExtra(cl)
 	inspectorBlock(c, locales.StudioAudio(), nil, func() {
-		if inlineSwitch(c, &cl.Muted, locales.StudioMuteClip()).Disabled(a.busy).Changed() {
+		if inlineSwitch(c, &cl.Muted, locales.StudioMuteClip()).Changed() {
 			p.noteEdit(locales.StudioMuteClip())
 			p.commitSequence()
 		}
@@ -555,20 +555,20 @@ func (a *NativeApp) audioClipInspector(c *ui.Context, i int) {
 		if db <= -35.9 {
 			dbLabel = "-∞ dB"
 		}
-		labeledSliderRow(c, locales.StudioVolumeDB(), dbLabel, &db, -36, 12, a.busy || cl.Muted, func() {
+		labeledSliderRow(c, locales.StudioVolumeDB(), dbLabel, &db, -36, 12, cl.Muted, func() {
 			cl.Gain = dbToGain(db)
 			p.noteEdit(locales.StudioVolumeDB())
 			p.commitSequence()
 		})
 		maxFade := min(5.0, cl.Length.Seconds())
 		fi := cl.FadeIn.Seconds()
-		labeledSliderRow(c, locales.StudioFadeIn(), fmt.Sprintf("%.2fs", fi), &fi, 0, max(0.1, maxFade), a.busy, func() {
+		labeledSliderRow(c, locales.StudioFadeIn(), fmt.Sprintf("%.2fs", fi), &fi, 0, max(0.1, maxFade), false, func() {
 			cl.FadeIn = time.Duration(math.Round(clampF(fi, 0, maxFade)*1000)) * time.Millisecond
 			p.noteEdit(locales.StudioFades())
 			p.commitSequence()
 		})
 		fo := cl.FadeOut.Seconds()
-		labeledSliderRow(c, locales.StudioFadeOut(), fmt.Sprintf("%.2fs", fo), &fo, 0, max(0.1, maxFade), a.busy, func() {
+		labeledSliderRow(c, locales.StudioFadeOut(), fmt.Sprintf("%.2fs", fo), &fo, 0, max(0.1, maxFade), false, func() {
 			cl.FadeOut = time.Duration(math.Round(clampF(fo, 0, maxFade)*1000)) * time.Millisecond
 			p.noteEdit(locales.StudioFades())
 			p.commitSequence()
@@ -579,7 +579,7 @@ func (a *NativeApp) audioClipInspector(c *ui.Context, i int) {
 			curveOpts = append(curveOpts, option{id, curveNames[idx]})
 		}
 		designField(c, locales.StudioFadeCurve(), func() ui.Element {
-			return idSelect(c, &ex.FadeCurve, curveOpts).Label(locales.StudioFadeCurve()).Disabled(a.busy).OnChange(func() {
+			return idSelect(c, &ex.FadeCurve, curveOpts).Label(locales.StudioFadeCurve()).OnChange(func() {
 				p.noteEdit(locales.StudioFadeCurve())
 				p.commitSequence()
 			})
@@ -590,14 +590,14 @@ func (a *NativeApp) audioClipInspector(c *ui.Context, i int) {
 			eqOpts = append(eqOpts, option{id, eqNames[idx]})
 		}
 		designField(c, locales.StudioEQ(), func() ui.Element {
-			return idSelect(c, &ex.EQ, eqOpts).Label(locales.StudioEQ()).Disabled(a.busy).OnChange(func() {
+			return idSelect(c, &ex.EQ, eqOpts).Label(locales.StudioEQ()).OnChange(func() {
 				p.noteEdit(locales.StudioEQ())
 				p.commitSequence()
 			})
 		})
 		videoCount, audioCount := p.trackCounts()
 		if laneToTrackID(cl.Track, videoCount, audioCount) == audioTrackID(2) {
-			if inlineSwitch(c, &ex.Duck, locales.StudioDuck()).Disabled(a.busy).Changed() {
+			if inlineSwitch(c, &ex.Duck, locales.StudioDuck()).Changed() {
 				p.noteEdit(locales.StudioDuck())
 				p.commitSequence()
 			}
@@ -613,16 +613,16 @@ func (a *NativeApp) audioClipInspector(c *ui.Context, i int) {
 				break
 			}
 		}
-		if segmentedFill(c, &presetIdx, "0.5×", "1×", "1.5×", "2×").Label(locales.StudioSpeedRate()).Disabled(a.busy).Changed() && presetIdx >= 0 {
+		if segmentedFill(c, &presetIdx, "0.5×", "1×", "1.5×", "2×").Label(locales.StudioSpeedRate()).Changed() && presetIdx >= 0 {
 			p.setClipSpeed(i, presets[presetIdx])
 		}
 		spd := cl.Rate()
 		designField(c, locales.StudioSpeedRate(), func() ui.Element {
-			return lobeNumberInput(c, &spd, 0.25, 4, 0.05, a.busy).Label(locales.StudioSpeedRate()).OnChange(func() {
+			return lobeNumberInput(c, &spd, 0.25, 4, 0.05, false).Label(locales.StudioSpeedRate()).OnChange(func() {
 				p.setClipSpeed(i, spd)
 			})
 		})
-		if inlineSwitch(c, &cl.Reverse, locales.StudioReverse()).Disabled(a.busy).Changed() {
+		if inlineSwitch(c, &cl.Reverse, locales.StudioReverse()).Changed() {
 			p.noteEdit(locales.StudioReverse())
 			p.commitSequence()
 		}
@@ -634,7 +634,7 @@ func (a *NativeApp) audioClipInspector(c *ui.Context, i int) {
 func (a *NativeApp) clipTimingAndActions(c *ui.Context, i int, isVideo bool) {
 	p := &a.production
 	cl := &p.clips[i]
-	locked := a.busy || p.isLaneLocked(cl.Track)
+	locked := p.isLaneLocked(cl.Track)
 	title := locales.StudioClip()
 	if isVideo {
 		// The active tab already names this section.
@@ -691,7 +691,7 @@ func (a *NativeApp) titleInspector(c *ui.Context, i int) {
 	t := &p.titles[k]
 	presetObj := titlePresets[max(0, titlePresetIndex(t.Preset))]
 	inspectorBlock(c, "", nil, func() {
-		lobeTextArea(c, &t.Text).Height(em(c, 88)).Label(locales.StudioTitleText()).Placeholder(locales.StudioTitleText()).Disabled(a.busy).OnChange(func() {
+		lobeTextArea(c, &t.Text).Height(em(c, 88)).Label(locales.StudioTitleText()).Placeholder(locales.StudioTitleText()).OnChange(func() {
 			cl.Name = t.Text
 			if strings.TrimSpace(t.Text) != "" {
 				p.noteEdit(locales.StudioTitleText())
@@ -704,7 +704,7 @@ func (a *NativeApp) titleInspector(c *ui.Context, i int) {
 		}
 		preset := presetObj.id
 		designField(c, locales.StudioTitlePreset(), func() ui.Element {
-			return idSelect(c, &preset, names).Label(locales.StudioTitlePreset()).Disabled(a.busy).OnChange(func() {
+			return idSelect(c, &preset, names).Label(locales.StudioTitlePreset()).OnChange(func() {
 				t.Preset = preset
 				t.Size, t.Color, t.Alignment = 0, "", 0
 				p.noteEdit(locales.StudioTitlePreset())
@@ -724,7 +724,7 @@ func (a *NativeApp) titleInspector(c *ui.Context, i int) {
 		case 0:
 			alignIdx = 2
 		}
-		inspectorChoice(c, locales.StudioTitleAlign(), &alignIdx, strings.Split(locales.StudioTitleAligns(), "|"), a.busy, func() {
+		inspectorChoice(c, locales.StudioTitleAlign(), &alignIdx, strings.Split(locales.StudioTitleAligns(), "|"), false, func() {
 			t.Alignment = alignVals[alignIdx]
 			p.noteEdit(locales.StudioTitleAlign())
 			p.commitSequence()
@@ -733,7 +733,7 @@ func (a *NativeApp) titleInspector(c *ui.Context, i int) {
 		if t.Size > 0 {
 			size = t.Size
 		}
-		labeledSliderRow(c, locales.StudioTitleSize(), fmt.Sprintf("%.0f", size), &size, 12, 72, a.busy, func() {
+		labeledSliderRow(c, locales.StudioTitleSize(), fmt.Sprintf("%.0f", size), &size, 12, 72, false, func() {
 			t.Size = math.Round(size)
 			p.noteEdit(locales.StudioTitleSize())
 			p.commitSequence()
@@ -748,7 +748,7 @@ func (a *NativeApp) titleInspector(c *ui.Context, i int) {
 			ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
 				for _, hex := range swatches {
 					chosen := strings.EqualFold(curColor, hex)
-					sw := ui.ButtonBase(c.Key("tc-"+hex)).Size(em(c, 26), em(c, 26)).Radius(em(c, 7)).Center().Background(c.Theme().Surface).Cursor(ui.CursorPointer).Label(hex).Disabled(a.busy).OnClick(func() {
+					sw := ui.ButtonBase(c.Key("tc-"+hex)).Size(em(c, 26), em(c, 26)).Radius(em(c, 7)).Center().Background(c.Theme().Surface).Cursor(ui.CursorPointer).Label(hex).OnClick(func() {
 						t.Color = hex
 						p.noteEdit(locales.StudioTitleColor())
 						p.commitSequence()
@@ -770,7 +770,7 @@ func (a *NativeApp) titleInspector(c *ui.Context, i int) {
 			inOpts = append(inOpts, option{id, animInNames[idx]})
 		}
 		designField(c, locales.StudioTitleAnimIn(), func() ui.Element {
-			return idSelect(c, &t.AnimIn, inOpts).Label(locales.StudioTitleAnimIn()).Disabled(a.busy).OnChange(func() {
+			return idSelect(c, &t.AnimIn, inOpts).Label(locales.StudioTitleAnimIn()).OnChange(func() {
 				p.noteEdit(locales.StudioTitleAnimIn())
 				p.commitSequence()
 			})
@@ -781,7 +781,7 @@ func (a *NativeApp) titleInspector(c *ui.Context, i int) {
 			holdOpts = append(holdOpts, option{id, animHoldNames[idx]})
 		}
 		designField(c, locales.StudioTitleAnimHold(), func() ui.Element {
-			return idSelect(c, &t.AnimHold, holdOpts).Label(locales.StudioTitleAnimHold()).Disabled(a.busy).OnChange(func() {
+			return idSelect(c, &t.AnimHold, holdOpts).Label(locales.StudioTitleAnimHold()).OnChange(func() {
 				p.noteEdit(locales.StudioTitleAnimHold())
 				p.commitSequence()
 			})
@@ -792,7 +792,7 @@ func (a *NativeApp) titleInspector(c *ui.Context, i int) {
 			outOpts = append(outOpts, option{id, animOutNames[idx]})
 		}
 		designField(c, locales.StudioTitleAnimOut(), func() ui.Element {
-			return idSelect(c, &t.AnimOut, outOpts).Label(locales.StudioTitleAnimOut()).Disabled(a.busy).OnChange(func() {
+			return idSelect(c, &t.AnimOut, outOpts).Label(locales.StudioTitleAnimOut()).OnChange(func() {
 				p.noteEdit(locales.StudioTitleAnimOut())
 				p.commitSequence()
 			})
@@ -802,8 +802,8 @@ func (a *NativeApp) titleInspector(c *ui.Context, i int) {
 			inspectorRow(c, locales.StudioLength(), timeline.Clock(cl.Length))
 		})
 		ui.Row(c).Gap(em(c, 8)).Children(func() {
-			iconButton(c, locales.StudioDuplicate(), "copy-check").Grow(1).Disabled(a.busy).OnClick(func() { p.duplicateClip(i) })
-			iconButton(c, locales.StudioRemove(), "trash-2").Grow(1).Disabled(a.busy).OnClick(func() { p.deleteSelected(false) })
+			iconButton(c, locales.StudioDuplicate(), "copy-check").Grow(1).OnClick(func() { p.duplicateClip(i) })
+			iconButton(c, locales.StudioRemove(), "trash-2").Grow(1).OnClick(func() { p.deleteSelected(false) })
 		})
 	})
 }
@@ -820,7 +820,7 @@ func (a *NativeApp) markerInspector(c *ui.Context, idx int) {
 	inspectorBlock(c, "", nil, func() {
 		inspectorRow(c, locales.StudioSourceTime(), timeline.Clock(time.Duration(m.At)*time.Millisecond))
 		designField(c, locales.StudioMarkerName(), func() ui.Element {
-			return lobeTextInput(c, &m.Label).Label(locales.StudioMarkerName()).Placeholder(locales.StudioMarkerName()).Disabled(a.busy).OnChange(func() {
+			return lobeTextInput(c, &m.Label).Label(locales.StudioMarkerName()).Placeholder(locales.StudioMarkerName()).OnChange(func() {
 				p.invalidateSequence()
 			})
 		})
@@ -829,7 +829,7 @@ func (a *NativeApp) markerInspector(c *ui.Context, idx int) {
 			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
 				for _, id := range markerColors {
 					col := markerUIColor(c, look, id)
-					sw := ui.ButtonBase(c.Key("mc-"+id)).Size(em(c, 22), em(c, 22)).Radius(em(c, 11)).Background(col).Cursor(ui.CursorPointer).Label(id).Disabled(a.busy).OnClick(func() {
+					sw := ui.ButtonBase(c.Key("mc-"+id)).Size(em(c, 22), em(c, 22)).Radius(em(c, 11)).Background(col).Cursor(ui.CursorPointer).Label(id).OnClick(func() {
 						p.pushNodeEdit(locales.StudioMarkerColor())
 						m.Color = id
 						p.invalidateSequence()
@@ -846,7 +846,7 @@ func (a *NativeApp) markerInspector(c *ui.Context, idx int) {
 				a.seekProgram(t)
 				p.edit.Reveal(t)
 			})
-			iconButton(c, locales.StudioRemove(), "trash-2").Grow(1).Disabled(a.busy).OnClick(func() { p.deleteMarker(idx) })
+			iconButton(c, locales.StudioRemove(), "trash-2").Grow(1).OnClick(func() { p.deleteMarker(idx) })
 		})
 	})
 }
@@ -865,21 +865,21 @@ func (a *NativeApp) projectInspector(c *ui.Context) {
 			aspects = append(aspects, option{id, fmt.Sprintf("%s  %s · %d×%d", id, names[i+1], w, h)})
 		}
 		designField(c, locales.StudioAspect(), func() ui.Element {
-			return idSelect(c, &n.Aspect, aspects).Label(locales.StudioAspect()).Disabled(a.busy).OnChange(p.invalidateSequence)
+			return idSelect(c, &n.Aspect, aspects).Label(locales.StudioAspect()).OnChange(p.invalidateSequence)
 		})
 		rates := make([]string, len(sequenceRates))
 		for i, r := range sequenceRates {
 			rates[i] = strconv.Itoa(r)
 		}
 		rate := slices.Index(sequenceRates, sequenceFPS(n.FPS))
-		inspectorChoice(c, locales.StudioFrameRate(), &rate, rates, a.busy, func() {
+		inspectorChoice(c, locales.StudioFrameRate(), &rate, rates, false, func() {
 			n.FPS = sequenceRates[rate]
 			p.invalidateSequence()
 		})
 	})
 	inspectorBlock(c, locales.StudioCreateTools(), nil, func() {
 		ui.Row(c).Gap(em(c, 8)).Children(func() {
-			iconButton(c, locales.StudioCoverMake(), "palette").Grow(1).Disabled(a.busy).OnClick(a.openCover)
+			iconButton(c, locales.StudioCoverMake(), "palette").Grow(1).Disabled(a.editActionBusy()).OnClick(a.openCover)
 			iconButton(c, locales.PrompterTitle(), "scroll-text").Grow(1).OnClick(a.openPrompter)
 		})
 	})
@@ -893,13 +893,13 @@ func (a *NativeApp) projectInspector(c *ui.Context) {
 			})
 		}
 		ui.Row(c).Gap(em(c, 8)).Children(func() {
-			lobeButton(c, locales.StudioSetIn()).Tooltip(tooltipWithShortcut(locales.StudioSetIn(), "I")).Grow(1).Disabled(a.busy).OnClick(func() { p.setRangeIn(p.playhead) })
-			lobeButton(c, locales.StudioSetOut()).Tooltip(tooltipWithShortcut(locales.StudioSetOut(), "O")).Grow(1).Disabled(a.busy).OnClick(func() { p.setRangeOut(p.playhead) })
+			lobeButton(c, locales.StudioSetIn()).Tooltip(tooltipWithShortcut(locales.StudioSetIn(), "I")).Grow(1).OnClick(func() { p.setRangeIn(p.playhead) })
+			lobeButton(c, locales.StudioSetOut()).Tooltip(tooltipWithShortcut(locales.StudioSetOut(), "O")).Grow(1).OnClick(func() { p.setRangeOut(p.playhead) })
 		})
 		if hasRange {
 			ui.Row(c).Gap(em(c, 8)).Children(func() {
-				lobeButton(c, locales.StudioRippleRange()).Grow(1).Disabled(a.busy).OnClick(p.rippleRange)
-				lobeButton(c, locales.StudioClearRange()).Tooltip(tooltipWithShortcut(locales.StudioClearRange(), "Alt+X")).Grow(1).Disabled(a.busy).OnClick(p.clearRange)
+				lobeButton(c, locales.StudioRippleRange()).Grow(1).OnClick(p.rippleRange)
+				lobeButton(c, locales.StudioClearRange()).Tooltip(tooltipWithShortcut(locales.StudioClearRange(), "Alt+X")).Grow(1).OnClick(p.clearRange)
 			})
 		}
 	})
@@ -918,7 +918,7 @@ func (a *NativeApp) projectInspector(c *ui.Context) {
 							p.edit.SelectMarker(idx)
 							p.edit.Reveal(t)
 						})
-						toolIcon(c, locales.StudioRemove(), "trash-2").Size(em(c, 26), em(c, 26)).Disabled(a.busy).OnClick(func() { p.deleteMarker(idx) })
+						toolIcon(c, locales.StudioRemove(), "trash-2").Size(em(c, 26), em(c, 26)).OnClick(func() { p.deleteMarker(idx) })
 					})
 				}
 			})
@@ -946,8 +946,8 @@ func (a *NativeApp) projectInspector(c *ui.Context) {
 			inspectorRow(c, locales.StudioLength(), timeline.Clock(p.end()))
 		})
 		ui.Row(c).Gap(em(c, 6)).PaddingTop(em(c, 4)).Children(func() {
-			lobeButton(c, "+V").Tooltip(locales.StudioAddVideoTrack()).Label(locales.StudioAddVideoTrack()).Grow(1).MinHeight(em(c, 26)).Height(em(c, 26)).Disabled(a.busy || vCount >= maxVideoTracks).OnClick(func() { p.addVideoTrack() })
-			lobeButton(c, "+A").Tooltip(locales.StudioAddAudioTrack()).Label(locales.StudioAddAudioTrack()).Grow(1).MinHeight(em(c, 26)).Height(em(c, 26)).Disabled(a.busy || aCount >= maxAudioTracks).OnClick(func() { p.addAudioTrack() })
+			lobeButton(c, "+V").Tooltip(locales.StudioAddVideoTrack()).Label(locales.StudioAddVideoTrack()).Grow(1).MinHeight(em(c, 26)).Height(em(c, 26)).Disabled(vCount >= maxVideoTracks).OnClick(func() { p.addVideoTrack() })
+			lobeButton(c, "+A").Tooltip(locales.StudioAddAudioTrack()).Label(locales.StudioAddAudioTrack()).Grow(1).MinHeight(em(c, 26)).Height(em(c, 26)).Disabled(aCount >= maxAudioTracks).OnClick(func() { p.addAudioTrack() })
 		})
 	})
 }

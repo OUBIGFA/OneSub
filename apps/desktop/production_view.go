@@ -99,16 +99,41 @@ type productionState struct {
 	audition               *nativePlayer
 	lines                  []subtitle.Cue
 	linesNode              string
+	// OpenTV-grade node workspace state
+	nodeRailTab            int // 0 add nodes, 1 node list, 2 templates, 3 consistency cards
+	nodeSearch             string
+	nodeViewMode           int // 0 infinite canvas, 1 storyboard view
+	graphUndo, graphRedo   []graphSnapshot
+	nodeClip               *nodeClipboard
+	quickConnect           quickConnectPopup
+	canvasCtx              canvasContextPopup
+	runReview              runReviewState
+	entityDraftName        string
+	entityDraftKind        string
+	entityDraftPrompt      string
+	nodeMinimap            bool
 }
 
-var nodeKinds = []string{"media", "subtitles", "transcribe", "translate", "edit", "autocut", "project", "speak", "dub", "mix", "soundtrack", "compose", "story", "overlay", "sequence"}
+var nodeKinds = []string{"media", "subtitles", "transcribe", "translate", "edit", "autocut", "project", "speak", "dub", "mix", "soundtrack", "compose", "story", "overlay", "sequence", "text", "script", "image", "director"}
 
 func kindLabel(kind string) string {
-	if kind == "sequence" {
+	switch kind {
+	case "sequence":
 		return locales.StudioSequence()
+	case "text":
+		return locales.NodeKindText()
+	case "script":
+		return locales.NodeKindScript()
+	case "image":
+		return locales.NodeKindImage()
+	case "director":
+		return locales.NodeKindDirector()
 	}
 	if i := slices.Index(nodeKinds, kind); i >= 0 {
-		return strings.Split(locales.StudioKinds(), "|")[i]
+		parts := strings.Split(locales.StudioKinds(), "|")
+		if i < len(parts) {
+			return parts[i]
+		}
 	}
 	return kind
 }
@@ -197,9 +222,9 @@ func (a *NativeApp) initProduction() {
 func (a *NativeApp) studioPath(c *ui.Context, path *string) {
 	label, choose := locales.StudioSource(), locales.StudioPick()
 	ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-		lobeTextInput(c, path).Label(label).Placeholder(label).MinWidth(0).Grow(1).Disabled(a.busy)
-		toolIcon(c, choose, "folder-open").Disabled(a.busy).OnClick(func() {
-			a.run(choose, func(context.Context) (func(), error) {
+		lobeTextInput(c, path).Label(label).Placeholder(label).MinWidth(0).Grow(1).Disabled(a.nodeActionBusy())
+		toolIcon(c, choose, "folder-open").Disabled(a.nodeActionBusy()).OnClick(func() {
+			a.runEdit(choose, func(context.Context) (func(), error) {
 				paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: choose})
 				if err != nil || len(paths) == 0 {
 					return nil, err
@@ -212,7 +237,148 @@ func (a *NativeApp) studioPath(c *ui.Context, path *string) {
 
 func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 	p := &a.production
+	busy := a.nodeActionBusy()
+	markStale := func() {
+		p.markDownstreamStale([]string{n.ID}, locales.NodeStaleUpstreamChanged())
+	}
+	// Custom node display name (inline editable for every node kind)
+	designField(c, locales.NodeName(), func() ui.Element {
+		return lobeTextInput(c, &n.Name).Label(locales.NodeName()).Placeholder(kindLabel(n.Kind)).Disabled(busy)
+	})
+	// Versioned Take switcher (OpenTV v1/v2 take history)
+	if len(n.Takes) > 0 {
+		ui.Column(c).Gap(em(c, 6)).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(em(c, 6)).Children(func() {
+				muted(c, locales.NodeTakes()).FontSize(em(c, captionSize)).Grow(1)
+				metaPill(c, fmt.Sprintf("v%d / %d", n.ActiveTake+1, len(n.Takes)), pillAccent)
+			})
+			ui.Row(c).Wrap().Gap(em(c, 4)).Children(func() {
+				for idx, tk := range n.Takes {
+					active := idx == n.ActiveTake
+					btn := lobeQuietButton(c.Key("tk-"+tk.ID), tk.ID).MinHeight(em(c, 22)).Height(em(c, 22)).Padding(0, em(c, 8)).
+						Font(monoFont).FontSize(em(c, 11)).Tooltip(tk.CreatedAt + " " + tk.Model).
+						OnClick(func() { p.selectNodeTake(n.ID, idx) })
+					if active {
+						btn.Background(studioColors(c).selected).TextColor(navigationInk(c.Theme()))
+					}
+				}
+			})
+		})
+	}
+	// Per-node quick actions: Run this node, Run from here, A/B branch, Duplicate.
+	// Use flex column-wrap / compact short buttons so labels never elide at 256 DIP.
+	if n.Kind != "media" && n.Kind != "subtitles" {
+		ui.Row(c).Gap(em(c, 6)).Children(func() {
+			runLabel := locales.NodeRunSingle()
+			if n.Stale {
+				runLabel = locales.NodeRegenerate()
+			}
+			iconButton(c, runLabel, "play").Grow(1).MinWidth(0).MinHeight(em(c, 28)).Height(em(c, 28)).Padding(0, em(c, 8)).Disabled(busy).OnClick(func() {
+				a.openRunReview([]string{n.ID}, locales.NodeRunSingle())
+			})
+			iconButton(c, locales.NodeRunFromHere(), "fast-forward").Grow(1).MinWidth(0).MinHeight(em(c, 28)).Height(em(c, 28)).Padding(0, em(c, 8)).Disabled(busy).OnClick(func() {
+				targets := append([]string{n.ID}, p.graph.findDownstreamIDs([]string{n.ID})...)
+				a.openRunReview(targets, locales.NodeRunFromHere())
+			})
+		})
+		ui.Row(c).Gap(em(c, 6)).Children(func() {
+			lobeQuietButton(c, locales.NodeBranchAB()).Grow(1).MinWidth(0).MinHeight(em(c, 26)).Height(em(c, 26)).Padding(0, em(c, 8)).Disabled(busy).OnClick(func() {
+				p.branchNodeAB(n.ID)
+			})
+			lobeQuietButton(c, locales.NodeDuplicate()).Grow(1).MinWidth(0).MinHeight(em(c, 26)).Height(em(c, 26)).Padding(0, em(c, 8)).Disabled(busy).OnClick(func() {
+				p.duplicateNodes([]string{n.ID})
+			})
+		})
+	}
+	if errText := a.nodeErrors[n.ID]; errText != "" {
+		ui.Text(c, errText).FontSize(em(c, captionSize)).TextColor(c.Theme().Danger).Wrap()
+	}
 	switch n.Kind {
+	case "text", "script", "director":
+		designField(c, locales.NodePrompt(), func() ui.Element {
+			return lobeTextArea(c, &n.Text).Height(em(c, 112)).Label(locales.NodePrompt()).Placeholder(locales.NodePromptHint()).Disabled(busy).OnChange(markStale)
+		})
+		if n.Kind == "director" || n.Kind == "script" {
+			designField(c, locales.NodeStylePreset(), func() ui.Element {
+				return lobeTextInput(c, &n.Style).Label(locales.NodeStylePreset()).Placeholder("9:16 cyberpunk, 35mm film...").Disabled(busy).OnChange(markStale)
+			})
+			names := strings.Split(locales.StudioAspects(), "|")
+			aspects := []option{{"", names[0]}}
+			for i, id := range sequenceAspects {
+				aspects = append(aspects, option{id, id + " · " + names[i+1]})
+			}
+			designField(c, locales.StudioAspect(), func() ui.Element {
+				return idSelect(c, &n.Aspect, aspects).Label(locales.StudioAspect()).Disabled(busy).OnChange(markStale)
+			})
+		}
+		providerOpts := append([]option{{"", locales.OneBotFollowTranslation()}}, a.providerOptions()...)
+		designField(c, locales.OneBotProvider(), func() ui.Element {
+			return idSelect(c, &n.Provider, providerOpts).Label(locales.OneBotProvider()).Disabled(busy).OnChange(func() {
+				n.Model = ""
+				markStale()
+			})
+		})
+		effProvider := n.Provider
+		if effProvider == "" {
+			effProvider = a.settings.ActiveProvider
+		}
+		designField(c, locales.OneBotModel(), func() ui.Element {
+			return idSelect(c, &n.Model, a.keptModelOptions(effProvider, n.Model), locales.TranslationModelPlaceholder()).Label(locales.OneBotModel()).Disabled(busy).OnChange(markStale)
+		})
+		designField(c, locales.NodeSystemPrompt(), func() ui.Element {
+			return lobeTextArea(c, &n.System).Height(em(c, 64)).Label(locales.NodeSystemPrompt()).Placeholder(locales.NodeSystemPromptHint()).Disabled(busy).OnChange(markStale)
+		})
+		if len(n.Shots) > 0 {
+			ui.Column(c).Gap(em(c, 6)).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(em(c, 6)).Children(func() {
+					muted(c, locales.NodeStoryboardShots(len(n.Shots))).FontSize(em(c, captionSize)).Grow(1)
+					lobeButton(c, locales.NodeExpandShots()).MinHeight(em(c, 26)).Height(em(c, 26)).Disabled(busy).OnClick(func() {
+						p.expandDirectorShots(n.ID, a.speechModels.preferred)
+					})
+				})
+				for si, sh := range n.Shots {
+					if si >= 6 {
+						break
+					}
+					elidedText(c, fmt.Sprintf("#%d %s · %ds", si+1, sh.Title, sh.DurationSec)).FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted)
+				}
+			})
+		}
+		if strings.TrimSpace(n.OutputText) != "" {
+			designField(c, locales.NodeOutputPreview(), func() ui.Element {
+				return ui.Text(c, clipOneBotPreview(n.OutputText, 360)).FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted).Wrap()
+			})
+		}
+	case "image":
+		designField(c, locales.NodePrompt(), func() ui.Element {
+			return lobeTextArea(c, &n.Text).Height(em(c, 92)).Label(locales.NodePrompt()).Placeholder(locales.NodeImagePromptHint()).Disabled(busy).OnChange(markStale)
+		})
+		designField(c, locales.NodeStylePreset(), func() ui.Element {
+			return lobeTextInput(c, &n.Style).Label(locales.NodeStylePreset()).Placeholder("cinematic lighting, 35mm...").Disabled(busy).OnChange(markStale)
+		})
+		names := strings.Split(locales.StudioAspects(), "|")
+		aspects := []option{{"16:9", "16:9 · " + names[1]}, {"9:16", "9:16 · " + names[2]}, {"1:1", "1:1 · " + names[3]}, {"4:3", "4:3 · " + names[4]}}
+		if n.Aspect == "" {
+			n.Aspect = "16:9"
+		}
+		designField(c, locales.StudioAspect(), func() ui.Element {
+			return idSelect(c, &n.Aspect, aspects).Label(locales.StudioAspect()).Disabled(busy).OnChange(markStale)
+		})
+		providerOpts := append([]option{{"", locales.OneBotFollowTranslation()}}, a.providerOptions()...)
+		designField(c, locales.StudioCoverImageProvider(), func() ui.Element {
+			return idSelect(c, &n.Provider, providerOpts).Label(locales.StudioCoverImageProvider()).Disabled(busy).OnChange(func() {
+				n.Model = ""
+				markStale()
+			})
+		})
+		effProv := n.Provider
+		if effProv == "" {
+			effProv = a.settings.ImageProvider
+		}
+		designField(c, locales.StudioCoverImageModel(), func() ui.Element {
+			return idSelect(c, &n.Model, a.keptModelOptions(effProv, n.Model), locales.TranslationModelPlaceholder()).Label(locales.StudioCoverImageModel()).Disabled(busy).OnChange(markStale)
+		})
+		a.studioPath(c, &n.Path)
 	case "sequence":
 		muted(c, fmt.Sprintf("%s   %d", locales.StudioClip(), len(n.Clips)))
 		for i, id := range n.Inputs {
@@ -239,7 +405,7 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 	case "media", "subtitles":
 		a.studioPath(c, &n.Path)
 		if n.Kind == "subtitles" {
-			lobeButton(c, locales.StudioTrack()).Disabled(a.busy || len(a.activeDocument().Cues) == 0).OnClick(func() { n.Path = "" })
+			lobeButton(c, locales.StudioTrack()).Disabled(busy || len(a.activeDocument().Cues) == 0).OnClick(func() { n.Path = ""; markStale() })
 			if n.Path == "" {
 				muted(c, fmt.Sprintf("%s  %d", locales.StudioTrack(), len(a.activeDocument().Cues)))
 			}
@@ -247,32 +413,30 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 		return
 	case "speak", "dub":
 		if n.Kind == "speak" {
-			lobeTextArea(c, &n.Text).Height(em(c, 148)).Label(locales.StudioText()).Placeholder(locales.StudioText()).Disabled(a.busy)
+			lobeTextArea(c, &n.Text).Height(em(c, 128)).Label(locales.StudioText()).Placeholder(locales.StudioText()).Disabled(busy).OnChange(markStale)
 		}
 		a.speechControls(c, n)
-		if n.Kind == "speak" {
-			return
-		}
 	case "translate", "transcribe":
-		lobeTextInput(c, &n.Language).Placeholder(locales.StudioLanguage()).Label(locales.StudioLanguage()).Disabled(a.busy)
+		lobeTextInput(c, &n.Language).Placeholder(locales.StudioLanguage()).Label(locales.StudioLanguage()).Disabled(busy).OnChange(markStale)
 	case "compose":
-		lobeSelect(c, &n.Mode, []string{"soft", "hard"}).Disabled(a.busy)
+		lobeSelect(c, &n.Mode, []string{"soft", "hard"}).Disabled(busy).OnChange(markStale)
 	case "overlay":
 		for i, v := range []*int{&n.Width, &n.X, &n.Y} {
 			label := []string{locales.StudioWidth(), "X", "Y"}[i]
 			x := float64(*v)
 			muted(c, label)
-			lobeNumberInput(c, &x, 0, 16384, 2, a.busy, func() { *v = int(x) }).Label(label)
+			lobeNumberInput(c, &x, 0, 16384, 2, busy, func() { *v = int(x); markStale() }).Label(label)
 		}
 	}
 	muted(c, locales.StudioInputs())
 	for i, id := range n.Inputs {
 		ui.Row(c.Key(i)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-			lobeQuietButton(c, a.inputName(id)).OnClick(func() { p.selectNode(id); a.studioPage = 3 })
+			lobeQuietButton(c, a.inputName(id)).Grow(1).MinWidth(0).Justify(ui.Start).OnClick(func() { p.selectNode(id); a.studioPage = 3 })
 			if n.Kind == "mix" && len(n.Gains) == len(n.Inputs) {
-				lobeNumberInput(c, &n.Gains[i], 0, 16, .1, a.busy).Label(locales.StudioGain())
+				lobeNumberInput(c, &n.Gains[i], 0, 16, .1, busy).Label(locales.StudioGain())
 			}
-			lobeButton(c, locales.StudioRemove()).Disabled(a.busy || len(n.Spans) > 0).OnClick(func() {
+			lobeButton(c, locales.StudioRemove()).Disabled(busy || len(n.Spans) > 0).OnClick(func() {
+				p.pushGraphUndo(locales.NodeDisconnect())
 				if len(n.Gains) == len(n.Inputs) {
 					n.Gains = slices.Delete(n.Gains, i, i+1)
 				}
@@ -281,12 +445,14 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 				} else {
 					n.Inputs[i] = ""
 				}
+				markStale()
 			})
 		})
 	}
 	ui.Row(c).Gap(em(c, 8)).Children(func() {
-		idSelect(c, &p.input, opts).Label(locales.StudioInputs()).Grow(1).Disabled(a.busy)
-		lobeButton(c, locales.StudioConnect()).Disabled(a.busy || p.input == "" || p.input == n.ID).OnClick(func() {
+		idSelect(c, &p.input, opts).Label(locales.StudioInputs()).Grow(1).Disabled(busy)
+		lobeButton(c, locales.StudioConnect()).Disabled(busy || p.input == "" || p.input == n.ID).OnClick(func() {
+			p.pushGraphUndo(locales.StudioConnect())
 			if i := slices.Index(n.Inputs, ""); i >= 0 {
 				n.Inputs[i] = p.input
 			} else {
@@ -297,6 +463,7 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 					n.Gains = append(n.Gains, 1)
 				}
 			}
+			markStale()
 		})
 	})
 	if n.Kind != "edit" {
@@ -313,8 +480,9 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 				if r.End <= r.Start {
 					continue
 				}
-				lobeButton(c.Key(i), fmt.Sprint(i+1)).MinWidth(0).WidthPercent(100 * float32(r.End-r.Start) / float32(total)).Tooltip(srtClock(r.Start) + " - " + srtClock(r.End)).Disabled(a.busy || i == 0).OnClick(func() {
+				lobeButton(c.Key(i), fmt.Sprint(i+1)).MinWidth(0).WidthPercent(100 * float32(r.End-r.Start) / float32(total)).Tooltip(srtClock(r.Start) + " - " + srtClock(r.End)).Disabled(busy || i == 0).OnClick(func() {
 					n.Spans[i-1], n.Spans[i] = n.Spans[i], n.Spans[i-1]
+					markStale()
 				})
 			}
 		})
@@ -328,31 +496,61 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 			}
 			ui.Row(c).Gap(em(c, 8)).Children(func() {
 				start, end := float64(r.Start), float64(r.End)
-				lobeNumberInput(c, &start, 0, 1e9, 100, a.busy, func() { r.Start = int64(start) }).Grow(1).MinWidth(0)
-				lobeNumberInput(c, &end, 0, 1e9, 100, a.busy, func() { r.End = int64(end) }).Grow(1).MinWidth(0)
-				lobeQuietButton(c, locales.StudioRemove()).Disabled(a.busy).OnClick(func() { n.Spans = slices.Delete(n.Spans, i, i+1) })
+				lobeNumberInput(c, &start, 0, 1e9, 100, busy, func() { r.Start = int64(start); markStale() }).Grow(1).MinWidth(0)
+				lobeNumberInput(c, &end, 0, 1e9, 100, busy, func() { r.End = int64(end); markStale() }).Grow(1).MinWidth(0)
+				lobeQuietButton(c, locales.StudioRemove()).Disabled(busy).OnClick(func() { n.Spans = slices.Delete(n.Spans, i, i+1); markStale() })
 			})
 		})
 	}
 	for i, id := range n.Inputs {
-		lobeButton(c, locales.StudioAddRange()+"  "+id).Disabled(a.busy).OnClick(func() { n.Spans = append(n.Spans, flowSpan{Source: i, End: 1000}) })
+		lobeButton(c, locales.StudioAddRange()+"  "+id).Disabled(busy).OnClick(func() { n.Spans = append(n.Spans, flowSpan{Source: i, End: 1000}); markStale() })
+	}
+}
+
+func (a *NativeApp) openRunReview(targets []string, title string) {
+	if len(targets) == 0 {
+		return
+	}
+	rows, needsPaid := a.buildPreflightRows(targets)
+	a.production.runReview = runReviewState{
+		open:      true,
+		title:     title,
+		targets:   slices.Clone(targets),
+		rows:      rows,
+		needsPaid: needsPaid,
+		execute:   true,
 	}
 }
 
 func (a *NativeApp) executeProduction(execute bool) {
-	if a.busy || !a.commitEdit(true) {
+	p := &a.production
+	targets := p.graph.Targets
+	if a.studioPage == 1 {
+		targets = []string{p.sequence}
+	}
+	if a.studioPage == 2 {
+		targets = []string{p.voiceNode}
+	}
+	a.executeProductionTargets(targets, execute, p.paid)
+	p.paid = false
+}
+
+func (a *NativeApp) executeProductionTargets(targets []string, execute, allowExternal bool) {
+	if len(targets) == 0 || !a.commitEdit(true) {
+		return
+	}
+	useVoiceSlot := a.studioPage == 2
+	if useVoiceSlot {
+		if a.voiceActionBusy() {
+			return
+		}
+	} else if a.nodeActionBusy() {
 		return
 	}
 	p := &a.production
 	in := p.snapshotGraph()
-	if a.studioPage == 1 {
-		in.Targets = []string{p.sequence}
-	}
-	if a.studioPage == 2 {
-		in.Targets = []string{p.voiceNode}
-	}
-	in.Execute, in.AllowTranslation = execute, p.paid
-	p.paid = false
+	in.Targets = slices.Clone(targets)
+	in.Execute, in.AllowTranslation = execute, allowExternal
 	doc := a.activeDocument()
 	for i := range in.Nodes {
 		n := &in.Nodes[i]
@@ -386,8 +584,22 @@ func (a *NativeApp) executeProduction(execute bool) {
 			captionText = a.captionLayerDocument().Cues
 		}
 	}
+	if a.nodeErrors == nil {
+		a.nodeErrors = map[string]string{}
+	}
+	for _, id := range targets {
+		delete(a.nodeErrors, id)
+	}
+	if a.nodeRunningIDs == nil {
+		a.nodeRunningIDs = map[string]bool{}
+	}
 	s := mcpServer{tools: a.toolset(), settings: filepath.Join(a.dataRoot, "settings.json")}
-	a.run(locales.StudioRun(), func(ctx context.Context) (func(), error) {
+	started := time.Now()
+	runner := a.runNodes
+	if useVoiceSlot {
+		runner = a.runVoice
+	}
+	runner(locales.StudioRun(), func(ctx context.Context) (func(), error) {
 		if len(captionText) > 0 {
 			dir, err := os.MkdirTemp(s.tools.worker.Scratch, "captions-")
 			if err != nil {
@@ -428,7 +640,27 @@ func (a *NativeApp) executeProduction(execute bool) {
 				}
 			}
 		}
-		_, res, err := s.runWorkflow(ctx, nil, in)
+		_, res, err := s.runWorkflowObserved(ctx, nil, in, func(id, stage string) {
+			a.dispatchUI(func() {
+				if a.nodeRunningIDs == nil {
+					a.nodeRunningIDs = map[string]bool{}
+				}
+				if a.nodeErrors == nil {
+					a.nodeErrors = map[string]string{}
+				}
+				switch {
+				case stage == "running":
+					a.nodeRunningIDs[id] = true
+					delete(a.nodeErrors, id)
+				case stage == "done":
+					delete(a.nodeRunningIDs, id)
+					delete(a.nodeErrors, id)
+				case strings.HasPrefix(stage, "error:"):
+					delete(a.nodeRunningIDs, id)
+					a.nodeErrors[id] = strings.TrimPrefix(stage, "error:")
+				}
+			})
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -436,7 +668,7 @@ func (a *NativeApp) executeProduction(execute bool) {
 		if execute {
 			for _, id := range res.Order {
 				path := res.Files[id]
-				if ext := filepath.Ext(path); ext == ".mp4" || ext == ".wav" {
+				if ext := filepath.Ext(path); ext == ".mp4" || ext == ".wav" || ext == ".mov" {
 					info, e := media.Probe(ctx, s.probePath(), path)
 					if e != nil {
 						return nil, e
@@ -445,6 +677,7 @@ func (a *NativeApp) executeProduction(execute bool) {
 				}
 			}
 		}
+		elapsedMs := time.Since(started).Milliseconds()
 		return func() {
 			if execute {
 				if p.files == nil {
@@ -456,8 +689,14 @@ func (a *NativeApp) executeProduction(execute bool) {
 					p.resultInfo[id] = info
 				}
 				for _, n := range in.Nodes {
-					if path := res.Files[n.ID]; path != "" && n.Kind != "media" && n.Kind != "subtitles" {
-						p.files[n.ID] = path
+					path := res.Files[n.ID]
+					txt := res.Texts[n.ID]
+					shots := res.Shots[n.ID]
+					if n.Kind != "media" && n.Kind != "subtitles" && (path != "" || txt != "" || len(shots) > 0) {
+						if path != "" {
+							p.files[n.ID] = path
+						}
+						p.recordNodeTake(n.ID, n.Model, n.Text, path, txt, shots, elapsedMs)
 					}
 				}
 				if a.studioPage != 0 && a.studioPage != 3 {
@@ -479,7 +718,7 @@ func (a *NativeApp) executeProduction(execute bool) {
 func (a *NativeApp) workflowFile(action string) {
 	store, p := a.store, &a.production
 	graph, rev := p.snapshotGraph(), p.revision
-	a.run(locales.StudioNodes(), func(ctx context.Context) (func(), error) {
+	a.runNodes(locales.StudioNodes(), func(ctx context.Context) (func(), error) {
 		raw, err := json.MarshalIndent(graph, "", "  ")
 		if err != nil {
 			return nil, err

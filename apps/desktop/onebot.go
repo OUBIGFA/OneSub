@@ -37,9 +37,23 @@ type oneBotState struct {
 	activeSession     string
 	running           bool
 	cancel            context.CancelFunc
+	steeredStop       bool
 	err               string
 	usage             string
 	lastModel         string
+	mode              string // "", "full", "plan", "canvas"
+	followUpMode      string // "", "queue", "steer"
+	livePlan          []oneBotPlanStep
+	mentions          []oneBotMention
+	mentionOpen       bool
+	mentionTab        int
+	queued            []oneBotQueuedMessage
+	queueOpen         bool
+	drawerOpen        bool
+	drawerQuery       string
+	renamingSession   string
+	renameDraft       string
+	turnStartedAt     time.Time
 	changes           oneBotChanges
 	changesCollapsed  bool
 	width             float32
@@ -47,42 +61,53 @@ type oneBotState struct {
 	inputHeightLoaded bool
 	focus             bool
 	scroll            ui.ScrollState
+	onSendForTest     func(prompt string, mentions []oneBotMention)
 }
 
 type oneBotEntry struct {
-	user, tool          bool
-	text, detail        string
-	reasoning           string
-	reasoningOpen       bool
-	toolName            string
-	args, result        string
-	summary             string
-	expanded            bool
-	done, failed        bool
-	model, usage        string
-	steps               int
-	inputTokens         int
-	outputTokens        int
-	historyLen          int
+	user, tool    bool
+	text, detail  string
+	reasoning     string
+	reasoningOpen bool
+	toolName      string
+	args, result  string
+	summary       string
+	expanded      bool
+	done, failed  bool
+	readOnly      bool
+	nodeID        string
+	startedAt     time.Time
+	durationMs    int64
+	choiceCard    *oneBotChoiceCard
+	model, usage  string
+	steps         int
+	inputTokens   int
+	outputTokens  int
+	historyLen    int
 }
 
 type oneBotSession struct {
-	id        string
-	title     string
-	updatedAt time.Time
-	entries   []oneBotEntry
-	history   []weft.Message
-	usage     string
+	id          string
+	title       string
+	customTitle bool
+	pinned      bool
+	updatedAt   time.Time
+	entries     []oneBotEntry
+	history     []weft.Message
+	livePlan    []oneBotPlanStep
+	usage       string
 }
 
 // oneBotChanges are the staged changes of the conversation. Text edits are
-// read at one project revision; timeline cuts and markers at one timeline.
+// read at one project revision; timeline cuts and markers at one timeline;
+// graphOps mutate the visual workflow canvas as one undoable batch.
 type oneBotChanges struct {
 	revision int64
 	text     map[string]map[string]oneBotTextEdit // track, cue ID
 	sequence string
 	ranges   [][2]time.Duration
 	markers  []sequenceMarker
+	graphOps []oneBotGraphOp
 	commands []string
 }
 
@@ -100,7 +125,9 @@ func (c *oneBotChanges) textCount() int {
 	return n
 }
 
-func (c *oneBotChanges) count() int { return c.textCount() + len(c.ranges) + len(c.markers) }
+func (c *oneBotChanges) count() int {
+	return c.textCount() + len(c.ranges) + len(c.markers) + len(c.graphOps)
+}
 
 // oneBotTracks are the text layers a tool may name.
 var oneBotTracks = []string{"original", "translation"}
@@ -185,6 +212,11 @@ func (a *NativeApp) oneBotContext() string {
 	var b strings.Builder
 	page := min(max(a.studioPage, 0), len(oneBotWorkspaces)-1)
 	fmt.Fprintf(&b, "Current workspace: %s.\n", oneBotWorkspaces[page])
+	mode := a.oneBot.mode
+	if mode == "" {
+		mode = "full"
+	}
+	fmt.Fprintf(&b, "Execution mode: %s.\n", mode)
 	if a.snapshot != nil {
 		if name := a.snapshot.Manifest.MediaPath; name != "" {
 			fmt.Fprintf(&b, "Media file: %s.\n", baseName(name))
@@ -222,6 +254,24 @@ func (a *NativeApp) oneBotContext() string {
 		} else {
 			b.WriteString("The timeline is empty.\n")
 		}
+	}
+	if a.studioPage == 3 || len(a.production.graph.Nodes) > 0 {
+		p := &a.production
+		stale := 0
+		for _, n := range p.graph.Nodes {
+			if n.Stale {
+				stale++
+			}
+		}
+		fmt.Fprintf(&b, "Node workflow canvas: %d nodes, %d targets, %d stale, %d consistency entities.", len(p.graph.Nodes), len(p.graph.Targets), stale, len(p.graph.Entities))
+		if sel := p.selectedNodeIDs(); len(sel) > 0 {
+			fmt.Fprintf(&b, " Selected nodes: %s.", strings.Join(sel, ", "))
+		}
+		b.WriteString("\n")
+	}
+	if mentionsCtx := a.oneBotMentionsContext(); mentionsCtx != "" {
+		b.WriteString(mentionsCtx)
+		b.WriteString("\n")
 	}
 	if n := a.oneBot.changes.count(); n > 0 {
 		fmt.Fprintf(&b, "%d changes are staged and not applied yet.\n", n)
@@ -311,7 +361,78 @@ func baseName(path string) string {
 func (a *NativeApp) sendOneBot() {
 	b := &a.oneBot
 	prompt := strings.TrimSpace(b.input)
+	if prompt == "" {
+		return
+	}
+	mentions := slices.Clone(b.mentions)
+	if b.running {
+		a.enqueueOneBotMessage(prompt, mentions, b.followUpMode == "steer")
+		b.input, b.mentions, b.mentionOpen = "", nil, false
+		return
+	}
+	a.sendOneBotPrompt(prompt, mentions)
+}
+
+func (a *NativeApp) enqueueOneBotMessage(text string, mentions []oneBotMention, steer bool) {
+	b := &a.oneBot
+	msg := oneBotQueuedMessage{ID: uuid.NewString()[:8], Text: strings.TrimSpace(text), Mentions: slices.Clone(mentions), Created: time.Now()}
+	if msg.Text == "" {
+		return
+	}
+	if steer {
+		b.queued = append([]oneBotQueuedMessage{msg}, b.queued...)
+		b.steeredStop = true
+		a.stopOneBot()
+		return
+	}
+	b.queued = append(b.queued, msg)
+}
+
+func (a *NativeApp) removeQueuedOneBot(id string) {
+	a.oneBot.queued = slices.DeleteFunc(a.oneBot.queued, func(m oneBotQueuedMessage) bool { return m.ID == id })
+}
+
+func (a *NativeApp) sendQueuedOneBotNow(id string) {
+	b := &a.oneBot
+	idx := slices.IndexFunc(b.queued, func(m oneBotQueuedMessage) bool { return m.ID == id })
+	if idx < 0 {
+		return
+	}
+	msg := b.queued[idx]
+	b.queued = slices.Delete(b.queued, idx, idx+1)
+	if b.running {
+		b.queued = append([]oneBotQueuedMessage{msg}, b.queued...)
+		b.steeredStop = true
+		a.stopOneBot()
+		return
+	}
+	a.sendOneBotPrompt(msg.Text, msg.Mentions)
+}
+
+func (a *NativeApp) submitOneBotChoiceCard(card *oneBotChoiceCard, useDefaults bool) {
+	if card == nil || card.Submitted {
+		return
+	}
+	card.Submitted = true
+	card.UsedDefaults = useDefaults
+	summary := card.summaryText(useDefaults)
+	if a.oneBot.running {
+		a.enqueueOneBotMessage(summary, nil, false)
+		return
+	}
+	a.sendOneBotPrompt(summary, nil)
+	a.oneBot.scroll.Y = 1e9
+}
+
+func (a *NativeApp) sendOneBotPrompt(prompt string, mentions []oneBotMention) {
+	b := &a.oneBot
+	prompt = strings.TrimSpace(prompt)
 	if b.running || prompt == "" {
+		return
+	}
+	if b.onSendForTest != nil {
+		b.input, b.mentions, b.mentionOpen = "", nil, false
+		b.onSendForTest(prompt, mentions)
 		return
 	}
 	a.commitProviderModelInput()
@@ -323,15 +444,18 @@ func (a *NativeApp) sendOneBot() {
 		b.err = err.Error()
 		return
 	}
+	b.mentions = mentions
 	prefs := a.settings
 	cfg := onebot.Config{Endpoint: phase.Endpoint, Model: phase.Model, MaxOutputTokens: phase.MaxOutputTokens,
-		Thinking: prefs.OneBotThinking, Instructions: prefs.OneBotInstructions}
+		Thinking: prefs.OneBotThinking, Mode: b.mode, Instructions: prefs.OneBotInstructions}
 	situation := a.oneBotContext()
 	tools := a.oneBotTools()
 	history := slices.Clone(b.history)
 	ctx, cancel := context.WithCancel(context.Background())
 	historyBefore := len(b.history)
-	b.input, b.err, b.usage, b.lastModel, b.running, b.cancel = "", "", "", phase.Model, true, cancel
+	b.input, b.mentions, b.mentionOpen = "", nil, false
+	b.err, b.usage, b.lastModel, b.running, b.cancel, b.steeredStop = "", "", phase.Model, true, cancel, false
+	b.turnStartedAt = time.Now()
 	b.entries = append(b.entries, oneBotEntry{user: true, text: prompt, historyLen: historyBefore})
 	go func() {
 		key, err := security.ReadKey(scope)
@@ -385,17 +509,23 @@ func (a *NativeApp) showOneBotEvent(ev onebot.Event) {
 		}
 		args := strings.TrimSpace(ev.Args)
 		b.entries = append(b.entries, oneBotEntry{
-			tool:     true,
-			text:     oneBotToolLabel(ev.Tool),
-			detail:   ev.Tool,
-			toolName: ev.Tool,
-			args:     args,
-			summary:  a.oneBotToolArgsSummary(ev.Tool, args),
+			tool:      true,
+			text:      oneBotToolLabel(ev.Tool),
+			detail:    ev.Tool,
+			toolName:  ev.Tool,
+			args:      args,
+			summary:   a.oneBotToolArgsSummary(ev.Tool, args),
+			readOnly:  isOneBotReadOnlyTool(ev.Tool),
+			nodeID:    oneBotToolNodeID(ev.Tool, args),
+			startedAt: time.Now(),
 		})
 	default:
 		for i := len(b.entries) - 1; i >= 0; i-- {
 			if e := &b.entries[i]; e.tool && e.detail == ev.Tool && !e.done {
 				e.done, e.failed = true, ev.Failed
+				if !e.startedAt.IsZero() {
+					e.durationMs = max(int64(1), time.Since(e.startedAt).Milliseconds())
+				}
 				e.result = strings.TrimSpace(ev.Result)
 				e.summary = a.oneBotToolResultSummary(ev.Tool, e.args, e.result, ev.Failed)
 				if ev.Failed {
@@ -407,9 +537,35 @@ func (a *NativeApp) showOneBotEvent(ev onebot.Event) {
 	}
 }
 
+func isOneBotReadOnlyTool(name string) bool {
+	switch name {
+	case "read_subtitles", "search_subtitles", "check_subtitles", "list_commands",
+		"read_timeline", "read_timeline_captions", "get_canvas", "update_plan":
+		return true
+	}
+	return false
+}
+
+func oneBotToolNodeID(tool, rawArgs string) string {
+	if rawArgs == "" {
+		return ""
+	}
+	var data map[string]any
+	if err := json.Unmarshal([]byte(rawArgs), &data); err != nil {
+		return ""
+	}
+	for _, key := range []string{"node_id", "target_id", "id"} {
+		if v, ok := data[key].(string); ok && v != "" && tool != "suggest_command" {
+			return v
+		}
+	}
+	return ""
+}
+
 func (a *NativeApp) finishOneBot(history []weft.Message, prompt string, result onebot.Result, err error) {
 	b := &a.oneBot
-	b.running, b.cancel = false, nil
+	wasSteered := b.steeredStop
+	b.running, b.cancel, b.steeredStop = false, nil, false
 	if result.Messages != nil {
 		b.history = result.Messages
 	} else if err == nil {
@@ -420,6 +576,13 @@ func (a *NativeApp) finishOneBot(history []weft.Message, prompt string, result o
 	}
 	if len(b.entries) > 0 {
 		if last := &b.entries[len(b.entries)-1]; !last.user && !last.tool {
+			if clean, card := parseOneBotChoiceCard(last.text); card != nil {
+				last.text = clean
+				last.choiceCard = card
+			}
+			if !b.turnStartedAt.IsZero() {
+				last.durationMs = time.Since(b.turnStartedAt).Milliseconds()
+			}
 			if last.model == "" {
 				last.model = b.lastModel
 			}
@@ -432,6 +595,8 @@ func (a *NativeApp) finishOneBot(history []weft.Message, prompt string, result o
 		}
 	}
 	switch {
+	case errors.Is(err, context.Canceled) && wasSteered:
+		b.err = ""
 	case errors.Is(err, context.Canceled):
 		b.err = locales.OneBotStopped()
 	case err != nil:
@@ -441,6 +606,11 @@ func (a *NativeApp) finishOneBot(history []weft.Message, prompt string, result o
 	}
 	if len(b.entries) > 0 {
 		a.syncActiveOneBotSession()
+	}
+	if len(b.queued) > 0 && (!errors.Is(err, context.Canceled) || wasSteered) && err == nil || (len(b.queued) > 0 && wasSteered) {
+		next := b.queued[0]
+		b.queued = b.queued[1:]
+		a.sendOneBotPrompt(next.Text, next.Mentions)
 	}
 }
 
@@ -472,21 +642,32 @@ func (a *NativeApp) syncActiveOneBotSession() {
 	if b.activeSession == "" {
 		b.activeSession = uuid.NewString()
 	}
-	sess := oneBotSession{
-		id:        b.activeSession,
-		title:     oneBotSessionTitle(b.entries),
-		updatedAt: time.Now(),
-		entries:   slices.Clone(b.entries),
-		history:   slices.Clone(b.history),
-		usage:     b.usage,
-	}
-	idx := slices.IndexFunc(b.sessions, func(s oneBotSession) bool { return s.id == sess.id })
+	title := oneBotSessionTitle(b.entries)
+	var pinned, customTitle bool
+	idx := slices.IndexFunc(b.sessions, func(s oneBotSession) bool { return s.id == b.activeSession })
 	if idx >= 0 {
+		pinned = b.sessions[idx].pinned
+		customTitle = b.sessions[idx].customTitle
+		if customTitle && b.sessions[idx].title != "" {
+			title = b.sessions[idx].title
+		}
 		b.sessions = slices.Delete(b.sessions, idx, idx+1)
 	}
+	sess := oneBotSession{
+		id:          b.activeSession,
+		title:       title,
+		customTitle: customTitle,
+		pinned:      pinned,
+		updatedAt:   time.Now(),
+		entries:     slices.Clone(b.entries),
+		history:     slices.Clone(b.history),
+		livePlan:    slices.Clone(b.livePlan),
+		usage:       b.usage,
+	}
 	b.sessions = append([]oneBotSession{sess}, b.sessions...)
-	if len(b.sessions) > 20 {
-		b.sessions = b.sessions[:20]
+	a.sortOneBotSessions()
+	if len(b.sessions) > 30 {
+		b.sessions = b.sessions[:30]
 	}
 }
 
@@ -498,7 +679,9 @@ func (a *NativeApp) newOneBotConversation() {
 	}
 	b := &a.oneBot
 	a.syncActiveOneBotSession()
-	b.entries, b.history, b.err, b.usage, b.activeSession = nil, nil, "", "", ""
+	b.entries, b.history, b.livePlan, b.mentions = nil, nil, nil, nil
+	b.err, b.usage, b.activeSession = "", "", ""
+	b.mentionOpen, b.drawerOpen, b.renamingSession = false, false, ""
 }
 
 func (a *NativeApp) switchOneBotSession(id string) {
@@ -507,6 +690,7 @@ func (a *NativeApp) switchOneBotSession(id string) {
 	}
 	b := &a.oneBot
 	if id == b.activeSession {
+		b.drawerOpen = false
 		return
 	}
 	a.syncActiveOneBotSession()
@@ -518,8 +702,11 @@ func (a *NativeApp) switchOneBotSession(id string) {
 	b.activeSession = sess.id
 	b.entries = slices.Clone(sess.entries)
 	b.history = slices.Clone(sess.history)
+	b.livePlan = slices.Clone(sess.livePlan)
 	b.usage = sess.usage
 	b.err = ""
+	b.drawerOpen = false
+	b.renamingSession = ""
 	b.scroll.Y = 1e9
 }
 
@@ -584,6 +771,32 @@ func (a *NativeApp) discardOneBotMarker(index int) {
 	ch := &a.oneBot.changes
 	if index >= 0 && index < len(ch.markers) {
 		ch.markers = slices.Delete(ch.markers, index, index+1)
+	}
+}
+
+func (a *NativeApp) discardOneBotGraphOp(index int) {
+	ch := &a.oneBot.changes
+	if index >= 0 && index < len(ch.graphOps) {
+		ch.graphOps = slices.Delete(ch.graphOps, index, index+1)
+	}
+}
+
+func (a *NativeApp) focusOneBotNode(id string) {
+	if id == "" {
+		return
+	}
+	a.initProduction()
+	p := &a.production
+	idx := slices.IndexFunc(p.graph.Nodes, func(n flowNode) bool { return n.ID == id })
+	if idx < 0 {
+		return
+	}
+	a.studioPage = 3
+	p.nodeViewMode = 0
+	p.selectNode(id)
+	if pos := p.graph.Nodes[idx].Position; pos != nil {
+		w, h := p.canvas.NodeSize(idx)
+		p.canvas.CenterOn(pos.X+w/2, pos.Y+h/2)
 	}
 }
 
@@ -664,6 +877,41 @@ func (a *NativeApp) oneBotToolArgsSummary(tool, rawArgs string) string {
 		if s, ok := data["time"].(float64); ok {
 			return fmt.Sprintf("%.1fs", s)
 		}
+	case "update_plan":
+		if steps, ok := data["steps"].([]any); ok {
+			return fmt.Sprintf("%d", len(steps))
+		}
+	case "add_node":
+		kind, _ := data["kind"].(string)
+		name, _ := data["name"].(string)
+		if name != "" {
+			return name
+		}
+		if kind != "" {
+			return kindLabel(kind)
+		}
+	case "update_node", "delete_node", "focus_node":
+		if id, ok := data["node_id"].(string); ok && id != "" {
+			return id
+		}
+	case "connect_nodes", "disconnect_nodes":
+		src, _ := data["source_id"].(string)
+		dst, _ := data["target_id"].(string)
+		if src != "" && dst != "" {
+			return src + " → " + dst
+		}
+	case "batch_build_workflow":
+		if nodes, ok := data["nodes"].([]any); ok {
+			return fmt.Sprintf("%d", len(nodes))
+		}
+	case "add_story_entity":
+		if name, ok := data["name"].(string); ok && name != "" {
+			return name
+		}
+	case "apply_workflow_template":
+		if id, ok := data["template_id"].(string); ok && id != "" {
+			return id
+		}
 	}
 	return ""
 }
@@ -690,12 +938,14 @@ func (a *NativeApp) oneBotToolResultSummary(tool, rawArgs, result string, failed
 	return ""
 }
 
-// applyOneBot applies the staged changes: text edits as one undo step for
-// each text layer, markers and cuts as timeline undo steps.
+// applyOneBot applies the staged changes: graph mutations as one graph undo step,
+// markers and cuts as timeline undo steps, and text edits as one undo step per
+// text layer. Graph and timeline changes apply independently even while subtitle
+// translation or video export runs.
 func (a *NativeApp) applyOneBot() {
 	b := &a.oneBot
 	ch := b.changes
-	if a.busy || b.running || ch.count() == 0 {
+	if b.running || ch.count() == 0 {
 		return
 	}
 	p := &a.production
@@ -703,27 +953,39 @@ func (a *NativeApp) applyOneBot() {
 		b.err = locales.OneBotTimelineChanged()
 		return
 	}
-	applied := len(ch.ranges) + len(ch.markers)
+	applied := 0
+	if len(ch.graphOps) > 0 {
+		applied += a.applyOneBotGraphOps(ch.graphOps)
+	}
 	if len(ch.markers) > 0 {
 		if n := p.node(p.sequence); n != nil {
 			p.pushNodeEdit(locales.OneBotTitle())
 			n.Markers = append(n.Markers, ch.markers...)
 			slices.SortFunc(n.Markers, func(x, y sequenceMarker) int { return int(x.At - y.At) })
 			p.invalidateSequence()
+			applied += len(ch.markers)
 		}
 	}
 	if len(ch.ranges) > 0 {
 		p.noteEdit(locales.OneBotTitle())
 		p.rippleRanges(ch.ranges)
+		applied += len(ch.ranges)
 	}
 	b.changes = oneBotChanges{commands: ch.commands}
 	if ch.textCount() == 0 {
 		a.status = locales.OneBotApplied(applied)
 		return
 	}
-	if a.translationRunning {
+	if a.workbenchBusy() {
 		b.changes.text, b.changes.revision = ch.text, ch.revision
-		b.err = locales.OneBotWaitTranslation()
+		if a.translationRunning {
+			b.err = locales.OneBotWaitTranslation()
+		} else {
+			b.err = locales.HintBusy()
+		}
+		if applied > 0 {
+			a.status = locales.OneBotApplied(applied)
+		}
 		return
 	}
 	if a.snapshot == nil || a.snapshot.Revision != ch.revision || !a.commitEdit(true) {
@@ -888,6 +1150,14 @@ func oneBotToolLabel(name string) string {
 		return locales.OneBotToolTimeline()
 	case "cut_timeline", "cut_caption_lines", "cut_filler_words", "add_markers":
 		return locales.OneBotToolCut()
+	case "update_plan":
+		return locales.OneBotToolPlan()
+	case "get_canvas":
+		return locales.OneBotToolReadCanvas()
+	case "focus_node":
+		return locales.OneBotToolNavigate()
+	case "add_node", "update_node", "delete_node", "connect_nodes", "disconnect_nodes", "batch_build_workflow", "auto_layout_canvas", "add_story_entity", "apply_workflow_template":
+		return locales.OneBotToolCanvas()
 	}
 	return name
 }
@@ -926,6 +1196,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 		}
 		b.WriteString("\n")
 	}
+	readOnlyMode := a.oneBot.mode == "plan"
 	tools := []weft.Option{
 		weft.Tool("read_subtitles", "Read lines of a subtitle text layer: number, start-end seconds and text. Translation lines also show their source.",
 			func(ctx context.Context, in oneBotReadInput) (string, error) {
@@ -992,59 +1263,6 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 					return fmt.Sprintf("%d lines found\n", found) + b.String(), nil
 				})
 			}),
-		weft.Tool("edit_subtitles", "Stage new text for lines of a subtitle text layer. The user reviews and applies the changes.",
-			func(ctx context.Context, in oneBotEditInput) (string, error) {
-				return ui(ctx, func() (string, error) {
-					d, err := doc(in.Track)
-					if err != nil {
-						return "", err
-					}
-					staged, refused := 0, []string{}
-					for _, e := range in.Edits {
-						if e.Line < 1 || e.Line > len(d.Cues) {
-							refused = append(refused, fmt.Sprintf("%d: no such line", e.Line))
-							continue
-						}
-						switch err := a.stageOneBotText(in.Track, e.Line-1, d.Cues[e.Line-1], e.Text); {
-						case err != nil:
-							refused = append(refused, fmt.Sprintf("%d: %v", e.Line, err))
-						default:
-							staged++
-						}
-					}
-					out := fmt.Sprintf("%d lines staged", staged)
-					if len(refused) > 0 {
-						out += "; not staged: " + strings.Join(refused, "; ")
-					}
-					return out, nil
-				})
-			}),
-		weft.Tool("replace_text", "Stage a literal find and replace on every line of a subtitle text layer.",
-			func(ctx context.Context, in oneBotReplaceInput) (string, error) {
-				return ui(ctx, func() (string, error) {
-					d, err := doc(in.Track)
-					if err != nil {
-						return "", err
-					}
-					if in.Find == "" {
-						return "", weft.ModelRetry("find must not be empty")
-					}
-					finder := subtitle.NewLiteralFinder(in.Find, in.MatchCase)
-					staged := 0
-					for i, cue := range d.Cues {
-						text, ok := listTargetText(cue, in.Track)
-						if staged := a.oneBot.changes.text[in.Track]; staged != nil {
-							if e, ok := staged[cue.ID]; ok {
-								text = e.after
-							}
-						}
-						if value, n := finder.ReplaceAll(text, in.Replace); ok && n > 0 && a.stageOneBotText(in.Track, i, cue, value) == nil {
-							staged++
-						}
-					}
-					return fmt.Sprintf("%d lines staged", staged), nil
-				})
-			}),
 		weft.Tool("select_lines", "Check lines in the subtitle list that is on screen, so the user sees them.",
 			func(ctx context.Context, in oneBotLinesInput) (string, error) {
 				return ui(ctx, func() (string, error) {
@@ -1105,21 +1323,79 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 					return b.String(), nil
 				})
 			}),
-		weft.Tool("suggest_command", "Show a button for an app command. The user starts it.",
-			func(ctx context.Context, in oneBotCommandInput) (string, error) {
-				return ui(ctx, func() (string, error) {
-					if !slices.ContainsFunc(a.oneBotCommands(), func(c paletteCommand) bool { return c.ID == in.ID }) {
-						return "", weft.ModelRetry("use an id from list_commands")
-					}
-					if !slices.Contains(a.oneBot.changes.commands, in.ID) {
-						a.oneBot.changes.commands = append(a.oneBot.changes.commands, in.ID)
-					}
-					return "the button is shown", nil
-				})
-			}),
 	}
+	if !readOnlyMode {
+		tools = append(tools,
+			weft.Tool("edit_subtitles", "Stage new text for lines of a subtitle text layer. The user reviews and applies the changes.",
+				func(ctx context.Context, in oneBotEditInput) (string, error) {
+					return ui(ctx, func() (string, error) {
+						d, err := doc(in.Track)
+						if err != nil {
+							return "", err
+						}
+						staged, refused := 0, []string{}
+						for _, e := range in.Edits {
+							if e.Line < 1 || e.Line > len(d.Cues) {
+								refused = append(refused, fmt.Sprintf("%d: no such line", e.Line))
+								continue
+							}
+							switch err := a.stageOneBotText(in.Track, e.Line-1, d.Cues[e.Line-1], e.Text); {
+							case err != nil:
+								refused = append(refused, fmt.Sprintf("%d: %v", e.Line, err))
+							default:
+								staged++
+							}
+						}
+						out := fmt.Sprintf("%d lines staged", staged)
+						if len(refused) > 0 {
+							out += "; not staged: " + strings.Join(refused, "; ")
+						}
+						return out, nil
+					})
+				}),
+			weft.Tool("replace_text", "Stage a literal find and replace on every line of a subtitle text layer.",
+				func(ctx context.Context, in oneBotReplaceInput) (string, error) {
+					return ui(ctx, func() (string, error) {
+						d, err := doc(in.Track)
+						if err != nil {
+							return "", err
+						}
+						if in.Find == "" {
+							return "", weft.ModelRetry("find must not be empty")
+						}
+						finder := subtitle.NewLiteralFinder(in.Find, in.MatchCase)
+						staged := 0
+						for i, cue := range d.Cues {
+							text, ok := listTargetText(cue, in.Track)
+							if staged := a.oneBot.changes.text[in.Track]; staged != nil {
+								if e, ok := staged[cue.ID]; ok {
+									text = e.after
+								}
+							}
+							if value, n := finder.ReplaceAll(text, in.Replace); ok && n > 0 && a.stageOneBotText(in.Track, i, cue, value) == nil {
+								staged++
+							}
+						}
+						return fmt.Sprintf("%d lines staged", staged), nil
+					})
+				}),
+			weft.Tool("suggest_command", "Show a button for an app command. The user starts it.",
+				func(ctx context.Context, in oneBotCommandInput) (string, error) {
+					return ui(ctx, func() (string, error) {
+						if !slices.ContainsFunc(a.oneBotCommands(), func(c paletteCommand) bool { return c.ID == in.ID }) {
+							return "", weft.ModelRetry("use an id from list_commands")
+						}
+						if !slices.Contains(a.oneBot.changes.commands, in.ID) {
+							a.oneBot.changes.commands = append(a.oneBot.changes.commands, in.ID)
+						}
+						return "the button is shown", nil
+					})
+				}),
+		)
+	}
+	tools = append(tools, a.oneBotPlanAndCanvasTools(ui, a.oneBot.mode)...)
 	if a.studioPage == 1 {
-		tools = append(tools, a.oneBotTimelineTools(ui)...)
+		tools = append(tools, a.oneBotTimelineTools(ui, readOnlyMode)...)
 	}
 	return tools
 }
@@ -1159,14 +1435,14 @@ func (a *NativeApp) stageOneBotText(track string, index int, cue subtitle.Cue, t
 }
 
 // oneBotTimelineTools work on the timeline of the cut workspace.
-func (a *NativeApp) oneBotTimelineTools(ui func(context.Context, func() (string, error)) (string, error)) []weft.Option {
+func (a *NativeApp) oneBotTimelineTools(ui func(context.Context, func() (string, error)) (string, error), readOnly bool) []weft.Option {
 	p := &a.production
 	timeline := func() error {
 		if p.node(p.sequence) == nil {
 			return &weft.ToolError{Code: "NO_TIMELINE", Message: "the timeline is empty"}
 		}
 		ch := &a.oneBot.changes
-		if ch.count()-ch.textCount() > 0 && ch.sequence != p.sequence {
+		if (len(ch.ranges) > 0 || len(ch.markers) > 0) && ch.sequence != p.sequence {
 			return &weft.ToolError{Code: "TIMELINE_CHANGED", Message: "the staged changes belong to another timeline"}
 		}
 		ch.sequence = p.sequence
@@ -1197,7 +1473,7 @@ func (a *NativeApp) oneBotTimelineTools(ui func(context.Context, func() (string,
 		return fmt.Sprintf("%d ranges staged, %s seconds in total", len(merged), durationSeconds(total))
 	}
 	at := func(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
-	return []weft.Option{
+	tools := []weft.Option{
 		weft.Tool("read_timeline", "Read the timeline: length, playhead, markers and the clips of each track with start and end seconds.",
 			func(ctx context.Context, in oneBotNoInput) (string, error) {
 				return ui(ctx, func() (string, error) {
@@ -1240,61 +1516,6 @@ func (a *NativeApp) oneBotTimelineTools(ui func(context.Context, func() (string,
 					return b.String(), nil
 				})
 			}),
-		weft.Tool("cut_timeline", "Stage the removal of time ranges from every track; later clips move left to close the gaps. Give the ranges in current timeline seconds.",
-			func(ctx context.Context, in oneBotRangesInput) (string, error) {
-				return ui(ctx, func() (string, error) {
-					if err := timeline(); err != nil {
-						return "", err
-					}
-					var ranges [][2]time.Duration
-					for _, r := range in.Ranges {
-						ranges = append(ranges, [2]time.Duration{at(r.Start), at(r.End)})
-					}
-					return stage(ranges), nil
-				})
-			}),
-		weft.Tool("cut_caption_lines", "Stage the removal of the video and audio of caption lines from read_timeline_captions.",
-			func(ctx context.Context, in oneBotLinesInput) (string, error) {
-				return ui(ctx, func() (string, error) {
-					if err := timeline(); err != nil {
-						return "", err
-					}
-					lines := a.timelineCaptions()
-					var ranges [][2]time.Duration
-					for _, n := range in.Lines {
-						if n >= 1 && n <= len(lines) {
-							ranges = append(ranges, [2]time.Duration{time.Duration(lines[n-1].StartMs) * time.Millisecond, time.Duration(lines[n-1].EndMs) * time.Millisecond})
-						}
-					}
-					return stage(ranges), nil
-				})
-			}),
-		weft.Tool("cut_filler_words", "Stage the removal of the video and audio of filler words, such as um and uh, that speech recognition timed. The caption text does not change.",
-			func(ctx context.Context, in oneBotNoInput) (string, error) {
-				return ui(ctx, func() (string, error) {
-					if err := timeline(); err != nil {
-						return "", err
-					}
-					ranges := a.fillerWordRanges()
-					if len(ranges) == 0 {
-						return "no timed filler words", nil
-					}
-					return stage(ranges), nil
-				})
-			}),
-		weft.Tool("add_markers", "Stage markers on the timeline.",
-			func(ctx context.Context, in oneBotMarkersInput) (string, error) {
-				return ui(ctx, func() (string, error) {
-					if err := timeline(); err != nil {
-						return "", err
-					}
-					ch := &a.oneBot.changes
-					for _, m := range in.Markers {
-						ch.markers = append(ch.markers, sequenceMarker{At: max(0, at(m.Time).Milliseconds()), Label: strings.TrimSpace(m.Label), Color: "violet"})
-					}
-					return fmt.Sprintf("%d markers staged", len(ch.markers)), nil
-				})
-			}),
 		weft.Tool("seek_timeline", "Move the timeline playhead.",
 			func(ctx context.Context, in oneBotSeekInput) (string, error) {
 				return ui(ctx, func() (string, error) {
@@ -1312,4 +1533,64 @@ func (a *NativeApp) oneBotTimelineTools(ui func(context.Context, func() (string,
 				})
 			}),
 	}
+	if !readOnly {
+		tools = append(tools,
+			weft.Tool("cut_timeline", "Stage the removal of time ranges from every track; later clips move left to close the gaps. Give the ranges in current timeline seconds.",
+				func(ctx context.Context, in oneBotRangesInput) (string, error) {
+					return ui(ctx, func() (string, error) {
+						if err := timeline(); err != nil {
+							return "", err
+						}
+						var ranges [][2]time.Duration
+						for _, r := range in.Ranges {
+							ranges = append(ranges, [2]time.Duration{at(r.Start), at(r.End)})
+						}
+						return stage(ranges), nil
+					})
+				}),
+			weft.Tool("cut_caption_lines", "Stage the removal of the video and audio of caption lines from read_timeline_captions.",
+				func(ctx context.Context, in oneBotLinesInput) (string, error) {
+					return ui(ctx, func() (string, error) {
+						if err := timeline(); err != nil {
+							return "", err
+						}
+						lines := a.timelineCaptions()
+						var ranges [][2]time.Duration
+						for _, n := range in.Lines {
+							if n >= 1 && n <= len(lines) {
+								ranges = append(ranges, [2]time.Duration{time.Duration(lines[n-1].StartMs) * time.Millisecond, time.Duration(lines[n-1].EndMs) * time.Millisecond})
+							}
+						}
+						return stage(ranges), nil
+					})
+				}),
+			weft.Tool("cut_filler_words", "Stage the removal of the video and audio of filler words, such as um and uh, that speech recognition timed. The caption text does not change.",
+				func(ctx context.Context, in oneBotNoInput) (string, error) {
+					return ui(ctx, func() (string, error) {
+						if err := timeline(); err != nil {
+							return "", err
+						}
+						ranges := a.fillerWordRanges()
+						if len(ranges) == 0 {
+							return "no timed filler words", nil
+						}
+						return stage(ranges), nil
+					})
+				}),
+			weft.Tool("add_markers", "Stage markers on the timeline.",
+				func(ctx context.Context, in oneBotMarkersInput) (string, error) {
+					return ui(ctx, func() (string, error) {
+						if err := timeline(); err != nil {
+							return "", err
+						}
+						ch := &a.oneBot.changes
+						for _, m := range in.Markers {
+							ch.markers = append(ch.markers, sequenceMarker{At: max(0, at(m.Time).Milliseconds()), Label: strings.TrimSpace(m.Label), Color: "violet"})
+						}
+						return fmt.Sprintf("%d markers staged", len(ch.markers)), nil
+					})
+				}),
+		)
+	}
+	return tools
 }

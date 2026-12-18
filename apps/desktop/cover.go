@@ -210,7 +210,7 @@ func (a *NativeApp) timelineFrame(at time.Duration) func(context.Context) (*imag
 
 func (a *NativeApp) openCover() {
 	p := &a.production
-	if a.busy || p.node(p.sequence) == nil {
+	if a.editActionBusy() || p.node(p.sequence) == nil {
 		return
 	}
 	s := &p.cover
@@ -223,7 +223,7 @@ func (a *NativeApp) openCover() {
 	}
 	s.frame, s.frameAt = nil, p.playhead
 	grab := a.timelineFrame(p.playhead)
-	a.run(locales.StudioCover(), func(ctx context.Context) (func(), error) {
+	a.runEdit(locales.StudioCover(), func(ctx context.Context) (func(), error) {
 		frame, err := grab(ctx)
 		return func() { s.frame, s.previewKey = frame, "" }, err
 	})
@@ -286,7 +286,7 @@ func (a *NativeApp) exportCover() {
 	bg, text, libDir := s.backgroundImage(), s.text(), filepath.Dir(a.ffmpeg)
 	name := fmt.Sprintf("%s-cover-%s.png", a.projectName(), plat.id)
 	dir := a.production.graph.OutputDir
-	a.run(locales.StudioCoverExport(), func(ctx context.Context) (func(), error) {
+	a.runEdit(locales.StudioCoverExport(), func(ctx context.Context) (func(), error) {
 		path, err := a.saveDialog(mygo.SaveDialogOptions{Parent: a.win, Title: locales.StudioCoverExport(), DefaultPath: filepath.Join(dir, name), Filters: []mygo.FileFilter{{Name: "PNG", Extensions: []string{"png"}}}})
 		if err != nil || path == "" {
 			return nil, err
@@ -311,7 +311,7 @@ func (a *NativeApp) useCoverAsIntro() {
 	p := &a.production
 	s := &p.cover
 	n := p.node(p.sequence)
-	if a.busy || n == nil {
+	if a.editActionBusy() || n == nil {
 		return
 	}
 	if vCount, aCount := sequenceTrackCounts(n); p.isLaneLocked(trackIDToLane(1, vCount, aCount)) {
@@ -323,7 +323,7 @@ func (a *NativeApp) useCoverAsIntro() {
 	ff, probe, stills := a.ffmpeg, a.probe, filepath.Join(a.dataRoot, "cache", "worker", "stills")
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%d|%d|%+v|%s|%p", w, h, text, s.background, s.frame)))
 	png := filepath.Join(a.dataRoot, "cache", "worker", "covers", fmt.Sprintf("%x.png", sum[:10]))
-	a.run(locales.StudioCoverIntro(), func(ctx context.Context) (func(), error) {
+	a.runEdit(locales.StudioCoverIntro(), func(ctx context.Context) (func(), error) {
 		img, err := renderCover(ctx, libDir, bg, w, h, text)
 		if err != nil {
 			return nil, err
@@ -378,7 +378,7 @@ func (p *productionState) insertIntro(path, name string, info media.Info, length
 
 func (a *NativeApp) pickCoverBackground() {
 	s := &a.production.cover
-	a.run(locales.StudioCoverPicture(), func(ctx context.Context) (func(), error) {
+	a.runEdit(locales.StudioCoverPicture(), func(ctx context.Context) (func(), error) {
 		paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: locales.StudioCoverPicture(), Filters: []mygo.FileFilter{{Name: locales.StudioCoverPicture(), Extensions: []string{"png", "jpg", "jpeg", "webp"}}}})
 		if err != nil || len(paths) == 0 {
 			return nil, err
@@ -405,7 +405,7 @@ func (a *NativeApp) generateCoverBackground() {
 	req := imagegen.Request{Protocol: protocol, Endpoint: phase.Endpoint, Model: phase.Model, Prompt: s.prompt, Width: plat.w, Height: plat.h}
 	dir := filepath.Join(a.dataRoot, "cache", "worker", "covers")
 	s.generating, s.err = true, ""
-	a.run(locales.StudioCoverGenerate(), func(ctx context.Context) (func(), error) {
+	a.runEdit(locales.StudioCoverGenerate(), func(ctx context.Context) (func(), error) {
 		key, err := security.ReadKey(scope)
 		if err == nil {
 			req.Key = key
@@ -504,8 +504,8 @@ func (a *NativeApp) coverView(c *ui.Context) {
 						}
 						elidedText(c, bgLabel).FontSize(em(c, captionSize))
 						ui.Row(c).Gap(em(c, 8)).Children(func() {
-							lobeButton(c, locales.StudioCoverPicture()).Grow(1).Disabled(a.busy).OnClick(a.pickCoverBackground)
-							lobeQuietButton(c, locales.StudioCoverUseFrame()).Grow(1).Disabled(a.busy || s.background == "").OnClick(func() { s.background, s.previewKey = "", "" })
+							lobeButton(c, locales.StudioCoverPicture()).Grow(1).Disabled(a.editActionBusy()).OnClick(a.pickCoverBackground)
+							lobeQuietButton(c, locales.StudioCoverUseFrame()).Grow(1).Disabled(a.editActionBusy() || s.background == "").OnClick(func() { s.background, s.previewKey = "", "" })
 						})
 					})
 					dialogSection(c, locales.StudioCoverAI(), func() { infoHint(c, locales.StudioCoverAIHint()) }, func() {
@@ -524,7 +524,7 @@ func (a *NativeApp) coverView(c *ui.Context) {
 						designField(c, locales.StudioCoverPrompt(), func() ui.Element {
 							return lobeTextArea(c, &s.prompt).Height(em(c, 64)).Label(locales.StudioCoverPrompt())
 						})
-						lobeButton(c, locales.StudioCoverGenerate()).FillWidth().Disabled(a.busy || s.generating).OnClick(a.generateCoverBackground)
+						lobeButton(c, locales.StudioCoverGenerate()).FillWidth().Disabled(a.editActionBusy() || s.generating).OnClick(a.generateCoverBackground)
 					})
 				})
 			})
@@ -534,7 +534,7 @@ func (a *NativeApp) coverView(c *ui.Context) {
 		}
 	}, func() {
 		ui.Spacer(c)
-		lobeButton(c, locales.StudioCoverIntro()).Tooltip(locales.StudioCoverIntroHint()).Disabled(a.busy).OnClick(a.useCoverAsIntro)
-		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.StudioCoverExport()), a.busy).OnClick(a.exportCover)
+		lobeButton(c, locales.StudioCoverIntro()).Tooltip(locales.StudioCoverIntroHint()).Disabled(a.editActionBusy()).OnClick(a.useCoverAsIntro)
+		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.StudioCoverExport()), a.editActionBusy()).OnClick(a.exportCover)
 	})
 }

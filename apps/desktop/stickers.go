@@ -77,7 +77,7 @@ func stickerMatches(item stickerItem, query string) bool {
 // at the playhead: three seconds long, a quarter of the frame, upper right.
 func (a *NativeApp) addSticker(item stickerItem) {
 	p := &a.production
-	if a.busy || p.node(p.sequence) == nil || a.ffmpeg == "" {
+	if a.editActionBusy() || p.node(p.sequence) == nil || a.ffmpeg == "" {
 		return
 	}
 	ink := a.production.stickers.ink
@@ -96,7 +96,7 @@ func (a *NativeApp) addSticker(item stickerItem) {
 	sum := sha256.Sum256([]byte(key))
 	png := filepath.Join(a.dataRoot, "cache", "worker", "stickers", fmt.Sprintf("%x.png", sum[:10]))
 	ff, probe, stills := a.ffmpeg, a.probe, filepath.Join(a.dataRoot, "cache", "worker", "stills")
-	a.run(locales.StudioAddSticker(), func(ctx context.Context) (func(), error) {
+	a.runEdit(locales.StudioAddSticker(), func(ctx context.Context) (func(), error) {
 		if _, err := os.Stat(png); err != nil {
 			if err = savePNG(png, img); err != nil {
 				return nil, err
@@ -165,7 +165,7 @@ func (a *NativeApp) stickerLibrary(c *ui.Context, look studio, panelW float32) {
 	p := &a.production
 	s := &p.stickers
 	t := c.Theme()
-	disabled := a.busy || p.node(p.sequence) == nil
+	disabled := a.editActionBusy() || p.node(p.sequence) == nil
 	ui.Column(c).Padding(em(c, 4), em(c, 12), em(c, 8), em(c, 12)).Gap(em(c, 8)).Shrink(0).Children(func() {
 		lobeSearchField(c, &s.query, func() {}).Placeholder(locales.StudioSearchStickers()).Label(locales.StudioSearchStickers())
 		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {

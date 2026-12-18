@@ -137,7 +137,18 @@ type NativeApp struct {
 	audioExtractRunning                  bool
 	composeRunning                       bool
 	composeInBackground                  bool // video composition keeps running while the player is available
+	composeCancel                        context.CancelFunc
+	composeTaskTiming                    *taskTiming
 	recognitionRunning                   bool
+	editTaskRunning                      bool
+	editTaskCancel                       context.CancelFunc
+	voiceTaskRunning                     bool
+	voiceTaskCancel                      context.CancelFunc
+	nodeTaskRunning                      bool
+	nodeTaskCancel                       context.CancelFunc
+	nodeRunningIDs                       map[string]bool
+	nodeErrors                           map[string]string
+	nodeStale                            map[string]bool
 	recognitionStarted                   time.Time
 	recognitionStep                      recognitionStep
 	recognitionRoute                     recognitionRoute

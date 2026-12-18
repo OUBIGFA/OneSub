@@ -10,9 +10,13 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/imagegen"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/onebot"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/security"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/weftbase/weft"
 )
 
 // A span references an input by index, so the same source can appear repeatedly.
@@ -24,57 +28,69 @@ type flowSpan struct {
 }
 
 type flowNode struct {
-	ID       string                 `json:"id"`
-	Kind     string                 `json:"kind" jsonschema:"media, subtitles, transcribe, translate, edit, sequence, autocut, project, speak, dub, mix, soundtrack, compose, story(audio then videos), overlay(background then foreground)"`
-	Name     string                 `json:"name,omitempty" jsonschema:"optional custom display name for media clips"`
-	Clips    []sequenceClip         `json:"clips,omitempty" jsonschema:"sequence: placed video and audio clips"`
-	Position *canvasPoint           `json:"position,omitempty" jsonschema:"workspace position, independent of overlay coordinates"`
-	Inputs   []string               `json:"inputs,omitempty" jsonschema:"ordered upstream node IDs"`
-	Path     string                 `json:"path,omitempty" jsonschema:"absolute input file for media or subtitles"`
-	Language string                 `json:"language,omitempty" jsonschema:"source language for transcribe, target for translate, or speech language code"`
-	Text     string                 `json:"text,omitempty" jsonschema:"plain text for speak"`
-	Model    string                 `json:"model,omitempty" jsonschema:"speech: windows (default), moss-tts-nano, qwen3-tts-1.7b, qwen3-tts-0.6b, dots-tts-soar (voice cloning), audiocpp:local_model or comfy:local_template"`
-	Style    string                 `json:"style,omitempty" jsonschema:"speech delivery instructions for 1.7B CustomVoice or a local ComfyUI template"`
-	Voice    string                 `json:"voice,omitempty" jsonschema:"voice name for the selected speech model, or clone:<id> from cloned_voices for a cloning model"`
-	Rate     int                    `json:"rate,omitempty" jsonschema:"speech rate from -10 to 10"`
-	Pitch    int                    `json:"pitch,omitempty" jsonschema:"speech pitch in semitones from -12 to 12"`
-	LevelDB  int                    `json:"level_db,omitempty" jsonschema:"speech gain in dB from -36 to 12"`
-	Tuning   map[string]voiceTuning `json:"tuning,omitempty" jsonschema:"dub: custom rate, pitch and gain by one-based source line"`
-	Spans    []flowSpan             `json:"spans,omitempty" jsonschema:"edit: ordered half-open source ranges in milliseconds"`
-	Gains    []float64              `json:"gains,omitempty" jsonschema:"mix: linear volume per input, default 1"`
-	Mode     string                 `json:"mode,omitempty" jsonschema:"compose: soft or hard"`
-	Width    int                    `json:"width,omitempty" jsonschema:"overlay width in pixels, default 320"`
-	X        int                    `json:"x,omitempty"`
-	Y        int                    `json:"y,omitempty"`
-	Voices   map[string]string      `json:"voices,omitempty" jsonschema:"dub: voice overrides keyed by one-based subtitle number"`
-	Roles    map[string]string      `json:"roles,omitempty" jsonschema:"dub: voice per speaker ID"`
-	Speakers map[string]string      `json:"speakers,omitempty" jsonschema:"dub: speaker ID per one-based source line"`
-	Titles   []sequenceTitle        `json:"titles,omitempty" jsonschema:"sequence: text titles drawn over the picture"`
-	Captions *sequenceCaptions      `json:"captions,omitempty" jsonschema:"sequence: subtitles that follow the V1 cut and are drawn over the picture"`
-	Aspect   string                 `json:"aspect,omitempty" jsonschema:"sequence: frame 16:9, 9:16, 1:1 or 4:3; empty follows V1"`
-	FPS      int                    `json:"fps,omitempty" jsonschema:"sequence: frame rate 24, 25, 30 or 60; default 30"`
-	Look     string                 `json:"look,omitempty" jsonschema:"sequence: color style film, golden, coast, faded or mono; empty keeps the source"`
-	Adjust   *sequenceAdjust        `json:"adjust,omitempty" jsonschema:"sequence: global brightness, contrast, saturation, warmth and vignette"`
-	Markers  []sequenceMarker       `json:"markers,omitempty" jsonschema:"sequence: named timeline markers"`
-	RangeIn  int64                  `json:"range_in_ms,omitempty" jsonschema:"sequence: active range start in milliseconds"`
-	RangeOut int64                  `json:"range_out_ms,omitempty" jsonschema:"sequence: active range end in milliseconds"`
-	Tracks   []sequenceTrackState   `json:"tracks,omitempty" jsonschema:"sequence: per-lane hidden, muted and locked flags"`
-	VideoTracks int                 `json:"video_tracks,omitempty" jsonschema:"sequence: number of video tracks (>=2, default 2)"`
-	AudioTracks int                 `json:"audio_tracks,omitempty" jsonschema:"sequence: number of audio tracks (>=2, default 2)"`
+	ID          string                 `json:"id"`
+	Kind        string                 `json:"kind" jsonschema:"media, subtitles, text, script, image, director, transcribe, translate, edit, sequence, autocut, project, speak, dub, mix, soundtrack, compose, story(audio then videos), overlay(background then foreground)"`
+	Name        string                 `json:"name,omitempty" jsonschema:"optional custom display name for nodes and media clips"`
+	Clips       []sequenceClip         `json:"clips,omitempty" jsonschema:"sequence: placed video and audio clips"`
+	Position    *canvasPoint           `json:"position,omitempty" jsonschema:"workspace position, independent of overlay coordinates"`
+	Inputs      []string               `json:"inputs,omitempty" jsonschema:"ordered upstream node IDs"`
+	Path        string                 `json:"path,omitempty" jsonschema:"absolute input file for media or subtitles"`
+	Language    string                 `json:"language,omitempty" jsonschema:"source language for transcribe, target for translate, or speech language code"`
+	Text        string                 `json:"text,omitempty" jsonschema:"plain text for speak, or prompt/content for text, script, image and director"`
+	Provider    string                 `json:"provider,omitempty" jsonschema:"optional model service provider ID for text, script, image or director nodes"`
+	System      string                 `json:"system,omitempty" jsonschema:"optional system/style instruction for text, script or director nodes"`
+	OutputText  string                 `json:"output_text,omitempty" jsonschema:"latest generated text/script output"`
+	Shots       []scriptShot           `json:"shots,omitempty" jsonschema:"script/director: structured storyboard shots"`
+	Takes       []nodeTake             `json:"takes,omitempty" jsonschema:"multi-version execution takes (v1/v2...)"`
+	ActiveTake  int                    `json:"active_take,omitempty" jsonschema:"selected take index inside Takes"`
+	Stale       bool                   `json:"stale,omitempty" jsonschema:"true when an upstream dependency changed after last execution"`
+	StaleReason string                 `json:"stale_reason,omitempty" jsonschema:"human-readable reason why this node needs rerun"`
+	DurationMs  int64                  `json:"duration_ms,omitempty" jsonschema:"image: still video duration in ms (default 4000)"`
+	Model       string                 `json:"model,omitempty" jsonschema:"speech or AI model ID"`
+	Style       string                 `json:"style,omitempty" jsonschema:"speech delivery instructions for 1.7B CustomVoice or a local ComfyUI template, or visual style for image/director"`
+	Voice       string                 `json:"voice,omitempty" jsonschema:"voice name for the selected speech model, or clone:<id> from cloned_voices for a cloning model"`
+	Rate        int                    `json:"rate,omitempty" jsonschema:"speech rate from -10 to 10"`
+	Pitch       int                    `json:"pitch,omitempty" jsonschema:"speech pitch in semitones from -12 to 12"`
+	LevelDB     int                    `json:"level_db,omitempty" jsonschema:"speech gain in dB from -36 to 12"`
+	Tuning      map[string]voiceTuning `json:"tuning,omitempty" jsonschema:"dub: custom rate, pitch and gain by one-based source line"`
+	Spans       []flowSpan             `json:"spans,omitempty" jsonschema:"edit: ordered half-open source ranges in milliseconds"`
+	Gains       []float64              `json:"gains,omitempty" jsonschema:"mix: linear volume per input, default 1"`
+	Mode        string                 `json:"mode,omitempty" jsonschema:"compose: soft or hard; image: text-to-image or image-to-image"`
+	Width       int                    `json:"width,omitempty" jsonschema:"overlay width in pixels, default 320"`
+	X           int                    `json:"x,omitempty"`
+	Y           int                    `json:"y,omitempty"`
+	Voices      map[string]string      `json:"voices,omitempty" jsonschema:"dub: voice overrides keyed by one-based subtitle number"`
+	Roles       map[string]string      `json:"roles,omitempty" jsonschema:"dub: voice per speaker ID"`
+	Speakers    map[string]string      `json:"speakers,omitempty" jsonschema:"dub: speaker ID per one-based source line"`
+	Titles      []sequenceTitle        `json:"titles,omitempty" jsonschema:"sequence: text titles drawn over the picture"`
+	Captions    *sequenceCaptions      `json:"captions,omitempty" jsonschema:"sequence: subtitles that follow the V1 cut and are drawn over the picture"`
+	Aspect      string                 `json:"aspect,omitempty" jsonschema:"sequence or image: frame 16:9, 9:16, 1:1 or 4:3; empty follows V1"`
+	FPS         int                    `json:"fps,omitempty" jsonschema:"sequence: frame rate 24, 25, 30 or 60; default 30"`
+	Look        string                 `json:"look,omitempty" jsonschema:"sequence: color style film, golden, coast, faded or mono; empty keeps the source"`
+	Adjust      *sequenceAdjust        `json:"adjust,omitempty" jsonschema:"sequence: global brightness, contrast, saturation, warmth and vignette"`
+	Markers     []sequenceMarker       `json:"markers,omitempty" jsonschema:"sequence: named timeline markers"`
+	RangeIn     int64                  `json:"range_in_ms,omitempty" jsonschema:"sequence: active range start in milliseconds"`
+	RangeOut    int64                  `json:"range_out_ms,omitempty" jsonschema:"sequence: active range end in milliseconds"`
+	Tracks      []sequenceTrackState   `json:"tracks,omitempty" jsonschema:"sequence: per-lane hidden, muted and locked flags"`
+	VideoTracks int                    `json:"video_tracks,omitempty" jsonschema:"sequence: number of video tracks (>=2, default 2)"`
+	AudioTracks int                    `json:"audio_tracks,omitempty" jsonschema:"sequence: number of audio tracks (>=2, default 2)"`
 }
 
 type workflowInput struct {
-	Nodes            []flowNode `json:"nodes"`
-	Targets          []string   `json:"targets" jsonschema:"run only these IDs and their dependencies"`
-	OutputDir        string     `json:"output_dir" jsonschema:"existing absolute directory for new results"`
-	Execute          bool       `json:"execute,omitempty" jsonschema:"default false previews dependencies without generating files"`
-	AllowTranslation bool       `json:"allow_translation,omitempty" jsonschema:"authorize sending text to configured paid translation service"`
+	Nodes            []flowNode    `json:"nodes"`
+	Targets          []string      `json:"targets" jsonschema:"run only these IDs and their dependencies"`
+	OutputDir        string        `json:"output_dir" jsonschema:"existing absolute directory for new results"`
+	Entities         []storyEntity `json:"entities,omitempty" jsonschema:"reusable character, scene and prop consistency cards"`
+	Execute          bool          `json:"execute,omitempty" jsonschema:"default false previews dependencies without generating files"`
+	AllowTranslation bool          `json:"allow_translation,omitempty" jsonschema:"authorize sending text to configured paid translation or AI generation services"`
 }
 
 type workflowResult struct {
-	Order    []string          `json:"order"`
-	Files    map[string]string `json:"files"`
-	External []string          `json:"external,omitempty"`
+	Order    []string               `json:"order"`
+	Files    map[string]string      `json:"files"`
+	Texts    map[string]string      `json:"texts,omitempty"`
+	Shots    map[string][]scriptShot `json:"shots,omitempty"`
+	External []string               `json:"external,omitempty"`
 }
 
 var flowID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
@@ -166,10 +182,22 @@ func (in workflowInput) plan() ([]flowNode, error) {
 	return order, nil
 }
 
-// Port types: M media, E edited media with a source map, S subtitles, A audio.
+// Port types: M media, E edited media with a source map, S subtitles, A audio, T text.
 func (n flowNode) validate(ports string) (string, error) {
 	mediaPorts := strings.ReplaceAll(ports, "E", "M")
 	switch n.Kind {
+	case "text":
+		if strings.Trim(ports, "TS") == "" && (strings.TrimSpace(n.Text) != "" || len(ports) > 0) {
+			return "T", nil
+		}
+	case "script", "director":
+		if strings.Trim(ports, "TS") == "" && (strings.TrimSpace(n.Text) != "" || len(ports) > 0 || len(n.Shots) > 0) {
+			return "T", nil
+		}
+	case "image":
+		if strings.Trim(mediaPorts, "TM") == "" && (strings.TrimSpace(n.Text) != "" || strings.Contains(ports, "T") || n.Path != "") {
+			return "M", nil
+		}
 	case "sequence":
 		if strings.Trim(mediaPorts, "MA") == "" {
 			if err := n.validateSequenceSettings(); err != nil {
@@ -219,7 +247,7 @@ func (n flowNode) validate(ports string) (string, error) {
 		if err := n.validateSpeechModel(); err != nil {
 			return "", err
 		}
-		if n.Kind == "speak" && ports == "" && strings.TrimSpace(n.Text) != "" || n.Kind == "dub" && (ports == "S" || ports == "SE") {
+		if n.Kind == "speak" && (ports == "" && strings.TrimSpace(n.Text) != "" || ports == "T") || n.Kind == "dub" && (ports == "S" || ports == "SE") {
 			return "A", nil
 		}
 	case "mix":
@@ -299,14 +327,18 @@ func (s mcpServer) projectWorkflow(ctx context.Context, req *mcp.CallToolRequest
 }
 
 func (s mcpServer) runWorkflow(ctx context.Context, req *mcp.CallToolRequest, in workflowInput) (*mcp.CallToolResult, workflowResult, error) {
-	out := workflowResult{Files: map[string]string{}}
+	return s.runWorkflowObserved(ctx, req, in, nil)
+}
+
+func (s mcpServer) runWorkflowObserved(ctx context.Context, req *mcp.CallToolRequest, in workflowInput, onNode func(id, stage string)) (*mcp.CallToolResult, workflowResult, error) {
+	out := workflowResult{Files: map[string]string{}, Texts: map[string]string{}, Shots: map[string][]scriptShot{}}
 	nodes, err := in.plan()
 	if err != nil {
 		return nil, out, err
 	}
 	for _, n := range nodes {
 		out.Order = append(out.Order, n.ID)
-		if n.Kind == "translate" {
+		if nodeUsesExternalService(n) {
 			out.External = append(out.External, n.ID)
 		}
 	}
@@ -320,7 +352,7 @@ func (s mcpServer) runWorkflow(ctx context.Context, req *mcp.CallToolRequest, in
 		return nil, out, nil
 	}
 	if len(out.External) > 0 && !in.AllowTranslation {
-		return nil, out, errors.New("translation requires allow_translation")
+		return nil, out, errors.New("paid AI generation or translation requires allow_translation")
 	}
 	dir, err := os.MkdirTemp(in.OutputDir, "OneSub-")
 	if err != nil {
@@ -345,12 +377,23 @@ func (s mcpServer) runWorkflow(ctx context.Context, req *mcp.CallToolRequest, in
 			return nil, out, err
 		}
 		progress(ctx, req, float64(i), float64(len(nodes)), n.ID)
+		if onNode != nil {
+			onNode(n.ID, "running")
+		}
 		if n.Kind == "sequence" && !needFile[n.ID] {
 			maps[n.ID] = sequenceSpans(n.Clips)
+			if onNode != nil {
+				onNode(n.ID, "done")
+			}
 			continue
 		}
 		if n.Kind == "dub" && len(n.Inputs) == 2 {
 			n.Spans = maps[n.Inputs[1]]
+		}
+		if n.Kind == "speak" && len(n.Inputs) == 1 && strings.TrimSpace(n.Text) == "" {
+			if upstream := strings.TrimSpace(out.Texts[n.Inputs[0]]); upstream != "" {
+				n.Text = upstream
+			}
 		}
 		var paths []string
 		for _, id := range n.Inputs {
@@ -360,6 +403,18 @@ func (s mcpServer) runWorkflow(ctx context.Context, req *mcp.CallToolRequest, in
 		path := n.Path
 		switch n.Kind {
 		case "media", "subtitles":
+		case "text", "script", "director":
+			var generated string
+			var shots []scriptShot
+			generated, shots, path, err = s.runCreativeTextNode(ctx, n, in.Entities, out.Texts, paths, base)
+			if err == nil {
+				out.Texts[n.ID] = generated
+				if len(shots) > 0 {
+					out.Shots[n.ID] = shots
+				}
+			}
+		case "image":
+			path, err = s.runImageNode(ctx, n, in.Entities, out.Texts, base)
 		case "transcribe", "translate":
 			var sub subtitleOut
 			if n.Kind == "transcribe" {
@@ -385,9 +440,192 @@ func (s mcpServer) runWorkflow(ctx context.Context, req *mcp.CallToolRequest, in
 			path, maps[n.ID], err = s.renderNode(ctx, n, paths, base)
 		}
 		if err != nil {
+			if onNode != nil {
+				onNode(n.ID, "error:"+err.Error())
+			}
 			return nil, out, fmt.Errorf("%s (%s): %w", n.ID, n.Kind, err)
 		}
 		out.Files[n.ID] = path
+		if onNode != nil {
+			onNode(n.ID, "done")
+		}
 	}
 	return nil, out, nil
+}
+
+func nodeUsesExternalService(n flowNode) bool {
+	switch n.Kind {
+	case "translate":
+		return true
+	case "text":
+		return strings.TrimSpace(n.Model) != "" || strings.TrimSpace(n.Provider) != "" || strings.TrimSpace(n.System) != ""
+	case "script", "director":
+		return len(n.Shots) == 0 || strings.TrimSpace(n.Text) != ""
+	case "image":
+		return n.Path == ""
+	}
+	return false
+}
+
+func (s mcpServer) runCreativeTextNode(ctx context.Context, n flowNode, entities []storyEntity, upstreamTexts map[string]string, upstreamFiles []string, base string) (string, []scriptShot, string, error) {
+	var parts []string
+	for idx, id := range n.Inputs {
+		if t := strings.TrimSpace(upstreamTexts[id]); t != "" {
+			parts = append(parts, t)
+		} else if idx < len(upstreamFiles) && upstreamFiles[idx] != "" {
+			if doc, _, err := s.readDocument(ctx, upstreamFiles[idx]); err == nil && len(doc.Cues) > 0 {
+				var lines []string
+				for _, c := range doc.Cues {
+					lines = append(lines, c.Text)
+				}
+				parts = append(parts, strings.Join(lines, "\n"))
+			}
+		}
+	}
+	if own := strings.TrimSpace(n.Text); own != "" {
+		parts = append(parts, own)
+	}
+	prompt := strings.TrimSpace(strings.Join(parts, "\n\n"))
+	if n.Kind == "text" && strings.TrimSpace(n.Provider) == "" && strings.TrimSpace(n.Model) == "" && strings.TrimSpace(n.System) == "" {
+		outPath := base + ".txt"
+		if err := subtitle.Publish(outPath, []byte(prompt)); err != nil {
+			return "", nil, "", err
+		}
+		return prompt, nil, outPath, nil
+	}
+	if (n.Kind == "script" || n.Kind == "director") && len(n.Shots) > 0 && strings.TrimSpace(n.Text) == "" {
+		rendered := formatShotsMarkdown(n.Shots)
+		outPath := base + ".txt"
+		if err := subtitle.Publish(outPath, []byte(rendered)); err != nil {
+			return "", nil, "", err
+		}
+		return rendered, n.Shots, outPath, nil
+	}
+	prefs, err := s.prefs()
+	if err != nil {
+		return "", nil, "", err
+	}
+	if strings.TrimSpace(n.Provider) != "" {
+		prefs.OneBotProvider = n.Provider
+	}
+	if strings.TrimSpace(n.Model) != "" {
+		prefs.OneBotModel = n.Model
+	}
+	phase, scope, err := prefs.OneBotPhase()
+	if err != nil {
+		return "", nil, "", err
+	}
+	key, err := security.ReadKey(scope)
+	if err != nil {
+		return "", nil, "", err
+	}
+	client, err := prefs.NetworkProxy.HTTPClient(0)
+	if err != nil {
+		return "", nil, "", err
+	}
+	sys := strings.TrimSpace(n.System)
+	if sys == "" {
+		switch n.Kind {
+		case "script":
+			sys = "You are a storyboard scriptwriter. Break the input into numbered shots. Reply ONLY with a JSON array of objects: [{\"title\":\"...\",\"scene\":\"...\",\"camera\":\"...\",\"visual_prompt\":\"...\",\"dialogue\":\"...\",\"duration_sec\":4}]."
+		case "director":
+			sys = "You are an AI film director. Plan a cohesive shot list matching the visual style and character consistency. Reply ONLY with a JSON array of objects: [{\"title\":\"...\",\"scene\":\"...\",\"camera\":\"...\",\"visual_prompt\":\"...\",\"dialogue\":\"...\",\"duration_sec\":4}]."
+		default:
+			sys = "Refine and produce concise, clear production copy or visual prompts matching the user's request."
+		}
+	}
+	if entityContext := formatEntitiesPrompt(entities); entityContext != "" {
+		sys += "\n\nCharacter & Scene Consistency Cards:\n" + entityContext
+	}
+	if st := strings.TrimSpace(n.Style); st != "" {
+		sys += "\nVisual style: " + st
+	}
+	cfg := onebot.Config{Endpoint: phase.Endpoint, Model: phase.Model, Key: key, Client: client, MaxOutputTokens: phase.MaxOutputTokens}
+	model, err := onebot.Model(cfg)
+	if err != nil {
+		return "", nil, "", err
+	}
+	agent := weft.New(model, weft.Name("onesub-node-"+n.Kind), weft.Instructions(sys), weft.MaxSteps(1))
+	var reply strings.Builder
+	for ev, streamErr := range agent.Stream(ctx, weft.Prompt(prompt)).Events() {
+		if streamErr != nil {
+			return "", nil, "", streamErr
+		}
+		if delta, ok := ev.(weft.TextDelta); ok {
+			reply.WriteString(delta.Text)
+		}
+	}
+	answer := strings.TrimSpace(reply.String())
+	var shots []scriptShot
+	if n.Kind == "script" || n.Kind == "director" {
+		shots = parseScriptShots(answer)
+	}
+	outPath := base + ".txt"
+	if err := subtitle.Publish(outPath, []byte(answer)); err != nil {
+		return "", nil, "", err
+	}
+	return answer, shots, outPath, nil
+}
+
+func (s mcpServer) runImageNode(ctx context.Context, n flowNode, entities []storyEntity, upstreamTexts map[string]string, base string) (string, error) {
+	if n.Path != "" {
+		return stillClip(ctx, s.tools.ffmpeg, filepath.Join(s.tools.dataRoot, "cache", "worker", "stills"), n.Path)
+	}
+	var parts []string
+	for _, id := range n.Inputs {
+		if t := strings.TrimSpace(upstreamTexts[id]); t != "" {
+			parts = append(parts, t)
+		}
+	}
+	if own := strings.TrimSpace(n.Text); own != "" {
+		parts = append(parts, own)
+	}
+	if st := strings.TrimSpace(n.Style); st != "" {
+		parts = append(parts, "Style: "+st)
+	}
+	if ent := formatEntitiesPrompt(entities); ent != "" {
+		parts = append(parts, ent)
+	}
+	prompt := strings.TrimSpace(strings.Join(parts, "\n"))
+	if prompt == "" {
+		return "", errors.New("image node requires a prompt or upstream text")
+	}
+	prefs, err := s.prefs()
+	if err != nil {
+		return "", err
+	}
+	if n.Provider != "" {
+		prefs.ImageProvider = n.Provider
+	}
+	if n.Model != "" {
+		prefs.ImageModel = n.Model
+	}
+	phase, protocol, scope, err := prefs.ImagePhase()
+	if err != nil {
+		return "", err
+	}
+	key, err := security.ReadKey(scope)
+	if err != nil {
+		return "", err
+	}
+	client, err := prefs.NetworkProxy.HTTPClient(0)
+	if err != nil {
+		return "", err
+	}
+	w, h := sequenceFrame(n.Aspect, 1280, 720)
+	if w <= 0 || h <= 0 {
+		w, h = 1280, 720
+	}
+	raw, err := imagegen.Generate(ctx, imagegen.Request{
+		Protocol: protocol, Endpoint: phase.Endpoint, Model: phase.Model, Key: key,
+		Prompt: prompt, Width: w, Height: h, Client: client,
+	})
+	if err != nil {
+		return "", err
+	}
+	imgPath := base + ".png"
+	if err := subtitle.Publish(imgPath, raw); err != nil {
+		return "", err
+	}
+	return stillClip(ctx, s.tools.ffmpeg, filepath.Join(s.tools.dataRoot, "cache", "worker", "stills"), imgPath)
 }

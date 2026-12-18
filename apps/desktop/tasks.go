@@ -56,11 +56,137 @@ func (a *NativeApp) finishTask(label string, apply func(), err error) {
 		a.activeTaskTiming = nil
 	}
 	a.busy = false
-	a.composeRunning, a.composeInBackground, a.compressRunning, a.audioExtractRunning = false, false, false, false
-	a.sizeExportRunning = false
+	if a.composeCancel == nil {
+		a.composeRunning, a.composeInBackground, a.compressRunning, a.audioExtractRunning = false, false, false, false
+		a.sizeExportRunning = false
+	}
 	a.recognitionRunning = false
 	a.cancel = nil
 	a.settleTask(label, apply, err)
+}
+
+// runCompose runs video export, compression, audio extraction, timeline export,
+// and delivery export in their own task slot. Because inputs are frozen before
+// launch, editing subtitles, cutting on the timeline, adjusting track heights,
+// dubbing, and editing nodes all stay interactive without blocking one another.
+func (a *NativeApp) runCompose(module taskModule, label string, work func(context.Context) (func(), error)) {
+	if a.composeCancel != nil {
+		return
+	}
+	if !a.commitEdit(true) {
+		return
+	}
+	a.clearError(label)
+	a.clearTaskError()
+	a.status = label
+	ctx, cancel := context.WithCancel(context.Background())
+	a.composeCancel = cancel
+	var clock *taskTiming
+	if module != timingNone {
+		clock = &taskTiming{started: time.Now()}
+		a.taskTimes[module], a.composeTaskTiming = clock, clock
+		ctx = context.WithValue(ctx, taskTimingKey{}, clock)
+	}
+	go func() {
+		apply, err := work(ctx)
+		if clock != nil {
+			clock.stop(time.Now())
+		}
+		cancel()
+		a.dispatchUI(func() { a.finishCompose(label, apply, err) })
+	}()
+}
+
+func (a *NativeApp) finishCompose(label string, apply func(), err error) {
+	if a.composeTaskTiming != nil {
+		a.composeTaskTiming.stop(time.Now())
+		a.composeTaskTiming = nil
+	}
+	a.composeRunning, a.composeInBackground, a.compressRunning, a.audioExtractRunning = false, false, false, false
+	a.sizeExportRunning = false
+	a.composeCancel = nil
+	a.settleTask(label, apply, err)
+}
+
+func (a *NativeApp) cancelCompose() {
+	if a.composeCancel != nil {
+		a.composeCancel()
+	} else if a.composeRunning && a.cancel != nil {
+		a.cancel()
+	}
+}
+
+func (a *NativeApp) composeCanCancel() bool {
+	return a.composeCancel != nil || (a.composeRunning && a.cancel != nil)
+}
+
+// runEdit runs Edit-workspace async tasks (importing media, stickers, silence
+// detection, cover generation) in their own task slot so Subtitle translation,
+// video export, Dubbing and Nodes never block Edit.
+func (a *NativeApp) runEdit(label string, work func(context.Context) (func(), error)) {
+	if a.editTaskCancel != nil {
+		return
+	}
+	a.editTaskRunning = true
+	a.clearError(label)
+	a.clearTaskError()
+	a.status = label
+	ctx, cancel := context.WithCancel(context.Background())
+	a.editTaskCancel = cancel
+	go func() {
+		apply, err := work(ctx)
+		cancel()
+		a.dispatchUI(func() {
+			a.editTaskRunning, a.editTaskCancel = false, nil
+			a.settleTask(label, apply, err)
+		})
+	}()
+}
+
+// runVoice runs Dubbing-workspace async tasks (audition, reference voice clone,
+// dubbing synthesis) independently of Subtitles, Edit, Nodes, and Compose.
+func (a *NativeApp) runVoice(label string, work func(context.Context) (func(), error)) {
+	if a.voiceTaskCancel != nil {
+		return
+	}
+	a.voiceTaskRunning = true
+	a.clearError(label)
+	a.clearTaskError()
+	a.status = label
+	ctx, cancel := context.WithCancel(context.Background())
+	a.voiceTaskCancel = cancel
+	go func() {
+		apply, err := work(ctx)
+		cancel()
+		a.dispatchUI(func() {
+			a.voiceTaskRunning, a.voiceTaskCancel = false, nil
+			a.settleTask(label, apply, err)
+		})
+	}()
+}
+
+// runNodes runs Node-workspace DAG executions (single node, from node, stale,
+// selected, or full graph) in their own task slot so every other workspace
+// stays responsive.
+func (a *NativeApp) runNodes(label string, work func(context.Context) (func(), error)) {
+	if a.nodeTaskCancel != nil {
+		return
+	}
+	a.nodeTaskRunning = true
+	a.clearError(label)
+	a.clearTaskError()
+	a.status = label
+	ctx, cancel := context.WithCancel(context.Background())
+	a.nodeTaskCancel = cancel
+	go func() {
+		apply, err := work(ctx)
+		cancel()
+		a.dispatchUI(func() {
+			a.nodeTaskRunning, a.nodeTaskCancel = false, nil
+			a.nodeRunningIDs = nil
+			a.settleTask(label, apply, err)
+		})
+	}()
 }
 
 // runTranslation runs a subtitle translation in its own task slot, beside
@@ -106,9 +232,48 @@ func (a *NativeApp) finishTranslation(label string, apply func(), err error) {
 	a.settleTask(label, apply, err)
 }
 
-// workbenchBusy reports a task that the workbench subtitles wait for: the
-// general task or a translation.
+// workbenchBusy reports a task that mutates the workbench subtitles or project
+// store (recognition, project load/save, subtitle batch edit, translation).
+// Independent video export, Edit, Dubbing, and Node tasks never block it.
 func (a *NativeApp) workbenchBusy() bool { return a.busy || a.translationRunning }
+
+// anyTaskRunning reports whether any workspace background task is active
+// (used for exit prompts and automatic update deferral).
+func (a *NativeApp) anyTaskRunning() bool {
+	return a.busy || a.translationRunning || a.composeRunning || a.editTaskRunning || a.voiceTaskRunning || a.nodeTaskRunning
+}
+
+// editActionBusy reports whether an async Edit-workspace operation is active.
+// Synchronous timeline/inspector edits (track height resize, clip trim, color,
+// keyframes, markers, mute/solo/lock, etc.) never depend on this.
+func (a *NativeApp) editActionBusy() bool { return a.editTaskRunning }
+
+// voiceActionBusy reports whether a Dubbing-workspace synthesis/audition task is active.
+func (a *NativeApp) voiceActionBusy() bool { return a.voiceTaskRunning }
+
+// nodeActionBusy reports whether a Node-workspace execution task is active.
+func (a *NativeApp) nodeActionBusy() bool { return a.nodeTaskRunning }
+
+// composeSlotBusy reports whether the video export/compression slot is active.
+func (a *NativeApp) composeSlotBusy() bool { return a.composeRunning || a.composeCancel != nil }
+
+// cancelAllWorkspaceTasks cancels every active background slot on quit.
+func (a *NativeApp) cancelAllWorkspaceTasks() {
+	if a.cancel != nil {
+		a.cancel()
+	}
+	a.cancelTranslation()
+	a.cancelCompose()
+	if a.editTaskCancel != nil {
+		a.editTaskCancel()
+	}
+	if a.voiceTaskCancel != nil {
+		a.voiceTaskCancel()
+	}
+	if a.nodeTaskCancel != nil {
+		a.nodeTaskCancel()
+	}
+}
 
 func (a *NativeApp) cancelTranslation() {
 	if a.translationCancel != nil {
@@ -141,7 +306,7 @@ func (a *NativeApp) settleTask(label string, apply func(), err error) {
 		a.errorFromTask = true
 		a.status = locales.StatusFailed()
 	}
-	if a.busy || a.translationRunning {
+	if a.anyTaskRunning() {
 		return
 	}
 	if a.quitAfterTask {

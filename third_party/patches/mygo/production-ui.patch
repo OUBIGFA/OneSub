@@ -1,8 +1,14 @@
 diff --git a/ui/nodegraph/nodegraph.go b/ui/nodegraph/nodegraph.go
-index 5260be5..234b0d8 100644
+index 5260be5..9e16110 100644
 --- a/ui/nodegraph/nodegraph.go
 +++ b/ui/nodegraph/nodegraph.go
-@@ -7,14 +7,18 @@
+@@ -1,4 +1,4 @@
+-// Package nodegraph is a node editor, as Blender's shader editor and
++// Package nodegraph is a node editor, as Blender's shader editor, OpenTV and
+ // ComfyUI are: nodes on a canvas, each a title, its inputs down its left
+ // and its outputs down its right, and what the app builds in it, and
+ // links from outputs to inputs, drawn as curves.
+@@ -7,14 +7,19 @@
  //		ui.Slider(c, &n.Data.Amount, 0, 1)
  //	}).Grow(1)
  //
@@ -18,18 +24,27 @@ index 5260be5..234b0d8 100644
 +// it out of the selection. Dragging a node moves it with every other node
 +// chosen. Dragging the empty canvas draws a selection box, which chooses
 +// the nodes it touches, as React Flow and ComfyUI do; with the hand tool,
-+// the middle or the secondary button it pans instead. Delete or Backspace
++// holding Space, or the middle button it pans instead. Delete or Backspace
 +// removes the chosen nodes with their links, Cmd+A chooses them all and
 +// Escape none. Dragging from an output to an input links them, in place of
 +// the link the input had, and dragging the end of a link off its input
-+// takes it out, to drop on another input or let go of. Links that would
-+// make a cycle do not take. Scrolling pans, and scrolling with Cmd held,
-+// Command on macOS and Control elsewhere, zooms around the pointer, as do
-+// Cmd+= and Cmd+- around the middle; Cmd+0 shows the graph at its size.
++// takes it out, to drop on another input or drop on blank space for quick-connect.
++// Links that would make a cycle do not take. Scrolling pans, and scrolling
++// with Cmd held, Command on macOS and Control elsewhere, zooms around the
++// pointer, as do Cmd+= and Cmd+- around the middle; Cmd+0 shows the graph at
++// its size.
  package nodegraph
  
  import (
-@@ -95,17 +99,58 @@ func (g *Graph[T]) reaches(from, to int) bool {
+@@ -30,6 +35,7 @@ import (
+ type Node[T any] struct {
+ 	Title   string
+ 	X, Y    float32
++	Width   float32
+ 	Inputs  []string
+ 	Outputs []string
+ 	Data    T
+@@ -95,17 +101,114 @@ func (g *Graph[T]) reaches(from, to int) bool {
  	return walk(from)
  }
  
@@ -46,6 +61,29 @@ index 5260be5..234b0d8 100644
 +	Pan
 +)
 +
++// PortDrop reports a link dragged from an output port and released on blank
++// canvas space, or a click on a port without dragging.
++type PortDrop struct {
++	NodeIndex int
++	PortIndex int
++	Output    bool
++	GraphX    float32
++	GraphY    float32
++	ScreenX   float32
++	ScreenY   float32
++	FromClick bool
++}
++
++// ContextHit describes a secondary click on the canvas, a node, or a link.
++type ContextHit struct {
++	Kind    string // "pane", "node", "link"
++	Index   int
++	GraphX  float32
++	GraphY  float32
++	ScreenX float32
++	ScreenY float32
++}
++
 +// State is what a view keeps: how far it is zoomed and panned, the nodes
 +// chosen, the link or box being dragged, and how wide the nodes were. Keep
 +// it in the app's state, one for each view.
@@ -56,8 +94,35 @@ index 5260be5..234b0d8 100644
 +	// PortColor colors a port's dot and the links from it by the port's
 +	// name; nil uses the accent.
 +	PortColor func(name string) ui.Color
++	// CanConnect validates whether output out of node from can connect to
++	// input in of node to; nil allows any non-cyclic connection.
++	CanConnect func(from, out, to, in int) bool
 +	// TitleLead builds what leads node i's title, as an icon of its kind.
 +	TitleLead func(c *ui.Context, i int)
++	// TitleTrail builds status pills or actions at the trailing edge of node i's title.
++	TitleTrail func(c *ui.Context, i int)
++	// NodeBorder optionally overrides a non-selected node's border color
++	// (e.g. running, error, stale). Zero falls back to Line.
++	NodeBorder func(i int) ui.Color
++	// NodeFill optionally tints a node's minimap dot; zero falls back to Accent.
++	NodeMinimapColor func(i int) ui.Color
++	// OnPortDrop fires when a user clicks a port or releases a dragged wire
++	// on empty canvas space, enabling OpenTV-style quick-spawn menus.
++	OnPortDrop func(PortDrop)
++	// OnContext fires on secondary-click on empty canvas, a node, or a link.
++	OnContext func(ContextHit)
++	// OnDoubleClickPane fires on double-clicking empty canvas space.
++	OnDoubleClickPane func(graphX, graphY, screenX, screenY float32)
++	// OnNodeDragStart and OnNodeDragEnd let callers push a single undo step
++	// around a node move gesture.
++	OnNodeDragStart func()
++	OnNodeDragEnd   func()
++	// Minimap draws a miniature overview in the bottom-right corner and lets
++	// clicking/dragging it jump the viewport.
++	Minimap bool
++	// ExternalDelete suppresses built-in Delete/Backspace removal when the
++	// caller wants undoable deletion or confirmation.
++	ExternalDelete bool
 +	// Card, Line and Grid color the nodes' cards, their edges and the
 +	// canvas's dots; zero colors take the theme's.
 +	Card, Line, Grid ui.Color
@@ -66,25 +131,34 @@ index 5260be5..234b0d8 100644
  	w, h             float32
 -	// chosen is the index of the node chosen, plus 1, so that the zero
 -	// State chooses none.
+-	chosen int
+-	wire   *wire
+-	widths []float32
 +	// chosen is the index of the node chosen last, plus 1, so that the
 +	// zero State chooses none; picked are all the nodes chosen.
- 	chosen int
-+	picked []int
- 	wire   *wire
- 	widths []float32
++	chosen       int
++	picked       []int
++	hoveredNode  int // index + 1
++	wire         *wire
++	widths       []float32
++	heights      []float32
 +	// box is the selection box being drawn, in the view, from its start
 +	// to the pointer; panning is a pan with the pointer pressed; mods are
 +	// the modifiers of the last press.
-+	box     *box
-+	panning bool
-+	lastX   float32
-+	lastY   float32
-+	mods    ui.Modifiers
++	box          *box
++	panning      bool
++	movingNodes  bool
++	lastX        float32
++	lastY        float32
++	mods         ui.Modifiers
 +	// fresh is the node a press just chose, plus 1: a click on a node
 +	// that was already chosen narrows or toggles the selection instead.
 +	fresh int
 +	// focus asks the next build to give the canvas the keyboard focus.
 +	focus bool
++	// paneClick tracks last empty-canvas press for double-click detection.
++	lastPaneX, lastPaneY float32
++	lastPaneTick         int64
 +}
 +
 +type box struct {
@@ -93,14 +167,20 @@ index 5260be5..234b0d8 100644
  }
  
  // wire is a link being dragged from output out of node from, its end at
-@@ -115,9 +160,36 @@ type wire struct {
+@@ -113,11 +216,94 @@ type State struct {
+ type wire struct {
+ 	from, out int
  	x, y      float32
++	moved     bool
  }
  
 -// Chosen returns the index of the node chosen.
 +// Chosen returns the index of the node chosen last.
  func (s *State) Chosen() (int, bool) { return s.chosen - 1, s.chosen > 0 }
  
++// Hovered returns the index of the currently hovered node, if any.
++func (s *State) Hovered() (int, bool) { return s.hoveredNode - 1, s.hoveredNode > 0 }
++
 +// Selected returns the indexes of all the nodes chosen.
 +func (s *State) Selected() []int { return slices.Clone(s.picked) }
 +
@@ -109,6 +189,19 @@ index 5260be5..234b0d8 100644
 +	s.chosen, s.picked = 0, s.picked[:0]
 +	if index >= 0 {
 +		s.chosen, s.picked = index+1, append(s.picked, index)
++	}
++}
++
++// SelectMany chooses the given node indexes, making the last one focused.
++func (s *State) SelectMany(indexes []int) {
++	s.chosen, s.picked = 0, s.picked[:0]
++	for _, idx := range indexes {
++		if idx >= 0 && !slices.Contains(s.picked, idx) {
++			s.picked = append(s.picked, idx)
++		}
++	}
++	if len(s.picked) > 0 {
++		s.chosen = s.picked[len(s.picked)-1] + 1
 +	}
 +}
 +
@@ -123,15 +216,54 @@ index 5260be5..234b0d8 100644
 +}
 +
 +func (s *State) SetView(x, y, z float32) { s.panX, s.panY, s.zoom = x, y, z }
++func (s *State) Pan() (float32, float32) { return s.panX, s.panY }
 +func (s *State) Zoom() float32           { return s.scale() }
++func (s *State) SetZoom(z float32)       { s.zoomAt(z, s.w/2, s.h/2) }
 +
 +// ZoomBy zooms by factor around the middle of the view.
 +func (s *State) ZoomBy(factor float32) { s.zoomAt(s.scale()*factor, s.w/2, s.h/2) }
 +
++// ScreenPos converts a graph coordinate into canvas-local screen coordinates.
++func (s *State) ScreenPos(gx, gy float32) (float32, float32) {
++	z := s.scale()
++	return s.panX + gx*z, s.panY + gy*z
++}
++
++// GraphPos converts a canvas-local screen coordinate into graph coordinates.
++func (s *State) GraphPos(sx, sy float32) (float32, float32) {
++	z := s.scale()
++	return (sx - s.panX) / z, (sy - s.panY) / z
++}
++
++// CenterOn pans the view so graph point (gx, gy) sits near the center.
++func (s *State) CenterOn(gx, gy float32) {
++	if s.w <= 0 || s.h <= 0 {
++		return
++	}
++	z := s.scale()
++	s.panX = float32(int(s.w/2 - gx*z))
++	s.panY = float32(int(s.h/2 - gy*z))
++}
++
++// NodeSize returns the last measured graph width and height of node i.
++func (s *State) NodeSize(i int) (float32, float32) {
++	var w, h float32 = s.Width, 120
++	if w <= 0 {
++		w = 220
++	}
++	if i >= 0 && i < len(s.widths) && s.widths[i] > 0 {
++		w = s.widths[i]
++	}
++	if i >= 0 && i < len(s.heights) && s.heights[i] > 0 {
++		h = s.heights[i]
++	}
++	return w, h
++}
++
  // Center returns the point of the graph in the middle of the view, as
  // where to put a node the user adds.
  func (s *State) Center() (x, y float32) {
-@@ -132,6 +204,19 @@ func (s *State) scale() float32 {
+@@ -132,6 +318,19 @@ func (s *State) scale() float32 {
  	return s.zoom
  }
  
@@ -151,7 +283,7 @@ index 5260be5..234b0d8 100644
  // zoomAt zooms to z keeping the point of the graph at x, y in the view
  // where it is.
  func (s *State) zoomAt(z, x, y float32) {
-@@ -145,7 +230,7 @@ func (s *State) zoomAt(z, x, y float32) {
+@@ -145,7 +344,7 @@ func (s *State) zoomAt(z, x, y float32) {
  // The sizes of a node's parts, in DIPs of the graph: its title, a row of
  // its ports, and a port's dot.
  const (
@@ -160,7 +292,7 @@ index 5260be5..234b0d8 100644
  	rowH   = 24
  	dot    = 10
  )
-@@ -156,25 +241,42 @@ const (
+@@ -156,25 +355,46 @@ const (
  // nodes.
  func View[T any](c *ui.Context, s *State, g *Graph[T], body func(n *Node[T])) ui.Element {
  	t := c.Theme()
@@ -181,12 +313,13 @@ index 5260be5..234b0d8 100644
 +	if s.chosen > len(g.Nodes) {
 +		s.chosen = 0
 +	}
++	s.hoveredNode = 0
  
  	// graph returns the point of the graph at x, y in the view.
  	graph := func(x, y float32) (float32, float32) { return (x - s.panX) / z, (y - s.panY) / z }
 -	if dx, dy, ok := canvas.Dragged(); ok && s.wire == nil {
 -		s.panX, s.panY = s.panX+dx, s.panY+dy
-+	if len(s.picked) > 0 && (canvas.Shortcut(0, ui.KeyDelete) || canvas.Shortcut(0, ui.KeyBackspace)) {
++	if !s.ExternalDelete && len(s.picked) > 0 && (canvas.Shortcut(0, ui.KeyDelete) || canvas.Shortcut(0, ui.KeyBackspace)) {
 +		gone := slices.Clone(s.picked)
 +		slices.Sort(gone)
 +		for _, i := range slices.Backward(gone) {
@@ -202,6 +335,9 @@ index 5260be5..234b0d8 100644
 +		for i := range g.Nodes {
 +			s.picked = append(s.picked, i)
 +		}
++		if len(s.picked) > 0 {
++			s.chosen = s.picked[len(s.picked)-1] + 1
++		}
  	}
 -	if i, ok := s.Chosen(); ok && i < len(g.Nodes) &&
 -		(canvas.Shortcut(0, ui.KeyDelete) || canvas.Shortcut(0, ui.KeyBackspace)) {
@@ -213,7 +349,7 @@ index 5260be5..234b0d8 100644
  	}
  	for _, k := range []struct {
  		key ui.Key
-@@ -184,17 +286,65 @@ func View[T any](c *ui.Context, s *State, g *Graph[T], body func(n *Node[T])) ui
+@@ -184,24 +404,123 @@ func View[T any](c *ui.Context, s *State, g *Graph[T], body func(n *Node[T])) ui
  			s.zoomAt(k.z, s.w/2, s.h/2)
  		}
  	}
@@ -230,8 +366,9 @@ index 5260be5..234b0d8 100644
 -			// Scrolling 300 DIPs zooms by 2, as zoomview does.
 -			s.zoomAt(s.scale()*float32(math.Exp2(float64(-ev.DY)/300)), ev.X, ev.Y)
 +	})
-+	// Where the nodes were laid out last, for the selection box.
-+	rects := Graph[T]{Nodes: g.Nodes}.boxes(s.widths)
++	// Where the nodes were laid out last, for the selection box & hit tests.
++	rects := Graph[T]{Nodes: g.Nodes}.boxes(s.widths, s.heights)
++	nowMs := c.Now().UnixMilli()
 +	canvas.HandleInput(func(ev ui.InputEvent) bool {
 +		switch ev.Kind {
 +		case ui.InputScroll:
@@ -243,12 +380,50 @@ index 5260be5..234b0d8 100644
 +			s.panX, s.panY = s.panX-ev.DX, s.panY-ev.DY
  			return true
 +		case ui.InputPointerDown:
-+			// Presses on a node or its ports are the node's.
++			if s.Minimap && len(g.Nodes) > 0 {
++				if mr, ok := minimapRect(s.w, s.h); ok &&
++					ev.X >= mr.X && ev.X <= mr.X+mr.W && ev.Y >= mr.Y && ev.Y <= mr.Y+mr.H {
++					gx, gy := minimapPointToGraph(ev.X, ev.Y, mr, rects)
++					s.CenterOn(gx, gy)
++					return true
++				}
++			}
 +			gx, gy := graph(ev.X, ev.Y)
-+			for _, r := range rects {
++			hitNode := -1
++			for i := len(rects) - 1; i >= 0; i-- {
++				r := rects[i]
 +				if gx >= r.X-dot && gx <= r.X+r.W+dot && gy >= r.Y && gy <= r.Y+r.H {
++					hitNode = i
++					break
++				}
++			}
++			if ev.Button == 2 {
++				if s.OnContext != nil {
++					if hitNode >= 0 {
++						if !s.isPicked(hitNode) {
++							s.Select(hitNode)
++						}
++						s.OnContext(ContextHit{Kind: "node", Index: hitNode, GraphX: gx, GraphY: gy, ScreenX: ev.X, ScreenY: ev.Y})
++						return true
++					}
++					if li := hitLink(g, s.widths, s.panX, s.panY, z, ev.X, ev.Y); li >= 0 {
++						s.OnContext(ContextHit{Kind: "link", Index: li, GraphX: gx, GraphY: gy, ScreenX: ev.X, ScreenY: ev.Y})
++						return true
++					}
++					s.OnContext(ContextHit{Kind: "pane", Index: -1, GraphX: gx, GraphY: gy, ScreenX: ev.X, ScreenY: ev.Y})
++					return true
++				}
++				if hitNode >= 0 {
 +					return false
 +				}
++				s.focus = true
++				s.lastX, s.lastY = ev.X, ev.Y
++				s.panning = true
++				return true
++			}
++			// Presses on a node or its ports are the node's.
++			if hitNode >= 0 {
++				return false
 +			}
 +			s.focus = true
 +			s.lastX, s.lastY = ev.X, ev.Y
@@ -256,6 +431,13 @@ index 5260be5..234b0d8 100644
 +				s.panning = true
 +				return true
 +			}
++			if s.OnDoubleClickPane != nil && nowMs-s.lastPaneTick < 380 &&
++				abs(ev.X-s.lastPaneX) < 8 && abs(ev.Y-s.lastPaneY) < 8 {
++				s.lastPaneTick = 0
++				s.OnDoubleClickPane(gx, gy, ev.X, ev.Y)
++				return true
++			}
++			s.lastPaneX, s.lastPaneY, s.lastPaneTick = ev.X, ev.Y, nowMs
 +			base := []int(nil)
 +			if ev.Mods&(ui.Shift|ui.Cmd) != 0 {
 +				base = slices.Clone(s.picked)
@@ -287,9 +469,24 @@ index 5260be5..234b0d8 100644
  	})
  	if s.wire != nil {
  		px, py, _ := canvas.PointerPosition()
-@@ -215,19 +365,29 @@ func View[T any](c *ui.Context, s *State, g *Graph[T], body func(n *Node[T])) ui
+-		s.wire.x, s.wire.y = graph(px, py)
++		gx, gy := graph(px, py)
++		if abs(gx-s.wire.x) > 2 || abs(gy-s.wire.y) > 2 {
++			s.wire.moved = true
++		}
++		s.wire.x, s.wire.y = gx, gy
+ 	}
+ 
+ 	s.widths = slices.Grow(s.widths[:0], len(g.Nodes))[:len(g.Nodes)]
++	s.heights = slices.Grow(s.heights[:0], len(g.Nodes))[:len(g.Nodes)]
+ 	canvas.Children(func() {
+ 		for i := range g.Nodes {
+ 			node(c.Key(i), s, g, i, body)
+@@ -214,33 +533,202 @@ func View[T any](c *ui.Context, s *State, g *Graph[T], body func(n *Node[T])) ui
+ 	nodes := g.Nodes
  	links := slices.Clone(g.Links)
  	widths := slices.Clone(s.widths)
++	heights := slices.Clone(s.heights)
  	wire := s.wire
 -	chosen := s.chosen - 1
 +	picked := slices.Clone(s.picked)
@@ -304,6 +501,9 @@ index 5260be5..234b0d8 100644
 +		gridColor = t.Text.Alpha(0.08)
 +	}
 +	portColor := s.portColor(t)
++	canConnect := s.CanConnect
++	showMinimap := s.Minimap && len(nodes) > 0
++	minimapColor := s.NodeMinimapColor
  	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
  		at := func(x, y float32) (float32, float32) { return r.X + panX + x*z, r.Y + panY + y*z }
 -		grid(p, r, panX, panY, z, t.Text.Alpha(0.12))
@@ -317,29 +517,152 @@ index 5260be5..234b0d8 100644
  			x1, y1 := at(port(nodes[l.To], 0, l.In, false))
 -			color := t.TextMuted
 -			if l.From == chosen || l.To == chosen {
-+			color := portColor(nodes[l.From].Outputs[l.Out]).Alpha(0.55)
++			color := portColor(nodes[l.From].Outputs[l.Out]).Alpha(0.6)
++			stroke := 2 * z
 +			if slices.Contains(picked, l.From) || slices.Contains(picked, l.To) {
  				color = t.Accent
++				stroke = 2.5 * z
  			}
- 			curve(p, x0, y0, x1, y1, 2*z, color)
-@@ -238,9 +398,47 @@ func View[T any](c *ui.Context, s *State, g *Graph[T], body func(n *Node[T])) ui
- 			curve(p, x0, y0, x1, y1, 2*z, t.Accent)
+-			curve(p, x0, y0, x1, y1, 2*z, color)
++			curve(p, x0, y0, x1, y1, stroke, color)
+ 		}
+-		if wire != nil && wire.from < len(nodes) {
++		if wire != nil && wire.from < len(nodes) && wire.out < len(nodes[wire.from].Outputs) {
+ 			x0, y0 := at(port(nodes[wire.from], widths[wire.from], wire.out, true))
+ 			x1, y1 := at(wire.x, wire.y)
+-			curve(p, x0, y0, x1, y1, 2*z, t.Accent)
++			wireCol := portColor(nodes[wire.from].Outputs[wire.out])
++			// Highlight compatible snap target when hovering near an input port.
++			if to, in := nearestPort(g, wire, canConnect); to >= 0 {
++				sx, sy := at(port(nodes[to], 0, in, false))
++				var ring ui.Path
++				ring.Circle(sx, sy, 8*z)
++				p.StrokePath(&ring, 2*z, wireCol)
++				x1, y1 = sx, sy
++			}
++			curve(p, x0, y0, x1, y1, 2.2*z, wireCol)
++		}
++	})
++	canvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
++		if sel != nil {
++			x, y := r.X+min(sel.x0, sel.x1), r.Y+min(sel.y0, sel.y1)
++			w, h := abs(sel.x1-sel.x0), abs(sel.y1-sel.y0)
++			p.Fill(ui.Rect{X: x, Y: y, W: w, H: h}, t.Accent.Alpha(0.10), 4)
++			var edge ui.Path
++			edge.MoveTo(x+0.5, y+0.5).LineTo(x+w-0.5, y+0.5).LineTo(x+w-0.5, y+h-0.5).LineTo(x+0.5, y+h-0.5).Close()
++			p.StrokePath(&edge, 1, t.Accent.Alpha(0.8))
++		}
++		if showMinimap {
++			if mr, ok := minimapRect(r.W, r.H); ok {
++				mr.X += r.X
++				mr.Y += r.Y
++				drawMinimap(p, mr, r, Graph[T]{Nodes: nodes}.boxes(widths, heights), picked, panX, panY, z, t, minimapColor)
++			}
  		}
  	})
-+	canvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
-+		if sel == nil {
-+			return
-+		}
-+		x, y := r.X+min(sel.x0, sel.x1), r.Y+min(sel.y0, sel.y1)
-+		w, h := abs(sel.x1-sel.x0), abs(sel.y1-sel.y0)
-+		p.Fill(ui.Rect{X: x, Y: y, W: w, H: h}, t.Accent.Alpha(0.10), 4)
-+		var edge ui.Path
-+		edge.MoveTo(x+0.5, y+0.5).LineTo(x+w-0.5, y+0.5).LineTo(x+w-0.5, y+h-0.5).LineTo(x+0.5, y+h-0.5).Close()
-+		p.StrokePath(&edge, 1, t.Accent.Alpha(0.8))
-+	})
  	return canvas
  }
  
++func minimapRect(w, h float32) (ui.Rect, bool) {
++	const mw, mh, pad = 168, 108, 14
++	if w < 420 || h < 260 {
++		return ui.Rect{}, false
++	}
++	return ui.Rect{X: w - mw - pad, Y: h - mh - pad, W: mw, H: mh}, true
++}
++
++func minimapBounds(boxes []ui.Rect) (x0, y0, x1, y1 float32) {
++	if len(boxes) == 0 {
++		return 0, 0, 1000, 600
++	}
++	x0, y0 = boxes[0].X, boxes[0].Y
++	x1, y1 = boxes[0].X+boxes[0].W, boxes[0].Y+boxes[0].H
++	for _, b := range boxes[1:] {
++		x0 = min(x0, b.X)
++		y0 = min(y0, b.Y)
++		x1 = max(x1, b.X+b.W)
++		y1 = max(y1, b.Y+b.H)
++	}
++	const margin = 120
++	return x0 - margin, y0 - margin, x1 + margin, y1 + margin
++}
++
++func minimapPointToGraph(sx, sy float32, mr ui.Rect, boxes []ui.Rect) (float32, float32) {
++	x0, y0, x1, y1 := minimapBounds(boxes)
++	spanW, spanH := max(1, x1-x0), max(1, y1-y0)
++	scale := min((mr.W-12)/spanW, (mr.H-12)/spanH)
++	ox := mr.X + (mr.W-spanW*scale)/2
++	oy := mr.Y + (mr.H-spanH*scale)/2
++	return x0 + (sx-ox)/scale, y0 + (sy-oy)/scale
++}
++
++func drawMinimap(p *ui.Painter, mr, canvasRect ui.Rect, boxes []ui.Rect, picked []int, panX, panY, z float32, t *ui.Theme, colorOf func(int) ui.Color) {
++	bg := t.Surface.Alpha(0.92)
++	if t.Dark {
++		bg = ui.Hex("#161618").Alpha(0.92)
++	}
++	p.Fill(mr, bg, 8)
++	p.Stroke(mr, t.Border, 8, 1)
++	x0, y0, x1, y1 := minimapBounds(boxes)
++	spanW, spanH := max(1, x1-x0), max(1, y1-y0)
++	scale := min((mr.W-12)/spanW, (mr.H-12)/spanH)
++	ox := mr.X + (mr.W-spanW*scale)/2
++	oy := mr.Y + (mr.H-spanH*scale)/2
++	for i, b := range boxes {
++		nx := ox + (b.X-x0)*scale
++		ny := oy + (b.Y-y0)*scale
++		nw := max(4, b.W*scale)
++		nh := max(3, b.H*scale)
++		col := t.TextMuted.Alpha(0.55)
++		if colorOf != nil {
++			if c := colorOf(i); c != (ui.Color{}) {
++				col = c.Alpha(0.78)
++			}
++		}
++		if slices.Contains(picked, i) {
++			col = t.Accent
++		}
++		p.Fill(ui.Rect{X: nx, Y: ny, W: nw, H: nh}, col, 2)
++	}
++	// Draw current viewport frame.
++	vx0, vy0 := -panX/z, -panY/z
++	vw, vh := canvasRect.W/z, canvasRect.H/z
++	rx := max(mr.X+2, ox+(vx0-x0)*scale)
++	ry := max(mr.Y+2, oy+(vy0-y0)*scale)
++	rx2 := min(mr.X+mr.W-2, ox+(vx0+vw-x0)*scale)
++	ry2 := min(mr.Y+mr.H-2, oy+(vy0+vh-y0)*scale)
++	if rx2 > rx+2 && ry2 > ry+2 {
++		vr := ui.Rect{X: rx, Y: ry, W: rx2 - rx, H: ry2 - ry}
++		p.Fill(vr, t.Accent.Alpha(0.10), 2)
++		p.Stroke(vr, t.Accent.Alpha(0.75), 2, 1)
++	}
++}
++
++func hitLink[T any](g *Graph[T], widths []float32, panX, panY, z, sx, sy float32) int {
++	best, bestDist := -1, float32(100) // 10px radius squared
++	for li, l := range g.Links {
++		if l.From >= len(g.Nodes) || l.To >= len(g.Nodes) || l.From >= len(widths) {
++			continue
++		}
++		gx0, gy0 := port(g.Nodes[l.From], widths[l.From], l.Out, true)
++		gx1, gy1 := port(g.Nodes[l.To], 0, l.In, false)
++		x0, y0 := panX+gx0*z, panY+gy0*z
++		x1, y1 := panX+gx1*z, panY+gy1*z
++		dx := max(40, abs(x1-x0)/2)
++		cx0, cy0, cx1, cy1 := x0+dx, y0, x1-dx, y1
++		for step := 0; step <= 16; step++ {
++			u := float32(step) / 16
++			iu := 1 - u
++			px := iu*iu*iu*x0 + 3*iu*iu*u*cx0 + 3*iu*u*u*cx1 + u*u*u*x1
++			py := iu*iu*iu*y0 + 3*iu*iu*u*cy0 + 3*iu*u*u*cy1 + u*u*u*y1
++			if d := (px-sx)*(px-sx) + (py-sy)*(py-sy); d < bestDist {
++				best, bestDist = li, d
++			}
++		}
++	}
++	return best
++}
++
 +// boxSelect chooses the nodes the selection box touches, with those
 +// chosen before it when it started with Shift or Cmd.
 +func (s *State) boxSelect(rects []ui.Rect, z float32) {
@@ -370,7 +693,7 @@ index 5260be5..234b0d8 100644
  // port returns where port k of n, an output or an input, is in the graph,
  // w the width of n.
  func port[T any](n Node[T], w float32, k int, output bool) (float32, float32) {
-@@ -252,36 +450,79 @@ func port[T any](n Node[T], w float32, k int, output bool) (float32, float32) {
+@@ -252,36 +740,112 @@ func port[T any](n Node[T], w float32, k int, output bool) (float32, float32) {
  	return x, n.Y + 1 + titleH + float32(k)*rowH + rowH/2
  }
  
@@ -393,6 +716,11 @@ index 5260be5..234b0d8 100644
 +	}
 +	if line == (ui.Color{}) {
 +		line = t.Border
++	}
++	if s.NodeBorder != nil {
++		if custom := s.NodeBorder(i); custom != (ui.Color{}) {
++			line = custom
++		}
  	}
  	el := ui.Column(c).Absolute().Left(s.panX+n.X*z).Top(s.panY+n.Y*z).TransformOrigin(0, 0).Scale(z, z).
 -		MinWidth(t.Space(40)).Radius(r).Background(t.Background).Border(1, border).
@@ -403,11 +731,24 @@ index 5260be5..234b0d8 100644
 +		// A ring around the edge, not a drop shadow, marks the selection.
 +		el.Border(1.5, t.Accent).Shadow(0, 0, 0, 3, t.Accent.Alpha(0.22))
 +	}
-+	if s.Width > 0 {
-+		el.Width(s.Width)
-+		s.widths[i] = s.Width
++	nodeW := n.Width
++	if nodeW <= 0 {
++		nodeW = s.Width
++	}
++	if nodeW > 0 {
++		el.Width(nodeW)
++		s.widths[i] = nodeW
 +	} else {
 +		s.widths[i] = el.LayoutBounds().W
++	}
++	if lb := el.LayoutBounds(); lb.H > 0 {
++		s.heights[i] = lb.H
++	} else {
++		rows := max(len(n.Inputs), len(n.Outputs))
++		s.heights[i] = titleH + float32(rows)*rowH + 36
++	}
++	if el.Hovered() {
++		s.hoveredNode = i + 1
 +	}
 +	// A press chooses an unchosen node, alone or, with Shift or Cmd, with
 +	// the others; a press on a chosen node keeps the selection, so that
@@ -439,6 +780,12 @@ index 5260be5..234b0d8 100644
 +		s.fresh = 0
 +	}
 +	if dx, dy, ok := el.Dragged(); ok && (dx != 0 || dy != 0) {
++		if !s.movingNodes {
++			s.movingNodes = true
++			if s.OnNodeDragStart != nil {
++				s.OnNodeDragStart()
++			}
++		}
 +		for _, k := range s.picked {
 +			if k < len(g.Nodes) {
 +				g.Nodes[k].X += dx
@@ -448,6 +795,12 @@ index 5260be5..234b0d8 100644
 +	}
 +	if _, _, ok := el.DragEnded(); ok {
 +		s.fresh = 0
++		if s.movingNodes {
++			s.movingNodes = false
++			if s.OnNodeDragEnd != nil {
++				s.OnNodeDragEnd()
++			}
++		}
  	}
  	el.Children(func() {
 -		title := ui.Row(c).Height(titleH).Padding(0, t.Space(3)).AlignItems(ui.Center).
@@ -461,11 +814,14 @@ index 5260be5..234b0d8 100644
 +			if s.TitleLead != nil {
 +				s.TitleLead(c, i)
 +			}
-+			ui.Text(c, n.Title).FontWeight(600).FontSize(t.FontSize - 1).SingleLine()
++			ui.Text(c, n.Title).FontWeight(600).FontSize(t.FontSize - 1).SingleLine().Grow(1).MinWidth(0)
++			if s.TitleTrail != nil {
++				s.TitleTrail(c, i)
++			}
  		})
  		for k := range max(len(n.Inputs), len(n.Outputs)) {
  			ui.Row(c.Key(k)).Height(rowH).Gap(t.Space(4)).AlignItems(ui.Center).Children(func() {
-@@ -295,18 +536,33 @@ func node[T any](c *ui.Context, s *State, g *Graph[T], i int, body func(n *Node[
+@@ -295,38 +859,71 @@ func node[T any](c *ui.Context, s *State, g *Graph[T], i int, body func(n *Node[
  			})
  		}
  		if body != nil {
@@ -475,42 +831,64 @@ index 5260be5..234b0d8 100644
  	})
  }
  
-+// boxes are where g's nodes are in the graph, widths their widths.
-+func (g Graph[T]) boxes(widths []float32) []ui.Rect {
++// boxes are where g's nodes are in the graph, widths and heights their dimensions.
++func (g Graph[T]) boxes(widths, heights []float32) []ui.Rect {
 +	out := make([]ui.Rect, len(g.Nodes))
 +	for i, n := range g.Nodes {
-+		w := float32(160)
-+		if i < len(widths) && widths[i] > 0 {
-+			w = widths[i]
++		w := n.Width
++		if w <= 0 {
++			w = 160
++			if i < len(widths) && widths[i] > 0 {
++				w = widths[i]
++			}
 +		}
 +		rows := max(len(n.Inputs), len(n.Outputs))
-+		out[i] = ui.Rect{X: n.X, Y: n.Y, W: w, H: titleH + float32(rows)*rowH + 32}
++		h := titleH + float32(rows)*rowH + 36
++		if i < len(heights) && heights[i] > h {
++			h = heights[i]
++		}
++		out[i] = ui.Rect{X: n.X, Y: n.Y, W: w, H: h}
 +	}
 +	return out
 +}
 +
  // input shows input k of node i: its dot, on the node's edge, and its
- // name. Dragging the dot of a linked input takes its link out.
+-// name. Dragging the dot of a linked input takes its link out.
++// name. Dragging the dot of a linked input takes its link out; clicking an
++// unlinked input offers quick upstream spawn via OnPortDrop.
  func input[T any](c *ui.Context, s *State, g *Graph[T], i, k int) {
  	t := c.Theme()
  	link, linked := g.Input(i, k)
 +	name := g.Nodes[i].Inputs[k]
++	col := s.portColor(t)(name)
++	if s.wire != nil && s.CanConnect != nil && !s.CanConnect(s.wire.from, s.wire.out, i, k) {
++		col = col.Alpha(0.28)
++	}
  	ui.Row(c).Gap(t.Space(1.5)).AlignItems(ui.Center).Children(func() {
 -		d := portDot(c, linked).MarginStart(-dot/2 - 1).Label("Input " + g.Nodes[i].Inputs[k])
-+		d := portDot(c, linked, s.portColor(t)(name)).MarginStart(-dot/2 - 1).Label("Input " + name)
++		d := portDot(c, linked, col).MarginStart(-dot/2 - 1).Label("Input " + name)
  		if _, _, ok := d.Dragged(); ok && linked && s.wire == nil {
  			g.Links = slices.DeleteFunc(g.Links, func(l Link) bool { return l == link })
  			x, y := port(g.Nodes[i], 0, k, false)
-@@ -315,7 +571,7 @@ func input[T any](c *ui.Context, s *State, g *Graph[T], i, k int) {
+-			s.wire = &wire{from: link.From, out: link.Out, x: x, y: y}
++			s.wire = &wire{from: link.From, out: link.Out, x: x, y: y, moved: true}
+ 		}
  		if _, _, ok := d.DragEnded(); ok {
  			drop(s, g)
  		}
 -		ui.Text(c, g.Nodes[i].Inputs[k]).FontSize(t.FontSize - 2).TextColor(t.TextMuted).SingleLine()
++		if d.Clicked() && s.OnPortDrop != nil {
++			gx, gy := port(g.Nodes[i], 0, k, false)
++			sx, sy := s.ScreenPos(gx, gy)
++			s.OnPortDrop(PortDrop{NodeIndex: i, PortIndex: k, Output: false, GraphX: gx, GraphY: gy, ScreenX: sx, ScreenY: sy, FromClick: true})
++		}
 +		ui.Text(c, name).FontSize(t.FontSize - 2).TextColor(t.TextMuted).SingleLine()
  	})
  }
  
-@@ -324,9 +580,10 @@ func input[T any](c *ui.Context, s *State, g *Graph[T], i, k int) {
+ // output shows output k of node i: its name and its dot, on the node's
+-// edge, which dragging starts a link from.
++// edge, which dragging starts a link from and clicking offers quick downstream spawn.
  func output[T any](c *ui.Context, s *State, g *Graph[T], i, k int) {
  	t := c.Theme()
  	linked := slices.ContainsFunc(g.Links, func(l Link) bool { return l.From == i && l.Out == k })
@@ -523,7 +901,15 @@ index 5260be5..234b0d8 100644
  		if _, _, ok := d.Dragged(); ok && s.wire == nil {
  			x, y := port(g.Nodes[i], s.widths[i], k, true)
  			s.wire = &wire{from: i, out: k, x: x, y: y}
-@@ -337,8 +594,8 @@ func output[T any](c *ui.Context, s *State, g *Graph[T], i, k int) {
+@@ -334,11 +931,16 @@ func output[T any](c *ui.Context, s *State, g *Graph[T], i, k int) {
+ 		if _, _, ok := d.DragEnded(); ok {
+ 			drop(s, g)
+ 		}
++		if d.Clicked() && s.OnPortDrop != nil {
++			gx, gy := port(g.Nodes[i], s.widths[i], k, true)
++			sx, sy := s.ScreenPos(gx, gy)
++			s.OnPortDrop(PortDrop{NodeIndex: i, PortIndex: k, Output: true, GraphX: gx, GraphY: gy, ScreenX: sx, ScreenY: sy, FromClick: true})
++		}
  	})
  }
  
@@ -534,7 +920,7 @@ index 5260be5..234b0d8 100644
  	t := c.Theme()
  	d := ui.Box(c).Size(dot, dot).Cursor(ui.CursorCrosshair).Role(ui.RoleButton)
  	return d.Draw(func(p *ui.Painter, r ui.Rect) {
-@@ -346,10 +603,10 @@ func portDot(c *ui.Context, linked bool) ui.Element {
+@@ -346,39 +948,60 @@ func portDot(c *ui.Context, linked bool) ui.Element {
  		circle.Circle(r.X+r.W/2, r.Y+r.H/2, r.W/2-0.75)
  		fill := t.Background
  		if linked || d.Hovered() {
@@ -547,8 +933,69 @@ index 5260be5..234b0d8 100644
  	})
  }
  
+ // reach is how near an input a link dropped takes, in DIPs of the graph.
+-const reach = 16
++const reach = 18
+ 
+-// drop ends the link being dragged on the input nearest its end, unless
+-// none is near, it is of the node the link comes from, or it makes a
+-// cycle; it takes the input's place of any link it had.
+-func drop[T any](s *State, g *Graph[T]) {
+-	w := s.wire
+-	s.wire = nil
++func nearestPort[T any](g *Graph[T], w *wire, canConnect func(from, out, to, in int) bool) (int, int) {
+ 	if w == nil {
+-		return
++		return -1, -1
+ 	}
+ 	to, in, best := -1, -1, float32(reach*reach)
+ 	for i, n := range g.Nodes {
++		if i == w.from {
++			continue
++		}
+ 		for k := range n.Inputs {
++			if canConnect != nil && !canConnect(w.from, w.out, i, k) {
++				continue
++			}
+ 			x, y := port(n, 0, k, false)
+ 			if d := (x-w.x)*(x-w.x) + (y-w.y)*(y-w.y); d < best {
+ 				to, in, best = i, k, d
+ 			}
+ 		}
+ 	}
+-	if to < 0 || to == w.from || g.reaches(to, w.from) {
++	if to >= 0 && g.reaches(to, w.from) {
++		return -1, -1
++	}
++	return to, in
++}
++
++// drop ends the link being dragged on the input nearest its end, unless
++// none is near, it is of the node the link comes from, fails CanConnect, or
++// makes a cycle; if released on empty space, triggers OnPortDrop.
++func drop[T any](s *State, g *Graph[T]) {
++	w := s.wire
++	s.wire = nil
++	if w == nil {
+ 		return
+ 	}
+-	g.Links = slices.DeleteFunc(g.Links, func(l Link) bool { return l.To == to && l.In == in })
+-	g.Links = append(g.Links, Link{From: w.from, Out: w.out, To: to, In: in})
++	to, in := nearestPort(g, w, s.CanConnect)
++	if to >= 0 {
++		g.Links = slices.DeleteFunc(g.Links, func(l Link) bool { return l.To == to && l.In == in })
++		g.Links = append(g.Links, Link{From: w.from, Out: w.out, To: to, In: in})
++		return
++	}
++	if w.moved && s.OnPortDrop != nil {
++		sx, sy := s.ScreenPos(w.x, w.y)
++		s.OnPortDrop(PortDrop{NodeIndex: w.from, PortIndex: w.out, Output: true, GraphX: w.x, GraphY: w.y, ScreenX: sx, ScreenY: sy})
++	}
+ }
+ 
+ // grid draws the dots of the canvas r, a dot every 24 DIPs of the graph,
 diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
-index 84de838..d1c3dfa 100644
+index 84de838..86a1323 100644
 --- a/ui/timeline/timeline.go
 +++ b/ui/timeline/timeline.go
 @@ -14,6 +14,7 @@ import (
@@ -705,7 +1152,7 @@ index 84de838..d1c3dfa 100644
  }
  
  type part uint8
-@@ -69,6 +170,9 @@ type drag struct {
+@@ -69,6 +177,9 @@ type drag struct {
  // Chosen returns the index of the clip chosen.
  func (s *State) Chosen() (int, bool) { return s.chosen - 1, s.chosen > 0 }
  
@@ -715,7 +1162,7 @@ index 84de838..d1c3dfa 100644
  const minLength = 100 * time.Millisecond
  
  // Clock writes d as minutes, seconds and hundredths: 1:04.25.
-@@ -78,14 +182,28 @@ func Clock(d time.Duration) string {
+@@ -78,14 +189,28 @@ func Clock(d time.Duration) string {
  }
  
  // split splits clip i at t, when t is inside it.
@@ -746,7 +1193,7 @@ index 84de838..d1c3dfa 100644
  	(*clips)[i] = left
  	*clips = slices.Insert(*clips, i+1, right)
  	return true
-@@ -103,24 +221,314 @@ func overlaps(clips []Clip, i int) bool {
+@@ -103,24 +228,314 @@ func overlaps(clips []Clip, i int) bool {
  
  // View creates the timeline of *clips on tracks, the playhead at
  // *playhead.
@@ -1065,7 +1512,7 @@ index 84de838..d1c3dfa 100644
  				s.changed = true
  			}
  		case root.Shortcut(0, ui.KeyBackspace), root.Shortcut(0, ui.KeyDelete):
-@@ -130,27 +539,135 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+@@ -130,27 +545,135 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
  		cs = *clips
  	}
  	root.Children(func() {
@@ -1084,12 +1531,12 @@ index 84de838..d1c3dfa 100644
 +			if s.RightTools != nil {
 +				s.RightTools(c)
 +				cs = *clips
-+			}
+ 			}
 +			zoomButton(c, s.ZoomOutIcon, "−", s.ZoomHint, func() { s.ZoomBy(1/1.35, *playhead) })
 +			z := math.Log2(max(s.zoom, 0.0001))
 +			if timelineZoomSlider(c, &z, -13, math.Log2(2000), s.ZoomLabel, s.ZoomHint).Width(t.Space(24)).Changed() {
 +				s.ZoomBy(math.Exp2(z)/s.zoom, *playhead)
- 			}
++			}
 +			zoomButton(c, s.ZoomInIcon, "+", s.ZoomHint, func() { s.ZoomBy(1.35, *playhead) })
  		})
 -		ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Start).Border(1, t.Border).Radius(t.Space(1.5)).Clip().Children(func() {
@@ -1216,7 +1663,7 @@ index 84de838..d1c3dfa 100644
  			if w := sc.LayoutBounds().W; s.zoom == 0 && w > 0 {
  				s.zoom = float64(w) / end.Seconds()
  			}
-@@ -159,75 +676,354 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
+@@ -159,75 +682,354 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
  				// Before the first layout there is no width to fit the cut to.
  				zoom = 40
  			}
@@ -1250,7 +1697,8 @@ index 84de838..d1c3dfa 100644
 +						laneY += th
 +						if y+th < r.Y+ruler || y > r.Y+r.H {
 +							continue
-+						}
+ 						}
+-						p.Line(r.X, y, r.X+r.W, y, 1, t.Border)
 +						p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: th - 1}, laneBg, 0)
 +						p.Line(r.X, y+th-0.5, r.X+r.W, y+th-0.5, 1, line)
 +					}
@@ -1259,10 +1707,8 @@ index 84de838..d1c3dfa 100644
 +						need := time.Duration(min(float64(r.W+160)/float64(zoom), 365*24*3600) * float64(time.Second))
 +						if need > fullEnd {
 +							fullEnd = need
- 						}
--						p.Line(r.X, y, r.X+r.W, y, 1, t.Border)
- 					}
--					grid(p, t, r, end, zoom, ruler)
++						}
++					}
 +					grid(p, t, r, fullEnd, zoom, ruler, s.scroll.X, max(vp, r.W), base, line)
 +					if s.RangeOut > s.RangeIn {
 +						x0 := r.X + x(s.RangeIn)
@@ -1271,7 +1717,8 @@ index 84de838..d1c3dfa 100644
 +						p.Fill(ui.Rect{X: x0, Y: r.Y + ruler, W: max(2, x1-x0), H: r.H - ruler}, t.Accent.Alpha(0.07), 0)
 +						p.Fill(ui.Rect{X: x0, Y: r.Y, W: 2, H: r.H}, t.Accent.Alpha(0.72), 0)
 +						p.Fill(ui.Rect{X: x1 - 2, Y: r.Y, W: 2, H: r.H}, t.Accent.Alpha(0.72), 0)
-+					}
+ 					}
+-					grid(p, t, r, end, zoom, ruler)
  				})
  				box.DrawOver(func(p *ui.Painter, r ui.Rect) {
  					if s.drag.on && s.drag.snap >= 0 {
@@ -1343,14 +1790,12 @@ index 84de838..d1c3dfa 100644
 +							if s.scrubSnap > next {
 +								s.scrubSnap = next
 +							}
-+						}
+ 						}
 +						*playhead = next
 +						if s.OnScrub != nil {
 +							s.OnScrub(next)
- 						}
- 					}
--					for i := range cs {
--						s.clip(c.Key(i), clips, i, len(tracks), zoom, ruler, laneH, *playhead)
++						}
++					}
 +					if _, _, ended := scrub.DragEnded(); ended || !scrubHeld {
 +						s.scrubbing = false
 +						s.scrubPan = 0
@@ -1360,7 +1805,9 @@ index 84de838..d1c3dfa 100644
 +						rpx, _, _ := scrub.PointerPosition()
 +						rat := max(0, time.Duration(float64(rpx/zoom)*float64(time.Second)).Round(time.Millisecond))
 +						s.OnRulerContext(c, scrub, rat)
-+					}
+ 					}
+-					for i := range cs {
+-						s.clip(c.Key(i), clips, i, len(tracks), zoom, ruler, laneH, *playhead)
 +					for k, m := range s.Markers {
 +						mx := x(m.At)
 +						label := m.Label
@@ -1504,7 +1951,9 @@ index 84de838..d1c3dfa 100644
 +	dim := s.TrackDim != nil && s.TrackDim(cl.Track)
 +	if cl.Disabled {
 +		dim = true
-+	}
+ 	}
+-	if dx, dy, ok := el.Dragged(); ok {
+-		s.move(clips, i, body, dx, dy, zoom, laneH, tracks, playhead)
 +	locked := (s.Locked != nil && s.Locked(cl)) || (s.TrackLocked != nil && s.TrackLocked(cl.Track))
 +	if locked {
 +		box := ui.Box(c).Absolute().Left(x).Top(clipTop).Size(w, clipH).
@@ -1572,9 +2021,7 @@ index 84de838..d1c3dfa 100644
 +			s.move(clips, i, body, dx, dy, zoom, laneH, tracks, playhead)
 +		}
 +		s.end(clips, el)
- 	}
--	if dx, dy, ok := el.Dragged(); ok {
--		s.move(clips, i, body, dx, dy, zoom, laneH, tracks, playhead)
++	}
 +	if s.OnClipContext != nil {
 +		s.OnClipContext(c, el, i)
  	}
@@ -1604,7 +2051,7 @@ index 84de838..d1c3dfa 100644
  			if pt == head {
  				e.Left(0).Label("Start of " + cl.Name)
  			} else {
-@@ -237,7 +995,7 @@ func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, l
+@@ -237,7 +1039,7 @@ func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, l
  				e.Background(ui.RGB(255, 255, 255).Alpha(0.35))
  			}
  			if e.Pressed() {
@@ -1613,7 +2060,7 @@ index 84de838..d1c3dfa 100644
  				el.Focus()
  			}
  			if dx, dy, ok := e.Dragged(); ok {
-@@ -258,16 +1033,20 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -258,16 +1060,20 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  	cs := *clips
  	if !s.drag.on || s.drag.clip != i || s.drag.part != pt {
  		s.drag = drag{on: true, clip: i, part: pt, from: cs[i]}
@@ -1639,7 +2086,7 @@ index 84de838..d1c3dfa 100644
  	}
  	reach := time.Duration(8 / float64(zoom) * float64(time.Second))
  	// nudge returns how far to move d to the edge nearest it within reach.
-@@ -282,6 +1038,7 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -282,6 +1088,7 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  	}
  	s.drag.snap = -1
  	cl := &cs[i]
@@ -1647,15 +2094,15 @@ index 84de838..d1c3dfa 100644
  	switch pt {
  	case body:
  		start := max(0, from.Start+delta)
-@@ -296,16 +1077,50 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -296,16 +1103,50 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  			s.drag.snap = start + from.Length
  		}
  		cl.Start = max(0, start)
+-		cl.Track = max(0, min(tracks-1, from.Track+int(math.Round(float64(s.drag.dy/laneH)))))
 +		if s.linked > 0 {
 +			cl.Start = max(cl.Start, from.Start-s.linkedFrom.Start)
 +			cs[s.linked-1].Start = s.linkedFrom.Start + cl.Start - from.Start
 +		}
--		cl.Track = max(0, min(tracks-1, from.Track+int(math.Round(float64(s.drag.dy/laneH)))))
 +		centerY := s.LaneTop(from.Track) + s.TrackHeight(from.Track)/2 + s.drag.dy
 +		targetTrack := tracks - 1
 +		if centerY <= 0 {
@@ -1701,7 +2148,7 @@ index 84de838..d1c3dfa 100644
  	case tail:
  		e := from.End() + delta
  		if d, ok := nudge(e); ok {
-@@ -313,8 +1100,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -313,8 +1154,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  			s.drag.snap = e
  		}
  		length := max(minLength, e-from.Start)
@@ -1715,7 +2162,8 @@ index 84de838..d1c3dfa 100644
  		}
  		cl.Length = length
  	}
-@@ -326,7 +1144,26 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -325,9 +1169,28 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+ // it overlaps another.
  func (s *State) end(clips *[]Clip, e ui.Element) {
  	if _, _, ok := e.DragEnded(); ok && s.drag.on {
 -		if s.drag.clip < len(*clips) && overlaps(*clips, s.drag.clip) {
@@ -1744,7 +2192,8 @@ index 84de838..d1c3dfa 100644
 +		s.linked, s.linkedFrom = 0, Clip{}
  		s.drag = drag{}
  	}
-@@ -341,8 +1135,8 @@ func abs(d time.Duration) time.Duration {
+ }
+@@ -341,8 +1204,8 @@ func abs(d time.Duration) time.Duration {
  
  // grid draws the ruler of times above the lanes of r, at zoom DIPs a
  // second, a label at least 80 DIPs from the next.
@@ -1755,7 +2204,7 @@ index 84de838..d1c3dfa 100644
  	step := steps[len(steps)-1]
  	for _, st := range steps {
  		if float32(st)*zoom >= 80 {
-@@ -351,23 +1145,62 @@ func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler
+@@ -351,23 +1214,62 @@ func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler
  		}
  	}
  	minor := step / 5

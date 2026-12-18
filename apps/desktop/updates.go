@@ -176,7 +176,7 @@ func (a *NativeApp) completeUpdateCheck(release *mygo.Update, err error) {
 
 func (a *NativeApp) automaticUpdateReady() bool {
 	return a.updates.enabled && a.updates.phase == updateAvailable && a.updates.release != nil &&
-		a.settings.AutoUpdate && !a.settingsError && !a.busy && !a.translationRunning && !a.quitAfterTask && !a.hasActiveModelDownloads()
+		a.settings.AutoUpdate && !a.settingsError && !a.anyTaskRunning() && !a.quitAfterTask && !a.hasActiveModelDownloads()
 }
 
 func (a *NativeApp) installAutomaticUpdate() {
@@ -186,7 +186,7 @@ func (a *NativeApp) installAutomaticUpdate() {
 }
 
 func (a *NativeApp) installUpdate(automatic bool) {
-	if a.busy || a.updates.release == nil || a.updates.phase == updateInstalling || a.updates.phase == updateInstalled || a.settingsError {
+	if a.anyTaskRunning() || a.updates.release == nil || a.updates.phase == updateInstalling || a.updates.phase == updateInstalled || a.settingsError {
 		return
 	}
 	if !a.commitEdit(true) {
@@ -249,7 +249,7 @@ func (a *NativeApp) updateStatus() string {
 	case updateCurrent:
 		return locales.AboutUpToDate()
 	case updateAvailable:
-		if a.settings.AutoUpdate && a.busy {
+		if a.settings.AutoUpdate && a.anyTaskRunning() {
 			return locales.AboutUpdateWaiting()
 		}
 		return locales.AboutUpdateAvailable()

@@ -34,7 +34,7 @@ func (a *NativeApp) previewVoice(n flowNode, text, voice string, tuning voiceTun
 		m.Close()
 		a.production.audition = nil
 	}
-	a.run(locales.StudioAudition(), func(ctx context.Context) (func(), error) {
+	a.runVoice(locales.StudioAudition(), func(ctx context.Context) (func(), error) {
 		dir, err := os.MkdirTemp(s.tools.worker.Scratch, "audition-")
 		if err != nil {
 			return nil, err
@@ -66,7 +66,7 @@ func (a *NativeApp) voiceTuningFields(c *ui.Context, v voiceTuning, changed func
 		field := func(label string, value *int, low, high float64) {
 			designField(c, label, func() ui.Element {
 				number := float64(*value)
-				return lobeNumberInput(c, &number, low, high, 1, a.busy, func() {
+				return lobeNumberInput(c, &number, low, high, 1, a.voiceActionBusy(), func() {
 					*value = int(number)
 					changed(v)
 				}).Label(label).FillWidth()
