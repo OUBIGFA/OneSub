@@ -315,6 +315,7 @@ func TestBatchRecognizeTranslatePipelinesImmediatelyAndQueuesRest(t *testing.T) 
 	var (
 		transMu      sync.Mutex
 		transOrder   []string
+		connections  []string
 		v1TransStart = make(chan struct{}, 1)
 		v1TransGate  = make(chan struct{})
 		v4TransStart = make(chan struct{}, 1)
@@ -335,6 +336,7 @@ func TestBatchRecognizeTranslatePipelinesImmediatelyAndQueuesRest(t *testing.T) 
 		text := payload.Units[0].Text
 		transMu.Lock()
 		transOrder = append(transOrder, text)
+		connections = append(connections, r.RemoteAddr)
 		transMu.Unlock()
 		if text == "Clip-1" {
 			select {
@@ -510,9 +512,13 @@ waitV1:
 
 	transMu.Lock()
 	gotOrder := append([]string(nil), transOrder...)
+	peers := append([]string(nil), connections...)
 	transMu.Unlock()
 	if strings.Join(gotOrder, ",") != "Clip-1,Clip-2,Clip-3,Clip-4" {
 		t.Fatalf("translation FIFO order = %v, want Clip-1..Clip-4", gotOrder)
+	}
+	if peers[0] != peers[1] || peers[1] != peers[2] {
+		t.Fatalf("queued translations did not reuse the open connection: %v", peers)
 	}
 	for _, stem := range []string{"v1", "v2", "v3", "v4"} {
 		out := filepath.Join(dir, stem+"-zh.srt")

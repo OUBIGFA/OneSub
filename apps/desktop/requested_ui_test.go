@@ -78,14 +78,10 @@ func TestSubtitleTextFillsTableAfterColumnResize(t *testing.T) {
 	tt := settled(a.subtitlesView, 900, 650)
 	list, _ := tt.Find(locales.A11ySubtitleList())
 	body, ok := tt.Find(text)
-	// The list keeps its scroll bar a lane at the right; the text uses the rest.
-	contentRight := list.X + list.W - 16
-	if !ok || contentRight-body.X-body.W > 16 || body.X+body.W > contentRight {
-		t.Fatal("subtitle body left unused table width", body, list)
-	}
 	nav, _ := tt.Find(locales.ListTop())
-	if nav.X < list.X+list.W {
-		t.Fatal("navigation covers subtitle text or the scroll bar", nav, body, list)
+	gap := nav.X - body.X - body.W
+	if !ok || gap < 8 || gap > 24 || nav.X+nav.W > list.X+list.W-a.list.RowGutter {
+		t.Fatal("subtitle text must fill the space before the capsule and scrollbar", nav, body, list)
 	}
 }
 

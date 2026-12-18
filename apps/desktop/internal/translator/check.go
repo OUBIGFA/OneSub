@@ -41,36 +41,56 @@ type Checker struct {
 // strict compares block by block, for a timeline kept as it was; a rebuilt
 // one is checked against the source's speech, as the skill checks it.
 func (c Checker) Check(ctx context.Context, source, candidate subtitle.Document, language string, strict bool) (Findings, error) {
+	result, _, err := c.CheckFile(ctx, source, candidate, language, strict)
+	return result, err
+}
+
+// CheckFile returns the exact candidate bytes checked by the worker. Callers
+// publishing in the original format can reuse them after checking Errors.
+func (c Checker) CheckFile(ctx context.Context, source, candidate subtitle.Document, language string, strict bool) (Findings, []byte, error) {
 	var result Findings
 	if source.Format != candidate.Format {
-		return result, errors.New(locales.ErrCheckFormatChange())
+		return result, nil, errors.New(locales.ErrCheckFormatChange())
 	}
 	switch source.Format {
 	case "srt", "vtt", "ass", "ssa":
 	default:
-		return result, errors.New(locales.ErrCheckFormat())
+		return result, nil, errors.New(locales.ErrCheckFormat())
 	}
 	dir, err := os.MkdirTemp(c.Scratch, "skill-check-")
 	if err != nil {
-		return result, err
+		return result, nil, err
 	}
 	defer os.RemoveAll(dir)
 	source.TargetFormat, candidate.TargetFormat = source.Format, source.Format
+	var encoded []byte
 	for name, document := range map[string]subtitle.Document{"source": source, "candidate": candidate} {
 		data, err := c.Subtitle.Write(ctx, document)
 		if err != nil {
-			return result, apperr.Wrap(locales.ErrCheckSubtitle(err.Error()), err)
+			return result, nil, apperr.Wrap(locales.ErrCheckSubtitle(err.Error()), err)
 		}
 		if err = os.WriteFile(filepath.Join(dir, name+"."+source.Format), data, 0600); err != nil {
-			return result, err
+			return result, nil, err
+		}
+		if name == "candidate" {
+			encoded = data
 		}
 	}
+	result, err = c.checkFiles(ctx, dir, candidate, language, strict)
+	if err != nil || len(result.Errors) != 0 {
+		return result, nil, err
+	}
+	return result, encoded, nil
+}
+
+func (c Checker) checkFiles(ctx context.Context, dir string, candidate subtitle.Document, language string, strict bool) (Findings, error) {
+	var result Findings
 	id := filepath.Base(dir)
 	output := filepath.Join(dir, "findings.json")
 	request, err := json.Marshal(map[string]any{
 		"protocol": 1, "requestId": id, "operation": "check",
-		"inputPath":  filepath.Join(dir, "candidate."+source.Format),
-		"sourcePath": filepath.Join(dir, "source."+source.Format),
+		"inputPath":  filepath.Join(dir, "candidate."+candidate.Format),
+		"sourcePath": filepath.Join(dir, "source."+candidate.Format),
 		"outputPath": output, "language": language, "strict": strict,
 		"languageConfig": filepath.Join(c.SkillRoot, "config", "language_profiles.json"),
 	})

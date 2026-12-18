@@ -229,6 +229,8 @@ func (a *NativeApp) runBatchRecognition(translateAfter bool) {
 		transcribe = a.batchTranscribe
 	}
 	a.runTimed(timingRecognition, continuing, scope, func(ctx context.Context) (func(), error) {
+		t.verified = make(models.VerifiedFiles)
+		defer t.verified.Close()
 		var missingPrompt *missingRouteModelError
 		cohereConfigFailed := false
 		for _, item := range items {

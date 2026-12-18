@@ -14,7 +14,7 @@ import (
 )
 
 func (a *NativeApp) subtitleActionsMenu(c *ui.Context) {
-	lobeMenuButton(c, locales.SubtitleActionsMenu(), "ellipsis", true, func() []menuCommand {
+	menu := lobeMenuButton(c, locales.SubtitleActionsMenu(), "ellipsis", true, func() []menuCommand {
 		return append(a.subtitleStructureCommands(a.selected),
 			menuCommand{Divider: true},
 			menuCommand{Label: locales.FindReplace(), Hotkey: "mod+h", Run: a.openFindReplace},
@@ -22,7 +22,8 @@ func (a *NativeApp) subtitleActionsMenu(c *ui.Context) {
 			menuCommand{Label: locales.TextStripTrailing(), Run: func() { a.cleanListPunctuation(true) }},
 			menuCommand{Label: locales.ToFullWidth(), Run: func() { a.convertPunctuationWidth(subtitle.WidthFull) }},
 			menuCommand{Label: locales.ToHalfWidth(), Run: func() { a.convertPunctuationWidth(subtitle.WidthHalf) }})
-	}, func() { a.pendingClick = nil }).Shrink(0).Disabled(a.workbenchBusy() || a.subtitleSelectionMode() || len(a.activeDocument().Cues) == 0 || a.showsTranslationProgress())
+	}, func() { a.pendingClick = nil })
+	subtitleNavButton(c, menu).Disabled(a.workbenchBusy() || a.subtitleSelectionMode() || len(a.activeDocument().Cues) == 0 || a.showsTranslationProgress())
 }
 
 // Both Lobe menu presentations use these same permissions and commands. Build

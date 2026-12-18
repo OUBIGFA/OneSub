@@ -231,11 +231,64 @@ func (m Model) FilesPresent(dir string) bool {
 }
 
 func Verify(ctx context.Context, m Model, dir string) error {
+	return VerifiedFiles(nil).Verify(ctx, m, dir)
+}
+
+// VerifiedFiles belongs to one sequential recognition queue. It retains only
+// successfully checked files that the OS can protect against writes.
+type VerifiedFiles map[string]verifiedFile
+
+type verifiedFile struct {
+	file *os.File
+	info os.FileInfo
+	spec File
+}
+
+func (files VerifiedFiles) Close() {
+	for path, entry := range files {
+		entry.file.Close()
+		delete(files, path)
+	}
+}
+
+func (files VerifiedFiles) Verify(ctx context.Context, m Model, dir string) error {
 	for _, f := range m.Files {
-		if err := verifyFile(ctx, filepath.Join(dir, filepath.FromSlash(f.Name)), f); err != nil {
+		path := filepath.Join(dir, filepath.FromSlash(f.Name))
+		if err := files.verify(ctx, path, f); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+func (files VerifiedFiles) verify(ctx context.Context, path string, spec File) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if files == nil {
+		return verifyFile(ctx, path, spec)
+	}
+	if prev, ok := files[path]; ok {
+		info, err := os.Stat(path)
+		if err == nil && prev.spec == spec && os.SameFile(prev.info, info) {
+			return nil
+		}
+		prev.file.Close()
+		delete(files, path)
+	}
+	file := holdReadOnly(path)
+	if file == nil {
+		return verifyFile(ctx, path, spec)
+	}
+	info, err := file.Stat()
+	if err == nil {
+		err = verifyContents(ctx, file, info, spec)
+	}
+	if err != nil {
+		file.Close()
+		return err
+	}
+	files[path] = verifiedFile{file, info, spec}
 	return nil
 }
 
@@ -251,13 +304,17 @@ func verifyFile(ctx context.Context, path string, expected File) error {
 	if err != nil {
 		return err
 	}
+	return verifyContents(ctx, file, info, expected)
+}
+
+func verifyContents(ctx context.Context, file *os.File, info os.FileInfo, expected File) error {
 	if info.Size() != expected.Size {
 		return errors.New(locales.ErrModelSize(expected.Name))
 	}
 	hash := sha256.New()
 	buf := make([]byte, 1024*1024)
 	for {
-		if err = ctx.Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		n, readErr := file.Read(buf)

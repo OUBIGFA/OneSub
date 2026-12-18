@@ -29,6 +29,7 @@ type toolset struct {
 	resources, dataRoot, ffmpeg string
 	worker                      subtitle.Client
 	styles                      styles.Client
+	verified                    models.VerifiedFiles
 }
 
 func (a *NativeApp) toolset() toolset {
@@ -330,7 +331,7 @@ func (t toolset) recognizeNative(ctx context.Context, prefs settings.Settings, s
 		}{hotword, t.modelPath(prefs, hotword.ID)})
 	}
 	for _, m := range checks {
-		if err = models.Verify(ctx, m.model, m.dir); err != nil {
+		if err = t.verified.Verify(ctx, m.model, m.dir); err != nil {
 			return "", nil, nil, err
 		}
 	}
@@ -354,7 +355,7 @@ func (t toolset) recognizeNative(ctx context.Context, prefs settings.Settings, s
 		if err != nil {
 			return "", nil, nil, err
 		}
-		if err = models.Verify(ctx, model, t.modelPath(prefs, model.ID)); err != nil {
+		if err = t.verified.Verify(ctx, model, t.modelPath(prefs, model.ID)); err != nil {
 			return "", nil, nil, err
 		}
 	}

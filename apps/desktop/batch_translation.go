@@ -263,6 +263,11 @@ func (a *NativeApp) startTranslationFeed(prefs settings.Settings, continuing boo
 	q := a.translationQueue()
 	t := a.toolset()
 	a.runTranslation(continuing, locales.TranslationQueueTitle(), func(ctx context.Context) (func(), error) {
+		client, err := prefs.NetworkProxy.HTTPClient(0)
+		if err != nil {
+			return nil, err
+		}
+		defer client.CloseIdleConnections()
 		for {
 			if ctx.Err() != nil {
 				break
@@ -276,7 +281,7 @@ func (a *NativeApp) startTranslationFeed(prefs settings.Settings, continuing boo
 			}
 			a.updateQueueItem(q, item.Source, func(item *batchItem) { item.Status = batchRunning })
 			reported := ""
-			done, err := t.translateFile(ctx, prefs, fileTranslation{Source: item.Source, CacheScope: item.Scope, Observe: func(ev translator.Event) {
+			done, err := t.translateFile(ctx, prefs, fileTranslation{Source: item.Source, CacheScope: item.Scope, Client: client, Observe: func(ev translator.Event) {
 				if label := translationEventLabel(ev); label != reported {
 					reported = label
 					a.setQueueStage(q, item.Source, label)

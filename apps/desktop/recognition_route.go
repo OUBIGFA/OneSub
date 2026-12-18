@@ -276,7 +276,7 @@ func (t toolset) routeRecognition(ctx context.Context, prefs settings.Settings, 
 		}
 	}
 	step(recognitionStep{Stage: "lid"})
-	if err = models.Verify(ctx, detector, detectorDir); err != nil {
+	if err = t.verified.Verify(ctx, detector, detectorDir); err != nil {
 		return prefs, recognitionRoute{}, err
 	}
 	scratch, err := os.MkdirTemp(t.worker.Scratch, "lid-")

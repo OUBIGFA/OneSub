@@ -360,7 +360,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 
 func (a *NativeApp) subtitleLocateButton(c *ui.Context, hasCues bool) {
 	disabled := !hasCues || a.subtitleSelectionMode()
-	toolIcon(c, locales.ListLocate(), "locate-fixed").Shrink(0).
+	subtitleNavButton(c, toolIcon(c, locales.ListLocate(), "locate-fixed")).
 		Tooltip(actionTooltip(tooltipWithShortcut(locales.ListLocate(), "Ctrl+L"), locales.HintNeedsSubtitles(), !hasCues)).
 		Disabled(disabled).OnClick(a.locateCurrent)
 }

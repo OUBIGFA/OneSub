@@ -32,7 +32,7 @@ func (t toolset) speakerModels(ctx context.Context, prefs settings.Settings) err
 		if err != nil {
 			return err
 		}
-		if err = models.Verify(ctx, model, t.modelPath(prefs, id)); err != nil {
+		if err = t.verified.Verify(ctx, model, t.modelPath(prefs, id)); err != nil {
 			return fmt.Errorf("%s: %w", model.Label, err)
 		}
 	}

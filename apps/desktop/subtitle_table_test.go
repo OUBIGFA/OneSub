@@ -25,9 +25,9 @@ func TestSubtitleNavigationCapsuleSeparatesSelectedRow(t *testing.T) {
 				subtitleTableWithGuide(c, &a.list, []ui.TableColumn{{Title: "Subtitle"}}, 1, func(int, int) {
 					ui.Text(c, "Selected subtitle").Height(800)
 				}, func(bool) {}, func(c *ui.Context) {
-					toolIcon(c, locales.ListLocate(), "locate-fixed")
+					subtitleNavButton(c, toolIcon(c, locales.ListLocate(), "locate-fixed"))
 				}, func(c *ui.Context) {
-					toolIcon(c, locales.SubtitleActionsMenu(), "ellipsis")
+					subtitleNavButton(c, toolIcon(c, locales.SubtitleActionsMenu(), "ellipsis"))
 				}, nil, 0)
 			})
 		}, 600, 500)
@@ -44,14 +44,14 @@ func TestSubtitleNavigationCapsuleSeparatesSelectedRow(t *testing.T) {
 			if pixel != (color.RGBA{panel.R, panel.G, panel.B, 255}) {
 				t.Fatal("navigation group has no continuous theme-colored capsule", dark, pixel, panel)
 			}
-			// The selected row ends before the scroll bar's lane, which ends
-			// before the rail: neither the bar nor a button lies on the row.
-			edge := tt.Image().RGBAAt(int(top.X)-24, int(y))
-			if edge != (color.RGBA{rowSelected.R, rowSelected.G, rowSelected.B, 255}) {
-				t.Fatal("selected row is missing left of the scroll lane", edge, rowSelected)
+			// Blue on both sides proves the capsule floats over the row.
+			for _, x := range []int{int(top.X) - 8, int(top.X+top.W) + 6} {
+				if edge := tt.Image().RGBAAt(x, int(y)); edge != (color.RGBA{rowSelected.R, rowSelected.G, rowSelected.B, 255}) {
+					t.Fatal("selected row does not extend under the capsule", x, edge, rowSelected)
+				}
 			}
-			if lane := tt.Image().RGBAAt(int(top.X)-4, int(y)); lane != (color.RGBA{panel.R, panel.G, panel.B, 255}) {
-				t.Fatal("selected row reaches the scroll lane or the rail", lane, panel)
+			if lane := tt.Image().RGBAAt(600-int(a.list.RowGutter)+1, int(y)); lane != (color.RGBA{panel.R, panel.G, panel.B, 255}) {
+				t.Fatal("selected row reaches the scroll lane", lane, panel)
 			}
 		}
 		captureRedesign(t, tt, fmt.Sprintf("subtitle-navigation-capsule-dark%t", dark))
@@ -75,16 +75,17 @@ func TestSubtitleLocateAndActionsShareBottomNavigationRail(t *testing.T) {
 				bottom, _ := tt.Find(locales.ListBottom())
 				actions, actionsFound := tt.Find(locales.SubtitleActionsMenu())
 				gap := top.Y - (locate.Y + locate.H)
-				// Locate, the return pair and the actions are groups of one rail
-				// beside the list, spaced by one group gap and bottom aligned.
-				groupGap := 8 * scale
-				if !found || locate.X != top.X || locate.W != top.W || top.X != bottom.X || locate.X < table.X+table.W || locate.Y < table.Y ||
+				// The group sits inside the list, just before its scrollbar.
+				unit := top.W / 32
+				groupGap := 8 * unit
+				if !found || locate.X != top.X || locate.W != top.W || top.X != bottom.X || locate.Y < table.Y ||
+					math.Abs(float64(table.X+table.W-a.list.RowGutter-top.X-top.W-8*unit)) > 1 ||
 					math.Abs(float64(gap-groupGap)) > 1 || bottom.Y+bottom.H > table.Y+table.H+1 {
 					t.Fatal("locate must sit one group gap above the return buttons", locate, top, bottom, table)
 				}
 				if !actionsFound || actions.X != bottom.X || actions.W != bottom.W ||
 					math.Abs(float64(actions.Y-bottom.Y-bottom.H-groupGap)) > 1 ||
-					math.Abs(float64(table.Y+table.H-actions.Y-actions.H-4*scale)) > 1 {
+					math.Abs(float64(table.Y+table.H-actions.Y-actions.H-12*unit-1)) > 1 {
 					t.Fatal("actions must sit at the rail bottom, one group gap below the return buttons", actions, bottom, table)
 				}
 			}
@@ -135,13 +136,13 @@ func TestSubtitleSelectionReachesRightEdge(t *testing.T) {
 					// The chosen row is an inset block: tinted from the list's
 					// left inset to its scroll lane, the background beyond.
 					inset := int(8 * scale)
-					top, _ := tt.Find(locales.ListTop())
-					left, right := pixels.RGBAAt(inset+int(3*scale), y), pixels.RGBAAt(int(top.X)-int(24*scale), y)
+					laneStart := int(600*scale - state.RowGutter)
+					left, right := pixels.RGBAAt(inset+int(3*scale), y), pixels.RGBAAt(laneStart-int(4*scale), y)
 					if left != right {
 						t.Fatal("selected background stops before the scroll lane", left, right)
 					}
-					if lane := pixels.RGBAAt(int(top.X)-int(3*scale), y); lane == left {
-						t.Fatal("selected background runs under the scroll bar or the rail", lane)
+					if lane := pixels.RGBAAt(laneStart+2, y); lane == left {
+						t.Fatal("selected background runs under the scroll bar", lane)
 					}
 					if left.R != accent.R || left.G != accent.G || left.B != accent.B {
 						t.Fatal("unfocused subtitle selection lost its blue background", left, accent)

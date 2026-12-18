@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,6 +27,7 @@ type fileTranslation struct {
 	// CacheScope keeps a stopped queue item's finished batches reusable;
 	// "" shares the plain result cache.
 	CacheScope string
+	Client     *http.Client // shared only within the running queue
 	Observe    func(translator.Event)
 }
 
@@ -56,6 +58,9 @@ func translationReady(prefs settings.Settings) error {
 	if strings.TrimSpace(prefs.ProviderURL) == "" || strings.TrimSpace(prefs.ProviderModel) == "" {
 		return errors.New(locales.TranslationServiceUnconfigured())
 	}
+	if err := prefs.NetworkProxy.Validate(); err != nil {
+		return err
+	}
 	if _, err := security.ReadKey(prefs.CredentialScope()); err != nil {
 		return err
 	}
@@ -71,9 +76,12 @@ func (t toolset) translateFile(ctx context.Context, prefs settings.Settings, job
 	if err != nil {
 		return fileTranslated{}, err
 	}
-	client, err := prefs.NetworkProxy.HTTPClient(0)
-	if err != nil {
-		return fileTranslated{}, err
+	if job.Client == nil {
+		job.Client, err = prefs.NetworkProxy.HTTPClient(0)
+		if err != nil {
+			return fileTranslated{}, err
+		}
+		defer job.Client.CloseIdleConnections()
 	}
 	doc, err := t.worker.Read(ctx, job.Source)
 	if err != nil {
@@ -84,7 +92,7 @@ func (t toolset) translateFile(ctx context.Context, prefs settings.Settings, job
 	if err != nil {
 		return fileTranslated{}, err
 	}
-	config := translator.Config{Endpoint: prefs.ProviderURL, API: prefs.ProviderAPI, Model: prefs.ProviderModel, Key: key, Client: client, TargetLanguage: prefs.TargetLanguage, SkillRoot: root, Glossary: prefs.Glossary, Domain3D: prefs.Domain3D, ProfileID: prefs.TranslationProfile, ProfilesDir: filepath.Join(t.dataRoot, "translation-styles"), OptimizeTimeline: prefs.OptimizeTimeline, MaxRequests: int(prefs.MaxRequests), CacheDir: filepath.Join(t.dataRoot, "cache", "translation"), CacheScope: job.CacheScope, Observe: job.Observe}
+	config := translator.Config{Endpoint: prefs.ProviderURL, API: prefs.ProviderAPI, Model: prefs.ProviderModel, Key: key, Client: job.Client, TargetLanguage: prefs.TargetLanguage, SkillRoot: root, Glossary: prefs.Glossary, Domain3D: prefs.Domain3D, ProfileID: prefs.TranslationProfile, ProfilesDir: filepath.Join(t.dataRoot, "translation-styles"), OptimizeTimeline: prefs.OptimizeTimeline, MaxRequests: int(prefs.MaxRequests), CacheDir: filepath.Join(t.dataRoot, "cache", "translation"), CacheScope: job.CacheScope, Observe: job.Observe}
 	config.Concurrency, config.BatchSize = prefs.TranslationConcurrency, prefs.TranslationBatchSize
 	config.Punctuation = prefs.TextPunctuation()
 	config.AutoSpacing = prefs.AutoSpacing
@@ -130,20 +138,16 @@ func (t toolset) translateFile(ctx context.Context, prefs settings.Settings, job
 		return fileTranslated{}, err
 	}
 	checkpoint.clear()
-	checks, err := checker.Check(ctx, doc, result.Document, prefs.TargetLanguage, !result.Report.Rebuilt)
+	out, err := subtitle.SelectOutput(result.Document, subtitle.OutputOptions{Mode: "translation"})
+	if err != nil {
+		return fileTranslated{}, err
+	}
+	checks, data, err := checker.CheckFile(ctx, doc, out, prefs.TargetLanguage, !result.Report.Rebuilt)
 	if err != nil {
 		return fileTranslated{}, err
 	}
 	if len(checks.Errors) > 0 {
 		return fileTranslated{}, errors.New(locales.TranslationQueueCheckFailed(strings.Join(checks.Errors, "; ")))
-	}
-	out, err := subtitle.SelectOutput(result.Document, subtitle.OutputOptions{Mode: "translation"})
-	if err != nil {
-		return fileTranslated{}, err
-	}
-	data, err := t.worker.Write(ctx, out)
-	if err != nil {
-		return fileTranslated{}, err
 	}
 	if err = ctx.Err(); err != nil {
 		return fileTranslated{}, err
