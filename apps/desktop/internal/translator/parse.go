@@ -97,7 +97,7 @@ func valueText(raw json.RawMessage) (string, bool) {
 	case float64, bool:
 		return strings.TrimSpace(string(raw)), true
 	case map[string]any:
-		for _, field := range []string{"tr", "translation", "text", "target"} {
+		for _, field := range []string{"tr", "translation", "text", "corrected", "revised", "fixed", "target"} {
 			if s, ok := v[field].(string); ok {
 				return s, true
 			}

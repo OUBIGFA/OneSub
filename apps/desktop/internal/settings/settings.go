@@ -171,9 +171,13 @@ type Settings struct {
 	PunctuationWidth      string `json:"punctuationWidth"`
 	// CorrectRecognition sends finished recognition text to CorrectionModel
 	// of CorrectionProvider to correct recognition errors; timing never changes.
-	CorrectRecognition bool   `json:"correctRecognition,omitempty"`
-	CorrectionProvider string `json:"correctionProvider,omitempty"`
-	CorrectionModel    string `json:"correctionModel,omitempty"`
+	// CorrectionPrompt appends user rules (names, terms, homophones) to the
+	// built-in proofreading prompt. CorrectionPromptHeight keeps manual DIP height.
+	CorrectRecognition     bool    `json:"correctRecognition,omitempty"`
+	CorrectionProvider     string  `json:"correctionProvider,omitempty"`
+	CorrectionModel        string  `json:"correctionModel,omitempty"`
+	CorrectionPrompt       string  `json:"correctionPrompt,omitempty"`
+	CorrectionPromptHeight float64 `json:"correctionPromptHeight,omitempty"`
 	// BatchSources are the media files waiting in the recognition queue.
 	// The queue survives a restart, so a long list of files is not lost.
 	BatchSources []string `json:"batchSources,omitempty"`

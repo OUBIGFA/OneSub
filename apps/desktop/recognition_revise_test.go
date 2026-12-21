@@ -15,9 +15,20 @@ import (
 // Correction and the shared text options change words only: timing, order
 // and count stay, and the word sidecar still matches every changed cue.
 func TestRecognitionRevisionKeepsTimingAndEvidence(t *testing.T) {
+	var seenSystem string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body struct{ Messages []struct{ Content string } }
+		var body struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
 		json.NewDecoder(r.Body).Decode(&body)
+		for _, m := range body.Messages {
+			if m.Role == "system" {
+				seenSystem = m.Content
+			}
+		}
 		var payload struct{ Units []struct{ ID, Text string } }
 		json.Unmarshal([]byte(body.Messages[len(body.Messages)-1].Content), &payload)
 		answer := map[string]string{}
@@ -42,10 +53,14 @@ func TestRecognitionRevisionKeepsTimingAndEvidence(t *testing.T) {
 	prefs := settings.Default()
 	prefs.Providers = []settings.Provider{{ID: "local", URL: server.URL + "/v1", API: "chat-completions"}}
 	prefs.CorrectRecognition, prefs.CorrectionProvider, prefs.CorrectionModel = true, "local", "fixer"
+	prefs.CorrectionPrompt = "张四之类的读音或者名词正确的应该都是「章事」"
 	prefs.StripPunctuation = false
 	result := recognitionResult{Document: doc, Words: evidence}
 	if err = (toolset{}).reviseRecognition(t.Context(), prefs, &result, func(recognitionStep) {}); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(seenSystem, prefs.CorrectionPrompt) {
+		t.Fatalf("custom correction prompt did not reach model system prompt: %q (warning=%q corrected=%d)", seenSystem, result.Warning, result.Corrected)
 	}
 	got := result.Document.Cues
 	if result.Corrected != 1 || result.Warning != "" || got[0].Text != "我们在这里，" || got[1].Text != "OK," {

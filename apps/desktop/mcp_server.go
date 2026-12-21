@@ -182,10 +182,11 @@ type transcribeIn struct {
 	Diarize       *bool  `json:"diarize,omitempty" jsonschema:"annotate speakers locally; requires downloaded speaker models"`
 	SpeakerCount  int    `json:"speaker_count,omitempty" jsonschema:"known number of speakers, or zero for automatic grouping"`
 	ShowSpeakers  bool   `json:"show_speakers,omitempty" jsonschema:"prefix speaker names in the exported subtitle"`
-	MediaPath     string `json:"media_path" jsonschema:"absolute path of the video or audio file"`
-	Language      string `json:"language,omitempty" jsonschema:"spoken language ID from list_languages; default: the one set in OneSub"`
-	Format        string `json:"format,omitempty" jsonschema:"srt, vtt or ass; default: the one set in OneSub"`
-	OutputDir     string `json:"output_dir,omitempty" jsonschema:"absolute folder for the subtitle file; default: the one set in OneSub, else the media's folder"`
+	CorrectionPrompt string `json:"correction_prompt,omitempty" jsonschema:"optional custom rules appended to the built-in AI correction prompt; defaults to saved preference"`
+	MediaPath        string `json:"media_path" jsonschema:"absolute path of the video or audio file"`
+	Language         string `json:"language,omitempty" jsonschema:"spoken language ID from list_languages; default: the one set in OneSub"`
+	Format           string `json:"format,omitempty" jsonschema:"srt, vtt or ass; default: the one set in OneSub"`
+	OutputDir        string `json:"output_dir,omitempty" jsonschema:"absolute folder for the subtitle file; default: the one set in OneSub, else the media's folder"`
 }
 type subtitleOut struct {
 	SpeakerArtifact string   `json:"speaker_artifact,omitempty" jsonschema:"absolute internal JSON file containing the document and speaker annotations"`
@@ -275,6 +276,9 @@ func (s mcpServer) transcribe(ctx context.Context, req *mcp.CallToolRequest, in 
 	}
 	prefs.SpeakerCount = float64(in.SpeakerCount)
 	prefs.ShowSpeakers = in.ShowSpeakers
+	if in.CorrectionPrompt != "" {
+		prefs.CorrectionPrompt = in.CorrectionPrompt
+	}
 	// Recognition stages restart their own counters; MCP progress must never
 	// decrease across detection, transcription, alignment and serialization.
 	events := 0

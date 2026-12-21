@@ -72,6 +72,8 @@ type NativeApp struct {
 	workflowScroll, styleScroll          ui.ScrollState
 	list                                 ui.ListState
 	subtitleGuide                        subtitleLengthGuide
+	correctionPromptHeight               float32
+	correctionPromptHeightLoaded         bool
 	selected                             int
 	query                                string
 	subtitleChecked                      [2]map[string]bool // batch checks are independent of the editing row

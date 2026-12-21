@@ -2,11 +2,23 @@ package main
 
 import (
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
+	lobeAction "github.com/lobehub/lobe-mygo/pkg/action"
+	lobeField "github.com/lobehub/lobe-mygo/pkg/field"
+	lobeTheme "github.com/lobehub/lobe-mygo/pkg/theme"
+)
+
+const (
+	correctionPromptMinHeight   = 64
+	correctionPromptMaxHeight   = 420
+	correctionPromptAutoMinRows = 3
+	correctionPromptAutoMaxRows = 10
 )
 
 // The combined action has its own fixed band above the two workflow tabs.
@@ -440,6 +452,114 @@ func (a *NativeApp) recognitionCorrectionGroup(c *ui.Context) {
 			designField(c, locales.CorrectionModel(), func() ui.Element {
 				options := a.keptModelOptions(a.settings.CorrectionProvider, a.settings.CorrectionModel)
 				return idSelect(c, &a.settings.CorrectionModel, options, locales.TranslationModelPlaceholder()).Label(locales.CorrectionModel()).Disabled(a.workbenchBusy()).OnChange(a.saveSettings)
+			})
+		})
+		a.recognitionCorrectionPromptField(c)
+	})
+}
+
+// estimateCorrectionPromptHeight estimates the current auto-grown height of the
+// correction prompt textarea so dragging starts smoothly without jumping.
+func (a *NativeApp) estimateCorrectionPromptHeight(c *ui.Context, minH, maxH float32) float32 {
+	text := a.settings.CorrectionPrompt
+	lines := max(strings.Count(text, "\n")+1, correctionPromptAutoMinRows)
+	if text != "" {
+		const approxCharsPerLine = 24
+		wrapped := 0
+		for _, para := range strings.Split(text, "\n") {
+			n := utf8.RuneCountInString(para)
+			wrapped += max((n+approxCharsPerLine-1)/approxCharsPerLine, 1)
+		}
+		lines = max(lines, wrapped)
+	}
+	lines = min(lines, correctionPromptAutoMaxRows)
+	estimated := float32(lines)*em(c, 20) + em(c, 16)
+	return min(max(estimated, minH), maxH)
+}
+
+// recognitionCorrectionPromptField renders the user-defined correction prompt
+// input directly below the model selector. It auto-grows with content length
+// by default and lets the user drag its bottom edge to set a custom height.
+func (a *NativeApp) recognitionCorrectionPromptField(c *ui.Context) {
+	t := c.Theme()
+	if !a.correctionPromptHeightLoaded {
+		if a.settings.CorrectionPromptHeight > 0 {
+			a.correctionPromptHeight = em(c, float32(a.settings.CorrectionPromptHeight))
+		}
+		a.correctionPromptHeightLoaded = true
+	}
+	minH := em(c, correctionPromptMinHeight)
+	maxH := em(c, correctionPromptMaxHeight)
+
+	ui.Column(c).MinWidth(0).Gap(em(c, 4)).Children(func() {
+		ui.Row(c).MinWidth(0).Gap(em(c, 4)).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.CorrectionPrompt()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(t.TextMuted).IgnoreInput(true)
+			infoHint(c, locales.CorrectionPromptHint())
+			ui.Spacer(c)
+			if a.correctionPromptHeight > 0 {
+				lobeAction.Button(c, locales.CorrectionPromptAutoHeight(), lobeAction.ButtonProps{
+					Variant: lobeAction.Link,
+					Size:    lobeTheme.Small,
+				}).Shrink(0).OnClick(func() {
+					a.correctionPromptHeight = 0
+					a.settings.CorrectionPromptHeight = 0
+					a.saveSettings()
+				})
+			}
+		})
+		ui.Column(c).MinWidth(0).Gap(0).Children(func() {
+			props := lobeField.TextAreaProps{
+				Variant:     lobeField.InputOutlined,
+				Placeholder: locales.CorrectionPromptPlaceholder(),
+				MinRows:     correctionPromptAutoMinRows,
+				MaxRows:     correctionPromptAutoMaxRows,
+				Fixed:       a.correctionPromptHeight > 0,
+			}
+			area := lobeField.TextArea(c, &a.settings.CorrectionPrompt, props).
+				FillWidth().
+				Label(locales.CorrectionPrompt()).
+				Disabled(a.workbenchBusy()).
+				OnChange(a.saveSettings)
+			if a.correctionPromptHeight > 0 {
+				area.Height(min(max(a.correctionPromptHeight, minH), maxH))
+			}
+
+			grip := ui.Box(c).FillWidth().Height(em(c, 10)).Center().Cursor(ui.CursorResizeNS).
+				Label(locales.CorrectionPromptResize()).Tooltip(locales.CorrectionPromptResize()).Focusable()
+			pillColor := t.TextMuted.Alpha(0.28)
+			if grip.Hovered() || grip.Pressed() {
+				pillColor = t.Accent.Alpha(0.85)
+			}
+			if grip.DoubleClicked() {
+				a.correctionPromptHeight = 0
+				a.settings.CorrectionPromptHeight = 0
+				a.saveSettings()
+			} else if _, dy, ok := grip.Dragged(); ok && dy != 0 {
+				if a.correctionPromptHeight <= 0 {
+					a.correctionPromptHeight = a.estimateCorrectionPromptHeight(c, minH, maxH)
+				}
+				a.correctionPromptHeight = min(max(a.correctionPromptHeight+dy, minH), maxH)
+				a.settings.CorrectionPromptHeight = float64(a.correctionPromptHeight / em(c, 1))
+				a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+			}
+			switch {
+			case grip.Shortcut(0, ui.KeyDown):
+				if a.correctionPromptHeight <= 0 {
+					a.correctionPromptHeight = a.estimateCorrectionPromptHeight(c, minH, maxH)
+				}
+				a.correctionPromptHeight = min(a.correctionPromptHeight+em(c, 24), maxH)
+				a.settings.CorrectionPromptHeight = float64(a.correctionPromptHeight / em(c, 1))
+				a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+			case grip.Shortcut(0, ui.KeyUp):
+				if a.correctionPromptHeight <= 0 {
+					a.correctionPromptHeight = a.estimateCorrectionPromptHeight(c, minH, maxH)
+				}
+				a.correctionPromptHeight = max(a.correctionPromptHeight-em(c, 24), minH)
+				a.settings.CorrectionPromptHeight = float64(a.correctionPromptHeight / em(c, 1))
+				a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+			}
+			grip.Children(func() {
+				ui.Box(c).Width(em(c, 36)).Height(em(c, 3)).Radius(em(c, 2)).Background(pillColor)
 			})
 		})
 	})

@@ -77,6 +77,7 @@ if ($CoreOnly) {
                 'SubtitleSpacingUsesActiveLayerSelectionAndOneUndo', 'SubtitleSpacingAllAndNoOp',
                 'SubtitleSpacingToolbarFits',
                 'PunctuationControlsAreSharedByRecognitionAndTranslation', 'RecognitionRevisionKeepsTimingAndEvidence',
+                'CorrectionPromptAutoGrowAndManualResize',
                 'ClonedVoiceLibraryKeepsAVerifiedClip', 'ClonedVoiceNeedsACloningModel', 'ClonedVoiceReachesComfyTemplate',
                 'WorkflowSwitchesKeepSettingsAndAlignedActions',
                 'CohereNeedsOnlyNativeModelByDefault', 'CohereRouteKeepsNativeTiming', 'CohereNativeControlsPersist', 'CohereFinalPartialMillisecond', 'CohereCUDAIsOptional', 'CohereCUDAMultiLibrarySelection',

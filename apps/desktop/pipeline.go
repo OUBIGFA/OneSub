@@ -227,7 +227,7 @@ func (t toolset) reviseRecognition(ctx context.Context, prefs settings.Settings,
 					language = ""
 				}
 				corrected, err = translator.Correct(ctx, translator.Correction{
-					Phase: *phase, Language: language, Client: client, MaxRequests: int(prefs.MaxRequests),
+					Phase: *phase, Language: language, CustomPrompt: prefs.CorrectionPrompt, Client: client, MaxRequests: int(prefs.MaxRequests),
 					Concurrency: prefs.TranslationConcurrency, BatchSize: prefs.TranslationBatchSize,
 					Observe:  func(done, total int) { step(recognitionStep{Stage: "correct", Done: done, Total: total}) },
 					CacheDir: t.correctionCache(),

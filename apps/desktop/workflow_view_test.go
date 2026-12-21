@@ -231,3 +231,105 @@ func TestDesktopInspectorScrollKeepsCommandsAndDivider(t *testing.T) {
 		})
 	}
 }
+
+// Enabling AI correction reveals the custom prompt box directly below the
+// model selector; it auto-grows with content length, can be dragged freely to
+// a custom height, and resets to auto-grow via double-click or the reset button.
+func TestCorrectionPromptAutoGrowAndManualResize(t *testing.T) {
+	for _, lang := range []string{"zh-Hans", "en"} {
+		t.Run(lang, func(t *testing.T) {
+			inLocale(t, lang, func() {
+				a := draftApp(t)
+				a.workflowTab = 0
+				a.settings.CorrectRecognition = false
+				tt := ui.NewTester(a.view, 1360, 900)
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				tt.Frame()
+
+				if _, ok := tt.Find(locales.CorrectionPrompt()); ok {
+					t.Fatal("custom correction prompt should be hidden while AI correction is off")
+				}
+
+				a.settings.CorrectRecognition = true
+				tt.Frame()
+				panel, _ := tt.Find(locales.WorkflowTitle())
+				scrollTo := func(label string) ui.Rect {
+					for step := 0; step < 50; step++ {
+						if r, ok := tt.Find(label); ok && r.W > 0 && r.Y >= 0 && r.Y+r.H <= 840 {
+							return r
+						}
+						tt.Scroll(panel.X+panel.W/2, 760, 0, 120)
+					}
+					r, ok := tt.Find(label)
+					if !ok {
+						t.Fatalf("control %q not found after scrolling", label)
+					}
+					return r
+				}
+				scrollToField := func(label string) ui.Rect {
+					for step := 0; step < 50; step++ {
+						if node, ok := tt.AccessByRole(ui.RoleTextField, label); ok && node.Bounds.W > 0 && node.Bounds.Y >= 0 && node.Bounds.Y+node.Bounds.H <= 840 {
+							return node.Bounds
+						}
+						tt.Scroll(panel.X+panel.W/2, 760, 0, 120)
+					}
+					node, ok := tt.AccessByRole(ui.RoleTextField, label)
+					if !ok {
+						t.Fatalf("text field %q not found after scrolling", label)
+					}
+					return node.Bounds
+				}
+
+				emptyBox := scrollToField(locales.CorrectionPrompt())
+				captureRedesign(t, tt, "correction-prompt-empty-"+lang)
+				a.settings.CorrectionPrompt = "张四之类的读音或者名词正确的应该都是「章事」\n第2行规则\n第3行规则\n第4行规则\n第5行规则\n第6行规则"
+				tt.Frame()
+				grownBox := scrollToField(locales.CorrectionPrompt())
+				if grownBox.H <= emptyBox.H+20 {
+					t.Fatalf("correction prompt did not auto-grow with content: empty=%.1f grown=%.1f", emptyBox.H, grownBox.H)
+				}
+				captureRedesign(t, tt, "correction-prompt-autogrow-"+lang)
+
+				// Drag bottom resize handle downward to enlarge height manually.
+				a.settings.CorrectionPrompt = "短规则"
+				tt.Frame()
+				beforeDrag := scrollToField(locales.CorrectionPrompt())
+				grip := scrollTo(locales.CorrectionPromptResize())
+				cx, cy := grip.X+grip.W/2, grip.Y+grip.H/2
+				tt.Press(cx, cy)
+				tt.Move(cx, cy+90)
+				tt.Release(cx, cy+90)
+				tt.Frame()
+				afterGrow := scrollToField(locales.CorrectionPrompt())
+				if afterGrow.H <= beforeDrag.H+40 || a.settings.CorrectionPromptHeight <= 0 {
+					t.Fatalf("dragging handle down did not enlarge prompt input: before=%.1f after=%.1f saved=%.1f", beforeDrag.H, afterGrow.H, a.settings.CorrectionPromptHeight)
+				}
+				captureRedesign(t, tt, "correction-prompt-resized-"+lang)
+
+				// Drag bottom resize handle upward to shrink height manually.
+				grip = scrollTo(locales.CorrectionPromptResize())
+				cx, cy = grip.X+grip.W/2, grip.Y+grip.H/2
+				tt.Press(cx, cy)
+				tt.Move(cx, cy-50)
+				tt.Release(cx, cy-50)
+				tt.Frame()
+				afterShrink := scrollToField(locales.CorrectionPrompt())
+				if afterShrink.H >= afterGrow.H-20 {
+					t.Fatalf("dragging handle up did not shrink prompt input: grown=%.1f shrunk=%.1f", afterGrow.H, afterShrink.H)
+				}
+
+				// Clicking the auto-height reset button restores auto-grow mode and persists 0.
+				resetBtn := scrollTo(locales.CorrectionPromptAutoHeight())
+				tt.ClickAt(resetBtn.X+resetBtn.W/2, resetBtn.Y+resetBtn.H/2)
+				tt.Frame()
+				if a.correctionPromptHeight != 0 || a.settings.CorrectionPromptHeight != 0 {
+					t.Fatalf("auto-height reset did not clear manual height: runtime=%.1f saved=%.1f", a.correctionPromptHeight, a.settings.CorrectionPromptHeight)
+				}
+				prefs, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
+				if err != nil || prefs.CorrectionPrompt != "短规则" || prefs.CorrectionPromptHeight != 0 {
+					t.Fatalf("correction prompt settings did not persist: err=%v prompt=%q height=%.1f", err, prefs.CorrectionPrompt, prefs.CorrectionPromptHeight)
+				}
+			})
+		})
+	}
+}
