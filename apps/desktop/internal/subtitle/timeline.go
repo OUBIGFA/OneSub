@@ -97,9 +97,22 @@ func Resegment(doc Document, ranges []SourceRange) (Document, []string, error) {
 		ids := []string{}
 		var text strings.Builder
 		words := []Word{}
+		allWords := true
 		for i, atom := range group {
 			if atom.Protected && len(group) != 1 {
 				return Document{}, nil, errors.New(locales.ErrRangeProtected())
+			}
+			var word Word
+			hasWord := false
+			if _, idxStr, ok := strings.Cut(atom.ID, ":w"); ok {
+				var idx int
+				if _, err := fmt.Sscanf(idxStr, "%d", &idx); err == nil && idx >= 0 && idx < len(cues[atom.CueID].Words) {
+					word = cues[atom.CueID].Words[idx]
+					hasWord = true
+				}
+			}
+			if !hasWord {
+				allWords = false
 			}
 			if i > 0 && atom.CueID != group[i-1].CueID {
 				if atom.StartMs < group[i-1].EndMs {
@@ -115,12 +128,18 @@ func Resegment(doc Document, ranges []SourceRange) (Document, []string, error) {
 				// between characters of scripts written without one.
 				if spaced(text.String(), atom.Text) {
 					text.WriteString(" ")
+					if hasWord {
+						word.Text = " " + word.Text
+					}
 				}
 			}
 			if len(ids) == 0 || ids[len(ids)-1] != atom.CueID {
 				ids = append(ids, atom.CueID)
 			}
 			text.WriteString(atom.Text)
+			if hasWord {
+				words = append(words, word)
+			}
 		}
 		original := cues[ids[0]]
 		unchanged := len(ids) == 1 && start == original.StartMs && end == original.EndMs && text.String() == SourceText(original)
@@ -136,27 +155,17 @@ func Resegment(doc Document, ranges []SourceRange) (Document, []string, error) {
 			// the space before it.
 			value := strings.TrimSpace(text.String())
 			cue = Cue{ID: fmt.Sprintf("seg-%x", sha256.Sum256([]byte(r.FirstAtom+"/"+r.LastAtom)))[:28], StartMs: start, EndMs: end, Text: value, OriginalText: value, SourceCueIDs: ids, TimingQuality: "cue_boundary"}
-			// Retain original word evidence only if every cue in this range has
-			// it; cue-level evidence must not turn into fictional word evidence.
-			allWords := true
-			for _, id := range ids {
-				if len(cues[id].Words) == 0 {
-					allWords = false
+			// Retain original word evidence only if every atom in this range has
+			// verified word timing; cue-level evidence must not turn into fictional word evidence.
+			if allWords && len(words) > 0 {
+				// The words still spell the text exactly, trimmed alike.
+				words[0].Text = strings.TrimLeftFunc(words[0].Text, unicode.IsSpace)
+				words[len(words)-1].Text = strings.TrimRightFunc(words[len(words)-1].Text, unicode.IsSpace)
+				var check strings.Builder
+				for _, w := range words {
+					check.WriteString(w.Text)
 				}
-			}
-			if allWords {
-				for _, id := range ids {
-					for _, word := range cues[id].Words {
-						if word.StartMs >= start && word.EndMs <= end {
-							words = append(words, word)
-						}
-					}
-				}
-				// Cross-cue joins introduce a separator in source text.
-				if len(ids) == 1 && len(words) > 0 {
-					// The words still spell the text exactly, trimmed alike.
-					words[0].Text = strings.TrimLeftFunc(words[0].Text, unicode.IsSpace)
-					words[len(words)-1].Text = strings.TrimRightFunc(words[len(words)-1].Text, unicode.IsSpace)
+				if check.String() == value {
 					cue.Words = words
 					cue.TimingQuality = "aligned"
 				}

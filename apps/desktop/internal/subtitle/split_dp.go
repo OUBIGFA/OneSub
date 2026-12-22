@@ -87,8 +87,10 @@ func (s splitText) planCost(offsets []int, clock splitClock) float64 {
 }
 
 // Charge for carrying a new clause into the middle of a piece. A reward on
-// selected cuts alone can miss a comma and choose two weaker cuts around it.
-// Ignore short edge interjections, whose punctuation is not enough evidence.
+// selected cuts alone can miss a strong sentence break and choose weaker cuts
+// around it. Weak clauses (commas) get a modest penalty so short clauses can
+// stay grouped (e.g. "到目前为止，我们主要看的是图像处理") instead of forcing
+// every comma to split into an isolated fragment.
 type splitClauseCost struct{ before, through float64 }
 
 func (s splitText) clauseCosts(bounds []textBoundary) []splitClauseCost {
@@ -109,7 +111,14 @@ func (s splitText) clauseCosts(bounds []textBoundary) []splitClauseCost {
 		if !s.enoughContent(bounds[0], b) || !s.enoughContent(b, bounds[len(bounds)-1]) {
 			continue
 		}
-		costs[i].through += 120
+		switch {
+		case b.penalty <= -60:
+			costs[i].through += 120
+		case b.penalty <= -30:
+			costs[i].through += 60
+		default:
+			costs[i].through += 18
+		}
 	}
 	if len(bounds) > 1 {
 		last := costs[len(bounds)-2].through
@@ -239,7 +248,13 @@ func (s splitText) partition(ctx context.Context, count int, clock splitClock, f
 				if len(fractions) == count+1 && part < count {
 					position := b.units / s.units
 					if clock.times != nil {
-						position = float64(clock.times[b.offset]-clock.times[0]) / float64(clock.times[len(s.text)]-clock.times[0])
+						// When projecting a translation cut onto a timed source lane,
+						// combine text-progress fraction with time-progress fraction so
+						// speech-rate variations do not pull the cut away from the
+						// matching source clause, and reward real acoustic pauses.
+						textPos := b.units / s.units
+						timePos := float64(clock.times[b.offset]-clock.times[0]) / float64(clock.times[len(s.text)]-clock.times[0])
+						position = 0.6*textPos + 0.4*timePos
 					}
 					// Alignment outweighs a secondary punctuation preference,
 					// while hard word/content/time gates remain non-negotiable.

@@ -96,6 +96,31 @@ func untimedSplitPlan(ctx context.Context, lane, connectors splitText, duration,
 		if stage > 0 && span.units <= span.ceiling && !(stage == 1 && whole) {
 			return []int{0, len(span.text)}, nil
 		}
+		if stage == 1 {
+			// For clause-level punctuation (commas, colons, semicolons), use
+			// global DP rather than greedily splitting at every comma. This
+			// keeps short introductory or dependent clauses grouped together
+			// when they comfortably fit within the line ceiling.
+			if offsets, err := untimedClausePlan(ctx, span, capacity, duration, minimum); err != nil {
+				return nil, err
+			} else if len(offsets) > 2 {
+				out := []int{0}
+				for i := 0; i < len(offsets)-1; i++ {
+					ai, _ := slices.BinarySearchFunc(span.boundaries, offsets[i], func(b textBoundary, o int) int { return b.offset - o })
+					bi, _ := slices.BinarySearchFunc(span.boundaries, offsets[i+1], func(b textBoundary, o int) int { return b.offset - o })
+					sub := sliceSplitText(span, span.boundaries[ai], span.boundaries[bi])
+					child, err := plan(sub, base+offsets[i], stage+1, false)
+					if err != nil {
+						return nil, err
+					}
+					for _, cut := range child[1:] {
+						out = append(out, offsets[i]+cut)
+					}
+				}
+				return out, nil
+			}
+			return plan(span, base, stage+1, whole)
+		}
 		if stage == 3 {
 			return untimedLexicalPlan(ctx, span, capacity, duration, minimum)
 		}
@@ -107,9 +132,6 @@ func untimedSplitPlan(ctx context.Context, lane, connectors splitText, duration,
 				break
 			}
 			selected := b.penalty <= -60 || recognitionInitialSentenceEnd(span.text, b.offset)
-			if stage == 1 {
-				selected = b.penalty <= -15
-			}
 			if stage == 2 {
 				selected = connectorAt[base+b.offset] || !english && b.penalty < 0
 				// Chinese 和 often coordinates nouns rather than clauses; the
@@ -180,6 +202,58 @@ func sliceSplitText(lane splitText, a, b textBoundary) splitText {
 		out.boundaries = append(out.boundaries, bound)
 	}
 	return out
+}
+
+// untimedClausePlan selects a subset of clause-level punctuation boundaries
+// using global DP rather than splitting at every comma. Short introductory
+// clauses stay grouped with their main clause when the combined width fits
+// comfortably, while over-limit spans still break at the best punctuation.
+func untimedClausePlan(ctx context.Context, lane splitText, capacity int, duration, minimum int64) ([]int, error) {
+	punct := lane
+	punct.boundaries = nil
+	for i, b := range lane.boundaries {
+		if i == 0 || i == len(lane.boundaries)-1 || b.penalty <= -15 {
+			punct.boundaries = append(punct.boundaries, b)
+		}
+	}
+	if len(punct.boundaries) < 3 {
+		return []int{0, len(lane.text)}, nil
+	}
+	maximum := min(capacity, len(punct.boundaries)-1)
+	if maximum < 2 {
+		return []int{0, len(lane.text)}, nil
+	}
+	minCount := 2
+	if lane.units > lane.ceiling {
+		minCount = min(maximum, max(2, int(math.Ceil(lane.units/lane.ceiling))))
+	}
+	bestCost := math.Inf(1)
+	var best []int
+	for candidate := minCount; candidate <= maximum; candidate++ {
+		_, offsets, err := punct.partition(ctx, candidate, splitClock{}, nil, duration, minimum)
+		if err != nil {
+			return nil, err
+		}
+		if offsets == nil {
+			continue
+		}
+		cost := punct.planCost(offsets, splitClock{})
+		if cost < bestCost {
+			bestCost = cost
+			best = offsets
+		}
+		fits := true
+		for i := 0; i < len(offsets)-1; i++ {
+			fits = fits && punct.unitsAt(offsets[i+1])-punct.unitsAt(offsets[i]) <= punct.ceiling
+		}
+		if fits && lane.units <= lane.ceiling {
+			break
+		}
+	}
+	if best == nil {
+		return []int{0, len(lane.text)}, nil
+	}
+	return best, nil
 }
 
 func untimedLexicalPlan(ctx context.Context, lane splitText, capacity int, duration, minimum int64) ([]int, error) {

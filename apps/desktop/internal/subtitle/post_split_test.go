@@ -151,6 +151,24 @@ func TestPostSplitKeepsEachImportedCueInItsOwnTimeRange(t *testing.T) {
 	}
 }
 
+func TestPostSplitKeepsShortIntroClauseGroupedWithMainClause(t *testing.T) {
+	// A four-comma Chinese sentence with a short introductory clause must not
+	// be mechanically chopped at every comma into 4 fragments.
+	text := "到目前为止，我们主要看的是图像处理，这自然发挥了 Affinity 的优势，因为所有功能都集成在一个应用里"
+	cue := Cue{ID: "affinity", Text: text, StartMs: 1000, EndMs: 11000}
+	r, err := SmartSplit(context.Background(), Document{Format: "srt", Cues: []Cue{cue}}, "intro-clause", true, PunctuationOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Document.Cues) != 2 && len(r.Document.Cues) != 3 {
+		t.Fatalf("expected 2 or 3 natural chunks, got %d: %+v", len(r.Document.Cues), r.Document.Cues)
+	}
+	if first := strings.TrimSpace(r.Document.Cues[0].Text); first != "到目前为止，我们主要看的是图像处理" && first != "到目前为止，我们主要看的是图像处理，" {
+		t.Fatalf("short introductory clause was isolated: got %q (all: %+v)", first, r.Document.Cues)
+	}
+	assertUntimedPostSplit(t, cue, r)
+}
+
 func BenchmarkPostSplitThirdParty1000Cues(b *testing.B) {
 	doc := Document{Format: "srt"}
 	for i := range 1000 {
