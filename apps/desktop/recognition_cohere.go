@@ -81,16 +81,13 @@ func (t toolset) recognizeWithCohere(ctx context.Context, prefs settings.Setting
 }
 
 func (t toolset) recognizeCohere(ctx context.Context, prefs settings.Settings, model models.Model, modelDir, wav, scratch string, regions []speechRegion, step func(recognitionStep)) ([]subtitle.Cue, error) {
-	// Junctions keep model paths compatible with native file APIs, including
-	// Chinese user-selected folders, without copying any weights.
-	root, cleanup, err := models.RuntimeRoot(ctx, scratch, map[string]string{model.ID: modelDir})
+	absModelDir, err := filepath.Abs(modelDir)
 	if err != nil {
 		return nil, err
 	}
-	defer cleanup()
-	rel, err := filepath.Rel(scratch, filepath.Join(root, "models", model.ID, model.Files[0].Name))
-	if err != nil {
-		return nil, err
+	modelInfo, err := os.Stat(absModelDir)
+	if err != nil || !modelInfo.IsDir() {
+		return nil, errors.New(locales.ErrModelFolder(model.ID))
 	}
 	runtimeDir := t.cohereCPU()
 	var cuda *transcribe.CUDAFiles
@@ -104,17 +101,27 @@ func (t toolset) recognizeCohere(ctx context.Context, prefs settings.Settings, m
 		}
 		runtimeDir, cuda = status.Directory, &status.Files
 	}
+	absRuntimeDir, err := filepath.Abs(runtimeDir)
+	if err != nil {
+		return nil, err
+	}
+	absWav, err := filepath.Abs(wav)
+	if err != nil {
+		return nil, err
+	}
 	self, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	request := cohereRequest{CUDA: cuda, Model: rel, Audio: wav, Backend: prefs.CohereBackend, Language: prefs.Language, Mode: prefs.CohereMode, Regions: regions}
+	// Set the child's working directory to the model folder and pass only the
+	// ASCII GGUF filename, avoiding junctions and ANSI path issues on any drive.
+	request := cohereRequest{CUDA: cuda, Model: model.Files[0].Name, Audio: absWav, Backend: prefs.CohereBackend, Language: prefs.Language, Mode: prefs.CohereMode, Regions: regions}
 	data, err := json.Marshal(request)
 	if err != nil {
 		return nil, err
 	}
-	command := jobs.CommandContext(ctx, self, "cohere", runtimeDir)
-	command.Dir = scratch
+	command := jobs.CommandContext(ctx, self, "cohere", absRuntimeDir)
+	command.Dir = absModelDir
 	command.Stdin = bytes.NewReader(data)
 	results := make([]transcribe.Result, 0, len(regions))
 	var protocolErr error
