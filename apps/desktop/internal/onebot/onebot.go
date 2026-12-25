@@ -82,11 +82,7 @@ func Model(cfg Config) (weft.Model, error) {
 	// Never forward a POST to another address: its charge there is unknown.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	sdk := openai.NewClient(option.WithBaseURL(base+"/"), option.WithAPIKey(cfg.Key), option.WithHTTPClient(client), option.WithMaxRetries(2))
-	opts := []weftopenai.Option{weftopenai.Client(&sdk)}
-	if cfg.MaxOutputTokens > 0 {
-		opts = append(opts, weftopenai.MaxTokens(cfg.MaxOutputTokens))
-	}
-	return weftopenai.Model(cfg.Model, opts...), nil
+	return weftopenai.Model(cfg.Model, weftopenai.Client(&sdk)), nil
 }
 
 // Thinking maps the setting to weft's level.
@@ -130,16 +126,21 @@ func Run(ctx context.Context, model weft.Model, cfg Config, context string, tool
 	if custom := strings.TrimSpace(cfg.Instructions); custom != "" {
 		instructions += "\n\nInstructions of the user:\n" + custom
 	}
-	opts := append([]weft.Option{
+	opts := []weft.Option{
 		weft.Name("onebot"),
 		weft.Instructions(instructions),
 		weft.MaxSteps(unboundedSteps),
 		// Tools read and stage the state of one window; one at a time keeps
 		// their order the order the model asked for.
-		weft.Sequential(),
+		weft.Parallelism(1),
 		weft.MaxResultBytes(256 << 10),
 		weft.Thinking(Thinking(cfg.Thinking)),
-	}, tools...)
+	}
+	if cfg.MaxOutputTokens > 0 {
+		limit := cfg.MaxOutputTokens
+		opts = append(opts, weft.Params(weft.RequestParams{MaxTokens: &limit}))
+	}
+	opts = append(opts, tools...)
 	agent := weft.New(model, opts...)
 	var out Result
 	var reply strings.Builder

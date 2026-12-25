@@ -1164,6 +1164,10 @@ func oneBotToolLabel(name string) string {
 
 var errOneBotTrack = &weft.ToolError{Code: "NO_SUCH_TRACK", Message: "track must be original or translation, and the layer must have lines"}
 
+func oneBotTool[In, Out any](name, description string, fn func(context.Context, In) (Out, error)) *weft.ToolDef {
+	return weft.Tool(name, description, fn, weft.NoApproval())
+}
+
 // oneBotTools are the tools of the current workspace. Handlers wait for the
 // UI thread, read or stage there, and return compact text.
 func (a *NativeApp) oneBotTools() []weft.Option {
@@ -1198,7 +1202,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 	}
 	readOnlyMode := a.oneBot.mode == "plan"
 	tools := []weft.Option{
-		weft.Tool("read_subtitles", "Read lines of a subtitle text layer: number, start-end seconds and text. Translation lines also show their source.",
+		oneBotTool("read_subtitles", "Read lines of a subtitle text layer: number, start-end seconds and text. Translation lines also show their source.",
 			func(ctx context.Context, in oneBotReadInput) (string, error) {
 				return ui(ctx, func() (string, error) {
 					d, err := doc(in.Track)
@@ -1235,7 +1239,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 					return b.String(), nil
 				})
 			}),
-		weft.Tool("search_subtitles", "Find lines of a subtitle text layer that contain the query. Returns at most 100 lines.",
+		oneBotTool("search_subtitles", "Find lines of a subtitle text layer that contain the query. Returns at most 100 lines.",
 			func(ctx context.Context, in oneBotSearchInput) (string, error) {
 				return ui(ctx, func() (string, error) {
 					d, err := doc(in.Track)
@@ -1263,7 +1267,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 					return fmt.Sprintf("%d lines found\n", found) + b.String(), nil
 				})
 			}),
-		weft.Tool("select_lines", "Check lines in the subtitle list that is on screen, so the user sees them.",
+		oneBotTool("select_lines", "Check lines in the subtitle list that is on screen, so the user sees them.",
 			func(ctx context.Context, in oneBotLinesInput) (string, error) {
 				return ui(ctx, func() (string, error) {
 					d := a.activeDocument()
@@ -1278,7 +1282,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 					return fmt.Sprintf("%d lines checked", n), nil
 				})
 			}),
-		weft.Tool("go_to_line", "Select a line in the subtitle list that is on screen and move the player to it.",
+		oneBotTool("go_to_line", "Select a line in the subtitle list that is on screen and move the player to it.",
 			func(ctx context.Context, in oneBotLineInput) (string, error) {
 				return ui(ctx, func() (string, error) {
 					if d := a.activeDocument(); in.Line < 1 || in.Line > len(d.Cues) {
@@ -1289,7 +1293,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 					return "done", nil
 				})
 			}),
-		weft.Tool("check_subtitles", "Check the subtitle list that is on screen for timing, reading speed, length and character problems. Returns at most 100 lines.",
+		oneBotTool("check_subtitles", "Check the subtitle list that is on screen for timing, reading speed, length and character problems. Returns at most 100 lines.",
 			func(ctx context.Context, in oneBotNoInput) (string, error) {
 				return ui(ctx, func() (string, error) {
 					var b strings.Builder
@@ -1313,7 +1317,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 					return fmt.Sprintf("%d lines with problems (long: too many characters; fast: reading speed too high; brief: shown too short; overlap; time; empty; missing: no translation; characters or glyphs: unsupported characters)\n", found) + b.String(), nil
 				})
 			}),
-		weft.Tool("list_commands", "List the app commands that the user can start now: id and label.",
+		oneBotTool("list_commands", "List the app commands that the user can start now: id and label.",
 			func(ctx context.Context, in oneBotNoInput) (string, error) {
 				return ui(ctx, func() (string, error) {
 					var b strings.Builder
@@ -1326,7 +1330,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 	}
 	if !readOnlyMode {
 		tools = append(tools,
-			weft.Tool("edit_subtitles", "Stage new text for lines of a subtitle text layer. The user reviews and applies the changes.",
+			oneBotTool("edit_subtitles", "Stage new text for lines of a subtitle text layer. The user reviews and applies the changes.",
 				func(ctx context.Context, in oneBotEditInput) (string, error) {
 					return ui(ctx, func() (string, error) {
 						d, err := doc(in.Track)
@@ -1353,7 +1357,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 						return out, nil
 					})
 				}),
-			weft.Tool("replace_text", "Stage a literal find and replace on every line of a subtitle text layer.",
+			oneBotTool("replace_text", "Stage a literal find and replace on every line of a subtitle text layer.",
 				func(ctx context.Context, in oneBotReplaceInput) (string, error) {
 					return ui(ctx, func() (string, error) {
 						d, err := doc(in.Track)
@@ -1379,7 +1383,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 						return fmt.Sprintf("%d lines staged", staged), nil
 					})
 				}),
-			weft.Tool("suggest_command", "Show a button for an app command. The user starts it.",
+			oneBotTool("suggest_command", "Show a button for an app command. The user starts it.",
 				func(ctx context.Context, in oneBotCommandInput) (string, error) {
 					return ui(ctx, func() (string, error) {
 						if !slices.ContainsFunc(a.oneBotCommands(), func(c paletteCommand) bool { return c.ID == in.ID }) {
@@ -1474,7 +1478,7 @@ func (a *NativeApp) oneBotTimelineTools(ui func(context.Context, func() (string,
 	}
 	at := func(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
 	tools := []weft.Option{
-		weft.Tool("read_timeline", "Read the timeline: length, playhead, markers and the clips of each track with start and end seconds.",
+		oneBotTool("read_timeline", "Read the timeline: length, playhead, markers and the clips of each track with start and end seconds.",
 			func(ctx context.Context, in oneBotNoInput) (string, error) {
 				return ui(ctx, func() (string, error) {
 					if err := timeline(); err != nil {
@@ -1496,7 +1500,7 @@ func (a *NativeApp) oneBotTimelineTools(ui func(context.Context, func() (string,
 					return b.String(), nil
 				})
 			}),
-		weft.Tool("read_timeline_captions", "Read the caption lines as they play on the timeline, with timeline seconds.",
+		oneBotTool("read_timeline_captions", "Read the caption lines as they play on the timeline, with timeline seconds.",
 			func(ctx context.Context, in oneBotReadInput) (string, error) {
 				return ui(ctx, func() (string, error) {
 					if err := timeline(); err != nil {
@@ -1516,7 +1520,7 @@ func (a *NativeApp) oneBotTimelineTools(ui func(context.Context, func() (string,
 					return b.String(), nil
 				})
 			}),
-		weft.Tool("seek_timeline", "Move the timeline playhead.",
+		oneBotTool("seek_timeline", "Move the timeline playhead.",
 			func(ctx context.Context, in oneBotSeekInput) (string, error) {
 				return ui(ctx, func() (string, error) {
 					if err := timeline(); err != nil {
@@ -1535,7 +1539,7 @@ func (a *NativeApp) oneBotTimelineTools(ui func(context.Context, func() (string,
 	}
 	if !readOnly {
 		tools = append(tools,
-			weft.Tool("cut_timeline", "Stage the removal of time ranges from every track; later clips move left to close the gaps. Give the ranges in current timeline seconds.",
+			oneBotTool("cut_timeline", "Stage the removal of time ranges from every track; later clips move left to close the gaps. Give the ranges in current timeline seconds.",
 				func(ctx context.Context, in oneBotRangesInput) (string, error) {
 					return ui(ctx, func() (string, error) {
 						if err := timeline(); err != nil {
@@ -1548,7 +1552,7 @@ func (a *NativeApp) oneBotTimelineTools(ui func(context.Context, func() (string,
 						return stage(ranges), nil
 					})
 				}),
-			weft.Tool("cut_caption_lines", "Stage the removal of the video and audio of caption lines from read_timeline_captions.",
+			oneBotTool("cut_caption_lines", "Stage the removal of the video and audio of caption lines from read_timeline_captions.",
 				func(ctx context.Context, in oneBotLinesInput) (string, error) {
 					return ui(ctx, func() (string, error) {
 						if err := timeline(); err != nil {
@@ -1564,7 +1568,7 @@ func (a *NativeApp) oneBotTimelineTools(ui func(context.Context, func() (string,
 						return stage(ranges), nil
 					})
 				}),
-			weft.Tool("cut_filler_words", "Stage the removal of the video and audio of filler words, such as um and uh, that speech recognition timed. The caption text does not change.",
+			oneBotTool("cut_filler_words", "Stage the removal of the video and audio of filler words, such as um and uh, that speech recognition timed. The caption text does not change.",
 				func(ctx context.Context, in oneBotNoInput) (string, error) {
 					return ui(ctx, func() (string, error) {
 						if err := timeline(); err != nil {
@@ -1577,7 +1581,7 @@ func (a *NativeApp) oneBotTimelineTools(ui func(context.Context, func() (string,
 						return stage(ranges), nil
 					})
 				}),
-			weft.Tool("add_markers", "Stage markers on the timeline.",
+			oneBotTool("add_markers", "Stage markers on the timeline.",
 				func(ctx context.Context, in oneBotMarkersInput) (string, error) {
 					return ui(ctx, func() (string, error) {
 						if err := timeline(); err != nil {

@@ -26,7 +26,7 @@
   },
   "mcpGoSdk": {
     "module": "github.com/modelcontextprotocol/go-sdk",
-    "version": "v1.8.0",
+    "version": "v1.9.1",
     "spdx": "Apache-2.0 OR MIT (per contribution, see license)",
     "license": "third_party/licenses/mcp-go-sdk.txt",
     "usage": "Official Model Context Protocol SDK; OneSub's MCP server over stdio (OneSub.exe mcp)",

@@ -115,6 +115,47 @@ interface FontFaceInfo {
     };
   };
 }
+
+const fontTextDecoder = new TextDecoder('utf-16be');
+
+export function fontText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value instanceof Uint8Array) {
+    return fontTextDecoder.decode(value).replaceAll('\0', '');
+  }
+  return '';
+}
+
+function fontTextRecords(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object') return {};
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .map(([language, name]) => [language, fontText(name)] as const)
+      .filter(([, name]) => name),
+  );
+}
+
+function normalizeFace(face: FontFaceInfo): FontFaceInfo {
+  return {
+    ...face,
+    familyName: fontText(face.familyName),
+    fullName: fontText(face.fullName),
+    postscriptName: fontText(face.postscriptName),
+    subfamilyName: fontText(face.subfamilyName),
+    hasGlyphForCodePoint: (code) => face.hasGlyphForCodePoint(code),
+    name: {
+      ...face.name,
+      records: {
+        ...face.name?.records,
+        preferredFamily: fontTextRecords(
+          face.name?.records?.preferredFamily,
+        ),
+        fontFamily: fontTextRecords(face.name?.records?.fontFamily),
+      },
+    },
+  };
+}
+
 interface FontRecord {
   fontName: string;
   filePath: string;
@@ -135,7 +176,7 @@ export function embeddedFontContext(content: string): FontContext {
   return readAssEmbeddedFonts(content).flatMap((entry) => {
     try {
       const font = fontkit.create(entry.data);
-      const faces: FontFaceInfo[] = font.fonts || [font];
+      const faces: FontFaceInfo[] = (font.fonts || [font]).map(normalizeFace);
       if (!faces.length || faces.some((face) => !face.familyName))
         throw new Error('Missing font family');
       if (faces.some((face) => /[{}\\,\r\n]/.test(face.familyName)))
@@ -233,7 +274,7 @@ function readFaces(filePath: string): FontFaceInfo[] {
     return cached.faces;
   }
   const font = fontkit.openSync(filePath);
-  const faces: FontFaceInfo[] = font.fonts || [font];
+  const faces: FontFaceInfo[] = (font.fonts || [font]).map(normalizeFace);
   rememberFont(filePath, stamp, stat.size, faces);
   return faces;
 }
@@ -302,7 +343,8 @@ async function discoverInstalledFonts() {
           const font = fontkit.create(await fs.promises.readFile(file));
           const faces: FontFaceInfo[] = font.fonts || [font];
           // Keep lightweight names/sample coverage, not thousands of font buffers.
-          const metadata = faces.map((face) => {
+          const metadata = faces.map((rawFace) => {
+            const face = normalizeFace(rawFace);
             const codes = new Set(
               Array.from(SAMPLE_TEXT)
                 .map((c) => c.codePointAt(0)!)

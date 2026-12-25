@@ -77,18 +77,18 @@ type oneBotChoiceCard struct {
 // oneBotGraphOp is one staged mutation against the node graph so OneBot's
 // canvas actions follow the same transparent review / apply / auto-apply flow.
 type oneBotGraphOp struct {
-	ID          string
-	Kind        string // "add_node", "update_node", "delete_node", "connect", "disconnect", "batch_build", "layout", "template", "entity"
-	Summary     string
-	NodeID      string
-	Node        *flowNode
-	Patch       *oneBotUpdateNodeInput
-	SourceID    string
-	TargetID    string
-	TargetSlot  int
-	Batch       *oneBotBatchBuildInput
-	TemplateID  string
-	Entity      *storyEntity
+	ID         string
+	Kind       string // "add_node", "update_node", "delete_node", "connect", "disconnect", "batch_build", "layout", "template", "entity"
+	Summary    string
+	NodeID     string
+	Node       *flowNode
+	Patch      *oneBotUpdateNodeInput
+	SourceID   string
+	TargetID   string
+	TargetSlot int
+	Batch      *oneBotBatchBuildInput
+	TemplateID string
+	Entity     *storyEntity
 }
 
 var choiceCardFenceRe = regexp.MustCompile("(?is)```(?:opentv-choice-card|opentv-choices|choice-card)[ \\t]*\\r?\\n([\\s\\S]*?)```")
@@ -244,7 +244,7 @@ func (a *NativeApp) oneBotPlanAndCanvasTools(uiFn func(context.Context, func() (
 	}
 
 	tools := []weft.Option{
-		weft.Tool("update_plan", "Update the visible step-by-step execution checklist shown in the agent timeline.",
+		oneBotTool("update_plan", "Update the visible step-by-step execution checklist shown in the agent timeline.",
 			func(ctx context.Context, in oneBotPlanInput) (string, error) {
 				return uiFn(ctx, func() (string, error) {
 					steps := make([]oneBotPlanStep, 0, len(in.Steps))
@@ -262,7 +262,7 @@ func (a *NativeApp) oneBotPlanAndCanvasTools(uiFn func(context.Context, func() (
 					return fmt.Sprintf("plan updated (%d steps)", len(steps)), nil
 				})
 			}),
-		weft.Tool("get_canvas", "Read the node workflow graph: all nodes, their kinds, titles, inputs, prompts, shots, takes, stale status, output targets, and consistency entities.",
+		oneBotTool("get_canvas", "Read the node workflow graph: all nodes, their kinds, titles, inputs, prompts, shots, takes, stale status, output targets, and consistency entities.",
 			func(ctx context.Context, _ oneBotNoInput) (string, error) {
 				return uiFn(ctx, func() (string, error) {
 					a.initProduction()
@@ -299,7 +299,7 @@ func (a *NativeApp) oneBotPlanAndCanvasTools(uiFn func(context.Context, func() (
 					return b.String(), nil
 				})
 			}),
-		weft.Tool("focus_node", "Switch to the Nodes workspace, select a node, and center the canvas on it.",
+		oneBotTool("focus_node", "Switch to the Nodes workspace, select a node, and center the canvas on it.",
 			func(ctx context.Context, in oneBotNodeIDInput) (string, error) {
 				return uiFn(ctx, func() (string, error) {
 					a.initProduction()
@@ -323,7 +323,7 @@ func (a *NativeApp) oneBotPlanAndCanvasTools(uiFn func(context.Context, func() (
 	}
 
 	tools = append(tools,
-		weft.Tool("add_node", "Stage adding a new node to the workflow canvas.",
+		oneBotTool("add_node", "Stage adding a new node to the workflow canvas.",
 			func(ctx context.Context, in oneBotAddNodeInput) (string, error) {
 				return uiFn(ctx, func() (string, error) {
 					if !slices.Contains(nodeKinds, in.Kind) {
@@ -352,7 +352,7 @@ func (a *NativeApp) oneBotPlanAndCanvasTools(uiFn func(context.Context, func() (
 					}), nil
 				})
 			}),
-		weft.Tool("update_node", "Stage updating a node's name, prompt text, style, aspect, model, voice, or storyboard shots.",
+		oneBotTool("update_node", "Stage updating a node's name, prompt text, style, aspect, model, voice, or storyboard shots.",
 			func(ctx context.Context, in oneBotUpdateNodeInput) (string, error) {
 				return uiFn(ctx, func() (string, error) {
 					a.initProduction()
@@ -367,7 +367,7 @@ func (a *NativeApp) oneBotPlanAndCanvasTools(uiFn func(context.Context, func() (
 					}), nil
 				})
 			}),
-		weft.Tool("delete_node", "Stage removing a node from the workflow canvas.",
+		oneBotTool("delete_node", "Stage removing a node from the workflow canvas.",
 			func(ctx context.Context, in oneBotNodeIDInput) (string, error) {
 				return uiFn(ctx, func() (string, error) {
 					a.initProduction()
@@ -381,7 +381,7 @@ func (a *NativeApp) oneBotPlanAndCanvasTools(uiFn func(context.Context, func() (
 					}), nil
 				})
 			}),
-		weft.Tool("connect_nodes", "Stage connecting an upstream node output to a downstream node input port.",
+		oneBotTool("connect_nodes", "Stage connecting an upstream node output to a downstream node input port.",
 			func(ctx context.Context, in oneBotConnectInput) (string, error) {
 				return uiFn(ctx, func() (string, error) {
 					a.initProduction()
@@ -398,7 +398,7 @@ func (a *NativeApp) oneBotPlanAndCanvasTools(uiFn func(context.Context, func() (
 					}), nil
 				})
 			}),
-		weft.Tool("disconnect_nodes", "Stage disconnecting an upstream link from a downstream node.",
+		oneBotTool("disconnect_nodes", "Stage disconnecting an upstream link from a downstream node.",
 			func(ctx context.Context, in oneBotConnectInput) (string, error) {
 				return uiFn(ctx, func() (string, error) {
 					a.initProduction()
@@ -411,7 +411,7 @@ func (a *NativeApp) oneBotPlanAndCanvasTools(uiFn func(context.Context, func() (
 					}), nil
 				})
 			}),
-		weft.Tool("batch_build_workflow", "Stage building a complete multi-node DAG workflow (with optional character/scene consistency entities) atomically, then auto-layout.",
+		oneBotTool("batch_build_workflow", "Stage building a complete multi-node DAG workflow (with optional character/scene consistency entities) atomically, then auto-layout.",
 			func(ctx context.Context, in oneBotBatchBuildInput) (string, error) {
 				return uiFn(ctx, func() (string, error) {
 					if len(in.Nodes) == 0 {
@@ -429,13 +429,13 @@ func (a *NativeApp) oneBotPlanAndCanvasTools(uiFn func(context.Context, func() (
 					}), nil
 				})
 			}),
-		weft.Tool("auto_layout_canvas", "Stage tidying all canvas nodes into a clean left-to-right topological layout.",
+		oneBotTool("auto_layout_canvas", "Stage tidying all canvas nodes into a clean left-to-right topological layout.",
 			func(ctx context.Context, _ oneBotNoInput) (string, error) {
 				return uiFn(ctx, func() (string, error) {
 					return stageGraph(oneBotGraphOp{Kind: "layout", Summary: locales.NodeAutoLayout()}), nil
 				})
 			}),
-		weft.Tool("add_story_entity", "Stage adding a reusable character, scene, or prop consistency card to the project graph.",
+		oneBotTool("add_story_entity", "Stage adding a reusable character, scene, or prop consistency card to the project graph.",
 			func(ctx context.Context, in oneBotEntityInput) (string, error) {
 				return uiFn(ctx, func() (string, error) {
 					if strings.TrimSpace(in.Name) == "" {
@@ -455,7 +455,7 @@ func (a *NativeApp) oneBotPlanAndCanvasTools(uiFn func(context.Context, func() (
 					}), nil
 				})
 			}),
-		weft.Tool("apply_workflow_template", "Stage instantiating one of the built-in workflow templates (bilingual-film, autocut-dub, ai-short-drama, narrated-montage).",
+		oneBotTool("apply_workflow_template", "Stage instantiating one of the built-in workflow templates (bilingual-film, autocut-dub, ai-short-drama, narrated-montage).",
 			func(ctx context.Context, in oneBotTemplateInput) (string, error) {
 				return uiFn(ctx, func() (string, error) {
 					for _, tpl := range builtinWorkflowTemplates {

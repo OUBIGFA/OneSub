@@ -8219,13 +8219,13 @@
     {
       "group": "go",
       "noticeSha256": "63fdc8779c4dbc95833261e3ed41761b80831cf64cb50e8a4aa4bf812703abcc",
-      "archive": "go-github_com-modelcontextprotocol-go-sdk-v1.8.0.zip",
+      "archive": "go-github_com-modelcontextprotocol-go-sdk-v1.9.1.zip",
       "member": "copyright_test.go"
     },
     {
       "group": "go",
       "noticeSha256": "af679003d933f045393a6a029f43da113f9ae364eac651d9ae268392985580f5",
-      "archive": "go-github_com-modelcontextprotocol-go-sdk-v1.8.0.zip",
+      "archive": "go-github_com-modelcontextprotocol-go-sdk-v1.9.1.zip",
       "member": "LICENSE"
     },
     {
@@ -8267,25 +8267,25 @@
     {
       "group": "go",
       "noticeSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
-      "archive": "go-golang_org-x-net-v0.62.0.zip",
+      "archive": "go-golang_org-x-net-v0.64.0.zip",
       "member": "LICENSE"
     },
     {
       "group": "go",
       "noticeSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
-      "archive": "go-golang_org-x-sync-v0.24.0.zip",
+      "archive": "go-golang_org-x-sync-v0.25.0.zip",
       "member": "LICENSE"
     },
     {
       "group": "go",
       "noticeSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
-      "archive": "go-golang_org-x-sys-v0.49.0.zip",
+      "archive": "go-golang_org-x-sys-v0.50.0.zip",
       "member": "LICENSE"
     },
     {
       "group": "go",
       "noticeSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
-      "archive": "go-golang_org-x-text-v0.43.0.zip",
+      "archive": "go-golang_org-x-text-v0.44.0.zip",
       "member": "LICENSE"
     },
     {
@@ -13682,13 +13682,13 @@
     {
       "group": "go",
       "noticeSha256": "f0dee24bb072369d6c7c4f4c70ec734ec3e623de7097a88786f684df546457ec",
-      "archive": "go-github_com-weftbase-weft-v0.25.0.zip",
+      "archive": "go-github_com-weftbase-weft-v0.29.0.zip",
       "member": "LICENSE"
     },
     {
       "group": "go",
       "noticeSha256": "f0dee24bb072369d6c7c4f4c70ec734ec3e623de7097a88786f684df546457ec",
-      "archive": "go-github_com-weftbase-weft-core-v0.25.0.zip",
+      "archive": "go-github_com-weftbase-weft-core-v0.29.0.zip",
       "member": "LICENSE"
     },
     {
@@ -13700,25 +13700,25 @@
     {
       "group": "go",
       "noticeSha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
-      "archive": "go-go_opentelemetry_io-otel-v1.46.0.zip",
+      "archive": "go-go_opentelemetry_io-otel-v1.47.0.zip",
       "member": "LICENSE"
     },
     {
       "group": "go",
       "noticeSha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
-      "archive": "go-go_opentelemetry_io-otel-log-v0.22.0.zip",
+      "archive": "go-go_opentelemetry_io-otel-log-v1.47.0.zip",
       "member": "LICENSE"
     },
     {
       "group": "go",
       "noticeSha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
-      "archive": "go-go_opentelemetry_io-otel-metric-v1.46.0.zip",
+      "archive": "go-go_opentelemetry_io-otel-metric-v1.47.0.zip",
       "member": "LICENSE"
     },
     {
       "group": "go",
       "noticeSha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
-      "archive": "go-go_opentelemetry_io-otel-trace-v1.46.0.zip",
+      "archive": "go-go_opentelemetry_io-otel-trace-v1.47.0.zip",
       "member": "LICENSE"
     },
     {

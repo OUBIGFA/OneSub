@@ -102,7 +102,7 @@ func TestOneBotUnboundedAgentLoopAndCancelKeepsStagedChanges(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "a", Text: "One", OriginalText: "One", StartMs: 0, EndMs: 1000})
 	readCall := wefttest.ToolCalls(wefttest.Call{Name: "read_subtitles", Args: `{"track":"original"}`})
 	editCall := wefttest.ToolCalls(wefttest.Call{Name: "edit_subtitles", Args: `{"track":"original","edits":[{"line":1,"text":"Two"}]}`})
-	steps := make([]wefttest.Turn, 0, 15)
+	steps := make([]wefttest.Step, 0, 15)
 	for range 13 {
 		steps = append(steps, readCall)
 	}
