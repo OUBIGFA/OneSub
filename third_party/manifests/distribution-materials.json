@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "checkedAt": "2026-12-25",
+  "checkedAt": "2026-12-26",
   "scope": "Fixed corresponding-source and build-recipe material. Cargo includes a conservative dev/non-Windows source superset; this is not an exhaustive linked-symbol inventory.",
   "bun": {
     "version": "1.3.9",
@@ -18,11 +18,11 @@
   "buildInputs": [
     {
       "file": "apps/desktop/go.mod",
-      "sha256": "1da6d438208952b35c4264ee058325cbda3b4c9d72b5c3c37a0530053057e5a9"
+      "sha256": "3bdc99ae9283d6465745f28226fa5a2519da24371efe7277de1008b43ce8f38f"
     },
     {
       "file": "apps/desktop/go.sum",
-      "sha256": "9314001f2282d0d9fcda2ae05f2118a7e60e8237156650eab504eb8b96491be3"
+      "sha256": "ccae2ab3dc48028ee9df73f50e8ac3b934ee898b8aa033401722e08423f79c52"
     },
     {
       "file": "workers/style-core/package.json",
