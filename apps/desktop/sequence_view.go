@@ -344,6 +344,7 @@ func (p *productionState) syncClipExtras() {
 			left := p.clips[prevIdx]
 			shift := (cl.Start - left.Start).Milliseconds()
 			cp := cloneSequenceClip(*ex)
+			cp.ID = newSequenceClipID()
 			cp.Transition = ""
 			var rightKFs []sequenceKeyframe
 			for _, k := range cp.Keyframes {
@@ -368,6 +369,23 @@ func (p *productionState) syncClipExtras() {
 		}
 		seen[ex] = i
 		cl.Keyframes = keyframeTimes(ex.Keyframes)
+	}
+}
+
+func (p *productionState) normalizeClipExtraIDs() {
+	var clips []sequenceClip
+	var extras []*sequenceClip
+	for i := range p.clips {
+		if p.clips[i].Input < 0 {
+			continue
+		}
+		ex := clipExtra(&p.clips[i])
+		clips = append(clips, *ex)
+		extras = append(extras, ex)
+	}
+	normalizeSequenceClipIDs(clips)
+	for i, ex := range extras {
+		ex.ID = clips[i].ID
 	}
 }
 
@@ -508,6 +526,7 @@ func (p *productionState) commitSequence() {
 	if n == nil {
 		return
 	}
+	p.normalizeClipExtraIDs()
 	vCount, aCount := sequenceTrackCounts(n)
 	var clips []sequenceClip
 	var titles []sequenceTitle

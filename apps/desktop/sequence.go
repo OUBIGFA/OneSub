@@ -14,6 +14,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/google/uuid"
 )
 
 type canvasPoint struct {
@@ -22,44 +23,45 @@ type canvasPoint struct {
 }
 
 type sequenceClip struct {
-	Source     int                `json:"source" jsonschema:"zero-based input index"`
-	Track      int                `json:"track" jsonschema:"0 V2 foreground, 1 V1 background, 2 A1, 3 A2"`
-	Start      int64              `json:"start_ms"`
-	Length     int64              `json:"length_ms"`
-	In         int64              `json:"in_ms,omitempty"`
-	Gain       *float64           `json:"gain,omitempty" jsonschema:"audio only, linear gain 0..16"`
-	Muted      bool               `json:"muted,omitempty" jsonschema:"audio only, mute clip"`
-	Detached   bool               `json:"detached,omitempty" jsonschema:"audio edited independently from its video"`
-	Disabled   bool               `json:"disabled,omitempty" jsonschema:"skip clip in preview and export without deleting"`
-	Speed      float64            `json:"speed,omitempty" jsonschema:"playback speed 0.1..100, default 1"`
-	SpeedCurve string             `json:"speed_curve,omitempty" jsonschema:"video speed curve"`
-	Reverse    bool               `json:"reverse,omitempty" jsonschema:"reverse playback"`
-	Freeze     bool               `json:"freeze,omitempty" jsonschema:"video only, hold single frame at in_ms"`
-	FadeIn     int64              `json:"fade_in_ms,omitempty" jsonschema:"fade in duration in ms"`
-	FadeOut    int64              `json:"fade_out_ms,omitempty" jsonschema:"fade out duration in ms"`
-	FadeCurve  string             `json:"fade_curve,omitempty" jsonschema:"fade easing: linear, ease-in, ease-out or ease-in-out"`
-	Fill       bool               `json:"fill,omitempty" jsonschema:"video only, crop to fill frame instead of letterboxing"`
-	Opacity    *float64           `json:"opacity,omitempty" jsonschema:"video only, opacity 0..1, default 1"`
-	Scale      float64            `json:"scale,omitempty" jsonschema:"video only, scale 0.1..4, default 1"`
-	PosX       float64            `json:"pos_x,omitempty" jsonschema:"video only, horizontal offset fraction -1..1"`
-	PosY       float64            `json:"pos_y,omitempty" jsonschema:"video only, vertical offset fraction -1..1"`
-	Rotation   float64            `json:"rotation,omitempty" jsonschema:"video only, rotation degrees -180..180"`
-	FlipH      bool               `json:"flip_h,omitempty" jsonschema:"video only, mirror horizontally"`
-	FlipV      bool               `json:"flip_v,omitempty" jsonschema:"video only, mirror vertically"`
-	Look       string             `json:"look,omitempty" jsonschema:"video only, colour look override"`
-	Adjust     *sequenceAdjust    `json:"adjust,omitempty" jsonschema:"video only, colour adjustments"`
-	Effect     string             `json:"effect,omitempty" jsonschema:"video only, blur, grain, sharpen, vignette or bw"`
-	EffectAmt  float64            `json:"effect_amount,omitempty" jsonschema:"video only, effect intensity 0..1"`
-	Transition string             `json:"transition,omitempty" jsonschema:"video only, entry transition"`
-	TransDur   int64              `json:"transition_ms,omitempty" jsonschema:"video only, transition duration in ms"`
-	BlendMode  string             `json:"blend_mode,omitempty" jsonschema:"video only, blend mode"`
-	MaskKind   string             `json:"mask_kind,omitempty" jsonschema:"video only, mask shape"`
-	MaskSize   float64            `json:"mask_size,omitempty" jsonschema:"video only, mask size 0.05..1"`
-	MaskFeather float64           `json:"mask_feather,omitempty" jsonschema:"video only, mask feather 0..0.5"`
-	MaskInvert bool               `json:"mask_invert,omitempty" jsonschema:"video only, invert mask"`
-	EQ         string             `json:"eq,omitempty" jsonschema:"audio only, voice, podcast, music or bass"`
-	Duck       bool               `json:"duck,omitempty" jsonschema:"audio only, duck background audio during A1 speech"`
-	Keyframes  []sequenceKeyframe `json:"keyframes,omitempty" jsonschema:"animated parameter keyframes"`
+	ID          string             `json:"id,omitempty" jsonschema:"stable clip handle for MCP edits; generated when omitted"`
+	Source      int                `json:"source" jsonschema:"zero-based input index"`
+	Track       int                `json:"track" jsonschema:"0 V2 foreground, 1 V1 background, 2 A1, 3 A2"`
+	Start       int64              `json:"start_ms"`
+	Length      int64              `json:"length_ms"`
+	In          int64              `json:"in_ms,omitempty"`
+	Gain        *float64           `json:"gain,omitempty" jsonschema:"audio only, linear gain 0..16"`
+	Muted       bool               `json:"muted,omitempty" jsonschema:"audio only, mute clip"`
+	Detached    bool               `json:"detached,omitempty" jsonschema:"audio edited independently from its video"`
+	Disabled    bool               `json:"disabled,omitempty" jsonschema:"skip clip in preview and export without deleting"`
+	Speed       float64            `json:"speed,omitempty" jsonschema:"playback speed 0.1..100, default 1"`
+	SpeedCurve  string             `json:"speed_curve,omitempty" jsonschema:"video speed curve"`
+	Reverse     bool               `json:"reverse,omitempty" jsonschema:"reverse playback"`
+	Freeze      bool               `json:"freeze,omitempty" jsonschema:"video only, hold single frame at in_ms"`
+	FadeIn      int64              `json:"fade_in_ms,omitempty" jsonschema:"fade in duration in ms"`
+	FadeOut     int64              `json:"fade_out_ms,omitempty" jsonschema:"fade out duration in ms"`
+	FadeCurve   string             `json:"fade_curve,omitempty" jsonschema:"fade easing: linear, ease-in, ease-out or ease-in-out"`
+	Fill        bool               `json:"fill,omitempty" jsonschema:"video only, crop to fill frame instead of letterboxing"`
+	Opacity     *float64           `json:"opacity,omitempty" jsonschema:"video only, opacity 0..1, default 1"`
+	Scale       float64            `json:"scale,omitempty" jsonschema:"video only, scale 0.1..4, default 1"`
+	PosX        float64            `json:"pos_x,omitempty" jsonschema:"video only, horizontal offset fraction -1..1"`
+	PosY        float64            `json:"pos_y,omitempty" jsonschema:"video only, vertical offset fraction -1..1"`
+	Rotation    float64            `json:"rotation,omitempty" jsonschema:"video only, rotation degrees -180..180"`
+	FlipH       bool               `json:"flip_h,omitempty" jsonschema:"video only, mirror horizontally"`
+	FlipV       bool               `json:"flip_v,omitempty" jsonschema:"video only, mirror vertically"`
+	Look        string             `json:"look,omitempty" jsonschema:"video only, colour look override"`
+	Adjust      *sequenceAdjust    `json:"adjust,omitempty" jsonschema:"video only, colour adjustments"`
+	Effect      string             `json:"effect,omitempty" jsonschema:"video only, blur, grain, sharpen, vignette or bw"`
+	EffectAmt   float64            `json:"effect_amount,omitempty" jsonschema:"video only, effect intensity 0..1"`
+	Transition  string             `json:"transition,omitempty" jsonschema:"video only, entry transition"`
+	TransDur    int64              `json:"transition_ms,omitempty" jsonschema:"video only, transition duration in ms"`
+	BlendMode   string             `json:"blend_mode,omitempty" jsonschema:"video only, blend mode"`
+	MaskKind    string             `json:"mask_kind,omitempty" jsonschema:"video only, mask shape"`
+	MaskSize    float64            `json:"mask_size,omitempty" jsonschema:"video only, mask size 0.05..1"`
+	MaskFeather float64            `json:"mask_feather,omitempty" jsonschema:"video only, mask feather 0..0.5"`
+	MaskInvert  bool               `json:"mask_invert,omitempty" jsonschema:"video only, invert mask"`
+	EQ          string             `json:"eq,omitempty" jsonschema:"audio only, voice, podcast, music or bass"`
+	Duck        bool               `json:"duck,omitempty" jsonschema:"audio only, duck background audio during A1 speech"`
+	Keyframes   []sequenceKeyframe `json:"keyframes,omitempty" jsonschema:"animated parameter keyframes"`
 }
 
 func validateSequence(clips []sequenceClip, ports string) error {
@@ -67,9 +69,16 @@ func validateSequence(clips []sequenceClip, ports string) error {
 		return errors.New("sequence needs 1..4096 clips")
 	}
 	ends := map[int]int64{}
+	ids := map[string]bool{}
 	sorted := slices.Clone(clips)
 	const maxMS = 1 << 40
 	for i, c := range clips {
+		if c.ID != "" {
+			if !flowID.MatchString(c.ID) || ids[c.ID] {
+				return fmt.Errorf("invalid or duplicate clip ID on clip %d", i+1)
+			}
+			ids[c.ID] = true
+		}
 		isV, isA := isVideoTrackID(c.Track), isAudioTrackID(c.Track)
 		if c.Source < 0 || c.Source >= len(ports) || (!isV && !isA) || isV && ports[c.Source] == 'A' ||
 			c.Start < 0 || c.In < 0 || c.Length <= 0 || max(c.Start, c.In, c.Length) > maxMS ||
@@ -111,6 +120,46 @@ func validateSequence(clips []sequenceClip, ports string) error {
 		return errors.New("sequence requires a video clip")
 	}
 	return nil
+}
+
+// normalizeSequenceClipIDs gives every clip a stable handle while preserving
+// existing handles. Legacy projects may omit IDs, and duplicated IDs can be
+// created by copy/paste, so only the missing or repeated entries are renamed.
+func normalizeSequenceClipIDs(clips []sequenceClip) {
+	used := map[string]bool{}
+	for i := range clips {
+		id := clips[i].ID
+		if id == "" || used[id] {
+			for {
+				id = newSequenceClipID()
+				if !used[id] {
+					break
+				}
+			}
+			clips[i].ID = id
+		}
+		used[id] = true
+	}
+}
+
+func newSequenceClipID() string { return "clip-" + uuid.NewString() }
+
+// normalizeTimelineClipIDs is deterministic for legacy graphs. The first
+// read and the following edit must resolve the same handle before IDs are
+// persisted into the workflow revision.
+func normalizeTimelineClipIDs(sequenceID string, clips []sequenceClip) {
+	used := map[string]bool{}
+	for i := range clips {
+		id := clips[i].ID
+		if id == "" || used[id] {
+			id = "legacy-" + uuid.NewMD5(uuid.NameSpaceURL, []byte(fmt.Sprintf("%s/%d/%d/%d/%d/%d", sequenceID, i, clips[i].Source, clips[i].Track, clips[i].Start, clips[i].Length))).String()
+			for used[id] {
+				id += "-x"
+			}
+			clips[i].ID = id
+		}
+		used[id] = true
+	}
 }
 
 // V1 carries the dialogue clock. An overlay must not duplicate a line.
@@ -691,6 +740,15 @@ func (n flowNode) validateSequenceSettings() error {
 	}
 	if n.RangeIn < 0 || n.RangeOut < 0 || (n.RangeOut > 0 && n.RangeOut < n.RangeIn) {
 		return errors.New("invalid sequence range")
+	}
+	if n.VideoTracks != 0 && (n.VideoTracks < 2 || n.VideoTracks > maxVideoTracks) {
+		return errors.New("invalid video track count")
+	}
+	if n.AudioTracks != 0 && (n.AudioTracks < 2 || n.AudioTracks > maxAudioTracks) {
+		return errors.New("invalid audio track count")
+	}
+	if len(n.Tracks) > laneMedia+maxVideoTracks+maxAudioTracks {
+		return errors.New("too many track states")
 	}
 	if c := n.Captions; c != nil && (c.Source < 0 || c.Source >= max(1, len(n.Inputs)) || c.Path != "" && !filepath.IsAbs(c.Path)) {
 		return errors.New("invalid sequence captions")

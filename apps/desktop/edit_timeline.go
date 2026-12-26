@@ -197,6 +197,9 @@ func (p *productionState) cutClips(start, end time.Duration) {
 				right := cl
 				if ex, ok := cl.Extra.(*sequenceClip); ok && ex != nil {
 					cp := cloneSequenceClip(*ex)
+					if cl.Start < start {
+						cp.ID = newSequenceClipID()
+					}
 					right.Extra = &cp
 				}
 				if !right.Freeze && !right.Reverse {
@@ -325,6 +328,7 @@ func (p *productionState) duplicateClip(i int) bool {
 		dup.Input = inputTitle - (len(p.titles) - 1)
 	} else if ex, ok := orig.Extra.(*sequenceClip); ok && ex != nil {
 		cp := cloneSequenceClip(*ex)
+		cp.ID = newSequenceClipID()
 		cp.Transition = ""
 		dup.Extra = &cp
 	}
@@ -388,6 +392,7 @@ func (p *productionState) freezeAtPlayhead() bool {
 		}
 	}
 	extra := cloneSequenceClip(*clipExtra(&cl))
+	extra.ID = newSequenceClipID()
 	extra.Freeze = true
 	extra.Speed = 1
 	extra.SpeedCurve = ""
@@ -1498,7 +1503,7 @@ func (p *productionState) matchingClip(i int) int {
 			continue
 		}
 		score := 0
-		if (other.Start-cl.Start).Abs() <= 2*time.Millisecond {
+		if (other.Start - cl.Start).Abs() <= 2*time.Millisecond {
 			score += 2
 		}
 		if min(cl.Track, other.Track) == mainVideo && max(cl.Track, other.Track) == mainAudio {
@@ -1675,6 +1680,7 @@ func (p *productionState) pasteClipsAtPlayhead() bool {
 			dup.Input = inputTitle - (len(p.titles) - 1)
 		} else if ex, ok := orig.Extra.(*sequenceClip); ok && ex != nil {
 			cp := cloneSequenceClip(*ex)
+			cp.ID = newSequenceClipID()
 			cp.Transition = ""
 			dup.Extra = &cp
 		}

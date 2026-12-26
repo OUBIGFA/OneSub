@@ -212,7 +212,7 @@ func TestMCPServerTools(t *testing.T) {
 			t.Fatal("tool without schemas or annotations", tool.Name)
 		}
 	}
-	if got := strings.Join(names, " "); got != "annotate_speakers check_subtitles compose_video convert_subtitles edit_subtitles get_capabilities inspect_media list_languages project_workflow read_subtitles run_workflow transcribe_media translate_subtitles" {
+	if got := strings.Join(names, " "); got != "annotate_speakers check_subtitles compose_video convert_subtitles edit_subtitles edit_timeline get_capabilities inspect_media list_languages project_workflow read_subtitles read_timeline run_workflow transcribe_media translate_subtitles" {
 		t.Fatal(got)
 	}
 	for _, test := range []struct {

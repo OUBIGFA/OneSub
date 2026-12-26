@@ -23,6 +23,44 @@
 | `compose_video` | 输出 MP4 或 MKV，支持软字幕（封装）和硬字幕（烧录） |
 | `run_workflow` | 预演或运行节点图，可选择多个输出 |
 | `project_workflow` | 读取或保存已关闭工程的工作流修订 |
+| `read_timeline` | 读取已关闭工程的多轨时间线、稳定片段 ID 和当前工作流修订 |
+| `edit_timeline` | 按工作流修订号原子修改片段、标题、标记和时间线设置，不执行节点 |
+
+## 直接编辑工程时间线
+
+`read_timeline` 和 `edit_timeline` 只打开已关闭的 `.onesub` 工程。它们复用工程写锁和工作流修订表，不操作桌面内存，也不启动渲染、识别、翻译或付费服务。
+
+先读取时间线，再把返回的 `revision` 传给 `edit_timeline.expected_revision`。每次编辑都必须传 `sequence_id` 和 1 到 500 个有序操作。修订冲突、未知片段、无效轨道、非法源索引或同轨重叠会拒绝整批操作，工程保持不变。
+
+片段使用稳定 `id`。`add_clip` 和 `update_clip` 传完整的 `clip` 对象。`update_clip` 的 `clip_id` 必须与对象中的 `id` 一致。标题和标记第一版按数组索引编辑，并由 `expected_revision` 防止误改新内容。
+
+```json
+{
+  "project_path": "<工程目录绝对路径>",
+  "expected_revision": 3,
+  "sequence_id": "sequence",
+  "operations": [
+    {
+      "action": "update_clip",
+      "clip_id": "clip-abc",
+      "clip": {
+        "id": "clip-abc",
+        "source": 0,
+        "track": 1,
+        "start_ms": 1200,
+        "length_ms": 2400,
+        "in_ms": 500
+      }
+    },
+    {
+      "action": "add_title",
+      "title": {"text": "新的标题", "preset": "headline", "start_ms": 0, "length_ms": 1800}
+    }
+  ]
+}
+```
+
+编辑成功后返回新的 `revision` 和变更片段 ID。需要生成视频时，再用明确的输出目录调用 `run_workflow`，不要把 `execute` 或付费授权字段放进时间线编辑请求。
 
 ## 自动剪辑与配音
 
