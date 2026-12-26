@@ -127,7 +127,7 @@ if ($CoreOnly) {
                 'BundledStaticFontsRenderTrueSemiBoldWithoutSyntheticBold',
                 'StudioOpaqueTextRendering', 'DisabledMenuUsesSingleDisabledColor', 'ExpandedToastTextRendering',
                 'WorkspacesStayIndependentDuringComposeAndTasks', 'MonitorSourceAndTimelineUseSameTransportHeight',
-                'NodeCanvasOpenTVFeaturesAndPreflight', 'OneBotAgentModesPlanChoiceCardQueueAndCanvasTools'
+                'NodeCanvasOpenTVFeaturesAndPreflight', 'NodeCanvasMenusLeftAlignedAndDismissOutside', 'OneBotAgentModesPlanChoiceCardQueueAndCanvasTools'
             )
             & go test . -tags=mygo_nowebview -timeout=5m -run ('^Test(' + ($applicationTests -join '|') + ')$')
             if ($LASTEXITCODE -ne 0) { throw 'Application unit tests failed' }

@@ -323,7 +323,7 @@ func (a *NativeApp) oneBotSessionDrawer(c *ui.Context, look studio) {
 							})
 							return
 						}
-						btn := ui.ButtonBase(c).Grow(1).MinWidth(0).Row().Gap(em(c, 6)).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(sess.title).Disabled(b.running).OnClick(func() {
+						btn := ui.ButtonBase(c).Grow(1).MinWidth(0).Row().Gap(em(c, 6)).AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer).Label(sess.title).Disabled(b.running).OnClick(func() {
 							a.switchOneBotSession(sessID)
 						})
 						btn.Children(func() {
@@ -371,7 +371,7 @@ func (a *NativeApp) oneBotLivePlanCard(c *ui.Context, look studio) {
 	}
 	collapsed := ui.Local(ui.Box(c).Absolute().Size(0, 0), "onebot-plan-collapsed", func() bool { return false })
 	ui.Column(c).Radius(em(c, 8)).Background(look.well).Border(1, look.hairline).Clip().Label(locales.OneBotLivePlan()).Children(func() {
-		head := ui.ButtonBase(c).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 7), em(c, 10)).Cursor(ui.CursorPointer).Label(locales.OneBotLivePlan())
+		head := ui.ButtonBase(c).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Justify(ui.Start).Padding(em(c, 7), em(c, 10)).Cursor(ui.CursorPointer).Label(locales.OneBotLivePlan())
 		if head.Hovered() {
 			head.Background(t.SurfaceHover.Alpha(0.55))
 		}
@@ -421,7 +421,7 @@ func (a *NativeApp) oneBotPrepGroupView(c *ui.Context, start, end int, look stud
 	count := end - start
 	title := locales.OneBotPrepGroup(count)
 	ui.Column(c).Radius(em(c, 8)).Background(look.well).Border(1, look.hairline).Clip().Children(func() {
-		head := ui.ButtonBase(c).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 6), em(c, 8)).Cursor(ui.CursorPointer).Label(title)
+		head := ui.ButtonBase(c).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Justify(ui.Start).Padding(em(c, 6), em(c, 8)).Cursor(ui.CursorPointer).Label(title)
 		if head.Hovered() {
 			head.Background(t.SurfaceHover.Alpha(0.6))
 		}
@@ -531,7 +531,7 @@ func (a *NativeApp) oneBotEmptyView(c *ui.Context, look studio) {
 		ui.Text(c, locales.OneBotEmpty()).FontSize(em(c, bodySize)).TextColor(t.TextMuted).LineHeight(1.5).Wrap()
 		ui.Column(c).Gap(em(c, 6)).Children(func() {
 			for i, example := range a.oneBotExamples() {
-				card := ui.ButtonBase(c.Key(i)).FillWidth().Row().Gap(em(c, 8)).AlignItems(ui.Center).
+				card := ui.ButtonBase(c.Key(i)).FillWidth().Row().Gap(em(c, 8)).AlignItems(ui.Center).Justify(ui.Start).
 					Padding(em(c, 8), em(c, 10)).Radius(em(c, 8)).
 					Background(cardBg).Cursor(ui.CursorPointer).Label(example.text)
 				iconInk := t.TextMuted
@@ -823,7 +823,7 @@ func (a *NativeApp) oneBotReasoningView(c *ui.Context, e *oneBotEntry, look stud
 			label = locales.OneBotReasoningLive() + "…"
 			ink = t.Accent
 		}
-		head := ui.ButtonBase(c).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).
+		head := ui.ButtonBase(c).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Justify(ui.Start).
 			Padding(em(c, 6), em(c, 9)).Cursor(ui.CursorPointer).Label(label)
 		if head.Hovered() {
 			head.Background(t.SurfaceHover.Alpha(0.6))
@@ -873,7 +873,7 @@ func (a *NativeApp) oneBotToolStepView(c *ui.Context, e *oneBotEntry, look studi
 			}
 		}
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			row := ui.ButtonBase(c).Grow(1).MinWidth(0).Row().Gap(em(c, 6)).AlignItems(ui.Center).
+			row := ui.ButtonBase(c).Grow(1).MinWidth(0).Row().Gap(em(c, 6)).AlignItems(ui.Center).Justify(ui.Start).
 				Padding(em(c, 6), em(c, 8)).Label(label)
 			if hasDetail {
 				row.Cursor(ui.CursorPointer).OnClick(func() { e.expanded = !e.expanded })
@@ -984,7 +984,7 @@ func (a *NativeApp) oneBotChangesView(c *ui.Context, look studio) {
 				toggleLabel = locales.OneBotExpandChanges()
 				chev = lucide.ChevronRight()
 			}
-			header := ui.ButtonBase(c).FillWidth().Row().AlignItems(ui.Center).Gap(em(c, 6)).Cursor(ui.CursorPointer).Label(toggleLabel)
+			header := ui.ButtonBase(c).FillWidth().Row().AlignItems(ui.Center).Justify(ui.Start).Gap(em(c, 6)).Cursor(ui.CursorPointer).Label(toggleLabel)
 			header.OnClick(func() { b.changesCollapsed = !b.changesCollapsed })
 			header.Children(func() {
 				ui.Icon(c, lucide.ListChecks()).Size(em(c, 13), em(c, 13)).TextColor(t.Accent).Shrink(0)
@@ -1136,7 +1136,7 @@ func (a *NativeApp) oneBotQueuedTray(c *ui.Context, look studio) {
 	b := &a.oneBot
 	t := c.Theme()
 	ui.Column(c).Shrink(0).Padding(em(c, 6), em(c, panelPad)).Gap(em(c, 4)).Background(look.well).InsetShadow(0, 1, 0, 0, look.hairline).Children(func() {
-		head := ui.ButtonBase(c).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(locales.OneBotQueuedCount(len(b.queued)))
+		head := ui.ButtonBase(c).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer).Label(locales.OneBotQueuedCount(len(b.queued)))
 		head.OnClick(func() { b.queueOpen = !b.queueOpen })
 		head.Children(func() {
 			ui.Icon(c, lucide.Clock()).Size(em(c, 12), em(c, 12)).TextColor(t.Accent).Shrink(0)
@@ -1200,7 +1200,7 @@ func (a *NativeApp) oneBotMentionPicker(c *ui.Context, look studio) {
 					for _, n := range p.graph.Nodes {
 						node := n
 						count++
-						row := ui.ButtonBase(c.Key("mn-"+node.ID)).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 4), em(c, 7)).Radius(em(c, 5)).Cursor(ui.CursorPointer).Label(a.nodeSummary(node))
+						row := ui.ButtonBase(c.Key("mn-"+node.ID)).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Justify(ui.Start).Padding(em(c, 4), em(c, 7)).Radius(em(c, 5)).Cursor(ui.CursorPointer).Label(a.nodeSummary(node))
 						if row.Hovered() {
 							row.Background(t.SurfaceHover)
 						}
@@ -1216,7 +1216,7 @@ func (a *NativeApp) oneBotMentionPicker(c *ui.Context, look studio) {
 					for _, ent := range p.graph.Entities {
 						e := ent
 						count++
-						row := ui.ButtonBase(c.Key("me-"+e.ID)).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 4), em(c, 7)).Radius(em(c, 5)).Cursor(ui.CursorPointer).Label(e.Name)
+						row := ui.ButtonBase(c.Key("me-"+e.ID)).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Justify(ui.Start).Padding(em(c, 4), em(c, 7)).Radius(em(c, 5)).Cursor(ui.CursorPointer).Label(e.Name)
 						if row.Hovered() {
 							row.Background(t.SurfaceHover)
 						}
@@ -1237,7 +1237,7 @@ func (a *NativeApp) oneBotMentionPicker(c *ui.Context, look studio) {
 								label = locales.OneBotTrackTranslation()
 							}
 							count++
-							row := ui.ButtonBase(c.Key("mt-"+trackID)).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 4), em(c, 7)).Radius(em(c, 5)).Cursor(ui.CursorPointer).Label(label)
+							row := ui.ButtonBase(c.Key("mt-"+trackID)).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Justify(ui.Start).Padding(em(c, 4), em(c, 7)).Radius(em(c, 5)).Cursor(ui.CursorPointer).Label(label)
 							if row.Hovered() {
 								row.Background(t.SurfaceHover)
 							}
@@ -1254,7 +1254,7 @@ func (a *NativeApp) oneBotMentionPicker(c *ui.Context, look studio) {
 					for _, tpl := range builtinWorkflowTemplates {
 						template := tpl
 						count++
-						row := ui.ButtonBase(c.Key("mp-"+template.ID)).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Padding(em(c, 4), em(c, 7)).Radius(em(c, 5)).Cursor(ui.CursorPointer).Label(template.Name())
+						row := ui.ButtonBase(c.Key("mp-"+template.ID)).FillWidth().Row().Gap(em(c, 6)).AlignItems(ui.Center).Justify(ui.Start).Padding(em(c, 4), em(c, 7)).Radius(em(c, 5)).Cursor(ui.CursorPointer).Label(template.Name())
 						if row.Hovered() {
 							row.Background(t.SurfaceHover)
 						}

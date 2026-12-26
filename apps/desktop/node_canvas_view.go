@@ -99,7 +99,7 @@ func (a *NativeApp) nodeAddDrawer(c *ui.Context, look studio) {
 							ui.Box(c).Size(em(c, 26), em(c, 26)).Radius(em(c, 7)).Center().Background(tint.Alpha(0.22)).Shrink(0).Children(func() {
 								icon(c, glyph).Size(em(c, 15), em(c, 15)).TextColor(kindInk(tint, t))
 							})
-							ui.Text(c, kindLabel(kind)).SingleLine().MinWidth(0)
+							ui.Text(c, kindLabel(kind)).SingleLine().Grow(1).MinWidth(0)
 						})
 					}
 				})
@@ -118,7 +118,7 @@ func (a *NativeApp) nodeListDrawer(c *ui.Context, look studio) {
 				selected := p.selected == nodeID
 				glyph, tint := kindGlyph(n.Kind, look)
 				row := ui.ButtonBase(c.Key(nodeID)).FillWidth().Row().Gap(em(c, 8)).Padding(em(c, 6), em(c, 8)).Radius(em(c, 7)).
-					AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(kindLabel(n.Kind) + " " + a.nodeSummary(n))
+					AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer).Label(kindLabel(n.Kind) + " " + a.nodeSummary(n))
 				if selected {
 					row.Background(look.rowSelected)
 				} else if row.Hovered() {
@@ -419,8 +419,10 @@ func (a *NativeApp) graphViewEnhanced(c *ui.Context, w, h float32) {
 			return
 		}
 		p.canvasCtx.open = false
+		seq := p.quickConnect.seq + 1
 		p.quickConnect = quickConnectPopup{
 			open:      true,
+			seq:       seq,
 			nodeID:    p.graph.Nodes[ev.NodeIndex].ID,
 			portIndex: ev.PortIndex,
 			output:    ev.Output,
@@ -437,8 +439,10 @@ func (a *NativeApp) graphViewEnhanced(c *ui.Context, w, h float32) {
 			nodeID = p.graph.Nodes[hit.Index].ID
 			p.selected = nodeID
 		}
+		seq := p.canvasCtx.seq + 1
 		p.canvasCtx = canvasContextPopup{
 			open:    true,
+			seq:     seq,
 			kind:    hit.Kind,
 			nodeID:  nodeID,
 			linkIdx: hit.Index,
@@ -450,8 +454,10 @@ func (a *NativeApp) graphViewEnhanced(c *ui.Context, w, h float32) {
 	}
 	p.canvas.OnDoubleClickPane = func(gx, gy, sx, sy float32) {
 		p.quickConnect.open = false
+		seq := p.canvasCtx.seq + 1
 		p.canvasCtx = canvasContextPopup{
 			open:    true,
+			seq:     seq,
 			kind:    "pane",
 			graphX:  gx,
 			graphY:  gy,
@@ -567,18 +573,26 @@ func (a *NativeApp) quickConnectOverlay(c *ui.Context, look studio, w, h float32
 		return
 	}
 	opts := quickSpawnOptionsFor(*anchor, qc.output, qc.portIndex)
-	menuW, menuH := em(c, 216), em(c, min(320, float32(len(opts)*32+48)))
+	header := locales.NodeQuickConnectDownstream()
+	if !qc.output {
+		header = locales.NodeQuickConnectUpstream()
+	}
+	headerW, _ := c.MeasureText(0, ui.Span{Text: header, Size: em(c, 11), Weight: 600})
+	menuW := headerW + em(c, 52)
+	for _, opt := range opts {
+		lw, _ := c.MeasureText(0, ui.Span{Text: opt.Label, Size: em(c, captionSize)})
+		menuW = max(menuW, lw+em(c, 64)+scrollbarLane(c))
+	}
+	menuW = clampF32(menuW, em(c, 160), min(em(c, 260), max(em(c, 160), w-em(c, 16))))
+	menuH := min(em(c, 340), max(em(c, 120), h-em(c, 16)), em(c, float32(len(opts)*32+48)))
 	left := clampF32(qc.screenX+10, em(c, 8), max(em(c, 8), w-menuW-em(c, 8)))
 	top := clampF32(qc.screenY-16, em(c, 8), max(em(c, 8), h-menuH-em(c, 8)))
 	t := c.Theme()
-	ui.Column(c.Key("qc-menu")).Absolute().Left(left).Top(top).Width(menuW).MaxHeight(em(c, 340)).
+	menu := ui.Column(c.Key(fmt.Sprintf("qc-menu-%d", qc.seq))).Absolute().Left(left).Top(top).Width(menuW).MaxHeight(min(em(c, 340), max(em(c, 120), h-em(c, 16)))).
 		Radius(em(c, 10)).Background(look.panel).Border(1, t.Border).Padding(em(c, 6)).Gap(em(c, 4)).
-		Role(ui.RoleMenu).Label(locales.NodeQuickConnectTitle()).Children(func() {
-		header := locales.NodeQuickConnectDownstream()
-		if !qc.output {
-			header = locales.NodeQuickConnectUpstream()
-		}
-		ui.Row(c).AlignItems(ui.Center).Padding(em(c, 2), em(c, 6)).Children(func() {
+		Role(ui.RoleMenu).Label(locales.NodeQuickConnectTitle()).OnClick(func() {})
+	menu.Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Padding(em(c, 2), em(c, 8)).Children(func() {
 			ui.Text(c, header).FontSize(em(c, 11)).FontWeight(600).TextColor(t.TextMuted).Grow(1).SingleLine()
 			svgToolIcon(c, locales.ActionClose(), lucide.X(), em(c, 20)).OnClick(func() { p.quickConnect.open = false })
 		})
@@ -588,7 +602,7 @@ func (a *NativeApp) quickConnectOverlay(c *ui.Context, look studio, w, h float32
 					o := opt
 					glyph, tint := kindGlyph(o.Kind, look)
 					btn := ui.ButtonBase(c.Key("qc-"+o.Kind)).FillWidth().Row().Gap(em(c, 8)).Padding(em(c, 5), em(c, 8)).Radius(em(c, 6)).
-						AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(o.Label)
+						AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer).Role(ui.RoleMenuItem).Label(o.Label)
 					if btn.Hovered() {
 						btn.Background(t.SurfaceHover)
 					}
@@ -600,106 +614,161 @@ func (a *NativeApp) quickConnectOverlay(c *ui.Context, look studio, w, h float32
 						ui.Box(c).Size(em(c, 20), em(c, 20)).Radius(em(c, 5)).Center().Background(tint.Alpha(0.22)).Shrink(0).Children(func() {
 							icon(c, glyph).Size(em(c, 12), em(c, 12)).TextColor(kindInk(tint, t))
 						})
-						ui.Text(c, o.Label).FontSize(em(c, captionSize)).SingleLine()
+						ui.Text(c, o.Label).FontSize(em(c, captionSize)).SingleLine().Grow(1).MinWidth(0)
 					})
 				}
 			})
 		})
 	})
+	if menu.PressedOutside() || menu.OverlayShortcut(0, ui.KeyEscape) {
+		p.quickConnect.open = false
+	}
 }
 
 func (a *NativeApp) canvasContextOverlay(c *ui.Context, look studio, w, h float32) {
 	p := &a.production
 	ctx := p.canvasCtx
 	t := c.Theme()
-	menuW := em(c, 212)
-	left := clampF32(ctx.screenX, em(c, 8), max(em(c, 8), w-menuW-em(c, 8)))
-	top := clampF32(ctx.screenY, em(c, 8), max(em(c, 8), h-em(c, 320)))
-
-	item := func(key, label string, svg *ui.SVG, danger, disabled bool, click func()) {
-		btn := ui.ButtonBase(c.Key(key)).FillWidth().Row().Gap(em(c, 8)).Padding(em(c, 6), em(c, 8)).Radius(em(c, 6)).
-			AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(label).Disabled(disabled)
-		if btn.Hovered() && !disabled {
-			btn.Background(t.SurfaceHover)
+	type ctxEntry struct {
+		key, label string
+		svg        *ui.SVG
+		danger     bool
+		disabled   bool
+		divider    bool
+		click      func()
+	}
+	title := locales.NodeContextPane()
+	if ctx.kind == "node" {
+		if n := p.node(ctx.nodeID); n != nil {
+			title = kindLabel(n.Kind)
 		}
-		btn.OnClick(func() {
-			p.canvasCtx.open = false
-			click()
+	} else if ctx.kind == "link" {
+		title = locales.NodeContextLink()
+	}
+	var entries []ctxEntry
+	addItem := func(key, label string, svg *ui.SVG, danger, disabled bool, click func()) {
+		entries = append(entries, ctxEntry{key: key, label: label, svg: svg, danger: danger, disabled: disabled, click: click})
+	}
+	addDivider := func() {
+		entries = append(entries, ctxEntry{divider: true})
+	}
+	switch ctx.kind {
+	case "node":
+		nodeID := ctx.nodeID
+		addItem("run", locales.NodeRunSingle(), lucide.Play(), false, a.nodeActionBusy(), func() {
+			a.openRunReview([]string{nodeID}, locales.NodeRunSingle())
 		})
-		btn.Children(func() {
-			ink := t.TextMuted
-			if danger {
-				ink = t.Danger
-			}
-			ui.Icon(c, svg).Size(em(c, 13), em(c, 13)).TextColor(ink).Shrink(0)
-			txtInk := t.Text
-			if danger {
-				txtInk = t.Danger
-			} else if disabled {
-				txtInk = t.TextMuted
-			}
-			ui.Text(c, label).FontSize(em(c, captionSize)).TextColor(txtInk).SingleLine()
+		addItem("run-from", locales.NodeRunFromHere(), lucide.FastForward(), false, a.nodeActionBusy(), func() {
+			targets := append([]string{nodeID}, p.graph.findDownstreamIDs([]string{nodeID})...)
+			a.openRunReview(targets, locales.NodeRunFromHere())
 		})
+		addItem("branch", locales.NodeBranchAB(), lucide.GitBranch(), false, false, func() { p.branchNodeAB(nodeID) })
+		addDivider()
+		addItem("copy", locales.NodeCopy(), lucide.Copy(), false, false, func() {
+			p.selectNode(nodeID)
+			p.copySelectedNodes()
+		})
+		addItem("dup", locales.NodeDuplicate(), lucide.CopyPlus(), false, false, func() { p.duplicateNodes([]string{nodeID}) })
+		addItem("target", locales.NodeSetOutput(), lucide.Target(), false, false, func() { p.graph.Targets = []string{nodeID} })
+		addDivider()
+		addItem("del", locales.StudioRemove(), lucide.Trash2(), true, len(p.graph.Nodes) < 2, func() { p.deleteNodes([]string{nodeID}) })
+	case "link":
+		linkIdx := ctx.linkIdx
+		addItem("del-link", locales.NodeDisconnect(), lucide.Unlink(), true, false, func() { p.deleteLinkIndex(linkIdx) })
+	default:
+		for _, k := range []string{"text", "script", "director", "image", "media", "speak", "sequence", "compose"} {
+			kind := k
+			addItem("add-"+kind, locales.StudioAdd()+" · "+kindLabel(kind), lucide.Plus(), false, len(p.graph.Nodes) >= 512, func() {
+				p.addNodeAt(kind, ctx.graphX, ctx.graphY, a.speechModels.preferred)
+			})
+		}
+		addDivider()
+		if p.nodeClip != nil && len(p.nodeClip.nodes) > 0 {
+			addItem("paste", locales.NodePaste(), lucide.Clipboard(), false, false, func() { p.pasteClipboardNodes(ctx.graphX, ctx.graphY) })
+		}
+		addItem("layout", locales.NodeAutoLayout(), lucide.LayoutGrid(), false, false, p.autoLayoutGraph)
+		addItem("fit", locales.StudioFit(), lucide.Maximize2(), false, false, func() { p.fitted = false })
+		if stale := p.staleNodeIDs(); len(stale) > 0 {
+			addItem("stale", locales.NodeRunStaleCount(len(stale)), lucide.RefreshCw(), false, a.nodeActionBusy(), func() {
+				a.openRunReview(stale, locales.NodeRunStaleCount(len(stale)))
+			})
+		}
 	}
 
-	ui.Column(c.Key("ctx-menu")).Absolute().Left(left).Top(top).Width(menuW).
-		Radius(em(c, 10)).Background(look.panel).Border(1, t.Border).Padding(em(c, 6)).Gap(em(c, 2)).
-		Role(ui.RoleMenu).Label(locales.NodeContextMenu()).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Padding(em(c, 2), em(c, 6)).Children(func() {
-			title := locales.NodeContextPane()
-			if ctx.kind == "node" {
-				if n := p.node(ctx.nodeID); n != nil {
-					title = kindLabel(n.Kind)
-				}
-			} else if ctx.kind == "link" {
-				title = locales.NodeContextLink()
+	titleW, _ := c.MeasureText(0, ui.Span{Text: title, Size: em(c, 11), Weight: 600})
+	menuW := titleW + em(c, 52)
+	estH := em(c, 42)
+	for _, entry := range entries {
+		if entry.divider {
+			estH += em(c, 9)
+			continue
+		}
+		lw, _ := c.MeasureText(0, ui.Span{Text: entry.label, Size: em(c, captionSize)})
+		menuW = max(menuW, lw+em(c, 54))
+		estH += em(c, 30)
+	}
+	maxMenuH := max(em(c, 120), h-em(c, 16))
+	scrollable := estH > maxMenuH
+	if scrollable {
+		menuW += scrollbarLane(c)
+	}
+	menuW = clampF32(menuW, em(c, 152), min(em(c, 260), max(em(c, 152), w-em(c, 16))))
+	menuH := min(estH, maxMenuH)
+	left := clampF32(ctx.screenX, em(c, 8), max(em(c, 8), w-menuW-em(c, 8)))
+	top := clampF32(ctx.screenY, em(c, 8), max(em(c, 8), h-menuH-em(c, 8)))
+
+	renderItems := func() {
+		for idx, entry := range entries {
+			if entry.divider {
+				ui.Divider(c.Key(fmt.Sprintf("div-%d", idx))).Background(look.hairline)
+				continue
 			}
+			e := entry
+			btn := ui.ButtonBase(c.Key(e.key)).FillWidth().Row().Gap(em(c, 8)).Padding(em(c, 6), em(c, 8)).Radius(em(c, 6)).
+				AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer).Role(ui.RoleMenuItem).Label(e.label).Disabled(e.disabled)
+			if btn.Hovered() && !e.disabled {
+				btn.Background(t.SurfaceHover)
+			}
+			btn.OnClick(func() {
+				p.canvasCtx.open = false
+				e.click()
+			})
+			btn.Children(func() {
+				ink := t.TextMuted
+				if e.danger {
+					ink = t.Danger
+				}
+				ui.Icon(c, e.svg).Size(em(c, 13), em(c, 13)).TextColor(ink).Shrink(0)
+				txtInk := t.Text
+				if e.danger {
+					txtInk = t.Danger
+				} else if e.disabled {
+					txtInk = t.TextMuted
+				}
+				ui.Text(c, e.label).FontSize(em(c, captionSize)).TextColor(txtInk).SingleLine().Grow(1).MinWidth(0)
+			})
+		}
+	}
+
+	menu := ui.Column(c.Key(fmt.Sprintf("ctx-menu-%d", ctx.seq))).Absolute().Left(left).Top(top).Width(menuW).MaxHeight(maxMenuH).
+		Radius(em(c, 10)).Background(look.panel).Border(1, t.Border).Padding(em(c, 6)).Gap(em(c, 2)).
+		Role(ui.RoleMenu).Label(locales.NodeContextMenu()).OnClick(func() {})
+	menu.Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Padding(em(c, 2), em(c, 8)).Shrink(0).Children(func() {
 			ui.Text(c, title).FontSize(em(c, 11)).FontWeight(600).TextColor(t.TextMuted).Grow(1).SingleLine()
 			svgToolIcon(c, locales.ActionClose(), lucide.X(), em(c, 20)).OnClick(func() { p.canvasCtx.open = false })
 		})
-		switch ctx.kind {
-		case "node":
-			nodeID := ctx.nodeID
-			item("run", locales.NodeRunSingle(), lucide.Play(), false, a.nodeActionBusy(), func() {
-				a.openRunReview([]string{nodeID}, locales.NodeRunSingle())
+		if scrollable {
+			ui.Scroll(c).MaxHeight(max(em(c, 80), maxMenuH-em(c, 38))).Children(func() {
+				ui.Column(c).Gap(em(c, 2)).PaddingRight(scrollbarLane(c)).Children(renderItems)
 			})
-			item("run-from", locales.NodeRunFromHere(), lucide.FastForward(), false, a.nodeActionBusy(), func() {
-				targets := append([]string{nodeID}, p.graph.findDownstreamIDs([]string{nodeID})...)
-				a.openRunReview(targets, locales.NodeRunFromHere())
-			})
-			item("branch", locales.NodeBranchAB(), lucide.GitBranch(), false, false, func() { p.branchNodeAB(nodeID) })
-			ui.Divider(c).Background(look.hairline)
-			item("copy", locales.NodeCopy(), lucide.Copy(), false, false, func() {
-				p.selectNode(nodeID)
-				p.copySelectedNodes()
-			})
-			item("dup", locales.NodeDuplicate(), lucide.CopyPlus(), false, false, func() { p.duplicateNodes([]string{nodeID}) })
-			item("target", locales.NodeSetOutput(), lucide.Target(), false, false, func() { p.graph.Targets = []string{nodeID} })
-			ui.Divider(c).Background(look.hairline)
-			item("del", locales.StudioRemove(), lucide.Trash2(), true, len(p.graph.Nodes) < 2, func() { p.deleteNodes([]string{nodeID}) })
-		case "link":
-			linkIdx := ctx.linkIdx
-			item("del-link", locales.NodeDisconnect(), lucide.Unlink(), true, false, func() { p.deleteLinkIndex(linkIdx) })
-		default:
-			for _, k := range []string{"text", "script", "director", "image", "media", "speak", "sequence", "compose"} {
-				kind := k
-				item("add-"+kind, locales.StudioAdd()+" · "+kindLabel(kind), lucide.Plus(), false, len(p.graph.Nodes) >= 512, func() {
-					p.addNodeAt(kind, ctx.graphX, ctx.graphY, a.speechModels.preferred)
-				})
-			}
-			ui.Divider(c).Background(look.hairline)
-			if p.nodeClip != nil && len(p.nodeClip.nodes) > 0 {
-				item("paste", locales.NodePaste(), lucide.Clipboard(), false, false, func() { p.pasteClipboardNodes(ctx.graphX, ctx.graphY) })
-			}
-			item("layout", locales.NodeAutoLayout(), lucide.LayoutGrid(), false, false, p.autoLayoutGraph)
-			item("fit", locales.StudioFit(), lucide.Maximize2(), false, false, func() { p.fitted = false })
-			if stale := p.staleNodeIDs(); len(stale) > 0 {
-				item("stale", locales.NodeRunStaleCount(len(stale)), lucide.RefreshCw(), false, a.nodeActionBusy(), func() {
-					a.openRunReview(stale, locales.NodeRunStaleCount(len(stale)))
-				})
-			}
+		} else {
+			renderItems()
 		}
 	})
+	if menu.PressedOutside() || menu.OverlayShortcut(0, ui.KeyEscape) {
+		p.canvasCtx.open = false
+	}
 }
 
 // storyboardView mirrors OpenTV's Storyboard mode: linear shot cards & node

@@ -743,7 +743,7 @@ func (a *NativeApp) modelManagerView(c *ui.Context) {
 									candDL := a.modelDownload(candidate.ID)
 									downloading := candDL.active()
 									row := ui.ButtonBase(c.Key(candidate.ID)).Label(candidate.Label).
-										FillWidth().AlignItems(ui.Center).Gap(em(c, 8)).Padding(em(c, 8), em(c, 12)).
+										FillWidth().AlignItems(ui.Center).Justify(ui.Start).Gap(em(c, 8)).Padding(em(c, 8), em(c, 12)).
 										Radius(em(c, 6)).Cursor(ui.CursorPointer)
 									if selected {
 										row.Background(look.rowSelected)

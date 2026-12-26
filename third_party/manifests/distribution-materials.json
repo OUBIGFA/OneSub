@@ -5505,24 +5505,24 @@
     },
     {
       "name": "github.com/weftbase/weft",
-      "version": "v0.29.0",
+      "version": "v0.29.1",
       "repository": "https://github.com/weftbase/weft",
       "source": {
-        "url": "https://proxy.golang.org/github.com/weftbase/weft/@v/v0.29.0.zip",
-        "sha256": "cdb4e13af49e07416c25715b1bac2af0410c1fe8acea52beb84ffe4da4907647"
+        "url": "https://proxy.golang.org/github.com/weftbase/weft/@v/v0.29.1.zip",
+        "sha256": "b9db277faafef8bfaf3e84a64655b250ae18d1b7c728410984505a6d795bf36c"
       },
-      "purl": "pkg:golang/github.com/weftbase/weft@v0.29.0",
+      "purl": "pkg:golang/github.com/weftbase/weft@v0.29.1",
       "spdx": "MIT"
     },
     {
       "name": "github.com/weftbase/weft/core",
-      "version": "v0.29.0",
+      "version": "v0.29.1",
       "repository": "https://github.com/weftbase/weft",
       "source": {
-        "url": "https://proxy.golang.org/github.com/weftbase/weft/core/@v/v0.29.0.zip",
-        "sha256": "3a9a5ece5fbe6d410e5e132fc8f9bb63d558a9c2d12def45bd0ecb5f50fb361c"
+        "url": "https://proxy.golang.org/github.com/weftbase/weft/core/@v/v0.29.1.zip",
+        "sha256": "3fe25c69a85d04f2ebe44ccae9739db91aaffaf71165d07a215be0715a548958"
       },
-      "purl": "pkg:golang/github.com/weftbase/weft/core@v0.29.0",
+      "purl": "pkg:golang/github.com/weftbase/weft/core@v0.29.1",
       "spdx": "MIT"
     },
     {
@@ -14466,19 +14466,19 @@
       "group": "runtime"
     },
     {
-      "archive": "go-github_com-weftbase-weft-v0.29.0.zip",
-      "file": ".local/gomodcache/cache/download/github.com/weftbase/weft/@v/v0.29.0.zip",
-      "url": "https://proxy.golang.org/github.com/weftbase/weft/@v/v0.29.0.zip",
-      "sha256": "cdb4e13af49e07416c25715b1bac2af0410c1fe8acea52beb84ffe4da4907647",
-      "bytes": 3559768,
+      "archive": "go-github_com-weftbase-weft-v0.29.1.zip",
+      "file": ".local/gomodcache/cache/download/github.com/weftbase/weft/@v/v0.29.1.zip",
+      "url": "https://proxy.golang.org/github.com/weftbase/weft/@v/v0.29.1.zip",
+      "sha256": "b9db277faafef8bfaf3e84a64655b250ae18d1b7c728410984505a6d795bf36c",
+      "bytes": 3689381,
       "group": "runtime"
     },
     {
-      "archive": "go-github_com-weftbase-weft-core-v0.29.0.zip",
-      "file": ".local/gomodcache/cache/download/github.com/weftbase/weft/core/@v/v0.29.0.zip",
-      "url": "https://proxy.golang.org/github.com/weftbase/weft/core/@v/v0.29.0.zip",
-      "sha256": "3a9a5ece5fbe6d410e5e132fc8f9bb63d558a9c2d12def45bd0ecb5f50fb361c",
-      "bytes": 766008,
+      "archive": "go-github_com-weftbase-weft-core-v0.29.1.zip",
+      "file": ".local/gomodcache/cache/download/github.com/weftbase/weft/core/@v/v0.29.1.zip",
+      "url": "https://proxy.golang.org/github.com/weftbase/weft/core/@v/v0.29.1.zip",
+      "sha256": "3fe25c69a85d04f2ebe44ccae9739db91aaffaf71165d07a215be0715a548958",
+      "bytes": 787062,
       "group": "runtime"
     },
     {

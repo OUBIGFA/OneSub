@@ -589,7 +589,7 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 				cmd := filtered[i]
 				selected := i == a.palette.selected
 				row := ui.ButtonBase(c.Key(cmd.ID)).Label(cmd.Label).Disabled(cmd.Disabled).
-					FillWidth().Padding(em(c, 8), em(c, 10)).Gap(em(c, 10)).Radius(em(c, 6)).AlignItems(ui.Center).
+					FillWidth().Padding(em(c, 8), em(c, 10)).Gap(em(c, 10)).Radius(em(c, 6)).AlignItems(ui.Center).Justify(ui.Start).
 					Cursor(ui.CursorPointer)
 				switch {
 				case selected:

@@ -13,7 +13,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/openai/openai-go v1.12.0
 	github.com/vinta/pangu/v4 v4.0.0
-	github.com/weftbase/weft v0.29.0
+	github.com/weftbase/weft v0.29.1
 	github.com/xingkaixin/mygo-native-ui v0.4.0
 	golang.org/x/image v0.46.0
 	golang.org/x/sys v0.50.0
@@ -40,7 +40,7 @@ require (
 	github.com/tidwall/pretty v1.2.1 // indirect
 	github.com/tidwall/sjson v1.2.5 // indirect
 	github.com/ulikunitz/xz v0.5.15 // indirect
-	github.com/weftbase/weft/core v0.29.0 // indirect
+	github.com/weftbase/weft/core v0.29.1 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	go.digitalxero.dev/rpm v0.3.4 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect

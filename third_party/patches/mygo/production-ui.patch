@@ -397,7 +397,7 @@ index 5260be5..9e16110 100644
 +					break
 +				}
 +			}
-+			if ev.Button == 2 {
++			if ev.Button == 1 {
 +				if s.OnContext != nil {
 +					if hitNode >= 0 {
 +						if !s.isPicked(hitNode) {

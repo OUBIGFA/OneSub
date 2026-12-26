@@ -517,7 +517,7 @@ func (a *NativeApp) topBar(c *ui.Context, look studio) {
 					searchTrigger := ui.ButtonBase(c).Label(label).
 						Height(em(c, 30)).Width(barW).Padding(0, em(c, 10)).Gap(em(c, 8)).
 						Radius(em(c, 8)).Background(look.well).Border(1, look.hairline).
-						AlignItems(ui.Center).Cursor(ui.CursorPointer).
+						AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer).
 						Tooltip(tooltipWithShortcut(label, "Ctrl+K")).
 						OnClick(a.openCommandPalette)
 					if searchTrigger.Hovered() {

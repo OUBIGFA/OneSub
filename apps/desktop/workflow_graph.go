@@ -66,6 +66,7 @@ type nodeClipboard struct {
 
 type quickConnectPopup struct {
 	open      bool
+	seq       uint64
 	nodeID    string
 	portIndex int
 	output    bool
@@ -77,6 +78,7 @@ type quickConnectPopup struct {
 
 type canvasContextPopup struct {
 	open    bool
+	seq     uint64
 	kind    string // "pane", "node", "link"
 	nodeID  string
 	linkIdx int

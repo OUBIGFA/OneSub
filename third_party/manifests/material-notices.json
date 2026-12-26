@@ -13682,13 +13682,13 @@
     {
       "group": "go",
       "noticeSha256": "f0dee24bb072369d6c7c4f4c70ec734ec3e623de7097a88786f684df546457ec",
-      "archive": "go-github_com-weftbase-weft-v0.29.0.zip",
+      "archive": "go-github_com-weftbase-weft-v0.29.1.zip",
       "member": "LICENSE"
     },
     {
       "group": "go",
       "noticeSha256": "f0dee24bb072369d6c7c4f4c70ec734ec3e623de7097a88786f684df546457ec",
-      "archive": "go-github_com-weftbase-weft-core-v0.29.0.zip",
+      "archive": "go-github_com-weftbase-weft-core-v0.29.1.zip",
       "member": "LICENSE"
     },
     {
