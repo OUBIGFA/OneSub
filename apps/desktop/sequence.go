@@ -419,7 +419,7 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 	var f, mix strings.Builder
 	video := "base"
 	vCount, aCount := sequenceTrackCounts(&n)
-	buildVideoShotChain := func(c sequenceClip, srcDur int64, forConcat bool) []string {
+	buildVideoShotChain := func(c sequenceClip, srcDur int64, forConcat bool, lutTag string) []string {
 		var chain []string
 		// A still clip holds one frame a second; give it the project's rate
 		// before trimming so it lasts the whole clip.
@@ -464,7 +464,7 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 			effLook = c.Look
 		}
 		effAdj := mergeAdjust(n.Adjust, c.Adjust)
-		if cf := videoColorFiltersWithLUT(effLook, effAdj, c.Effect, c.EffectAmt, c.LUTPath, c.LUTIntensity); cf != "" && !alphaSource {
+		if cf := videoColorFiltersWithLUTTagged(effLook, effAdj, c.Effect, c.EffectAmt, c.LUTPath, c.LUTIntensity, lutTag); cf != "" && !alphaSource {
 			chain = append(chain, cf)
 		}
 		if forConcat {
@@ -571,7 +571,7 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 			srcDur := min(max(1, info.DurationMs()-c.In), sourceSpanMs(c.Length, c.Speed, c.Freeze))
 			inIdx := addClipInput(c.Source, c.In, srcDur, c.Freeze)
 			shotLbl := fmt.Sprintf("shot%d", idx)
-			fmt.Fprintf(&f, "[%d:V:0]%s[%s];\n", inIdx, strings.Join(buildVideoShotChain(c, srcDur, true), ","), shotLbl)
+			fmt.Fprintf(&f, "[%d:V:0]%s[%s];\n", inIdx, strings.Join(buildVideoShotChain(c, srcDur, true, fmt.Sprintf("v1_%d", idx)), ","), shotLbl)
 			parts = append(parts, "["+shotLbl+"]")
 			cursor = c.Start + c.Length
 		}
@@ -606,7 +606,7 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 				if c.Adjust != nil {
 					adj = *c.Adjust
 				}
-				cf := videoColorFiltersWithLUT(c.Look, adj, c.Effect, c.EffectAmt, c.LUTPath, c.LUTIntensity)
+				cf := videoColorFiltersWithLUTTagged(c.Look, adj, c.Effect, c.EffectAmt, c.LUTPath, c.LUTIntensity, fmt.Sprintf("adj_%d", i))
 				if cf != "" {
 					fmt.Fprintf(&f, "[%s]split[adjo%d][adjf%d];[adjf%d]%s[adjg%d];[adjo%d][adjg%d]overlay=eof_action=pass:enable='gte(t,%s)*lt(t,%s)'[v%d];\n",
 						video, i, i, i, cf, i, i, i, seconds(c.Start), seconds(c.Start+c.Length), i)
@@ -617,7 +617,7 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 			info := infos[c.Source]
 			srcDur := min(max(1, info.DurationMs()-c.In), sourceSpanMs(c.Length, c.Speed, c.Freeze))
 			inIdx := addClipInput(c.Source, c.In, srcDur, c.Freeze)
-			chain := buildVideoShotChain(c, srcDur, false)
+			chain := buildVideoShotChain(c, srcDur, false, fmt.Sprintf("v_%d", i))
 			transMs := effectiveTransDur(c.TransDur, c.Length)
 			transSec := float64(transMs) / 1000
 			fmt.Fprintf(&f, "[%d:V:0]%s[shot%d];\n", inIdx, strings.Join(chain, ","), i)

@@ -398,9 +398,12 @@ func applyTimelineOps(seq *flowNode, graph *workflowInput, ops []timelineEditOpe
 			if left.Length+delta < 100 || right.Length-delta < 100 {
 				return editTimelineOut{}, errors.New("roll_edit delta would make a clip shorter than 100ms")
 			}
-			newIn := right.In + int64(math.Round(float64(delta)*effectiveSpeed(right.Speed)))
-			if newIn < 0 {
-				return editTimelineOut{}, errors.New("roll_edit exceeds right clip source start")
+			newIn := right.In
+			if !right.Freeze && !right.Adjustment {
+				newIn = right.In + int64(math.Round(float64(delta)*effectiveSpeed(right.Speed)))
+				if newIn < 0 {
+					return editTimelineOut{}, errors.New("roll_edit exceeds right clip source start")
+				}
 			}
 			left.Length += delta
 			right.Start += delta
@@ -414,6 +417,9 @@ func applyTimelineOps(seq *flowNode, graph *workflowInput, ops []timelineEditOpe
 				return editTimelineOut{}, fmt.Errorf("unknown clip ID %q", op.ClipID)
 			}
 			c := &working.Clips[idx]
+			if c.Freeze || c.Adjustment {
+				return editTimelineOut{}, fmt.Errorf("clip %q cannot be slipped", op.ClipID)
+			}
 			nextIn := c.In + op.DeltaMs
 			if nextIn < 0 {
 				nextIn = 0
@@ -443,6 +449,9 @@ func applyTimelineOps(seq *flowNode, graph *workflowInput, ops []timelineEditOpe
 					rightIdx = j
 				}
 			}
+			if leftIdx < 0 && rightIdx < 0 {
+				return editTimelineOut{}, fmt.Errorf("clip %q has no touching neighbors on track %d", op.ClipID, cur.Track)
+			}
 			if cur.Start+delta < 0 {
 				return editTimelineOut{}, errors.New("slide_clip moves before timeline start")
 			}
@@ -451,6 +460,17 @@ func applyTimelineOps(seq *flowNode, graph *workflowInput, ops []timelineEditOpe
 			}
 			if rightIdx >= 0 && working.Clips[rightIdx].Length-delta < 100 {
 				return editTimelineOut{}, errors.New("slide_clip trims right neighbor below 100ms")
+			}
+			var nextRightIn int64
+			if rightIdx >= 0 {
+				r := &working.Clips[rightIdx]
+				nextRightIn = r.In
+				if !r.Freeze && !r.Adjustment {
+					nextRightIn = r.In + int64(math.Round(float64(delta)*effectiveSpeed(r.Speed)))
+					if nextRightIn < 0 {
+						return editTimelineOut{}, errors.New("slide_clip exceeds right neighbor source start")
+					}
+				}
 			}
 			cur.Start += delta
 			out.ChangedClipIDs = append(out.ChangedClipIDs, cur.ID)
@@ -462,7 +482,7 @@ func applyTimelineOps(seq *flowNode, graph *workflowInput, ops []timelineEditOpe
 				r := &working.Clips[rightIdx]
 				r.Start += delta
 				r.Length -= delta
-				r.In = max(int64(0), r.In+int64(math.Round(float64(delta)*effectiveSpeed(r.Speed))))
+				r.In = nextRightIn
 				out.ChangedClipIDs = append(out.ChangedClipIDs, r.ID)
 			}
 
@@ -564,11 +584,23 @@ func applyTimelineOps(seq *flowNode, graph *workflowInput, ops []timelineEditOpe
 			if durMs <= 0 {
 				durMs = 5000
 			}
-			vCount, _ := sequenceTrackCounts(&working)
+			vCount, aCount := sequenceTrackCounts(&working)
+			targetTrack := videoTrackID(vCount)
+			if trackRangeOverlaps(working.Clips, targetTrack, startMs, startMs+durMs) {
+				if vCount >= maxVideoTracks {
+					return editTimelineOut{}, errors.New("no free upper video track for adjustment layer")
+				}
+				ensureTrackStatesN(&working.Tracks, laneMedia+vCount+aCount)
+				working.Tracks = slices.Insert(working.Tracks, laneMedia, sequenceTrackState{})
+				vCount++
+				working.VideoTracks = vCount
+				working.AudioTracks = aCount
+				targetTrack = videoTrackID(vCount)
+			}
 			adjClip := sequenceClip{
 				ID:         newSequenceClipID(),
 				Source:     -1,
-				Track:      videoTrackID(vCount),
+				Track:      targetTrack,
 				Start:      startMs,
 				Length:     durMs,
 				Adjustment: true,
@@ -584,7 +616,13 @@ func applyTimelineOps(seq *flowNode, graph *workflowInput, ops []timelineEditOpe
 					return editTimelineOut{}, err
 				}
 				adjClip.LUTPath = strings.TrimSpace(*op.LUTPath)
-				adjClip.LUTIntensity = 1.0
+				if op.LUTIntensity != nil {
+					adjClip.LUTIntensity = clampF(*op.LUTIntensity, 0, 1)
+				} else {
+					adjClip.LUTIntensity = 1.0
+				}
+			} else if op.LUTIntensity != nil {
+				adjClip.LUTIntensity = clampF(*op.LUTIntensity, 0, 1)
 			}
 			working.Clips = append(working.Clips, adjClip)
 			out.AddedClipIDs = append(out.AddedClipIDs, adjClip.ID)
@@ -700,7 +738,7 @@ func applyTimelineOps(seq *flowNode, graph *workflowInput, ops []timelineEditOpe
 		if err := testGraph.validateDraft(); err != nil {
 			return editTimelineOut{}, err
 		}
-	} else if err := validateSequence(working.Clips, strings.Repeat("M", max(1, len(working.Inputs)))); err != nil {
+	} else if err := validateSequence(working.Clips, strings.Repeat("M", len(working.Inputs))); err != nil {
 		return editTimelineOut{}, err
 	}
 
@@ -727,6 +765,18 @@ func absInt64(v int64) int64 {
 		return -v
 	}
 	return v
+}
+
+func trackRangeOverlaps(clips []sequenceClip, trackID int, startMs, endMs int64) bool {
+	for _, c := range clips {
+		if c.Track != trackID {
+			continue
+		}
+		if c.Start < endMs && c.Start+c.Length > startMs {
+			return true
+		}
+	}
+	return false
 }
 
 // rippleDeleteSequenceRanges removes sorted/merged [startMs, endMs] intervals
@@ -767,16 +817,27 @@ func rippleDeleteSequenceRanges(seq *flowNode, ranges [][2]int64) {
 			case c.Start < s0 && cEnd > s1:
 				left := cloneSequenceClip(c)
 				left.Length = s0 - c.Start
+				if c.Reverse && !c.Freeze && !c.Adjustment {
+					left.In = c.In + sourceSpanMs(cEnd-s0, effectiveSpeed(c.Speed), false)
+				}
 				right := cloneSequenceClip(c)
 				right.ID = newSequenceClipID()
 				right.Start = s0
 				right.Length = cEnd - s1
-				if !c.Freeze {
+				if !c.Freeze && !c.Reverse && !c.Adjustment {
 					right.In = c.In + sourceSpanMs(s1-c.Start, effectiveSpeed(c.Speed), false)
 				}
-				nextClips = append(nextClips, left, right)
+				if left.Length >= 50 {
+					nextClips = append(nextClips, left)
+				}
+				if right.Length >= 50 {
+					nextClips = append(nextClips, right)
+				}
 			case c.Start < s0:
 				c.Length = s0 - c.Start
+				if c.Reverse && !c.Freeze && !c.Adjustment {
+					c.In += sourceSpanMs(cEnd-s0, effectiveSpeed(c.Speed), false)
+				}
 				if c.Length >= 50 {
 					nextClips = append(nextClips, c)
 				}
@@ -784,7 +845,7 @@ func rippleDeleteSequenceRanges(seq *flowNode, ranges [][2]int64) {
 				trim := s1 - c.Start
 				c.Start = s0
 				c.Length = cEnd - s1
-				if !c.Freeze {
+				if !c.Freeze && !c.Reverse && !c.Adjustment {
 					c.In += sourceSpanMs(trim, effectiveSpeed(c.Speed), false)
 				}
 				if c.Length >= 50 {
@@ -802,6 +863,12 @@ func rippleDeleteSequenceRanges(seq *flowNode, ranges [][2]int64) {
 			} else if t.Start >= s1 {
 				t.Start -= gap
 				nextTitles = append(nextTitles, t)
+			} else {
+				t.Length -= min(s1, tEnd) - max(s0, t.Start)
+				t.Start = min(s0, t.Start)
+				if t.Length > 0 {
+					nextTitles = append(nextTitles, t)
+				}
 			}
 		}
 		seq.Titles = nextTitles

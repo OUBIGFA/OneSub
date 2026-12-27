@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 )
 
@@ -438,7 +439,10 @@ func (a *NativeApp) applyLiveTimelineEdit(in editTimelineIn) (editTimelineOut, e
 			return editTimelineOut{}, fmt.Errorf("unknown sequence node %q", in.SequenceID)
 		}
 	}
-	if !in.DryRun && in.ExpectedRevision > 0 && in.ExpectedRevision != p.revision {
+	// Match the closed-project MCP path. Revision zero is valid only for a
+	// project with no saved workflow revisions, so it must not bypass the
+	// conflict check once the live project has a head revision.
+	if !in.DryRun && in.ExpectedRevision != p.revision {
 		return editTimelineOut{}, errors.New("workflow revision conflict; read_timeline again")
 	}
 	anchorCtx := timelineAnchorContext{
@@ -470,6 +474,24 @@ func (a *NativeApp) applyLiveTimelineEdit(in editTimelineIn) (editTimelineOut, e
 		}
 		prevEdit = &snap
 	}
+	var prevSeq flowNode
+	var prevUndo, prevRedo []sequenceEdit
+	var prevFile string
+	var hadPrevFile bool
+	var prevInfo media.Info
+	var hadPrevInfo bool
+	if !in.DryRun {
+		prevSeq = *seq
+		prevSeq.Clips = cloneSequenceClips(seq.Clips)
+		prevSeq.Titles = slices.Clone(seq.Titles)
+		prevSeq.Markers = slices.Clone(seq.Markers)
+		prevSeq.Tracks = slices.Clone(seq.Tracks)
+		prevSeq.Adjust = cloneAdjust(seq.Adjust)
+		prevUndo = slices.Clone(p.undo)
+		prevRedo = slices.Clone(p.redo)
+		prevFile, hadPrevFile = p.files[seq.ID]
+		prevInfo, hadPrevInfo = p.resultInfo[seq.ID]
+	}
 	out, err := applyTimelineOps(seq, &p.graph, in.Operations, anchorCtx, in.DryRun)
 	if err != nil {
 		return editTimelineOut{}, err
@@ -485,7 +507,22 @@ func (a *NativeApp) applyLiveTimelineEdit(in editTimelineIn) (editTimelineOut, e
 			delete(p.files, seq.ID)
 			delete(p.resultInfo, seq.ID)
 		}
-		_ = a.flushWorkflow()
+		if err := a.flushWorkflow(); err != nil {
+			*seq = prevSeq
+			p.undo = prevUndo
+			p.redo = prevRedo
+			if hadPrevFile {
+				p.files[seq.ID] = prevFile
+			}
+			if hadPrevInfo {
+				p.resultInfo[seq.ID] = prevInfo
+			}
+			if prevEdit != nil {
+				p.restoreTimeline(seq)
+				a.syncProgram()
+			}
+			return editTimelineOut{}, err
+		}
 	}
 	out.Revision = p.revision
 	out.LiveWindow = true
@@ -499,7 +536,9 @@ func (a *NativeApp) handleNativeCheckpoint(in checkpointRequest) (checkpointResp
 	p := &a.production
 	switch strings.ToLower(strings.TrimSpace(in.Action)) {
 	case "save":
-		_ = a.flushWorkflow()
+		if err := a.flushWorkflow(); err != nil {
+			return checkpointResponse{}, err
+		}
 		raw := a.workflowJSON()
 		if len(raw) == 0 {
 			return checkpointResponse{}, errors.New("no timeline workflow to checkpoint")
@@ -525,6 +564,13 @@ func (a *NativeApp) handleNativeCheckpoint(in checkpointRequest) (checkpointResp
 		if err := json.Unmarshal(cp.Body, &graph); err != nil {
 			return checkpointResponse{}, err
 		}
+		if len(graph.Nodes) == 0 {
+			return checkpointResponse{}, errors.New("checkpoint workflow has no nodes")
+		}
+		prevGraph := p.graph
+		prevSequence := p.sequence
+		prevUndo := slices.Clone(p.undo)
+		prevRedo := slices.Clone(p.redo)
 		p.pushNodeEdit("Restore checkpoint: " + cp.Name)
 		p.graph = graph
 		if seq := p.node(p.sequence); seq != nil {
@@ -539,7 +585,17 @@ func (a *NativeApp) handleNativeCheckpoint(in checkpointRequest) (checkpointResp
 			}
 		}
 		p.invalidateSequence()
-		_ = a.flushWorkflow()
+		if err := a.flushWorkflow(); err != nil {
+			p.graph = prevGraph
+			p.sequence = prevSequence
+			p.undo = prevUndo
+			p.redo = prevRedo
+			if seq := p.node(p.sequence); seq != nil {
+				p.restoreTimeline(seq)
+			}
+			a.syncProgram()
+			return checkpointResponse{}, err
+		}
 		a.syncProgram()
 		a.refreshCheckpoints()
 		return checkpointResponse{Action: "restore", Checkpoint: &cp, Revision: p.revision}, nil

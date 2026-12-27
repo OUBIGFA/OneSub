@@ -17,11 +17,11 @@ import (
 
 const timelineEditingGuide = `# OneSub timeline editing
 
-Use read_timeline with an absolute .onesub project path before editing. The project must be closed. The response contains the current workflow revision, source input IDs, stable clip IDs, titles, markers, and track settings.
+Use read_timeline before editing. When a matching OneSub desktop window is open, read_timeline, edit_timeline, and timeline_checkpoint route live to that window with full Ctrl+Z undo; otherwise provide an absolute path to a closed .onesub project. The response contains the current workflow revision, source input IDs, stable clip IDs, titles, markers, and track settings.
 
-Call edit_timeline with that revision as expected_revision. Every edit is checked as one transaction. A stale revision, an unknown clip ID, an invalid source or track, or overlapping clips rejects the whole request and leaves the project unchanged.
+Call edit_timeline with that revision as expected_revision (use dry_run: true to preview diff and duration without saving). Every edit is checked as one transaction. A stale revision, an unknown clip ID, an invalid source or track, or overlapping clips rejects the whole request and leaves the project unchanged.
 
-Operations are add_clip, update_clip, remove_clip, add_title, update_title, remove_title, add_marker, update_marker, remove_marker, and set_settings. Clip updates replace the full clip object returned by read_timeline and keep its id. Set execute or paid-service authorization nowhere in this tool. Timeline edits only save a workflow revision and never render, transcribe, translate, or call a provider.
+Operations are add_clip, update_clip, remove_clip, split_clip, roll_edit, slip_clip, slide_clip, replace_clip_source, ripple_delete_ranges, set_clip_audio, set_clip_color, add_adjustment_layer, compound_clips, break_apart_compound, add_title, update_title, remove_title, add_marker, update_marker, remove_marker, and set_settings. Time fields accept milliseconds, durations ("12.5s", "1m4.2s"), timecodes ("00:01:04.200"), frames ("375f"), or semantic anchors ("playhead", "cut:c2.end+500ms", "caption:3.start", "marker:Intro", "beat:8"). Clip updates replace the full clip object returned by read_timeline and keep its id. Timeline edits only save a workflow revision and never render, transcribe, translate, or call a provider.
 
 After a successful edit, use the returned revision for the next call. Use run_workflow with an explicit output directory when you want to render the edited graph.`
 

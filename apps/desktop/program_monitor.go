@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 )
@@ -612,36 +613,10 @@ func applyAdjustmentLayerRGBA(img *image.RGBA, cl programClip) {
 	if cl.look != "" {
 		applyLook(img, cl.look)
 	}
-	adj := cl.adjust
-	hasAdj := math.Abs(adj.Brightness) >= 1e-4 || math.Abs(adj.Contrast) >= 1e-4 || math.Abs(adj.Saturation) >= 1e-4 || math.Abs(adj.Warmth) >= 1e-4
-	if !hasAdj && cl.effect != "bw" {
-		return
+	if strings.TrimSpace(cl.lutPath) != "" {
+		media.ApplyCubeLUTRGBA(img, cl.lutPath, cl.lutIntensity)
 	}
-	br := adj.Brightness * 102.0
-	ct := 1.0 + adj.Contrast*0.5
-	sat := 1.0 + adj.Saturation
-	if cl.effect == "bw" {
-		sat = 0
-	}
-	warm := adj.Warmth * 30.0
-	pix := img.Pix
-	for p := 0; p+3 < len(pix); p += 4 {
-		r := float64(pix[p])
-		g := float64(pix[p+1])
-		b := float64(pix[p+2])
-		r = (r-128)*ct + 128 + br + warm
-		g = (g-128)*ct + 128 + br
-		b = (b-128)*ct + 128 + br - warm
-		if math.Abs(sat-1) >= 1e-4 {
-			luma := 0.2126*r + 0.7152*g + 0.0722*b
-			r = luma + (r-luma)*sat
-			g = luma + (g-luma)*sat
-			b = luma + (b-luma)*sat
-		}
-		pix[p] = uint8(min(255, max(0, int(math.Round(r)))))
-		pix[p+1] = uint8(min(255, max(0, int(math.Round(g)))))
-		pix[p+2] = uint8(min(255, max(0, int(math.Round(b)))))
-	}
+	applyColorAndEffectRGBA(img, "", cl.adjust, cl.effect, cl.effectAmt)
 }
 
 // adopt keeps showing the frame of the monitor this one replaces until its

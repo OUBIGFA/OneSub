@@ -134,7 +134,12 @@ if ($CoreOnly) {
                 'LiveIPCRoundTripAuthAndStaleCleanup', 'RenderQueueDedupeCancelAndProgression',
                 'TimelineExchangeFCPXMLAndOTIO', 'ProxyFallbackStartupGuardAndOneBotModelSwitch',
                 'InspectorNewControlsRenderInZHAndEN', 'LiveTimelineEditPushesUndoAndIsolatesOtherSequence',
-                'FCPXMLAssetDurationCoversSourceInPointAndCompoundPreviewUsesLiveBounds'
+                'FCPXMLAssetDurationCoversSourceInPointAndCompoundPreviewUsesLiveBounds',
+                'ToggleUseProxiesStartsGenerationForVideoAssets',
+                'LiveTimelineEditAndCheckpointRollbackOnFlushError',
+                'AdjustmentLayerPreviewOverlapAndLUTIntensity',
+                'TimelineOpsPrecisionEdgeCasesAndTitleRipple',
+                'StartupRecoveryDialogRendersAndDismisses'
             )
             & go test . -tags=mygo_nowebview -timeout=5m -run ('^Test(' + ($applicationTests -join '|') + ')$')
             if ($LASTEXITCODE -ne 0) { throw 'Application unit tests failed' }

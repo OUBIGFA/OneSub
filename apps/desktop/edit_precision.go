@@ -80,9 +80,11 @@ func (p *productionState) rollEdit(i int, delta time.Duration) bool {
 		l.Length += d
 		r.Start += d
 		r.Length -= d
-		r.In += time.Duration(math.Round(float64(d) * r.Rate()))
-		if r.In < 0 {
-			r.In = 0
+		if !r.Freeze && !clipExtra(r).Adjustment {
+			r.In += time.Duration(math.Round(float64(d) * r.Rate()))
+			if r.In < 0 {
+				r.In = 0
+			}
 		}
 	}
 	applyRoll(i, right)
@@ -101,8 +103,10 @@ func (p *productionState) rollEdit(i int, delta time.Duration) bool {
 
 func clampRollDelta(left timeline.Clip, leftLimit time.Duration, right timeline.Clip, rightLimit time.Duration, delta time.Duration) time.Duration {
 	// Left clip bounds: length >= minClipLength and In + length*rate <= leftLimit.
+	leftFree := left.Freeze || clipExtra(&left).Adjustment
+	rightFree := right.Freeze || clipExtra(&right).Adjustment
 	maxGrowLeft := time.Duration(math.Floor(float64(max(0, leftLimit-left.In))/left.Rate())) - left.Length
-	if left.Freeze {
+	if leftFree {
 		maxGrowLeft = time.Hour
 	}
 	minShrinkLeft := -(left.Length - minClipLength)
@@ -110,11 +114,11 @@ func clampRollDelta(left timeline.Clip, leftLimit time.Duration, right timeline.
 	// Right clip bounds: moving Start right by d shrinks length by d and increases In by d*rate.
 	maxMoveRight := right.Length - minClipLength
 	maxMoveLeft := -time.Duration(math.Floor(float64(right.In) / right.Rate()))
-	if right.Freeze {
+	if rightFree {
 		maxMoveLeft = -time.Hour
 	}
 	// Also ensure expanding right clip leftward does not exceed rightLimit.
-	if !right.Freeze {
+	if !rightFree {
 		maxRightSpan := time.Duration(math.Floor(float64(max(0, rightLimit))/right.Rate()))
 		if right.Length-maxMoveLeft > maxRightSpan {
 			maxMoveLeft = right.Length - maxRightSpan
@@ -179,7 +183,7 @@ func (p *productionState) slideClip(i int, delta time.Duration) bool {
 		}
 		l := p.clips[leftIdx]
 		lo = max(lo, -(l.Length - minClipLength))
-		if !l.Freeze {
+		if !l.Freeze && !clipExtra(&l).Adjustment {
 			maxGrow := time.Duration(math.Floor(float64(max(0, p.clipSourceLimit(leftIdx)-l.In))/l.Rate())) - l.Length
 			hi = min(hi, maxGrow)
 		}
@@ -190,7 +194,7 @@ func (p *productionState) slideClip(i int, delta time.Duration) bool {
 		}
 		r := p.clips[rightIdx]
 		hi = min(hi, r.Length-minClipLength)
-		if !r.Freeze {
+		if !r.Freeze && !clipExtra(&r).Adjustment {
 			maxExtendLeft := -time.Duration(math.Floor(float64(r.In) / r.Rate()))
 			lo = max(lo, maxExtendLeft)
 		}
@@ -210,9 +214,11 @@ func (p *productionState) slideClip(i int, delta time.Duration) bool {
 		r := &p.clips[rightIdx]
 		r.Start += d
 		r.Length -= d
-		r.In += time.Duration(math.Round(float64(d) * r.Rate()))
-		if r.In < 0 {
-			r.In = 0
+		if !r.Freeze && !clipExtra(r).Adjustment {
+			r.In += time.Duration(math.Round(float64(d) * r.Rate()))
+			if r.In < 0 {
+				r.In = 0
+			}
 		}
 	}
 	p.noteEdit("Slide edit")
@@ -271,21 +277,48 @@ func (p *productionState) addAdjustmentLayer(at, length time.Duration) int {
 	vCount, aCount := p.trackCounts()
 	targetTrack := videoTrackID(vCount)
 	lane := trackIDToLane(targetTrack, vCount, aCount)
-	if p.isLaneLocked(lane) {
-		return -1
+	startMs, durMs := at.Milliseconds(), length.Milliseconds()
+	needNewTrack := p.isLaneLocked(lane) || trackRangeOverlaps(n.Clips, targetTrack, startMs, startMs+durMs)
+	if needNewTrack {
+		if vCount >= maxVideoTracks {
+			return -1
+		}
+		p.pushNodeEdit(locales.StudioAddAdjustmentLayer())
+		ensureTrackStatesN(&n.Tracks, laneMedia+vCount+aCount)
+		n.Tracks = slices.Insert(n.Tracks, laneMedia, sequenceTrackState{})
+		vCount++
+		n.VideoTracks = vCount
+		n.AudioTracks = aCount
+		targetTrack = videoTrackID(vCount)
+		adj := sequenceClip{
+			ID:         newSequenceClipID(),
+			Source:     -1,
+			Track:      targetTrack,
+			Start:      startMs,
+			Length:     durMs,
+			Adjustment: true,
+		}
+		n.Clips = append(n.Clips, adj)
+		p.invalidateSequence()
+		p.restoreTimeline(n)
+		idx := p.clipIndexByID(adj.ID)
+		if idx >= 0 {
+			p.edit.Select(idx)
+		}
+		return idx
 	}
 	extra := &sequenceClip{
 		ID:         newSequenceClipID(),
 		Source:     -1,
 		Track:      targetTrack,
-		Start:      at.Milliseconds(),
-		Length:     length.Milliseconds(),
+		Start:      startMs,
+		Length:     durMs,
 		Adjustment: true,
 	}
 	cl := timeline.Clip{
 		Input:   -1,
 		Track:   lane,
-		Name:    "Adjustment Layer",
+		Name:    locales.StudioAdjustmentLayer(),
 		Start:   at,
 		Length:  length,
 		Gain:    1,
@@ -296,9 +329,21 @@ func (p *productionState) addAdjustmentLayer(at, length time.Duration) int {
 	p.clips = append(p.clips, cl)
 	idx := len(p.clips) - 1
 	p.edit.Select(idx)
-	p.noteEdit("Add adjustment layer")
+	p.noteEdit(locales.StudioAddAdjustmentLayer())
 	p.commitSequence()
 	return idx
+}
+
+func (p *productionState) clipIndexByID(id string) int {
+	if id == "" {
+		return -1
+	}
+	for i := range p.clips {
+		if ex := clipExtra(&p.clips[i]); ex != nil && ex.ID == id {
+			return i
+		}
+	}
+	return -1
 }
 
 // compoundClipsInSlice groups the clips at indices into a single compound
@@ -377,6 +422,7 @@ func (a *NativeApp) syncAudioClips(refIdx, targetIdx int, method string) {
 		return
 	}
 	refStart := p.clips[refIdx].Start
+	targetID := clipExtra(&p.clips[targetIdx]).ID
 	refPath, tgtPath := refM.path, tgtM.path
 	ff, fp := a.ffmpeg, a.probe
 	title := "Sync by Waveform"
@@ -395,11 +441,15 @@ func (a *NativeApp) syncAudioClips(refIdx, targetIdx int, method string) {
 			return nil, err
 		}
 		return func() {
-			if targetIdx >= len(p.clips) {
+			idx := targetIdx
+			if targetID != "" {
+				idx = p.clipIndexByID(targetID)
+			}
+			if idx < 0 || idx >= len(p.clips) {
 				return
 			}
 			newStart := max(time.Duration(0), refStart+time.Duration(res.OffsetMs)*time.Millisecond)
-			p.clips[targetIdx].Start = newStart
+			p.clips[idx].Start = newStart
 			p.noteEdit(title)
 			p.commitSequence()
 			a.status = fmt.Sprintf("%s: offset %+dms (confidence %.0f%%)", title, res.OffsetMs, res.Confidence*100)
@@ -419,6 +469,7 @@ func (a *NativeApp) autoBalanceLoudness(opts media.LoudnessOptions) {
 	vCount, aCount := p.trackCounts()
 	type job struct {
 		idx    int
+		id     string
 		path   string
 		inMs   int64
 		durMs  int64
@@ -439,6 +490,7 @@ func (a *NativeApp) autoBalanceLoudness(opts media.LoudnessOptions) {
 		}
 		targets = append(targets, job{
 			idx:    i,
+			id:     clipExtra(&p.clips[i]).ID,
 			path:   m.path,
 			inMs:   c.In.Milliseconds(),
 			durMs:  sourceSpanMs(c.Length.Milliseconds(), c.Rate(), false),
@@ -450,7 +502,12 @@ func (a *NativeApp) autoBalanceLoudness(opts media.LoudnessOptions) {
 	}
 	ff := a.ffmpeg
 	a.runEdit(locales.StudioAudio(), func(ctx context.Context) (func(), error) {
-		gains := map[int]float64{}
+		type gainUpdate struct {
+			idx  int
+			id   string
+			gain float64
+		}
+		var updates []gainUpdate
 		for _, j := range targets {
 			m, err := media.MeasureLoudness(ctx, ff, j.path, j.inMs, j.durMs)
 			if err != nil || !m.IsFinite() {
@@ -465,20 +522,22 @@ func (a *NativeApp) autoBalanceLoudness(opts media.LoudnessOptions) {
 				clipOpts.MaxTruePeakDBTP = normOpts.MaxTruePeakDBTP
 			}
 			adj := media.ComputeNormalizationGain(m, clipOpts)
-			if adj.Applied {
-				gains[j.idx] = clampF(adj.LinearGain, 0.05, 16.0)
-			}
+			updates = append(updates, gainUpdate{idx: j.idx, id: j.id, gain: clampF(adj.LinearGain, 0.05, 16.0)})
 		}
 		return func() {
 			applied := 0
-			for idx, g := range gains {
-				if idx >= 0 && idx < len(p.clips) {
-					p.clips[idx].Gain = g
+			for _, u := range updates {
+				idx := u.idx
+				if u.id != "" {
+					idx = p.clipIndexByID(u.id)
+				}
+				if idx >= 0 && idx < len(p.clips) && math.Abs(p.clips[idx].Gain-u.gain) >= 0.005 {
+					p.clips[idx].Gain = u.gain
 					applied++
 				}
 			}
 			if applied > 0 {
-				p.noteEdit("Auto-balance loudness")
+				p.noteEdit(locales.StudioAutoLoudness())
 				p.commitSequence()
 				a.status = fmt.Sprintf("Balanced loudness on %d audio clips (target %.1f LUFS)", applied, normOpts.TargetLUFS)
 			}
@@ -513,6 +572,7 @@ func (o SilenceCutOptions) Normalized() SilenceCutOptions {
 // the current multi-clip timeline so removeSilence works on already-edited sequences.
 func computeTimelineSilenceRanges(ctx context.Context, ffmpeg, ffprobe, cacheDir string, clips []sequenceClip, inputPaths []string, opts SilenceCutOptions) ([][2]time.Duration, error) {
 	opts = opts.Normalized()
+	clips = flattenCompoundClips(clips)
 	// Collect primary audio/video clips carrying speech.
 	var speechClips []sequenceClip
 	for _, c := range clips {

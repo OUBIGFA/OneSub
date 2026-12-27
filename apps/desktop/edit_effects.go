@@ -763,6 +763,10 @@ func videoColorFilters(lookID string, adj sequenceAdjust, effect string, effectA
 }
 
 func videoColorFiltersWithLUT(lookID string, adj sequenceAdjust, effect string, effectAmt float64, lutPath string, lutIntensity float64) string {
+	return videoColorFiltersWithLUTTagged(lookID, adj, effect, effectAmt, lutPath, lutIntensity, "lut")
+}
+
+func videoColorFiltersWithLUTTagged(lookID string, adj sequenceAdjust, effect string, effectAmt float64, lutPath string, lutIntensity float64, lutTag string) string {
 	var parts []string
 	if f := lookFilter(lookID); f != "" {
 		parts = append(parts, f)
@@ -773,7 +777,7 @@ func videoColorFiltersWithLUT(lookID string, adj sequenceAdjust, effect string, 
 			intensity = 1.0
 		}
 		if _, err := os.Stat(lutPath); err == nil {
-			if lf := media.CubeLUTFilter(lutPath, intensity); lf != "" {
+			if lf := media.CubeLUTFilterTagged(lutPath, intensity, lutTag); lf != "" {
 				parts = append(parts, lf)
 			}
 		}

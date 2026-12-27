@@ -1099,6 +1099,7 @@ func (a *NativeApp) chooseClipLUT(i int) {
 	if i < 0 || i >= len(p.clips) {
 		return
 	}
+	clipID := clipExtra(&p.clips[i]).ID
 	a.runEdit(locales.StudioCubeLUT(), func(ctx context.Context) (func(), error) {
 		paths, err := a.openDialog(mygo.OpenDialogOptions{
 			Parent:  a.win,
@@ -1113,8 +1114,12 @@ func (a *NativeApp) chooseClipLUT(i int) {
 		}
 		chosen := paths[0]
 		return func() {
-			if i >= 0 && i < len(p.clips) {
-				ex := clipExtra(&p.clips[i])
+			idx := i
+			if clipID != "" {
+				idx = p.clipIndexByID(clipID)
+			}
+			if idx >= 0 && idx < len(p.clips) {
+				ex := clipExtra(&p.clips[idx])
 				ex.LUTPath = chosen
 				if ex.LUTIntensity <= 0 {
 					ex.LUTIntensity = 1.0
@@ -1132,6 +1137,7 @@ func (a *NativeApp) autoBalanceClipLoudness(i int) {
 		return
 	}
 	cl := p.clips[i]
+	clipID := clipExtra(&p.clips[i]).ID
 	m := p.source(cl.Input)
 	if m == nil || m.path == "" {
 		return
@@ -1150,10 +1156,17 @@ func (a *NativeApp) autoBalanceClipLoudness(i int) {
 		}
 		norm := media.ComputeNormalizationGain(meas, opts)
 		return func() {
-			if i >= 0 && i < len(p.clips) && norm.Applied {
-				p.clips[i].Gain = clampF(norm.LinearGain, 0.01, 16)
-				p.noteEdit(locales.StudioAutoLoudness())
-				p.commitSequence()
+			idx := i
+			if clipID != "" {
+				idx = p.clipIndexByID(clipID)
+			}
+			if idx >= 0 && idx < len(p.clips) && meas.IsFinite() {
+				targetGain := clampF(norm.LinearGain, 0.01, 16)
+				if norm.Applied || math.Abs(p.clips[idx].Gain-targetGain) >= 0.005 {
+					p.clips[idx].Gain = targetGain
+					p.noteEdit(locales.StudioAutoLoudness())
+					p.commitSequence()
+				}
 				a.status = fmt.Sprintf("%s %.1f LUFS (%+.1f dB)", locales.StudioAutoLoudness(), meas.IntegratedLUFS, norm.GainDB)
 			}
 		}, nil

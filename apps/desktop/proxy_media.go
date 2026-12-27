@@ -297,6 +297,17 @@ func (a *NativeApp) generateAssetProxy(assetID string) {
 
 func (a *NativeApp) toggleUseProxies() {
 	pm := a.ensureProxyManager()
-	pm.SetEnabled(!pm.Enabled())
+	enabled := !pm.Enabled()
+	pm.SetEnabled(enabled)
+	if enabled {
+		// Enabling the preview switch must also seed the cache. Without this
+		// pass, EffectivePreviewPath has no ready proxy to select and the switch
+		// silently keeps using the original media forever.
+		for id, asset := range a.production.assets {
+			if asset != nil && asset.video {
+				a.generateAssetProxy(id)
+			}
+		}
+	}
 	a.syncProgram()
 }

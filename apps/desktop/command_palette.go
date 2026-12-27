@@ -31,6 +31,7 @@ type paletteCommand struct {
 
 func (a *NativeApp) anyModalOpen() bool {
 	return a.palette.open ||
+		a.startup.dialogOpen ||
 		a.production.cover.open ||
 		a.production.runReview.open ||
 		a.prompter.open ||

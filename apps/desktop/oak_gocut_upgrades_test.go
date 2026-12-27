@@ -20,6 +20,8 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
+	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 )
 
@@ -104,7 +106,7 @@ func TestValidateSequenceSupportsAdjustmentAndCompound(t *testing.T) {
 			img.SetRGBA(x, y, color.RGBA{R: 120, G: 80, B: 40, A: 255})
 		}
 	}
-	applyAdjustmentLayerRGBA(img, programClip{adjustment: true, effect: "bw"})
+	applyAdjustmentLayerRGBA(img, programClip{adjustment: true, effect: "bw", effectAmt: 1.0})
 	px := img.RGBAAt(0, 0)
 	if px.R != px.G || px.G != px.B {
 		t.Fatalf("bw adjustment layer should desaturate pixel, got %+v", px)
@@ -514,6 +516,42 @@ func TestProxyFallbackStartupGuardAndOneBotModelSwitch(t *testing.T) {
 	}
 }
 
+func TestToggleUseProxiesStartsGenerationForVideoAssets(t *testing.T) {
+	a := nativeForTest(t)
+	first := filepath.Join(t.TempDir(), "first.mp4")
+	second := filepath.Join(t.TempDir(), "second.mp4")
+	if err := os.WriteFile(first, []byte("first"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(second, []byte("second"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	a.ffmpeg = "missing-ffmpeg-for-proxy-test"
+	a.production.assets = map[string]*studioAsset{
+		"first":  {path: first, video: true},
+		"second": {path: second, video: true},
+		"audio":  {path: filepath.Join(t.TempDir(), "voice.wav"), audio: true},
+	}
+
+	a.toggleUseProxies()
+	pm := a.production.proxies
+	if pm == nil || !pm.Enabled() {
+		t.Fatal("proxy toggle did not enable the proxy manager")
+	}
+	// A failed encoder is intentional here. It proves the toggle submitted a
+	// generation attempt for each video asset instead of only changing a flag.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		firstState := pm.Status(a.proxyCacheRoot(), first)
+		secondState := pm.Status(a.proxyCacheRoot(), second)
+		if firstState.State == proxyFailed && secondState.State == proxyFailed {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("proxy generation was not started for all video assets: first=%+v second=%+v", pm.Status(a.proxyCacheRoot(), first), pm.Status(a.proxyCacheRoot(), second))
+}
+
 func TestInspectorNewControlsRenderInZHAndEN(t *testing.T) {
 	for _, lang := range []string{"zh-Hans", "en"} {
 		inLocale(t, lang, func() {
@@ -659,5 +697,231 @@ func TestFCPXMLAssetDurationCoversSourceInPointAndCompoundPreviewUsesLiveBounds(
 	sources, _, _ := p.programSources()
 	if len(sources) != 1 || sources[0].start != 1500*time.Millisecond || sources[0].length != 1000*time.Millisecond {
 		t.Fatalf("compound preview ignored live timeline bounds: %+v", sources)
+	}
+}
+
+func TestLiveTimelineEditAndCheckpointRollbackOnFlushError(t *testing.T) {
+	a := nativeForTest(t)
+	projPath := filepath.Join(t.TempDir(), "rollback.onesub")
+	store, err := project.Create(projPath, "", "", subtitle.Document{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	a.store = store
+	a.mediaPath, a.duration, a.studioPage = "demo.mp4", 10, 1
+	a.initProduction()
+	p := &a.production
+	for i := range p.graph.Nodes {
+		if p.graph.Nodes[i].Kind == "sequence" {
+			p.sequence = p.graph.Nodes[i].ID
+			break
+		}
+	}
+	mainSeq := p.node(p.sequence)
+	normalizeTimelineClipIDs(mainSeq.ID, mainSeq.Clips)
+	p.restoreTimeline(mainSeq)
+	if err := a.flushWorkflow(); err != nil {
+		t.Fatalf("initial flushWorkflow: %v", err)
+	}
+	if p.revision <= 0 {
+		t.Fatalf("expected saved workflow revision > 0, got %d", p.revision)
+	}
+	// ExpectedRevision == 0 must not bypass conflict detection once p.revision > 0.
+	splitAt := int64(2000)
+	if _, err := a.applyLiveTimelineEdit(editTimelineIn{
+		ExpectedRevision: 0,
+		SequenceID:       p.sequence,
+		Operations:       []timelineEditOperation{{Action: "split_clip", ClipID: mainSeq.Clips[0].ID, AtMs: &splitAt}},
+	}); err == nil {
+		t.Fatal("expected revision conflict when ExpectedRevision is 0 on a saved project")
+	}
+
+	// Save a valid checkpoint before forcing flush failures.
+	if _, err := a.handleNativeCheckpoint(checkpointRequest{Action: "save", Name: "v1"}); err != nil {
+		t.Fatalf("save checkpoint: %v", err)
+	}
+	// Apply one valid edit so restoring v1 produces a distinct workflow payload.
+	if _, err := a.applyLiveTimelineEdit(editTimelineIn{
+		ExpectedRevision: p.revision,
+		SequenceID:       p.sequence,
+		Operations:       []timelineEditOperation{{Action: "add_marker", Marker: &sequenceMarker{At: 500, Label: "After v1"}}},
+	}); err != nil {
+		t.Fatalf("valid live edit before conflict test: %v", err)
+	}
+
+	// Advance SQLite revision out-of-band so the next flushWorkflow fails with conflict.
+	if _, err := store.SaveWorkflow(p.revision, a.workflowJSON()); err != nil {
+		t.Fatalf("out-of-band SaveWorkflow: %v", err)
+	}
+	beforeClips := len(mainSeq.Clips)
+	beforeUndo := len(p.undo)
+	if _, err := a.applyLiveTimelineEdit(editTimelineIn{
+		ExpectedRevision: p.revision,
+		SequenceID:       p.sequence,
+		Operations:       []timelineEditOperation{{Action: "split_clip", ClipID: mainSeq.Clips[0].ID, AtMs: &splitAt}},
+	}); err == nil {
+		t.Fatal("expected flushWorkflow error to surface from applyLiveTimelineEdit")
+	}
+	if len(p.node(p.sequence).Clips) != beforeClips || len(p.undo) != beforeUndo {
+		t.Fatalf("applyLiveTimelineEdit did not roll back memory on flush error: clips=%d/%d undo=%d/%d",
+			len(p.node(p.sequence).Clips), beforeClips, len(p.undo), beforeUndo)
+	}
+	if _, err := a.handleNativeCheckpoint(checkpointRequest{Action: "restore", Name: "v1"}); err == nil {
+		t.Fatal("expected flushWorkflow error to surface from checkpoint restore")
+	}
+	if len(p.undo) != beforeUndo {
+		t.Fatalf("checkpoint restore leaked undo entry on flush error: got %d want %d", len(p.undo), beforeUndo)
+	}
+	if len(p.node(p.sequence).Markers) != 1 {
+		t.Fatalf("checkpoint restore did not roll back graph markers on flush error: %+v", p.node(p.sequence).Markers)
+	}
+}
+
+func TestAdjustmentLayerPreviewOverlapAndLUTIntensity(t *testing.T) {
+	lutPath := filepath.Join(t.TempDir(), "swap.cube")
+	lutBody := strings.Join([]string{
+		"LUT_3D_SIZE 2",
+		"0.0 0.0 0.0",
+		"0.0 0.0 1.0",
+		"0.0 1.0 0.0",
+		"0.0 1.0 1.0",
+		"1.0 0.0 0.0",
+		"1.0 0.0 1.0",
+		"1.0 1.0 0.0",
+		"1.0 1.0 1.0",
+	}, "\n")
+	if err := os.WriteFile(lutPath, []byte(lutBody), 0600); err != nil {
+		t.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	img.SetRGBA(0, 0, color.RGBA{R: 200, G: 50, B: 20, A: 255})
+	applyAdjustmentLayerRGBA(img, programClip{adjustment: true, lutPath: lutPath, lutIntensity: 0.5})
+	px := img.RGBAAt(0, 0)
+	if px.R < 108 || px.R > 112 || px.B < 108 || px.B > 112 {
+		t.Fatalf("adjustment layer preview did not apply 3D LUT at 50%% intensity: %+v", px)
+	}
+
+	// Adding an adjustment layer onto an occupied top track must allocate a new
+	// upper video track and honor explicit LUTIntensity.
+	seq := flowNode{
+		ID: "seq1", Kind: "sequence", Inputs: []string{"m1"},
+		Clips: []sequenceClip{
+			{ID: "v1", Source: 0, Track: 1, Start: 0, Length: 6000},
+			{ID: "v2", Source: 0, Track: 0, Start: 0, Length: 6000},
+		},
+	}
+	intensity := 0.35
+	atMs := int64(1000)
+	out, err := applyTimelineOps(&seq, nil, []timelineEditOperation{{
+		Action:       "add_adjustment_layer",
+		AtMs:         &atMs,
+		DeltaMs:      2000,
+		LUTPath:      &lutPath,
+		LUTIntensity: &intensity,
+	}}, timelineAnchorContext{FPS: 30}, false)
+	if err != nil {
+		t.Fatalf("add_adjustment_layer on occupied V2 failed: %v", err)
+	}
+	if len(out.AddedClipIDs) != 1 || seq.VideoTracks != 3 {
+		t.Fatalf("expected new V3 track for adjustment layer: videoTracks=%d added=%v", seq.VideoTracks, out.AddedClipIDs)
+	}
+	adjIdx := findClipID(seq.Clips, out.AddedClipIDs[0])
+	if adjIdx < 0 || seq.Clips[adjIdx].Track != videoTrackID(3) || math.Abs(seq.Clips[adjIdx].LUTIntensity-0.35) > 1e-6 {
+		t.Fatalf("unexpected adjustment layer clip: %+v", seq.Clips[adjIdx])
+	}
+
+	// Desktop UI addAdjustmentLayer must also avoid overlap rollback when V2 is busy.
+	a := nativeForTest(t)
+	a.mediaPath, a.duration, a.studioPage = "demo.mp4", 10, 1
+	a.initProduction()
+	p := &a.production
+	for i := range p.graph.Nodes {
+		if p.graph.Nodes[i].Kind == "sequence" {
+			p.sequence = p.graph.Nodes[i].ID
+			break
+		}
+	}
+	n := p.node(p.sequence)
+	n.Clips = append(n.Clips, sequenceClip{ID: "occ_v2", Source: 0, Track: 0, Start: 0, Length: 6000})
+	p.restoreTimeline(n)
+	if idx := p.addAdjustmentLayer(time.Second, 2*time.Second); idx < 0 {
+		t.Fatal("addAdjustmentLayer failed when V2 was occupied")
+	}
+	if n.VideoTracks != 3 {
+		t.Fatalf("expected desktop addAdjustmentLayer to allocate V3, got VideoTracks=%d", n.VideoTracks)
+	}
+}
+
+func TestTimelineOpsPrecisionEdgeCasesAndTitleRipple(t *testing.T) {
+	seq := flowNode{
+		ID: "seq1", Kind: "sequence", Inputs: []string{"m1"},
+		Clips: []sequenceClip{
+			{ID: "c1", Source: 0, Track: 1, Start: 0, Length: 3000},
+			{ID: "c2", Source: 0, Track: 1, Start: 3000, In: 500, Length: 3000, Freeze: true},
+			{ID: "c3", Source: 0, Track: 1, Start: 6000, In: 200, Length: 3000},
+		},
+		Titles: []sequenceTitle{{Start: 500, Length: 4000, Text: "Keep trimmed"}},
+	}
+	// Roll edit into a frozen right clip must keep frozen frame timestamp unchanged.
+	if _, err := applyTimelineOps(&seq, nil, []timelineEditOperation{
+		{Action: "roll_edit", ClipID: "c1", DeltaMs: -500},
+	}, timelineAnchorContext{FPS: 30}, false); err != nil {
+		t.Fatalf("roll_edit against frozen clip failed: %v", err)
+	}
+	if seq.Clips[1].In != 500 {
+		t.Fatalf("roll_edit mutated frozen clip In: got %d want 500", seq.Clips[1].In)
+	}
+	// Slip on a frozen clip must be rejected cleanly.
+	if _, err := applyTimelineOps(&seq, nil, []timelineEditOperation{
+		{Action: "slip_clip", ClipID: "c2", DeltaMs: 200},
+	}, timelineAnchorContext{FPS: 30}, false); err == nil {
+		t.Fatal("expected slip_clip on frozen clip to fail")
+	}
+	// Slide pushing right clip before its source start must be rejected instead of silently clamping.
+	if _, err := applyTimelineOps(&seq, nil, []timelineEditOperation{
+		{Action: "slide_clip", ClipID: "c2", DeltaMs: -500},
+	}, timelineAnchorContext{FPS: 30}, false); err == nil {
+		t.Fatal("expected slide_clip exceeding right clip source start to fail")
+	}
+	// Ripple delete crossing a title must trim it instead of dropping it.
+	s0, s1 := int64(1000), int64(2000)
+	if _, err := applyTimelineOps(&seq, nil, []timelineEditOperation{
+		{Action: "ripple_delete_ranges", Ranges: []unifiedTimelineRange{{StartMs: &s0, EndMs: &s1}}},
+	}, timelineAnchorContext{FPS: 30}, false); err != nil {
+		t.Fatalf("ripple_delete_ranges failed: %v", err)
+	}
+	if len(seq.Titles) != 1 || seq.Titles[0].Start != 500 || seq.Titles[0].Length != 3000 {
+		t.Fatalf("overlapping title was not trimmed cleanly: %+v", seq.Titles)
+	}
+}
+
+func TestStartupRecoveryDialogRendersAndDismisses(t *testing.T) {
+	for _, lang := range []string{"zh-Hans", "en"} {
+		inLocale(t, lang, func() {
+			a := nativeForTest(t)
+			a.startup = startupRecoveryState{
+				previousCrash: true,
+				dialogOpen:    true,
+				logDir:        t.TempDir(),
+			}
+			if !a.anyModalOpen() {
+				t.Fatal("startup recovery dialog must report modal open")
+			}
+			tt := ui.NewTester(a.view, 1280, 800)
+			tt.Frame()
+			if !tt.HasText(locales.StartupRecoveryTitle()) || !tt.HasText(locales.StartupRecoveryContinue()) {
+				t.Fatalf("%s startup recovery dialog text missing", lang)
+			}
+			btn, ok := tt.Find(locales.StartupRecoveryContinue())
+			if !ok {
+				t.Fatalf("%s continue button not found", lang)
+			}
+			tt.ClickAt(btn.X+btn.W/2, btn.Y+btn.H/2)
+			tt.Frame()
+			if a.startup.dialogOpen || a.startup.previousCrash {
+				t.Fatalf("%s continue button did not dismiss recovery dialog", lang)
+			}
+		})
 	}
 }
