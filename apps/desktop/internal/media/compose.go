@@ -65,6 +65,7 @@ type ComposeOptions struct {
 	ResolvedCRF float64            `json:"resolvedCrf,omitempty"` // CRF, or the hardware encoder's quality value
 	Size        *SizeExportOptions `json:"size,omitempty"`        // independent target-size policy
 	Filter      *FilterSource      `json:"-"`                     // NLE timeline / workflow filtergraph input
+	Loudness    *LoudnessOptions   `json:"loudness,omitempty"`    // optional EBU R128 loudness normalization
 	// hardware is the detected GPU encoder; set by Compose, never by callers.
 	hardware *hardwareEncoder
 	Sample   bool   `json:"sample"`
@@ -95,6 +96,11 @@ type ComposeReport struct {
 	Mode         string             `json:"mode"`
 	Sample       bool               `json:"sample"`
 	DurationMs   int64              `json:"durationMs"`
+	SizeBytes    int64              `json:"sizeBytes,omitempty"`
+	Width        int                `json:"width,omitempty"`
+	Height       int                `json:"height,omitempty"`
+	IntegratedLUFS *float64         `json:"integratedLufs,omitempty"`
+	TruePeakDBTP   *float64         `json:"truePeakDbtp,omitempty"`
 	Streams      map[string]int     `json:"streams"`
 	Chapters     int                `json:"chapters"`
 	Compression  *CompressionReport `json:"compression,omitempty"`
@@ -652,6 +658,7 @@ func Compose(ctx context.Context, ffmpeg, probe, scratchRoot string, options Com
 	report.DurationMs = outputDuration
 	report.Streams = streamCounts(output.Streams)
 	report.Chapters = len(output.Chapters)
+	populateComposeReceipt(ctx, ffmpeg, partial, output, &report)
 	report.Checks = []string{"streams", "duration", "chapter titles and timings", "full audiovisual decode", "sha256"}
 	if report.SizeExport != nil {
 		report.Checks = append(report.Checks, "strict byte limit", "sampled xpsnr floor")
@@ -874,6 +881,9 @@ func composeFiltered(ctx context.Context, ffmpeg, probe, scratchRoot string, opt
 			args = append(args, vArgs...)
 		}
 		if wantAudio {
+			if options.Loudness != nil && options.Loudness.Enabled {
+				args = append(args, "-filter:a:0", LoudnormFilter(*options.Loudness, nil))
+			}
 			args = append(args, "-c:a", "aac", "-aac_coder", "fast", "-b:a", "192k")
 		} else {
 			args = append(args, "-an")
@@ -925,7 +935,11 @@ func composeFiltered(ctx context.Context, ffmpeg, probe, scratchRoot string, opt
 	}
 	report.DurationMs = outputDuration
 	report.Streams = streamCounts(output.Streams)
+	populateComposeReceipt(ctx, ffmpeg, partial, output, &report)
 	report.Checks = []string{"streams", "duration", "full audiovisual decode", "sha256"}
+	if options.Loudness != nil && options.Loudness.Enabled && wantAudio {
+		report.Checks = append(report.Checks, "loudness normalization")
+	}
 	if report.SizeExport != nil {
 		report.Checks = append(report.Checks, "strict byte limit", "sampled xpsnr floor")
 	}

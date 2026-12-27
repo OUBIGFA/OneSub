@@ -49,6 +49,17 @@ func (a *NativeApp) requestExit() {
 	}
 	a.closePlayer()
 	a.production.closeMonitor()
+	if a.liveIPC != nil {
+		a.liveIPC.Close()
+		a.liveIPC = nil
+	}
+	if a.production.proxies != nil {
+		a.production.proxies.CancelAll()
+	}
+	if a.renderQueue != nil {
+		a.renderQueue.CancelAll()
+	}
+	a.startup.markHealthy()
 	a.cancelAllModelDownloads()
 	if a.tray != nil {
 		a.tray.Destroy()

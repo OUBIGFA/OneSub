@@ -256,6 +256,11 @@ func (a *NativeApp) openProject(path string) {
 				p.assets = map[string]*studioAsset{}
 				p.selectNode(graph.Targets[0])
 			}
+			a.hydrateTimelineUndo()
+			a.refreshCheckpoints()
+			if a.liveIPC != nil {
+				a.liveIPC.UpdateProject(path, a.production.sequence)
+			}
 			a.rememberProject(path)
 			a.status = locales.ProjectOpened(a.projectName())
 		}, nil

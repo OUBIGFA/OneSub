@@ -4,9 +4,12 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 )
 
 // sequenceKeyframe animates a clip parameter at an offset from the clip start.
@@ -451,6 +454,147 @@ func eqFilter(id string) string {
 	return ""
 }
 
+// audioEnhanceFilters returns the ordered audio filter stages (EQ, FFT denoise,
+// and voice clarity enhancement) shared by preview and export.
+func audioEnhanceFilters(eq string, denoise bool, denoiseAmt float64, voiceEnhance bool) []string {
+	var out []string
+	if denoise {
+		amt := denoiseAmt
+		if amt <= 0 {
+			amt = 0.5
+		}
+		nr := 6.0 + clampF(amt, 0.05, 1.0)*18.0 // 6..24 dB noise reduction
+		out = append(out, fmt.Sprintf("afftdn=nr=%.1f:nf=-25", nr))
+	}
+	if f := eqFilter(eq); f != "" {
+		out = append(out, f)
+	}
+	if voiceEnhance {
+		out = append(out, "highpass=f=85,equalizer=f=220:t=q:w=1.1:g=2.0,equalizer=f=3200:t=q:w=1.2:g=3.0,acompressor=threshold=-18dB:ratio=2.8:attack=10:release=120,alimiter=limit=0.95")
+	}
+	return out
+}
+
+const duckRampMs = int64(180)
+
+// duckGainAt computes a smooth linear ramp ducking multiplier at timeline
+// position timelineMs against A1 speech intervals, eliminating hard volume clicks.
+func duckGainAt(timelineMs int64, a1Spans [][2]int64, duckLevel float64, rampMs int64) float64 {
+	if len(a1Spans) == 0 {
+		return 1.0
+	}
+	if rampMs <= 0 {
+		rampMs = duckRampMs
+	}
+	gain := 1.0
+	for _, sp := range a1Spans {
+		lo, hi := sp[0], sp[1]
+		if hi <= lo {
+			continue
+		}
+		if timelineMs >= lo && timelineMs < hi {
+			// Smooth attack into ducked level and smooth release back toward 1.0.
+			r := min(rampMs, (hi-lo)/2)
+			var g float64
+			switch {
+			case r > 0 && timelineMs < lo+r:
+				frac := float64(timelineMs-lo) / float64(r)
+				g = 1.0 - (1.0-duckLevel)*frac
+			case r > 0 && timelineMs > hi-r:
+				frac := float64(hi-timelineMs) / float64(r)
+				g = 1.0 - (1.0-duckLevel)*frac
+			default:
+				g = duckLevel
+			}
+			if g < gain {
+				gain = g
+			}
+		}
+	}
+	return clampF(gain, duckLevel, 1.0)
+}
+
+// duckVolumeExpr generates a smooth FFmpeg volume expression for ducking
+// background audio during A1 speech spans with linear attack/release ramps.
+func duckVolumeExpr(a1Spans [][2]int64, clipStartMs, clipLenMs int64, duckLevel float64, rampMs int64) string {
+	if len(a1Spans) == 0 || clipLenMs <= 0 {
+		return ""
+	}
+	if rampMs <= 0 {
+		rampMs = duckRampMs
+	}
+	drop := 1.0 - duckLevel
+	var terms []string
+	for _, sp := range a1Spans {
+		lo := max(int64(0), sp[0]-clipStartMs)
+		hi := min(clipLenMs, sp[1]-clipStartMs)
+		if hi <= lo {
+			continue
+		}
+		r := min(rampMs, (hi-lo)/2)
+		loS := seconds(lo)
+		hiS := seconds(hi)
+		if r < 10 {
+			terms = append(terms, fmt.Sprintf("between(t,%s,%s)", loS, hiS))
+			continue
+		}
+		rS := seconds(r)
+		terms = append(terms, fmt.Sprintf("(between(t,%s,%s)*min(1,min((t-%s)/%s,(%s-t)/%s)))", loS, hiS, loS, rS, hiS, rS))
+	}
+	if len(terms) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("1-%.4f*min(1,%s)", drop, strings.Join(terms, "+"))
+}
+
+// flattenCompoundClips expands any compound clips into their child clips in
+// timeline coordinates while preserving outer clip bounds and disabled state.
+func flattenCompoundClips(clips []sequenceClip) []sequenceClip {
+	hasCompound := false
+	for _, c := range clips {
+		if c.hasCompound() {
+			hasCompound = true
+			break
+		}
+	}
+	if !hasCompound {
+		return clips
+	}
+	out := make([]sequenceClip, 0, len(clips))
+	for _, c := range clips {
+		if !c.hasCompound() {
+			out = append(out, c)
+			continue
+		}
+		if c.Disabled {
+			continue
+		}
+		for _, child := range c.compoundChildren() {
+			if child.Disabled {
+				continue
+			}
+			// Child coordinates are relative to compound origin (0); offset by c.Start and clip to [c.In, c.In+c.Length].
+			relStart := child.Start - c.In
+			relEnd := relStart + child.Length
+			visStart := max(int64(0), relStart)
+			visEnd := min(c.Length, relEnd)
+			if visEnd <= visStart {
+				continue
+			}
+			trimLeft := visStart - relStart
+			exp := cloneSequenceClip(child)
+			exp.Start = c.Start + visStart
+			exp.Length = visEnd - visStart
+			exp.In = child.In + trimLeft
+			if c.Muted {
+				exp.Muted = true
+			}
+			out = append(out, exp)
+		}
+	}
+	return out
+}
+
 func fadeEnvelope(relMs, lengthMs, fadeInMs, fadeOutMs int64, curve string) float64 {
 	if lengthMs <= 0 {
 		return 1
@@ -595,9 +739,24 @@ func entryBlurFilter(duration, elapsed int64) string {
 }
 
 func videoColorFilters(lookID string, adj sequenceAdjust, effect string, effectAmt float64) string {
+	return videoColorFiltersWithLUT(lookID, adj, effect, effectAmt, "", 0)
+}
+
+func videoColorFiltersWithLUT(lookID string, adj sequenceAdjust, effect string, effectAmt float64, lutPath string, lutIntensity float64) string {
 	var parts []string
 	if f := lookFilter(lookID); f != "" {
 		parts = append(parts, f)
+	}
+	if strings.TrimSpace(lutPath) != "" {
+		intensity := lutIntensity
+		if intensity == 0 {
+			intensity = 1.0
+		}
+		if _, err := os.Stat(lutPath); err == nil {
+			if lf := media.CubeLUTFilter(lutPath, intensity); lf != "" {
+				parts = append(parts, lf)
+			}
+		}
 	}
 	if math.Abs(adj.Brightness) >= 1e-4 || math.Abs(adj.Contrast) >= 1e-4 || math.Abs(adj.Saturation) >= 1e-4 {
 		br := clampF(adj.Brightness*0.4, -1, 1)
@@ -1175,6 +1334,13 @@ func clipEqual(a, b sequenceClip) bool {
 		a.MaskInvert == b.MaskInvert &&
 		a.EQ == b.EQ &&
 		a.Duck == b.Duck &&
+		a.Denoise == b.Denoise &&
+		math.Abs(a.DenoiseAmt-b.DenoiseAmt) < 1e-6 &&
+		a.VoiceEnhance == b.VoiceEnhance &&
+		a.LUTPath == b.LUTPath &&
+		math.Abs(a.LUTIntensity-b.LUTIntensity) < 1e-6 &&
+		a.Adjustment == b.Adjustment &&
+		string(a.Compound) == string(b.Compound) &&
 		slices.Equal(a.Keyframes, b.Keyframes)
 }
 
@@ -1192,6 +1358,9 @@ func cloneSequenceClip(c sequenceClip) sequenceClip {
 		c.Adjust = &v
 	}
 	c.Keyframes = slices.Clone(c.Keyframes)
+	if len(c.Compound) > 0 {
+		c.Compound = slices.Clone(c.Compound)
+	}
 	return c
 }
 

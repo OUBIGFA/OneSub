@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -61,7 +62,40 @@ type sequenceClip struct {
 	MaskInvert  bool               `json:"mask_invert,omitempty" jsonschema:"video only, invert mask"`
 	EQ          string             `json:"eq,omitempty" jsonschema:"audio only, voice, podcast, music or bass"`
 	Duck        bool               `json:"duck,omitempty" jsonschema:"audio only, duck background audio during A1 speech"`
+	Denoise     bool               `json:"denoise,omitempty" jsonschema:"audio only, enable FFT noise reduction"`
+	DenoiseAmt  float64            `json:"denoise_amount,omitempty" jsonschema:"audio only, denoise strength 0..1"`
+	VoiceEnhance bool              `json:"voice_enhance,omitempty" jsonschema:"audio only, dialogue clarity enhancement"`
+	LUTPath     string             `json:"lut_path,omitempty" jsonschema:"video only, path to .cube 3D LUT file"`
+	LUTIntensity float64           `json:"lut_intensity,omitempty" jsonschema:"video only, LUT intensity 0..1, default 1"`
+	Adjustment  bool               `json:"adjustment,omitempty" jsonschema:"video only, source-less adjustment layer clip"`
+	Compound    json.RawMessage    `json:"compound,omitempty" jsonschema:"nested child clips JSON array in a compound clip"`
 	Keyframes   []sequenceKeyframe `json:"keyframes,omitempty" jsonschema:"animated parameter keyframes"`
+}
+
+func (c sequenceClip) hasCompound() bool {
+	return len(c.Compound) > 2 && strings.TrimSpace(string(c.Compound)) != "null" && strings.TrimSpace(string(c.Compound)) != "[]"
+}
+
+func (c sequenceClip) compoundChildren() []sequenceClip {
+	if !c.hasCompound() {
+		return nil
+	}
+	var children []sequenceClip
+	if err := json.Unmarshal(c.Compound, &children); err != nil {
+		return nil
+	}
+	return children
+}
+
+func encodeCompoundChildren(children []sequenceClip) json.RawMessage {
+	if len(children) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(children)
+	if err != nil {
+		return nil
+	}
+	return json.RawMessage(raw)
 }
 
 func validateSequence(clips []sequenceClip, ports string) error {
@@ -80,9 +114,18 @@ func validateSequence(clips []sequenceClip, ports string) error {
 			ids[c.ID] = true
 		}
 		isV, isA := isVideoTrackID(c.Track), isAudioTrackID(c.Track)
-		if c.Source < 0 || c.Source >= len(ports) || (!isV && !isA) || isV && ports[c.Source] == 'A' ||
+		validSource := c.Source >= 0 && c.Source < len(ports)
+		if c.Adjustment && isV && c.Source == -1 {
+			validSource = true
+		}
+		if c.hasCompound() && c.Source == -1 {
+			validSource = true
+		}
+		if !validSource || (!isV && !isA) || (isV && c.Source >= 0 && ports[c.Source] == 'A') ||
 			c.Start < 0 || c.In < 0 || c.Length <= 0 || max(c.Start, c.In, c.Length) > maxMS ||
 			c.Gain != nil && (!isA || *c.Gain < 0 || *c.Gain > 16) ||
+			c.DenoiseAmt < 0 || c.DenoiseAmt > 1 ||
+			c.LUTIntensity < 0 || c.LUTIntensity > 1 ||
 			c.Speed != 0 && (c.Speed < 0.1 || c.Speed > 100) ||
 			c.SpeedCurve != "" && !slices.Contains(speedCurves, c.SpeedCurve) ||
 			c.FadeIn < 0 || c.FadeOut < 0 || c.FadeIn > maxMS || c.FadeOut > maxMS ||
@@ -412,7 +455,7 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 			effLook = c.Look
 		}
 		effAdj := mergeAdjust(n.Adjust, c.Adjust)
-		if cf := videoColorFilters(effLook, effAdj, c.Effect, c.EffectAmt); cf != "" && !alphaSource {
+		if cf := videoColorFiltersWithLUT(effLook, effAdj, c.Effect, c.EffectAmt, c.LUTPath, c.LUTIntensity); cf != "" && !alphaSource {
 			chain = append(chain, cf)
 		}
 		if forConcat {
@@ -484,11 +527,16 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 	}
 
 	v1Lane := trackIDToLane(1, vCount, aCount)
+	clips = flattenCompoundClips(clips)
 	var v1Indices []int
 	v1Linear := !trackHidden(n.Tracks, v1Lane)
 	if v1Linear {
 		for i, c := range clips {
 			if c.Disabled || c.Track != 1 {
+				continue
+			}
+			if c.Adjustment {
+				v1Linear = false
 				continue
 			}
 			v1Indices = append(v1Indices, i)
@@ -543,6 +591,19 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 		}
 		for i, c := range clips {
 			if c.Disabled || c.Track != track {
+				continue
+			}
+			if c.Adjustment {
+				var adj sequenceAdjust
+				if c.Adjust != nil {
+					adj = *c.Adjust
+				}
+				cf := videoColorFiltersWithLUT(c.Look, adj, c.Effect, c.EffectAmt, c.LUTPath, c.LUTIntensity)
+				if cf != "" {
+					fmt.Fprintf(&f, "[%s]split[adjo%d][adjf%d];[adjf%d]%s[adjg%d];[adjo%d][adjg%d]overlay=eof_action=pass:enable='gte(t,%s)*lt(t,%s)'[v%d];\n",
+						video, i, i, i, cf, i, i, i, seconds(c.Start), seconds(c.Start+c.Length), i)
+					video = fmt.Sprintf("v%d", i)
+				}
 				continue
 			}
 			info := infos[c.Source]
@@ -627,9 +688,7 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 		if at := atempoChain(c.Speed); at != "" {
 			achain = append(achain, at)
 		}
-		if eq := eqFilter(c.EQ); eq != "" {
-			achain = append(achain, eq)
-		}
+		achain = append(achain, audioEnhanceFilters(c.EQ, c.Denoise, c.DenoiseAmt, c.VoiceEnhance)...)
 		curve := ffmpegFadeCurve(c.FadeCurve)
 		fadeInMs := min(c.FadeIn, c.Length)
 		fadeOutMs := min(c.FadeOut, c.Length)
@@ -646,16 +705,8 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 			achain = append(achain, fmt.Sprintf("volume=%f", gain))
 		}
 		if c.Duck && len(a1Spans) > 0 {
-			var conds []string
-			for _, sp := range a1Spans {
-				lo := max(0, sp[0]-c.Start)
-				hi := min(c.Length, sp[1]-c.Start)
-				if hi > lo {
-					conds = append(conds, fmt.Sprintf("between(t,%s,%s)", seconds(lo), seconds(hi)))
-				}
-			}
-			if len(conds) > 0 {
-				achain = append(achain, fmt.Sprintf("volume='if(%s,0.3,1)':eval=frame", strings.Join(conds, "+")))
+			if expr := duckVolumeExpr(a1Spans, c.Start, c.Length, media.DefaultDuckLevel, duckRampMs); expr != "" {
+				achain = append(achain, fmt.Sprintf("volume='%s':eval=frame", expr))
 			}
 		}
 		achain = append(achain, fmt.Sprintf("adelay=%d:all=1", c.Start))

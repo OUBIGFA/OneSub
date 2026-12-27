@@ -214,4 +214,7 @@ type NativeApp struct {
 	focusSearch                          bool
 	pendingToasts                        []pendingToast
 	toastSeq                             uint64
+	liveIPC                              *liveIPCServer
+	renderQueue                          *renderQueue
+	startup                              startupRecoveryState
 }

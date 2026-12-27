@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/onebot"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/security"
@@ -307,6 +309,9 @@ func (a *NativeApp) oneBotProviderLabel() string {
 }
 
 func (a *NativeApp) setOneBotProvider(providerID string) {
+	if a.oneBot.running {
+		a.stopOneBot()
+	}
 	a.settings.OneBotProvider = providerID
 	if providerID == "" {
 		a.settings.OneBotModel = ""
@@ -327,17 +332,19 @@ func (a *NativeApp) setOneBotProvider(providerID string) {
 	if a.oneBot.err == locales.OneBotModelUnset() {
 		a.oneBot.err = ""
 	}
+	a.oneBot.err = ""
 	a.saveSettings()
 }
 
 func (a *NativeApp) setOneBotModel(modelID string) {
+	if a.oneBot.running {
+		a.stopOneBot()
+	}
 	if a.settings.OneBotProvider == "" {
 		a.settings.OneBotProvider = a.settings.ActiveProvider
 	}
 	a.settings.OneBotModel = modelID
-	if a.oneBot.err == locales.OneBotModelUnset() {
-		a.oneBot.err = ""
-	}
+	a.oneBot.err = ""
 	a.saveSettings()
 }
 
@@ -540,7 +547,8 @@ func (a *NativeApp) showOneBotEvent(ev onebot.Event) {
 func isOneBotReadOnlyTool(name string) bool {
 	switch name {
 	case "read_subtitles", "search_subtitles", "check_subtitles", "list_commands",
-		"read_timeline", "read_timeline_captions", "get_canvas", "update_plan":
+		"read_timeline", "read_timeline_captions", "get_canvas", "update_plan",
+		"analyze_media", "measure_loudness", "peek_frame", "timeline_checkpoint":
 		return true
 	}
 	return false
@@ -1596,5 +1604,82 @@ func (a *NativeApp) oneBotTimelineTools(ui func(context.Context, func() (string,
 				}),
 		)
 	}
+	tools = append(tools,
+		oneBotTool("analyze_media", "Run cached local media forensics (silences, speech ranges, scene cuts, beat onsets, loudness) on the active media or a specified path.",
+			func(ctx context.Context, in analyzeMediaIn) (string, error) {
+				target := strings.TrimSpace(in.MediaPath)
+				if target == "" {
+					var err error
+					target, err = ui(ctx, func() (string, error) { return a.mediaPath, nil })
+					if err != nil || target == "" {
+						return "", weft.ModelRetry("media_path is required when no active media is open")
+					}
+				}
+				cacheDir := filepath.Join(a.dataRoot, "cache", "analysis")
+				res, err := media.AnalyzeMedia(ctx, a.ffmpeg, a.probe, cacheDir, target, media.MediaAnalysisOptions{
+					SilenceNoiseDB:  in.SilenceNoiseDB,
+					SilenceMinSec:   in.SilenceMinSec,
+					IncludeScenes:   in.IncludeScenes,
+					IncludeBeats:    in.IncludeBeats,
+					IncludeLoudness: in.IncludeLoudness,
+					IncludeLevels:   in.IncludeLevels,
+				})
+				if err != nil {
+					return "", err
+				}
+				raw, _ := json.Marshal(res)
+				return string(raw), nil
+			}),
+		oneBotTool("measure_loudness", "Measure EBU R128 integrated loudness (LUFS) and true peak (dBTP) for a media file and compute normalization gain.",
+			func(ctx context.Context, in measureLoudnessIn) (string, error) {
+				target := strings.TrimSpace(in.MediaPath)
+				if target == "" {
+					target, _ = ui(ctx, func() (string, error) { return a.mediaPath, nil })
+				}
+				if target == "" {
+					return "", weft.ModelRetry("media_path is required")
+				}
+				m, err := media.MeasureLoudness(ctx, a.ffmpeg, target, in.InMs, in.DurationMs)
+				if err != nil {
+					return "", err
+				}
+				opts := media.LoudnessOptions{Enabled: true, Preset: in.Preset, TargetLUFS: in.TargetLUFS, TruePeakEnabled: true, MaxTruePeakDBTP: in.MaxTruePeakDBTP}
+				raw, _ := json.Marshal(measureLoudnessOut{Measurement: m, Normalization: media.ComputeNormalizationGain(m, opts)})
+				return string(raw), nil
+			}),
+		oneBotTool("peek_frame", "Extract a PNG frame from a video at at_ms (optionally with broadcast/tiktok/reels/shorts safe-zone overlay) for visual verification.",
+			func(ctx context.Context, in peekFrameIn) (string, error) {
+				target := strings.TrimSpace(in.MediaPath)
+				if target == "" {
+					target, _ = ui(ctx, func() (string, error) { return a.mediaPath, nil })
+				}
+				if target == "" {
+					return "", weft.ModelRetry("media_path is required")
+				}
+				dest := strings.TrimSpace(in.OutputPath)
+				if dest == "" {
+					dest = filepath.Join(a.dataRoot, "cache", "peek", fmt.Sprintf("frame-%d.png", in.AtMs))
+				}
+				w, h, err := media.ExtractFrame(ctx, a.ffmpeg, media.FrameExtractOptions{
+					InputPath: target, OutputPath: dest, AtMs: in.AtMs, MaxWidth: in.MaxWidth, SafeZone: in.SafeZone,
+				})
+				if err != nil {
+					return "", err
+				}
+				raw, _ := json.Marshal(peekFrameOut{OutputPath: dest, Width: w, Height: h, SafeZone: in.SafeZone})
+				return string(raw), nil
+			}),
+		oneBotTool("timeline_checkpoint", "Save, list, restore, or delete a named workflow checkpoint on the active project.",
+			func(ctx context.Context, in checkpointRequest) (string, error) {
+				return ui(ctx, func() (string, error) {
+					res, err := a.handleNativeCheckpoint(in)
+					if err != nil {
+						return "", err
+					}
+					raw, _ := json.Marshal(res)
+					return string(raw), nil
+				})
+			}),
+	)
 	return tools
 }

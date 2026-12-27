@@ -58,6 +58,12 @@ type programClip struct {
 	maskInvert        bool
 	eq                string
 	duck              bool
+	denoise           bool
+	denoiseAmt        float64
+	voiceEnhance      bool
+	lutPath           string
+	lutIntensity      float64
+	adjustment        bool
 	keyframes         []sequenceKeyframe
 	alpha             bool // the source is transparent: a still or a sticker
 }
@@ -99,6 +105,12 @@ func programClipEqual(a, b programClip) bool {
 		a.maskInvert == b.maskInvert &&
 		a.eq == b.eq &&
 		a.duck == b.duck &&
+		a.denoise == b.denoise &&
+		math.Abs(a.denoiseAmt-b.denoiseAmt) < 1e-6 &&
+		a.voiceEnhance == b.voiceEnhance &&
+		a.lutPath == b.lutPath &&
+		math.Abs(a.lutIntensity-b.lutIntensity) < 1e-6 &&
+		a.adjustment == b.adjustment &&
 		a.alpha == b.alpha &&
 		slices.Equal(a.keyframes, b.keyframes)
 }
@@ -233,7 +245,7 @@ func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h
 		effLook = cl.look
 	}
 	effAdj := mergeAdjust(&seqAdj, &cl.adjust)
-	if cf := videoColorFilters(effLook, effAdj, cl.effect, cl.effectAmt); cf != "" && !cl.alpha {
+	if cf := videoColorFiltersWithLUT(effLook, effAdj, cl.effect, cl.effectAmt, cl.lutPath, cl.lutIntensity); cf != "" && !cl.alpha {
 		filters = append(filters, cf)
 	}
 	if cl.transition == "blur" {
@@ -290,6 +302,10 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 				continue
 			}
 			cl := clips[i]
+			if cl.adjustment {
+				applyAdjustmentLayerRGBA(img, cl)
+				continue
+			}
 			l := lanes[i]
 			if l == nil || l.k != k {
 				if l != nil {
@@ -330,7 +346,7 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 			}
 		}
 		for i, cl := range clips {
-			if ks := fps.ceil(cl.start); isVideoTrackID(cl.track) && ks > k && ks <= k+int64(fps) && lanes[i] == nil {
+			if ks := fps.ceil(cl.start); isVideoTrackID(cl.track) && !cl.adjustment && ks > k && ks <= k+int64(fps) && lanes[i] == nil {
 				lanes[i] = openVideoLane(ctx, ff, cl, ks, w, h, look, seqAdj, fps)
 			}
 		}
@@ -358,6 +374,7 @@ type programAudio struct {
 	pos     int64
 	lanes   map[int]*audioLane
 	scratch []byte
+	meter   *audioMeterState
 }
 
 type audioLane struct {
@@ -377,7 +394,7 @@ func newProgramAudio(ff string, clips []programClip, length time.Duration) *prog
 			}
 		}
 	}
-	return &programAudio{ctx: ctx, cancel: cancel, ff: ff, clips: sound, a1Spans: a1Spans, frames: audioFrame(length), lanes: map[int]*audioLane{}}
+	return &programAudio{ctx: ctx, cancel: cancel, ff: ff, clips: sound, a1Spans: a1Spans, frames: audioFrame(length), lanes: map[int]*audioLane{}, meter: newAudioMeterState()}
 }
 
 func audioFrame(d time.Duration) int64 { return int64(math.Round(d.Seconds() * 48000)) }
@@ -434,9 +451,7 @@ func (d *programAudio) Read(buf []float32) (int, error) {
 				}
 				args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(srcOffset), "-t", ffSeconds(srcRem), "-i", c.path, "-t", ffSeconds(remOut)}
 			}
-			if eq := eqFilter(c.eq); eq != "" {
-				af = append(af, eq)
-			}
+			af = append(af, audioEnhanceFilters(c.eq, c.denoise, c.denoiseAmt, c.voiceEnhance)...)
 			args = append(args, "-map", "0:a:0", "-vn", "-sn", "-dn")
 			if len(af) > 0 {
 				args = append(args, "-af", strings.Join(af, ","))
@@ -475,12 +490,27 @@ func (d *programAudio) Read(buf []float32) (int, error) {
 				}
 				g *= fadeEnvelope(relMs, lenMs, fadeInMs, fadeOutMs, c.fadeCurve)
 				if c.duck {
+					// Smooth 180ms ducking ramp on 48kHz audio frames.
+					const rampFrames = int64(48 * 180)
+					dg := 1.0
 					for _, sp := range d.a1Spans {
 						if frame >= sp[0] && frame < sp[1] {
-							g *= 0.3
-							break
+							r := min(rampFrames, (sp[1]-sp[0])/2)
+							var cur float64
+							switch {
+							case r > 0 && frame < sp[0]+r:
+								cur = 1.0 - 0.7*float64(frame-sp[0])/float64(r)
+							case r > 0 && frame > sp[1]-r:
+								cur = 1.0 - 0.7*float64(sp[1]-frame)/float64(r)
+							default:
+								cur = 0.3
+							}
+							if cur < dg {
+								dg = cur
+							}
 						}
 					}
+					g *= dg
 				}
 				gf := float32(g)
 				out[base+s*2] += gf * math.Float32frombits(binary.LittleEndian.Uint32(raw[s*8:]))
@@ -490,6 +520,9 @@ func (d *programAudio) Read(buf []float32) (int, error) {
 	}
 	for k, v := range out {
 		out[k] = min(1, max(-1, v))
+	}
+	if d.meter != nil {
+		d.meter.Ingest(out)
 	}
 	d.pos = to
 	return len(out), nil
@@ -531,6 +564,7 @@ type programMonitor struct {
 	sourceW, sourceH int
 	length           time.Duration
 	audio            *audio.Player
+	audioSrc         *programAudio
 	bitmap           *ui.Bitmap
 	ff               string
 	wake             func()
@@ -556,8 +590,58 @@ func newProgramMonitor(ff string, clips []programClip, w, h int, fps frameRate, 
 		black.Pix[i] = 255
 	}
 	m.bitmap = ui.NewBitmap(black)
-	m.audio = audio.NewPlayer(newProgramAudio(ff, clips, m.length))
+	m.audioSrc = newProgramAudio(ff, clips, m.length)
+	m.audio = audio.NewPlayer(m.audioSrc)
 	return m
+}
+
+// Meter returns the current live stereo output meter snapshot.
+func (m *programMonitor) Meter() AudioMeterSnapshot {
+	if m == nil || m.audioSrc == nil {
+		return newAudioMeterState().Snapshot(false)
+	}
+	return m.audioSrc.meter.Snapshot(m.Playing())
+}
+
+// applyAdjustmentLayerRGBA grades an already-composited frame in-place for
+// real-time preview of adjustment layer clips.
+func applyAdjustmentLayerRGBA(img *image.RGBA, cl programClip) {
+	if img == nil {
+		return
+	}
+	if cl.look != "" {
+		applyLook(img, cl.look)
+	}
+	adj := cl.adjust
+	hasAdj := math.Abs(adj.Brightness) >= 1e-4 || math.Abs(adj.Contrast) >= 1e-4 || math.Abs(adj.Saturation) >= 1e-4 || math.Abs(adj.Warmth) >= 1e-4
+	if !hasAdj && cl.effect != "bw" {
+		return
+	}
+	br := adj.Brightness * 102.0
+	ct := 1.0 + adj.Contrast*0.5
+	sat := 1.0 + adj.Saturation
+	if cl.effect == "bw" {
+		sat = 0
+	}
+	warm := adj.Warmth * 30.0
+	pix := img.Pix
+	for p := 0; p+3 < len(pix); p += 4 {
+		r := float64(pix[p])
+		g := float64(pix[p+1])
+		b := float64(pix[p+2])
+		r = (r-128)*ct + 128 + br + warm
+		g = (g-128)*ct + 128 + br
+		b = (b-128)*ct + 128 + br - warm
+		if math.Abs(sat-1) >= 1e-4 {
+			luma := 0.2126*r + 0.7152*g + 0.0722*b
+			r = luma + (r-luma)*sat
+			g = luma + (g-luma)*sat
+			b = luma + (b-luma)*sat
+		}
+		pix[p] = uint8(min(255, max(0, int(math.Round(r)))))
+		pix[p+1] = uint8(min(255, max(0, int(math.Round(g)))))
+		pix[p+2] = uint8(min(255, max(0, int(math.Round(b)))))
+	}
 }
 
 // adopt keeps showing the frame of the monitor this one replaces until its

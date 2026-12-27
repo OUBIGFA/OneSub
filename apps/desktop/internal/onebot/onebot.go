@@ -9,10 +9,14 @@
 package onebot
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
@@ -81,8 +85,105 @@ func Model(cfg Config) (weft.Model, error) {
 	client.Timeout = 0
 	// Never forward a POST to another address: its charge there is unknown.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	baseTransport := client.Transport
+	if baseTransport == nil {
+		baseTransport = http.DefaultTransport
+	}
+	client.Transport = &rateLimitRetryTransport{base: baseTransport, maxRetries: 2}
 	sdk := openai.NewClient(option.WithBaseURL(base+"/"), option.WithAPIKey(cfg.Key), option.WithHTTPClient(client), option.WithMaxRetries(2))
 	return weftopenai.Model(cfg.Model, weftopenai.Client(&sdk)), nil
+}
+
+// rateLimitRetryTransport retries HTTP 429 / 503 responses with Retry-After or
+// bounded exponential backoff while respecting context cancellation.
+type rateLimitRetryTransport struct {
+	base       http.RoundTripper
+	maxRetries int
+	sleep      func(context.Context, time.Duration) error
+}
+
+func (t *rateLimitRetryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	var bodyBytes []byte
+	if req.Body != nil && req.GetBody == nil {
+		var err error
+		bodyBytes, err = io.ReadAll(req.Body)
+		_ = req.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		req.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+	}
+	waitFn := t.sleep
+	if waitFn == nil {
+		waitFn = sleepWithContext
+	}
+	for attempt := 0; ; attempt++ {
+		if attempt > 0 {
+			if req.GetBody != nil {
+				rc, err := req.GetBody()
+				if err != nil {
+					return nil, err
+				}
+				req.Body = rc
+			} else if bodyBytes != nil {
+				req.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+			}
+		}
+		resp, err := t.base.RoundTrip(req)
+		if err != nil {
+			return nil, err
+		}
+		if (resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode != http.StatusServiceUnavailable) || attempt >= t.maxRetries {
+			return resp, nil
+		}
+		delay := retryDelay(resp.Header.Get("Retry-After"), attempt)
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		_ = resp.Body.Close()
+		if err := waitFn(req.Context(), delay); err != nil {
+			return nil, err
+		}
+	}
+}
+
+func retryDelay(header string, attempt int) time.Duration {
+	if v := strings.TrimSpace(header); v != "" {
+		if sec, err := strconv.Atoi(v); err == nil && sec >= 0 {
+			d := time.Duration(sec) * time.Second
+			if d > 15*time.Second {
+				d = 15 * time.Second
+			}
+			return d
+		}
+		if when, err := http.ParseTime(v); err == nil {
+			d := time.Until(when)
+			if d < 0 {
+				return 0
+			}
+			if d > 15*time.Second {
+				return 15 * time.Second
+			}
+			return d
+		}
+	}
+	d := time.Duration(1<<attempt) * time.Second
+	if d > 8*time.Second {
+		d = 8 * time.Second
+	}
+	return d
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 // Thinking maps the setting to weft's level.

@@ -175,6 +175,9 @@ func main() {
 		}
 		a.reloadTranslationProfiles()
 		a.reloadFonts()
+		a.startup = initStartupGuard(data, false)
+		a.startNativeLiveIPC()
+		a.win.Update(func() { a.startup.markHealthy() })
 		fontContext, stopFonts := context.WithCancel(context.Background())
 		mygo.App.OnQuit(stopFonts)
 		go styles.WatchFonts(fontContext, func() { a.win.Update(a.reloadFonts) })

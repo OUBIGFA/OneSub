@@ -24,6 +24,7 @@ type Stream struct {
 	Channels      int               `json:"channels"`
 	ExtraDataSize int64             `json:"extradata_size"`
 	TimeBase      string            `json:"time_base"`
+	RFrameRate    string            `json:"r_frame_rate"`
 	StartTime     string            `json:"start_time"`
 	Tags          map[string]string `json:"tags"`
 	ColorSpace    string            `json:"color_space"`
@@ -53,6 +54,7 @@ type Info struct {
 		Duration   string `json:"duration"`
 		StartTime  string `json:"start_time"`
 		FormatName string `json:"format_name"`
+		Tags       map[string]string `json:"tags"`
 	} `json:"format"`
 }
 

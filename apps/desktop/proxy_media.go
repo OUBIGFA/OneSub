@@ -1,0 +1,284 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
+)
+
+type proxyState string
+
+const (
+	proxyMissing    proxyState = "missing"
+	proxyGenerating proxyState = "generating"
+	proxyReady      proxyState = "ready"
+	proxyFailed     proxyState = "failed"
+)
+
+// proxyStatus describes the proxy file state for one source media path.
+type proxyStatus struct {
+	State       proxyState `json:"state"`
+	SourcePath  string     `json:"sourcePath"`
+	ProxyPath   string     `json:"proxyPath"`
+	Enabled     bool       `json:"enabled"`
+	Error       string     `json:"error,omitempty"`
+}
+
+// proxyManager tracks in-flight background proxy generation jobs and global/per-file
+// proxy enablement. Export never consults proxyManager and always reads originals.
+type proxyManager struct {
+	mu        sync.Mutex
+	cacheRoot string
+	enabled   bool
+	disabled  map[string]bool
+	running   map[string]context.CancelFunc
+	lastError map[string]string
+}
+
+func newProxyManager() *proxyManager {
+	return &proxyManager{
+		disabled:  map[string]bool{},
+		running:   map[string]context.CancelFunc{},
+		lastError: map[string]string{},
+	}
+}
+
+// proxyFilePath returns a deterministic cache path for sourcePath based on
+// path, byte size and modification time so stale proxies are never reused.
+func proxyFilePath(cacheRoot, sourcePath string) (string, error) {
+	clean := filepath.Clean(strings.TrimSpace(sourcePath))
+	if clean == "" {
+		return "", errors.New("source path is empty")
+	}
+	st, err := os.Stat(clean)
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	fmt.Fprintf(h, "proxy-v1|%s|%d|%d", strings.ToLower(clean), st.Size(), st.ModTime().UnixNano())
+	key := hex.EncodeToString(h.Sum(nil))[:24]
+	return filepath.Join(cacheRoot, "proxy", key+".mp4"), nil
+}
+
+// generateProxyFile atomically encodes a 720p editing proxy (.working -> .mp4).
+// On failure or cancellation, the .working file is always removed.
+func generateProxyFile(ctx context.Context, ffmpeg, cacheRoot, sourcePath string) (string, error) {
+	if strings.TrimSpace(ffmpeg) == "" {
+		return "", errors.New("ffmpeg path is required")
+	}
+	target, err := proxyFilePath(cacheRoot, sourcePath)
+	if err != nil {
+		return "", err
+	}
+	if st, err := os.Stat(target); err == nil && st.Size() > 0 {
+		return target, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		return "", err
+	}
+	working := target + ".working"
+	_ = os.Remove(working)
+	defer func() {
+		if _, err := os.Stat(working); err == nil {
+			_ = os.Remove(working)
+		}
+	}()
+	args := []string{
+		"-nostdin", "-hide_banner", "-v", "error",
+		"-i", sourcePath,
+		"-map", "0:V:0", "-map", "0:a:0?",
+		"-vf", "scale=-2:'min(720,ih)',format=yuv420p",
+		"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-g", "30",
+		"-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "128k",
+		"-movflags", "+faststart",
+		"-f", "mp4", "-y", working,
+	}
+	if err := jobs.Run(ctx, exec.Command(ffmpeg, args...), nil); err != nil {
+		return "", err
+	}
+	st, err := os.Stat(working)
+	if err != nil || st.Size() == 0 {
+		return "", errors.New("proxy encoder produced an empty file")
+	}
+	if err := os.Rename(working, target); err != nil {
+		return "", err
+	}
+	return target, nil
+}
+
+func (pm *proxyManager) Status(cacheRoot, sourcePath string) proxyStatus {
+	st := proxyStatus{State: proxyMissing, SourcePath: sourcePath}
+	if pm == nil {
+		return st
+	}
+	path, err := proxyFilePath(cacheRoot, sourcePath)
+	if err != nil {
+		st.Error = err.Error()
+		return st
+	}
+	st.ProxyPath = path
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	key := strings.ToLower(filepath.Clean(sourcePath))
+	st.Enabled = pm.enabled && !pm.disabled[key]
+	if _, busy := pm.running[key]; busy {
+		st.State = proxyGenerating
+		return st
+	}
+	if fi, statErr := os.Stat(path); statErr == nil && fi.Size() > 0 {
+		st.State = proxyReady
+		return st
+	}
+	if msg := pm.lastError[key]; msg != "" {
+		st.State = proxyFailed
+		st.Error = msg
+	}
+	return st
+}
+
+// EffectivePreviewPath returns the proxy path only when proxies are enabled
+// and the proxy file exists on disk; otherwise it safely falls back to sourcePath.
+func (pm *proxyManager) EffectivePreviewPath(cacheRoot, sourcePath string) string {
+	if pm == nil || strings.TrimSpace(sourcePath) == "" {
+		return sourcePath
+	}
+	st := pm.Status(cacheRoot, sourcePath)
+	if st.Enabled && st.State == proxyReady && st.ProxyPath != "" {
+		return st.ProxyPath
+	}
+	return sourcePath
+}
+
+func (pm *proxyManager) SetEnabled(enabled bool) {
+	if pm == nil {
+		return
+	}
+	pm.mu.Lock()
+	pm.enabled = enabled
+	pm.mu.Unlock()
+}
+
+func (pm *proxyManager) Enabled() bool {
+	if pm == nil {
+		return false
+	}
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	return pm.enabled
+}
+
+func (pm *proxyManager) DeleteProxy(cacheRoot, sourcePath string) error {
+	path, err := proxyFilePath(cacheRoot, sourcePath)
+	if err != nil {
+		return err
+	}
+	pm.mu.Lock()
+	key := strings.ToLower(filepath.Clean(sourcePath))
+	if cancel, ok := pm.running[key]; ok {
+		cancel()
+		delete(pm.running, key)
+	}
+	delete(pm.lastError, key)
+	pm.mu.Unlock()
+	_ = os.Remove(path + ".working")
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func (pm *proxyManager) StartGenerate(ffmpeg, cacheRoot, sourcePath string, onDone func(proxyStatus)) error {
+	if pm == nil {
+		return errors.New("proxy manager unavailable")
+	}
+	key := strings.ToLower(filepath.Clean(sourcePath))
+	pm.mu.Lock()
+	if _, busy := pm.running[key]; busy {
+		pm.mu.Unlock()
+		return nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	pm.running[key] = cancel
+	delete(pm.lastError, key)
+	pm.mu.Unlock()
+
+	go func() {
+		_, err := generateProxyFile(ctx, ffmpeg, cacheRoot, sourcePath)
+		pm.mu.Lock()
+		delete(pm.running, key)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			pm.lastError[key] = err.Error()
+		}
+		pm.mu.Unlock()
+		if onDone != nil {
+			onDone(pm.Status(cacheRoot, sourcePath))
+		}
+	}()
+	return nil
+}
+
+func (pm *proxyManager) CancelAll() {
+	if pm == nil {
+		return
+	}
+	pm.mu.Lock()
+	for k, cancel := range pm.running {
+		cancel()
+		delete(pm.running, k)
+	}
+	pm.mu.Unlock()
+}
+
+func (a *NativeApp) ensureProxyManager() *proxyManager {
+	if a.production.proxies == nil {
+		a.production.proxies = newProxyManager()
+	}
+	if a.dataRoot != "" {
+		a.production.proxies.mu.Lock()
+		a.production.proxies.cacheRoot = a.proxyCacheRoot()
+		a.production.proxies.mu.Unlock()
+	}
+	return a.production.proxies
+}
+
+func (a *NativeApp) proxyCacheRoot() string {
+	return filepath.Join(a.dataRoot, "cache")
+}
+
+func (a *NativeApp) generateAssetProxy(assetID string) {
+	p := &a.production
+	m := p.assets[assetID]
+	if m == nil || m.path == "" || !m.video {
+		return
+	}
+	pm := a.ensureProxyManager()
+	_ = pm.StartGenerate(a.ffmpeg, a.proxyCacheRoot(), m.path, func(st proxyStatus) {
+		if a.win != nil {
+			a.win.Update(func() {
+				if st.State == proxyReady {
+					a.status = fmt.Sprintf("Proxy ready: %s", filepath.Base(st.SourcePath))
+					if pm.Enabled() {
+						a.syncProgram()
+					}
+				} else if st.Error != "" {
+					a.showError("proxy", st.Error)
+				}
+			})
+		}
+	})
+}
+
+func (a *NativeApp) toggleUseProxies() {
+	pm := a.ensureProxyManager()
+	pm.SetEnabled(!pm.Enabled())
+	a.syncProgram()
+}

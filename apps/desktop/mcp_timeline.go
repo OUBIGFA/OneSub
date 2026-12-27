@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -80,35 +82,64 @@ type timelineSettingsPatch struct {
 }
 
 type timelineEditOperation struct {
-	Action      string                 `json:"action" jsonschema:"add_clip, update_clip, remove_clip, add_title, update_title, remove_title, add_marker, update_marker, remove_marker or set_settings"`
-	ClipID      string                 `json:"clip_id,omitempty"`
-	Clip        *sequenceClip          `json:"clip,omitempty"`
-	TitleIndex  int                    `json:"title_index,omitempty"`
-	Title       *sequenceTitle         `json:"title,omitempty"`
-	MarkerIndex int                    `json:"marker_index,omitempty"`
-	Marker      *sequenceMarker        `json:"marker,omitempty"`
-	Settings    *timelineSettingsPatch `json:"settings,omitempty"`
+	Action       string                 `json:"action" jsonschema:"timeline operation: add_clip, update_clip, remove_clip, split_clip, roll_edit, slip_clip, slide_clip, replace_clip_source, ripple_delete_ranges, set_clip_audio, set_clip_color, add_adjustment_layer, compound_clips, break_apart_compound, add_title, update_title, remove_title, add_marker, update_marker, remove_marker, or set_settings"`
+	ClipID       string                 `json:"clip_id,omitempty"`
+	ClipIDs      []string               `json:"clip_ids,omitempty"`
+	Clip         *sequenceClip          `json:"clip,omitempty"`
+	At           string                 `json:"at,omitempty" jsonschema:"semantic time anchor or duration (e.g. 'playhead', 'cut:c2.end+500ms', '12.5s', '00:01:04.200', '375f')"`
+	AtMs         *int64                 `json:"at_ms,omitempty"`
+	DeltaMs      int64                  `json:"delta_ms,omitempty"`
+	NewSource    *int                   `json:"new_source,omitempty"`
+	Ranges       []unifiedTimelineRange `json:"ranges,omitempty"`
+	Gain         *float64               `json:"gain,omitempty"`
+	Muted        *bool                  `json:"muted,omitempty"`
+	EQ           *string                `json:"eq,omitempty"`
+	Duck         *bool                  `json:"duck,omitempty"`
+	Denoise      *bool                  `json:"denoise,omitempty"`
+	DenoiseAmt   *float64               `json:"denoise_amount,omitempty"`
+	VoiceEnhance *bool                  `json:"voice_enhance,omitempty"`
+	Look         *string                `json:"look,omitempty"`
+	Adjust       *sequenceAdjust        `json:"adjust,omitempty"`
+	LUTPath      *string                `json:"lut_path,omitempty"`
+	LUTIntensity *float64               `json:"lut_intensity,omitempty"`
+	TitleIndex   int                    `json:"title_index,omitempty"`
+	Title        *sequenceTitle         `json:"title,omitempty"`
+	MarkerIndex  int                    `json:"marker_index,omitempty"`
+	Marker       *sequenceMarker        `json:"marker,omitempty"`
+	Settings     *timelineSettingsPatch `json:"settings,omitempty"`
 }
 
 type editTimelineIn struct {
-	Path             string                  `json:"project_path" jsonschema:"absolute path of a closed .onesub project"`
+	Path             string                  `json:"project_path,omitempty" jsonschema:"absolute path of a .onesub project; omitted or matching an open desktop window routes live"`
 	ExpectedRevision int64                   `json:"expected_revision" jsonschema:"revision returned by read_timeline; use zero only for a project with no workflow revisions"`
 	SequenceID       string                  `json:"sequence_id" jsonschema:"sequence node ID from read_timeline"`
+	DryRun           bool                    `json:"dry_run,omitempty" jsonschema:"validate and return preview diff without modifying the project"`
 	Operations       []timelineEditOperation `json:"operations" jsonschema:"1 to 500 ordered all-or-nothing timeline operations"`
 }
 
 type editTimelineOut struct {
-	Revision       int64    `json:"revision"`
-	SequenceID     string   `json:"sequence_id"`
-	ChangedClipIDs []string `json:"changed_clip_ids,omitempty"`
-	RemovedClipIDs []string `json:"removed_clip_ids,omitempty"`
-	AddedClipIDs   []string `json:"added_clip_ids,omitempty"`
+	Revision         int64    `json:"revision"`
+	SequenceID       string   `json:"sequence_id"`
+	DryRun           bool     `json:"dry_run,omitempty"`
+	LiveWindow       bool     `json:"live_window,omitempty"`
+	DurationBeforeMs int64    `json:"duration_before_ms,omitempty"`
+	DurationAfterMs  int64    `json:"duration_after_ms,omitempty"`
+	ChangedClipIDs   []string `json:"changed_clip_ids,omitempty"`
+	RemovedClipIDs   []string `json:"removed_clip_ids,omitempty"`
+	AddedClipIDs     []string `json:"added_clip_ids,omitempty"`
 }
 
 func (s mcpServer) addTimelineMCP(server *mcp.Server) {
 	no := false
-	mcp.AddTool(server, &mcp.Tool{Name: "read_timeline", Description: "Read a closed .onesub project's editable multi-track timeline with stable clip IDs, source inputs, titles, markers, and the current workflow revision; use that revision with edit_timeline", Annotations: &mcp.ToolAnnotations{Title: "Read timeline", ReadOnlyHint: true, OpenWorldHint: &no}}, s.readTimeline)
-	mcp.AddTool(server, &mcp.Tool{Name: "edit_timeline", Description: "Apply all-or-nothing clip, title, marker, and timeline-setting edits to a closed .onesub project at an expected workflow revision; never renders, calls a provider, or grants paid-service permission", Annotations: &mcp.ToolAnnotations{Title: "Edit timeline", DestructiveHint: &no, OpenWorldHint: &no}}, s.editTimeline)
+	mcp.AddTool(server, &mcp.Tool{Name: "read_timeline", Description: "Read the editable multi-track timeline (routes automatically to an open OneSub window when active, or reads a closed .onesub file) with stable clip IDs, source inputs, titles, markers, and workflow revision", Annotations: &mcp.ToolAnnotations{Title: "Read timeline", ReadOnlyHint: true, OpenWorldHint: &no}}, s.readTimeline)
+	mcp.AddTool(server, &mcp.Tool{Name: "edit_timeline", Description: "Apply all-or-nothing timeline edits (supports dry_run, semantic time anchors, precision Roll/Slip/Slide, audio/color/LUT/adjustment/compound ops, and live window Ctrl+Z undo when open)", Annotations: &mcp.ToolAnnotations{Title: "Edit timeline", DestructiveHint: &no, OpenWorldHint: &no}}, s.editTimeline)
+	mcp.AddTool(server, &mcp.Tool{Name: "peek_frame", Description: "Extract a single PNG frame from a media file at a timestamp, optionally overlaying broadcast/TikTok/Reels/Shorts safe-zone guides for visual verification", Annotations: &mcp.ToolAnnotations{Title: "Peek video frame", ReadOnlyHint: true, OpenWorldHint: &no}}, s.peekFrame)
+	mcp.AddTool(server, &mcp.Tool{Name: "peek_media_grid", Description: "Generate a tiled thumbnail contact sheet PNG across a media clip or time range for visual inspection", Annotations: &mcp.ToolAnnotations{Title: "Peek media grid", ReadOnlyHint: true, OpenWorldHint: &no}}, s.peekMediaGrid)
+	mcp.AddTool(server, &mcp.Tool{Name: "analyze_media", Description: "Run cached local media forensics (silences, speech ranges, scene cuts, beat onsets, EBU R128 loudness, and per-second audio levels)", Annotations: &mcp.ToolAnnotations{Title: "Analyze media", ReadOnlyHint: true, OpenWorldHint: &no}}, s.analyzeMedia)
+	mcp.AddTool(server, &mcp.Tool{Name: "timeline_checkpoint", Description: "Save, list, restore, or delete named timeline checkpoints on the open OneSub window or a closed .onesub project", Annotations: &mcp.ToolAnnotations{Title: "Timeline checkpoint", DestructiveHint: &no, OpenWorldHint: &no}}, s.timelineCheckpoint)
+	mcp.AddTool(server, &mcp.Tool{Name: "measure_loudness", Description: "Measure EBU R128 integrated loudness (LUFS), loudness range, and true peak (dBTP) for a media file or slice, with suggested normalization gain", Annotations: &mcp.ToolAnnotations{Title: "Measure loudness", ReadOnlyHint: true, OpenWorldHint: &no}}, s.measureLoudness)
+	mcp.AddTool(server, &mcp.Tool{Name: "sync_audio_clips", Description: "Compute verified alignment offset between a reference clip and target clip via waveform cross-correlation or BWF/SMPTE source timecode", Annotations: &mcp.ToolAnnotations{Title: "Sync audio clips", ReadOnlyHint: true, OpenWorldHint: &no}}, s.syncAudioClips)
+	mcp.AddTool(server, &mcp.Tool{Name: "export_timeline_exchange", Description: "Export a sequence timeline to Final Cut Pro XML 1.10 (.fcpxml) or OpenTimelineIO (.otio) for NLE handoff", Annotations: &mcp.ToolAnnotations{Title: "Export FCPXML or OTIO", DestructiveHint: &no, OpenWorldHint: &no}}, s.exportTimelineExchange)
 	server.AddResource(&mcp.Resource{Name: "timeline-editing-guide", Title: "Timeline editing guide", Description: "Agent-readable contract for reading and editing OneSub timelines", URI: "onesub://mcp/timeline-editing", MIMEType: "text/markdown"}, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "text/markdown", Text: timelineEditingGuide}}}, nil
 	})
@@ -192,10 +223,17 @@ func timelineSnapshot(revision int64, graph *workflowInput, sequence *flowNode) 
 		markers = []sequenceMarker{}
 	}
 	vTracks, aTracks := sequenceTrackCounts(sequence)
-	return timelineOut{Revision: revision, SequenceID: sequence.ID, SequenceName: sequence.Name, Inputs: inputs, Clips: clips, Titles: titles, Markers: markers, Captions: sequence.Captions, Aspect: sequence.Aspect, FPS: sequence.FPS, Look: sequence.Look, Adjust: sequence.Adjust, RangeInMs: sequence.RangeIn, RangeOutMs: sequence.RangeOut, Tracks: sequence.Tracks, VideoTracks: vTracks, AudioTracks: aTracks, DurationMs: duration, Operations: []string{"add_clip", "update_clip", "remove_clip", "add_title", "update_title", "remove_title", "add_marker", "update_marker", "remove_marker", "set_settings"}}
+	return timelineOut{Revision: revision, SequenceID: sequence.ID, SequenceName: sequence.Name, Inputs: inputs, Clips: clips, Titles: titles, Markers: markers, Captions: sequence.Captions, Aspect: sequence.Aspect, FPS: sequence.FPS, Look: sequence.Look, Adjust: sequence.Adjust, RangeInMs: sequence.RangeIn, RangeOutMs: sequence.RangeOut, Tracks: sequence.Tracks, VideoTracks: vTracks, AudioTracks: aTracks, DurationMs: duration, Operations: supportedTimelineOps}
 }
 
 func (s mcpServer) readTimeline(ctx context.Context, req *mcp.CallToolRequest, in readTimelineIn) (*mcp.CallToolResult, timelineOut, error) {
+	if in.Revision == 0 {
+		if live, ok := discoverLiveWindow(ctx, s.tools.dataRoot, in.Path); ok {
+			if st, err := live.State(ctx); err == nil {
+				return nil, st.Timeline, nil
+			}
+		}
+	}
 	store, revision, graph, err := loadWorkflowGraph(in.Path, in.Revision)
 	if err != nil {
 		return nil, timelineOut{}, err
@@ -215,110 +253,40 @@ func (s mcpServer) editTimeline(ctx context.Context, req *mcp.CallToolRequest, i
 	if len(in.Operations) == 0 || len(in.Operations) > 500 {
 		return nil, editTimelineOut{}, errors.New("provide 1 to 500 timeline operations")
 	}
+	if live, ok := discoverLiveWindow(ctx, s.tools.dataRoot, in.Path); ok {
+		out, err := live.EditTimeline(ctx, in)
+		if err != nil {
+			return nil, editTimelineOut{}, err
+		}
+		return nil, out, nil
+	}
 	store, head, graph, err := loadWorkflowGraph(in.Path, 0)
 	if err != nil {
 		return nil, editTimelineOut{}, err
 	}
 	defer store.Close()
-	if head != in.ExpectedRevision {
+	if !in.DryRun && head != in.ExpectedRevision {
 		return nil, editTimelineOut{}, errors.New("workflow revision conflict; read_timeline again")
 	}
 	sequence, err := findTimelineNode(&graph, in.SequenceID)
 	if err != nil {
 		return nil, editTimelineOut{}, err
 	}
-	normalizeTimelineClipIDs(sequence.ID, sequence.Clips)
-	out := editTimelineOut{SequenceID: sequence.ID}
-	for _, op := range in.Operations {
-		switch op.Action {
-		case "add_clip":
-			if op.Clip == nil {
-				return nil, editTimelineOut{}, errors.New("add_clip requires clip")
-			}
-			added := cloneSequenceClip(*op.Clip)
-			if added.ID == "" {
-				for {
-					added.ID = newSequenceClipID()
-					if findClipID(sequence.Clips, added.ID) < 0 {
-						break
-					}
-				}
-			} else {
-				if !flowID.MatchString(added.ID) {
-					return nil, editTimelineOut{}, fmt.Errorf("invalid clip ID %q", added.ID)
-				}
-				if findClipID(sequence.Clips, added.ID) >= 0 {
-					return nil, editTimelineOut{}, fmt.Errorf("duplicate clip ID %q", added.ID)
-				}
-			}
-			sequence.Clips = append(sequence.Clips, added)
-			out.AddedClipIDs = append(out.AddedClipIDs, added.ID)
-		case "update_clip":
-			if op.ClipID == "" || op.Clip == nil {
-				return nil, editTimelineOut{}, errors.New("update_clip requires clip_id and clip")
-			}
-			idx := findClipID(sequence.Clips, op.ClipID)
-			if idx < 0 {
-				return nil, editTimelineOut{}, fmt.Errorf("unknown clip ID %q", op.ClipID)
-			}
-			if op.Clip.ID != "" && op.Clip.ID != op.ClipID {
-				return nil, editTimelineOut{}, errors.New("updated clip ID must match clip_id")
-			}
-			updated := cloneSequenceClip(*op.Clip)
-			updated.ID = op.ClipID
-			sequence.Clips[idx] = updated
-			out.ChangedClipIDs = append(out.ChangedClipIDs, op.ClipID)
-		case "remove_clip":
-			if op.ClipID == "" {
-				return nil, editTimelineOut{}, errors.New("remove_clip requires clip_id")
-			}
-			idx := findClipID(sequence.Clips, op.ClipID)
-			if idx < 0 {
-				return nil, editTimelineOut{}, fmt.Errorf("unknown clip ID %q", op.ClipID)
-			}
-			sequence.Clips = append(sequence.Clips[:idx], sequence.Clips[idx+1:]...)
-			out.RemovedClipIDs = append(out.RemovedClipIDs, op.ClipID)
-		case "add_title":
-			if op.Title == nil {
-				return nil, editTimelineOut{}, errors.New("add_title requires title")
-			}
-			sequence.Titles = append(sequence.Titles, *op.Title)
-		case "update_title":
-			if op.Title == nil || op.TitleIndex < 0 || op.TitleIndex >= len(sequence.Titles) {
-				return nil, editTimelineOut{}, errors.New("update_title requires a valid title_index and title")
-			}
-			sequence.Titles[op.TitleIndex] = *op.Title
-		case "remove_title":
-			if op.TitleIndex < 0 || op.TitleIndex >= len(sequence.Titles) {
-				return nil, editTimelineOut{}, errors.New("remove_title requires a valid title_index")
-			}
-			sequence.Titles = append(sequence.Titles[:op.TitleIndex], sequence.Titles[op.TitleIndex+1:]...)
-		case "add_marker":
-			if op.Marker == nil {
-				return nil, editTimelineOut{}, errors.New("add_marker requires marker")
-			}
-			sequence.Markers = append(sequence.Markers, *op.Marker)
-		case "update_marker":
-			if op.Marker == nil || op.MarkerIndex < 0 || op.MarkerIndex >= len(sequence.Markers) {
-				return nil, editTimelineOut{}, errors.New("update_marker requires a valid marker_index and marker")
-			}
-			sequence.Markers[op.MarkerIndex] = *op.Marker
-		case "remove_marker":
-			if op.MarkerIndex < 0 || op.MarkerIndex >= len(sequence.Markers) {
-				return nil, editTimelineOut{}, errors.New("remove_marker requires a valid marker_index")
-			}
-			sequence.Markers = append(sequence.Markers[:op.MarkerIndex], sequence.Markers[op.MarkerIndex+1:]...)
-		case "set_settings":
-			if op.Settings == nil {
-				return nil, editTimelineOut{}, errors.New("set_settings requires settings")
-			}
-			applyTimelineSettings(sequence, *op.Settings)
-		default:
-			return nil, editTimelineOut{}, fmt.Errorf("unknown timeline action %q", op.Action)
-		}
+	anchorCtx := timelineAnchorContext{
+		FPS:        sequenceFPS(sequence.FPS),
+		DurationMs: sequenceDurationMs(sequence),
+		RangeInMs:  sequence.RangeIn,
+		RangeOutMs: sequence.RangeOut,
+		Clips:      sequence.Clips,
+		Markers:    sequence.Markers,
 	}
-	if err := graph.validateDraft(); err != nil {
+	out, err := applyTimelineOps(sequence, &graph, in.Operations, anchorCtx, in.DryRun)
+	if err != nil {
 		return nil, editTimelineOut{}, err
+	}
+	if in.DryRun {
+		out.Revision = head
+		return nil, out, nil
 	}
 	graph.Execute, graph.AllowTranslation = false, false
 	raw, err := json.MarshalIndent(graph, "", "  ")
@@ -331,6 +299,255 @@ func (s mcpServer) editTimeline(ctx context.Context, req *mcp.CallToolRequest, i
 	}
 	out.Revision = newRevision
 	return nil, out, nil
+}
+
+type peekFrameIn struct {
+	MediaPath  string `json:"media_path" jsonschema:"absolute path to a video file"`
+	AtMs       int64  `json:"at_ms" jsonschema:"timestamp in milliseconds"`
+	OutputPath string `json:"output_path,omitempty" jsonschema:"destination PNG path; defaults inside OneSub cache"`
+	MaxWidth   int    `json:"max_width,omitempty" jsonschema:"optional max width in pixels (default 960)"`
+	SafeZone   string `json:"safe_zone,omitempty" jsonschema:"optional overlay: broadcast, tiktok, reels, or shorts"`
+}
+
+type peekFrameOut struct {
+	OutputPath string `json:"output_path"`
+	Width      int    `json:"width"`
+	Height     int    `json:"height"`
+	SafeZone   string `json:"safe_zone,omitempty"`
+}
+
+func (s mcpServer) peekFrame(ctx context.Context, req *mcp.CallToolRequest, in peekFrameIn) (*mcp.CallToolResult, peekFrameOut, error) {
+	dest := strings.TrimSpace(in.OutputPath)
+	if dest == "" {
+		dest = filepath.Join(s.tools.dataRoot, "cache", "peek", fmt.Sprintf("frame-%d.png", in.AtMs))
+	}
+	maxW := in.MaxWidth
+	if maxW <= 0 {
+		maxW = 960
+	}
+	w, h, err := media.ExtractFrame(ctx, s.tools.ffmpeg, media.FrameExtractOptions{
+		InputPath:  in.MediaPath,
+		OutputPath: dest,
+		AtMs:       in.AtMs,
+		MaxWidth:   maxW,
+		SafeZone:   in.SafeZone,
+	})
+	if err != nil {
+		return nil, peekFrameOut{}, err
+	}
+	return nil, peekFrameOut{OutputPath: dest, Width: w, Height: h, SafeZone: in.SafeZone}, nil
+}
+
+type peekMediaGridIn struct {
+	MediaPath  string `json:"media_path" jsonschema:"absolute path to a video file"`
+	OutputPath string `json:"output_path,omitempty" jsonschema:"destination PNG path; defaults inside OneSub cache"`
+	StartMs    int64  `json:"start_ms,omitempty"`
+	EndMs      int64  `json:"end_ms,omitempty"`
+	Cols       int    `json:"cols,omitempty"`
+	Rows       int    `json:"rows,omitempty"`
+	TileWidth  int    `json:"tile_width,omitempty"`
+}
+
+type peekMediaGridOut struct {
+	OutputPath string `json:"output_path"`
+	Width      int    `json:"width"`
+	Height     int    `json:"height"`
+	Frames     int    `json:"frames"`
+}
+
+func (s mcpServer) peekMediaGrid(ctx context.Context, req *mcp.CallToolRequest, in peekMediaGridIn) (*mcp.CallToolResult, peekMediaGridOut, error) {
+	dest := strings.TrimSpace(in.OutputPath)
+	if dest == "" {
+		dest = filepath.Join(s.tools.dataRoot, "cache", "peek", "grid-"+filepath.Base(in.MediaPath)+".png")
+	}
+	w, h, n, err := media.ExtractContactSheet(ctx, s.tools.ffmpeg, s.tools.ffprobePath(), media.ContactSheetOptions{
+		InputPath:  in.MediaPath,
+		OutputPath: dest,
+		StartMs:    in.StartMs,
+		EndMs:      in.EndMs,
+		Cols:       in.Cols,
+		Rows:       in.Rows,
+		TileWidth:  in.TileWidth,
+	})
+	if err != nil {
+		return nil, peekMediaGridOut{}, err
+	}
+	return nil, peekMediaGridOut{OutputPath: dest, Width: w, Height: h, Frames: n}, nil
+}
+
+type analyzeMediaIn struct {
+	MediaPath       string  `json:"media_path" jsonschema:"absolute path to a media file"`
+	SilenceNoiseDB  float64 `json:"silence_noise_db,omitempty" jsonschema:"silence threshold in dB (default -35)"`
+	SilenceMinSec   float64 `json:"silence_min_sec,omitempty" jsonschema:"minimum silence duration in seconds (default 0.6)"`
+	IncludeScenes   bool    `json:"include_scenes,omitempty"`
+	IncludeBeats    bool    `json:"include_beats,omitempty"`
+	IncludeLoudness bool    `json:"include_loudness,omitempty"`
+	IncludeLevels   bool    `json:"include_levels,omitempty"`
+}
+
+func (s mcpServer) analyzeMedia(ctx context.Context, req *mcp.CallToolRequest, in analyzeMediaIn) (*mcp.CallToolResult, media.MediaAnalysis, error) {
+	cacheDir := filepath.Join(s.tools.dataRoot, "cache", "analysis")
+	res, err := media.AnalyzeMedia(ctx, s.tools.ffmpeg, s.tools.ffprobePath(), cacheDir, in.MediaPath, media.MediaAnalysisOptions{
+		SilenceNoiseDB:  in.SilenceNoiseDB,
+		SilenceMinSec:   in.SilenceMinSec,
+		IncludeScenes:   in.IncludeScenes,
+		IncludeBeats:    in.IncludeBeats,
+		IncludeLoudness: in.IncludeLoudness,
+		IncludeLevels:   in.IncludeLevels,
+	})
+	return nil, res, err
+}
+
+type timelineCheckpointIn struct {
+	Path   string `json:"project_path,omitempty" jsonschema:"absolute path of a .onesub project; omitted or matching open window routes live"`
+	Action string `json:"action" jsonschema:"save, list, restore, or delete"`
+	Name   string `json:"name,omitempty"`
+	Note   string `json:"note,omitempty"`
+}
+
+func (s mcpServer) timelineCheckpoint(ctx context.Context, req *mcp.CallToolRequest, in timelineCheckpointIn) (*mcp.CallToolResult, checkpointResponse, error) {
+	cpReq := checkpointRequest{Action: in.Action, Name: in.Name, Note: in.Note}
+	if live, ok := discoverLiveWindow(ctx, s.tools.dataRoot, in.Path); ok {
+		res, err := live.Checkpoint(ctx, cpReq)
+		return nil, res, err
+	}
+	if err := workflowProjectPath(in.Path); err != nil {
+		return nil, checkpointResponse{}, err
+	}
+	store, err := project.Open(in.Path)
+	if err != nil {
+		return nil, checkpointResponse{}, err
+	}
+	defer store.Close()
+	switch strings.ToLower(strings.TrimSpace(in.Action)) {
+	case "save":
+		rev, raw, err := store.Workflow(0)
+		if err != nil || len(raw) == 0 {
+			return nil, checkpointResponse{}, errors.New("project has no workflow timeline")
+		}
+		cp, err := store.SaveCheckpoint(in.Name, in.Note, rev, raw)
+		if err != nil {
+			return nil, checkpointResponse{}, err
+		}
+		return nil, checkpointResponse{Action: "save", Checkpoint: &cp, Revision: rev}, nil
+	case "list":
+		list, err := store.ListCheckpoints()
+		return nil, checkpointResponse{Action: "list", Checkpoints: list}, err
+	case "restore":
+		cp, err := store.GetCheckpoint(in.Name)
+		if err != nil {
+			return nil, checkpointResponse{}, err
+		}
+		head, _, err := store.Workflow(0)
+		if err != nil {
+			return nil, checkpointResponse{}, err
+		}
+		newRev, err := store.SaveWorkflow(head, cp.Body)
+		if err != nil {
+			return nil, checkpointResponse{}, err
+		}
+		return nil, checkpointResponse{Action: "restore", Checkpoint: &cp, Revision: newRev}, nil
+	case "delete":
+		err := store.DeleteCheckpoint(in.Name)
+		return nil, checkpointResponse{Action: "delete"}, err
+	default:
+		return nil, checkpointResponse{}, fmt.Errorf("unsupported checkpoint action %q", in.Action)
+	}
+}
+
+type measureLoudnessIn struct {
+	MediaPath       string  `json:"media_path"`
+	InMs            int64   `json:"in_ms,omitempty"`
+	DurationMs      int64   `json:"duration_ms,omitempty"`
+	Preset          string  `json:"preset,omitempty" jsonschema:"streaming (-14), podcast (-16), broadcast_ebu (-23), broadcast_atsc (-24), or custom"`
+	TargetLUFS      float64 `json:"target_lufs,omitempty"`
+	MaxTruePeakDBTP float64 `json:"max_true_peak_dbtp,omitempty"`
+}
+
+type measureLoudnessOut struct {
+	Measurement   media.LoudnessMeasurement   `json:"measurement"`
+	Normalization media.LoudnessNormalization `json:"normalization"`
+}
+
+func (s mcpServer) measureLoudness(ctx context.Context, req *mcp.CallToolRequest, in measureLoudnessIn) (*mcp.CallToolResult, measureLoudnessOut, error) {
+	m, err := media.MeasureLoudness(ctx, s.tools.ffmpeg, in.MediaPath, in.InMs, in.DurationMs)
+	if err != nil {
+		return nil, measureLoudnessOut{}, err
+	}
+	opts := media.LoudnessOptions{
+		Enabled:         true,
+		Preset:          in.Preset,
+		TargetLUFS:      in.TargetLUFS,
+		TruePeakEnabled: true,
+		MaxTruePeakDBTP: in.MaxTruePeakDBTP,
+	}
+	return nil, measureLoudnessOut{Measurement: m, Normalization: media.ComputeNormalizationGain(m, opts)}, nil
+}
+
+type syncAudioClipsIn struct {
+	RefPath    string `json:"ref_path" jsonschema:"reference clip path (e.g. camera video/audio)"`
+	TargetPath string `json:"target_path" jsonschema:"target audio clip path to align"`
+	Method     string `json:"method,omitempty" jsonschema:"waveform (default) or timecode"`
+}
+
+func (s mcpServer) syncAudioClips(ctx context.Context, req *mcp.CallToolRequest, in syncAudioClipsIn) (*mcp.CallToolResult, media.SyncResult, error) {
+	if strings.EqualFold(strings.TrimSpace(in.Method), media.SyncMethodTimecode) {
+		res, err := media.SyncByTimecode(ctx, s.tools.ffprobePath(), in.RefPath, in.TargetPath)
+		return nil, res, err
+	}
+	res, err := media.SyncByWaveform(ctx, s.tools.ffmpeg, in.RefPath, in.TargetPath, media.WaveformSyncOptions{})
+	return nil, res, err
+}
+
+type exportTimelineExchangeIn struct {
+	Path       string `json:"project_path" jsonschema:"absolute path of a .onesub project"`
+	SequenceID string `json:"sequence_id,omitempty"`
+	Format     string `json:"format" jsonschema:"fcpxml or otio"`
+	OutputPath string `json:"output_path" jsonschema:"destination .fcpxml or .otio file path"`
+}
+
+type exportTimelineExchangeOut struct {
+	Format     string `json:"format"`
+	OutputPath string `json:"output_path"`
+	SizeBytes  int64  `json:"size_bytes"`
+}
+
+func (s mcpServer) exportTimelineExchange(ctx context.Context, req *mcp.CallToolRequest, in exportTimelineExchangeIn) (*mcp.CallToolResult, exportTimelineExchangeOut, error) {
+	store, _, graph, err := loadWorkflowGraph(in.Path, 0)
+	if err != nil {
+		return nil, exportTimelineExchangeOut{}, err
+	}
+	defer store.Close()
+	seq, err := findTimelineNode(&graph, in.SequenceID)
+	if err != nil {
+		return nil, exportTimelineExchangeOut{}, err
+	}
+	snap, _ := store.Snapshot()
+	nodes := map[string]flowNode{}
+	for _, n := range graph.Nodes {
+		nodes[n.ID] = n
+	}
+	inputs := make([]string, len(seq.Inputs))
+	for i, id := range seq.Inputs {
+		p := nodes[id].Path
+		if p == "" && id == "video" {
+			p = snap.Manifest.MediaPath
+		}
+		inputs[i] = p
+	}
+	w, h := sequenceFrame(seq.Aspect, 1920, 1080)
+	nBytes, err := writeTimelineExchange(in.Format, in.OutputPath, *seq, inputs, snap.Document.Cues, w, h, sequenceFPS(seq.FPS))
+	if err != nil {
+		return nil, exportTimelineExchangeOut{}, err
+	}
+	return nil, exportTimelineExchangeOut{Format: strings.ToLower(in.Format), OutputPath: in.OutputPath, SizeBytes: nBytes}, nil
+}
+
+func (t toolset) ffprobePath() string {
+	if v := os.Getenv("ONESUB_FFPROBE"); v != "" {
+		return v
+	}
+	return filepath.Join(filepath.Dir(t.ffmpeg), "ffprobe.exe")
 }
 
 func findClipID(clips []sequenceClip, id string) int {

@@ -74,15 +74,118 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 			continue
 		}
 		track := laneToTrackID(c.Track, vCount, aCount)
+		if track < 0 {
+			continue
+		}
+		extra := clipExtra(&c)
+		if extra.Adjustment && isVideoTrackID(track) {
+			if trackHidden(tracks, c.Track) {
+				continue
+			}
+			var adj sequenceAdjust
+			if extra.Adjust != nil {
+				adj = *extra.Adjust
+			}
+			clips = append(clips, programClip{
+				track:        track,
+				start:        c.Start,
+				length:       c.Length,
+				opacity:      effectiveOpacity(extra.Opacity),
+				opacitySet:   true,
+				look:         extra.Look,
+				adjust:       adj,
+				effect:       extra.Effect,
+				effectAmt:    extra.EffectAmt,
+				lutPath:      extra.LUTPath,
+				lutIntensity: extra.LUTIntensity,
+				adjustment:   true,
+			})
+			continue
+		}
+		if extra.hasCompound() {
+			expanded := flattenCompoundClips([]sequenceClip{cloneSequenceClip(*extra)})
+			for _, ec := range expanded {
+				em := p.source(ec.Source)
+				if ec.Source < 0 || em == nil || em.path == "" || em.length <= 0 || !em.canPlace(ec.Track) {
+					continue
+				}
+				eLane := trackIDToLane(ec.Track, vCount, aCount)
+				if isVideoTrackID(ec.Track) && trackHidden(tracks, eLane) {
+					continue
+				}
+				eMuted := ec.Muted || c.Muted || (isAudioTrackID(ec.Track) && audioTrackEffectiveMuted(tracks, eLane, vCount, aCount))
+				var eAdj sequenceAdjust
+				if ec.Adjust != nil {
+					eAdj = *ec.Adjust
+				}
+				srcPath := em.path
+				if p.proxies != nil && p.proxies.Enabled() && isVideoTrackID(ec.Track) {
+					srcPath = p.proxies.EffectivePreviewPath(p.proxies.cacheRoot, srcPath)
+				}
+				clips = append(clips, programClip{
+					path:         srcPath,
+					track:        ec.Track,
+					start:        time.Duration(ec.Start) * time.Millisecond,
+					in:           time.Duration(ec.In) * time.Millisecond,
+					length:       time.Duration(ec.Length) * time.Millisecond,
+					gain:         effectiveGain(ec.Gain),
+					muted:        eMuted,
+					speed:        effectiveSpeed(ec.Speed),
+					speedCurve:   ec.SpeedCurve,
+					reverse:      ec.Reverse,
+					freeze:       ec.Freeze,
+					fadeIn:       time.Duration(ec.FadeIn) * time.Millisecond,
+					fadeOut:      time.Duration(ec.FadeOut) * time.Millisecond,
+					fadeCurve:    ec.FadeCurve,
+					fill:         ec.Fill,
+					opacity:      effectiveOpacity(ec.Opacity),
+					opacitySet:   true,
+					scale:        effectiveScale(ec.Scale),
+					posX:         ec.PosX,
+					posY:         ec.PosY,
+					rotation:     ec.Rotation,
+					flipH:        ec.FlipH,
+					flipV:        ec.FlipV,
+					look:         ec.Look,
+					adjust:       eAdj,
+					effect:       ec.Effect,
+					effectAmt:    ec.EffectAmt,
+					transition:   ec.Transition,
+					transDur:     time.Duration(effectiveTransDur(ec.TransDur, ec.Length)) * time.Millisecond,
+					blendMode:    ec.BlendMode,
+					maskKind:     ec.MaskKind,
+					maskSize:     ec.MaskSize,
+					maskFeather:  ec.MaskFeather,
+					maskInvert:   ec.MaskInvert,
+					eq:           ec.EQ,
+					duck:         ec.Duck,
+					denoise:      ec.Denoise,
+					denoiseAmt:   ec.DenoiseAmt,
+					voiceEnhance: ec.VoiceEnhance,
+					lutPath:      ec.LUTPath,
+					lutIntensity: ec.LUTIntensity,
+					keyframes:    slices.Clone(ec.Keyframes),
+					alpha:        hasAlpha(em.info),
+				})
+				if isVideoTrackID(ec.Track) && (w == 0 || ec.Track == 1) {
+					for _, s := range em.info.Streams {
+						if s.CodecType == "video" && s.Disposition.AttachedPic == 0 && s.Width > 0 && s.Height > 0 {
+							w, h = s.Width, s.Height
+							break
+						}
+					}
+				}
+			}
+			continue
+		}
 		m := p.source(c.Input)
-		if c.Input < 0 || track < 0 || m == nil || m.path == "" || m.length <= 0 || !m.canPlace(track) {
+		if c.Input < 0 || m == nil || m.path == "" || m.length <= 0 || !m.canPlace(track) {
 			continue
 		}
 		if isVideoTrackID(track) && trackHidden(tracks, c.Track) {
 			continue
 		}
 		muted := c.Muted || (isAudioTrackID(track) && audioTrackEffectiveMuted(tracks, c.Track, vCount, aCount))
-		extra := clipExtra(&c)
 		var adj sequenceAdjust
 		if extra.Adjust != nil {
 			adj = *extra.Adjust
@@ -91,8 +194,12 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 		if c.Opacity > 0 && c.Opacity <= 1 && extra.Opacity == nil {
 			op = c.Opacity
 		}
+		srcPath := m.path
+		if p.proxies != nil && p.proxies.Enabled() && isVideoTrackID(track) {
+			srcPath = p.proxies.EffectivePreviewPath(p.proxies.cacheRoot, srcPath)
+		}
 		clips = append(clips, programClip{
-			path:       m.path,
+			path:       srcPath,
 			track:      track,
 			start:      c.Start,
 			in:         c.In,
@@ -128,6 +235,11 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 			maskInvert: extra.MaskInvert,
 			eq:         extra.EQ,
 			duck:       extra.Duck,
+			denoise:    extra.Denoise,
+			denoiseAmt: extra.DenoiseAmt,
+			voiceEnhance: extra.VoiceEnhance,
+			lutPath:    extra.LUTPath,
+			lutIntensity: extra.LUTIntensity,
 			keyframes:  slices.Clone(extra.Keyframes),
 			alpha:      hasAlpha(m.info),
 		})
@@ -434,6 +546,10 @@ func (a *NativeApp) monitor(c *ui.Context, look studio, width float32) {
 				})
 				if p.showSafeZones {
 					safe.Background(look.selected).TextColor(navigationInk(c.Theme()))
+				}
+				proxyBtn := toolIcon(c, locales.StudioProxyMedia(), "zap").Size(em(c, 24), em(c, 24)).Tooltip(locales.StudioProxyHint()).OnClick(a.toggleUseProxies)
+				if p.proxies != nil && p.proxies.Enabled() {
+					proxyBtn.Background(look.selected).TextColor(navigationInk(c.Theme()))
 				}
 			}
 			if program != nil && width >= em(c, 640) {
@@ -893,6 +1009,13 @@ func (a *NativeApp) monitorTransport(c *ui.Context, width float32, playing bool,
 					a.sourceSubclipTools(c, srcAsset, pos, disabled)
 				}
 				if isProgram {
+					if p.program != nil && width >= em(c, 640) {
+						outputMeterBar(c, p.program.Meter(), look, func() {
+							if p.program.audioSrc != nil && p.program.audioSrc.meter != nil {
+								p.program.audioSrc.meter.Reset()
+							}
+						})
+					}
 					loopLabel := locales.PlayerLoop()
 					if n := p.node(p.sequence); n != nil && n.RangeOut > n.RangeIn {
 						loopLabel = locales.StudioLoopRange()

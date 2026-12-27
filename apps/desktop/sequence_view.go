@@ -417,9 +417,16 @@ func (p *productionState) restoreTimeline(n *flowNode) {
 			continue
 		}
 		cp := cloneSequenceClip(cl)
+		name := ""
+		if cp.Adjustment {
+			name = locales.StudioAdjustmentLayer()
+		} else if cp.hasCompound() {
+			name = locales.StudioCompoundClip()
+		}
 		p.clips = append(p.clips, timeline.Clip{
 			Input:      cl.Source,
 			Track:      lane,
+			Name:       name,
 			Start:      time.Duration(cl.Start) * time.Millisecond,
 			In:         time.Duration(cl.In) * time.Millisecond,
 			Length:     time.Duration(cl.Length) * time.Millisecond,
@@ -539,16 +546,23 @@ func (p *productionState) commitSequence() {
 			}
 			continue
 		}
-		if c.Input < 0 {
+		ex := clipExtra(&c)
+		isSynthetic := c.Input < 0 && (ex.Adjustment || ex.hasCompound())
+		if c.Input < 0 && !isSynthetic {
 			continue
 		}
 		track := laneToTrackID(c.Track, vCount, aCount)
-		if m := p.source(c.Input); track < 0 || m != nil && m.length > 0 && !m.canPlace(track) {
+		if !isSynthetic {
+			if m := p.source(c.Input); track < 0 || m != nil && m.length > 0 && !m.canPlace(track) {
+				p.restoreTimeline(n)
+				return
+			}
+		} else if track < 0 {
 			p.restoreTimeline(n)
 			return
 		}
 		isAudio := isAudioTrackID(track)
-		cl := cloneSequenceClip(*clipExtra(&c))
+		cl := cloneSequenceClip(*ex)
 		cl.Source = c.Input
 		cl.Track = track
 		cl.Start = c.Start.Milliseconds()
@@ -580,6 +594,7 @@ func (p *productionState) commitSequence() {
 			cl.Scale, cl.PosX, cl.PosY, cl.Rotation = 0, 0, 0, 0
 			cl.FlipH, cl.FlipV = false, false
 			cl.Look, cl.Adjust, cl.Effect, cl.EffectAmt = "", nil, "", 0
+			cl.LUTPath, cl.LUTIntensity, cl.Adjustment = "", 0, false
 			cl.Transition, cl.TransDur = "", 0
 			cl.BlendMode, cl.MaskKind, cl.MaskSize, cl.MaskFeather, cl.MaskInvert = "", "", 0, 0, false
 		} else {
@@ -587,7 +602,7 @@ func (p *productionState) commitSequence() {
 			if cl.Transition == "" {
 				cl.TransDur = 0
 			}
-			cl.EQ, cl.Duck = "", false
+			cl.EQ, cl.Duck, cl.Denoise, cl.DenoiseAmt, cl.VoiceEnhance = "", false, false, 0, false
 		}
 		clips = append(clips, cl)
 	}
@@ -1512,7 +1527,7 @@ func (a *NativeApp) sequenceView(c *ui.Context, look studio, w, h, height float3
 			program.Seek(at)
 		}
 	}
-	canCut := p.cutShape() && p.cutSource() != nil
+	canCut := (p.cutShape() && p.cutSource() != nil) || p.hasEditableMediaClips()
 	p.edit.Tools = func(c *ui.Context) {
 		i, ok := p.edit.Chosen()
 		ok = ok && i < len(p.clips) && !isCaption(p.clips[i]) && !p.isLaneLocked(p.clips[i].Track)

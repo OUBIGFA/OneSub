@@ -29,21 +29,28 @@ const cliUsage = `OneSub command line
 
   OneSub.exe cli validate PROJECT.onesub... [--json]
   OneSub.exe cli captions PROJECT.onesub --output FILE.srt|.vtt|.ass [--mode source|translation|bilingual]
-  OneSub.exe cli export PROJECT.onesub... --output FILE|FOLDER [--format mp4|mkv|gif] [--fps 24|25|30|60] [--height N] [--json]
+  OneSub.exe cli export PROJECT.onesub... --output FILE|FOLDER [--format mp4|mkv|gif|fcpxml|otio] [--fps 24|25|30|60] [--height N] [--normalize] [--loudness-preset streaming|podcast|broadcast_ebu|broadcast_atsc] [--loudness-target -14] [--json]
+  OneSub.exe cli windows [--json]
+  OneSub.exe cli checkpoint <save|list|restore|delete> [--name NAME] [--note NOTE] [--json] [PROJECT.onesub]
 
 Outputs must be new files. With more than one project, --output is a folder.
 In PowerShell, pipe the command (for example "| Out-Host") to wait for it.
 `
 
 type cliProject struct {
-	Path       string   `json:"path"`
-	OK         bool     `json:"ok"`
-	Sequence   string   `json:"sequence,omitempty"`
-	Clips      int      `json:"clips"`
-	Captions   int      `json:"captions"`
-	DurationMs int64    `json:"duration_ms"`
-	Output     string   `json:"output,omitempty"`
-	Problems   []string `json:"problems,omitempty"`
+	Path           string   `json:"path"`
+	OK             bool     `json:"ok"`
+	Sequence       string   `json:"sequence,omitempty"`
+	Clips          int      `json:"clips"`
+	Captions       int      `json:"captions"`
+	DurationMs     int64    `json:"duration_ms"`
+	Output         string   `json:"output,omitempty"`
+	SizeBytes      int64    `json:"size_bytes,omitempty"`
+	Width          int      `json:"width,omitempty"`
+	Height         int      `json:"height,omitempty"`
+	IntegratedLUFS *float64 `json:"integrated_lufs,omitempty"`
+	TruePeakDBTP   *float64 `json:"true_peak_dbtp,omitempty"`
+	Problems       []string `json:"problems,omitempty"`
 }
 
 func runCLI(args []string, stdout, stderr io.Writer) int {
@@ -73,6 +80,10 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		return s.cliCaptions(ctx, args[1:], stdout, stderr)
 	case "export":
 		return s.cliExport(ctx, args[1:], stdout, stderr)
+	case "windows":
+		return s.cliWindows(ctx, args[1:], stdout, stderr)
+	case "checkpoint":
+		return s.cliCheckpoint(ctx, args[1:], stdout, stderr)
 	}
 	fmt.Fprint(stderr, cliUsage)
 	return 2
@@ -315,12 +326,18 @@ func (s mcpServer) cliExport(ctx context.Context, args []string, stdout, stderr 
 	var output, format string
 	var fps, height int
 	var asJSON bool
+	var normalize bool
+	var loudnessPreset string
+	var loudnessTarget float64
 	paths, err := cliFlags("export", args, func(fs *flag.FlagSet) {
 		fs.StringVar(&output, "output", "", "")
 		fs.StringVar(&output, "o", "", "")
 		fs.StringVar(&format, "format", "", "")
 		fs.IntVar(&fps, "fps", 0, "")
 		fs.IntVar(&height, "height", 0, "")
+		fs.BoolVar(&normalize, "normalize", false, "")
+		fs.StringVar(&loudnessPreset, "loudness-preset", "", "")
+		fs.Float64Var(&loudnessTarget, "loudness-target", 0, "")
 		fs.BoolVar(&asJSON, "json", false, "")
 	})
 	single := len(paths) == 1 && filepath.Ext(output) != ""
@@ -330,7 +347,7 @@ func (s mcpServer) cliExport(ctx context.Context, args []string, stdout, stderr 
 	if format == "" {
 		format = "mp4"
 	}
-	if err != nil || len(paths) == 0 || output == "" || !slices.Contains([]string{"mp4", "mkv", "gif"}, format) ||
+	if err != nil || len(paths) == 0 || output == "" || !slices.Contains([]string{"mp4", "mkv", "gif", "fcpxml", "otio"}, format) ||
 		fps != 0 && !slices.Contains(sequenceRates, fps) || height != 0 && !media.ValidResolutionCap(height) {
 		fmt.Fprint(stderr, cliUsage)
 		return 2
@@ -370,15 +387,51 @@ func (s mcpServer) cliExport(ctx context.Context, args []string, stdout, stderr 
 					}
 				}
 			}
-			progress := func(p media.ComposeProgress) {
-				if !asJSON && p.Fraction >= 0 {
-					fmt.Fprintf(stderr, "\r%s %3.0f%%", filepath.Base(target), p.Fraction*100)
+			if format == "fcpxml" || format == "otio" {
+				seqNode, findErr := findTimelineNode(&t.in, t.seqID)
+				if findErr != nil {
+					err = findErr
+				} else {
+					nodes := map[string]flowNode{}
+					for _, n := range t.in.Nodes {
+						nodes[n.ID] = n
+					}
+					inputs := make([]string, len(seqNode.Inputs))
+					for i, id := range seqNode.Inputs {
+						inputs[i] = nodes[id].Path
+					}
+					w, h := sequenceFrame(seqNode.Aspect, 1920, 1080)
+					var sz int64
+					sz, err = writeTimelineExchange(format, target, *seqNode, inputs, t.captionText, w, h, sequenceFPS(seqNode.FPS))
+					if err == nil {
+						r.SizeBytes = sz
+					}
 				}
-			}
-			_, err = s.renderSequence(ctx, sequenceRender{in: t.in, seqID: t.seqID, captionText: t.captionText, trackText: t.trackText, output: target, maxHeight: height,
-				quality: *prefs.VideoQuality(false), encoder: prefs.ComposeEncoder, sourceRef: t.sourceRef, revision: t.state.Revision}, progress)
-			if !asJSON {
-				fmt.Fprintln(stderr)
+			} else {
+				var loud *media.LoudnessOptions
+				if normalize || loudnessPreset != "" || loudnessTarget != 0 {
+					lo := media.LoudnessOptions{Enabled: true, Preset: loudnessPreset, TargetLUFS: loudnessTarget, TruePeakEnabled: true}
+					norm := lo.Normalized()
+					loud = &norm
+				}
+				progress := func(p media.ComposeProgress) {
+					if !asJSON && p.Fraction >= 0 {
+						fmt.Fprintf(stderr, "\r%s %3.0f%%", filepath.Base(target), p.Fraction*100)
+					}
+				}
+				var rep media.ComposeReport
+				rep, err = s.renderSequence(ctx, sequenceRender{in: t.in, seqID: t.seqID, captionText: t.captionText, trackText: t.trackText, output: target, maxHeight: height,
+					quality: *prefs.VideoQuality(false), encoder: prefs.ComposeEncoder, sourceRef: t.sourceRef, revision: t.state.Revision, loudness: loud}, progress)
+				if !asJSON {
+					fmt.Fprintln(stderr)
+				}
+				if err == nil {
+					r.SizeBytes = rep.SizeBytes
+					r.Width = rep.Width
+					r.Height = rep.Height
+					r.IntegratedLUFS = rep.IntegratedLUFS
+					r.TruePeakDBTP = rep.TruePeakDBTP
+				}
 			}
 		}
 		if err != nil {
@@ -390,4 +443,73 @@ func (s mcpServer) cliExport(ctx context.Context, args []string, stdout, stderr 
 	}
 	printProjects(stdout, asJSON, reports)
 	return code
+}
+
+func (s mcpServer) cliWindows(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	var asJSON bool
+	if _, err := cliFlags("windows", args, func(fs *flag.FlagSet) { fs.BoolVar(&asJSON, "json", false, "") }); err != nil {
+		fmt.Fprint(stderr, cliUsage)
+		return 2
+	}
+	live, ok := discoverLiveWindow(ctx, s.tools.dataRoot, "")
+	if !ok {
+		if asJSON {
+			_ = json.NewEncoder(stdout).Encode(map[string]any{"active": false})
+		} else {
+			fmt.Fprintln(stdout, "no active OneSub window")
+		}
+		return 0
+	}
+	st, err := live.State(ctx)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if asJSON {
+		_ = json.NewEncoder(stdout).Encode(map[string]any{"active": true, "window": st})
+	} else {
+		fmt.Fprintf(stdout, "pid=%d project=%s sequence=%s revision=%d playhead=%dms\n", st.PID, st.ProjectPath, st.Timeline.SequenceID, st.Timeline.Revision, st.PlayheadMs)
+	}
+	return 0
+}
+
+func (s mcpServer) cliCheckpoint(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, cliUsage)
+		return 2
+	}
+	action := args[0]
+	var name, note string
+	var asJSON bool
+	paths, err := cliFlags("checkpoint", args[1:], func(fs *flag.FlagSet) {
+		fs.StringVar(&name, "name", "", "")
+		fs.StringVar(&note, "note", "", "")
+		fs.BoolVar(&asJSON, "json", false, "")
+	})
+	if err != nil {
+		fmt.Fprint(stderr, cliUsage)
+		return 2
+	}
+	proj := ""
+	if len(paths) > 0 {
+		proj = paths[0]
+	}
+	_, res, err := s.timelineCheckpoint(ctx, nil, timelineCheckpointIn{Path: proj, Action: action, Name: name, Note: note})
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if asJSON {
+		_ = json.NewEncoder(stdout).Encode(res)
+	} else {
+		switch res.Action {
+		case "list":
+			for _, cp := range res.Checkpoints {
+				fmt.Fprintf(stdout, "%s\trev=%d\t%s\n", cp.Name, cp.Revision, cp.Note)
+			}
+		default:
+			fmt.Fprintf(stdout, "%s ok (revision %d)\n", res.Action, res.Revision)
+		}
+	}
+	return 0
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitlerender"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
@@ -73,6 +74,10 @@ type productionState struct {
 	track                  int
 	audioTrack             int
 	timelineHovered        bool
+	checkpoints            []project.WorkflowCheckpoint
+	loudness               media.LoudnessOptions
+	silenceOpts            SilenceCutOptions
+	proxies                *proxyManager
 	binQuery               string
 	binFilter              int
 	binSortOpen            bool

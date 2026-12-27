@@ -26,6 +26,7 @@ func TestStudioTabsFillWidthAndShareSingleBaseline(t *testing.T) {
 						Duration   string `json:"duration"`
 						StartTime  string `json:"start_time"`
 						FormatName string `json:"format_name"`
+						Tags       map[string]string `json:"tags"`
 					}{Duration: "12.0"},
 					Streams: []media.Stream{
 						{CodecType: "video", CodecName: "h264", Width: 1920, Height: 1080},
@@ -186,6 +187,7 @@ func TestMediaBinViewsZoomRenameFilterAndPlacement(t *testing.T) {
 				Duration   string `json:"duration"`
 				StartTime  string `json:"start_time"`
 				FormatName string `json:"format_name"`
+				Tags       map[string]string `json:"tags"`
 			}{Duration: dur},
 			Streams: []media.Stream{
 				{CodecType: "video", CodecName: "h264", Width: w, Height: h},

@@ -99,6 +99,7 @@ type sequenceRender struct {
 	maxHeight              int
 	quality, encoder       string
 	size                   *media.SizeExportOptions
+	loudness               *media.LoudnessOptions
 	revision               int64
 }
 
@@ -169,7 +170,7 @@ func (s mcpServer) renderSequence(ctx context.Context, r sequenceRender, progres
 	if gif {
 		destination = filepath.Join(workDir, "timeline.mp4")
 	}
-	opts := media.ComposeOptions{Source: r.sourceRef, Destination: destination, Mode: mode, Quality: r.quality, Encoder: r.encoder, MaxHeight: r.maxHeight, Size: r.size, Filter: &filter, Sample: r.sample, Revision: r.revision}
+	opts := media.ComposeOptions{Source: r.sourceRef, Destination: destination, Mode: mode, Quality: r.quality, Encoder: r.encoder, MaxHeight: r.maxHeight, Size: r.size, Filter: &filter, Loudness: r.loudness, Sample: r.sample, Revision: r.revision}
 	report, err = media.Compose(ctx, s.tools.ffmpeg, s.probePath(), s.tools.worker.Scratch, opts, styles.Document{}, progress)
 	if err != nil {
 		return report, apperr.Wrap(locales.ErrCompose(err.Error()), err)
@@ -1154,8 +1155,13 @@ func (a *NativeApp) startSequenceExport(sample bool) {
 		if !strings.EqualFold(filepath.Ext(output), "."+extension) {
 			output += "." + extension
 		}
+		var loud *media.LoudnessOptions
+		if a.production.loudness.Enabled {
+			norm := a.production.loudness.Normalized()
+			loud = &norm
+		}
 		report, err := s.renderSequence(ctx, sequenceRender{in: in, seqID: seqID, captionText: captionText, trackText: trackText, rangeOnly: rangeOnly, output: output, maxHeight: maxHeight,
-			quality: quality, encoder: encoder, size: sizeOpts, sample: sample, sourceRef: sourceRef, revision: revision}, progress)
+			quality: quality, encoder: encoder, size: sizeOpts, loudness: loud, sample: sample, sourceRef: sourceRef, revision: revision}, progress)
 		if err != nil {
 			return nil, err
 		}

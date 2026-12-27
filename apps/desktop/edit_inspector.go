@@ -1,14 +1,18 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"math"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 )
@@ -408,13 +412,41 @@ func (a *NativeApp) clipColorTab(c *ui.Context, i int) {
 				p.commitSequence()
 			})
 		}
+		designField(c, locales.StudioCubeLUT(), func() ui.Element {
+			return ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+				lutLabel := locales.StudioChooseLUT()
+				if ex.LUTPath != "" {
+					lutLabel = filepath.Base(ex.LUTPath)
+				}
+				lobeButton(c, lutLabel).Grow(1).MinWidth(0).OnClick(func() { a.chooseClipLUT(i) })
+				if ex.LUTPath != "" {
+					toolIcon(c, locales.StudioClearLUT(), "x").Size(em(c, 26), em(c, 26)).OnClick(func() {
+						ex.LUTPath, ex.LUTIntensity = "", 0
+						p.noteEdit(locales.StudioCubeLUT())
+						p.commitSequence()
+					})
+				}
+			})
+		})
+		if ex.LUTPath != "" {
+			li := ex.LUTIntensity
+			if li <= 0 {
+				li = 1.0
+			}
+			pct := li * 100
+			labeledSliderRow(c, locales.StudioLUTIntensity(), fmt.Sprintf("%.0f%%", pct), &pct, 5, 100, false, func() {
+				ex.LUTIntensity = clampF(pct/100, 0.05, 1.0)
+				p.noteEdit(locales.StudioCubeLUT())
+				p.commitSequence()
+			})
+		}
 		ui.Row(c).Gap(em(c, 8)).PaddingTop(em(c, 4)).Children(func() {
 			lobeButton(c, locales.StudioCopyGrade()).Grow(1).OnClick(func() { p.copyGrade(i) })
 			lobeButton(c, locales.StudioPasteGrade()).Grow(1).Disabled(p.copiedGrade == nil).OnClick(func() { p.pasteGrade(i) })
 		})
-		hasGrade := ex.Look != "" || ex.Adjust != nil || ex.Effect != ""
+		hasGrade := ex.Look != "" || ex.Adjust != nil || ex.Effect != "" || ex.LUTPath != ""
 		lobeButton(c, locales.StudioReset()).FillWidth().Disabled(!hasGrade).OnClick(func() {
-			ex.Look, ex.Adjust, ex.Effect, ex.EffectAmt = "", nil, "", 0
+			ex.Look, ex.Adjust, ex.Effect, ex.EffectAmt, ex.LUTPath, ex.LUTIntensity = "", nil, "", 0, "", 0
 			p.noteEdit(locales.StudioReset())
 			p.commitSequence()
 		})
@@ -602,6 +634,31 @@ func (a *NativeApp) audioClipInspector(c *ui.Context, i int) {
 				p.commitSequence()
 			}
 		}
+		if inlineSwitch(c, &ex.Denoise, locales.StudioDenoise()).Changed() {
+			if ex.Denoise && ex.DenoiseAmt <= 0 {
+				ex.DenoiseAmt = 0.5
+			}
+			p.noteEdit(locales.StudioDenoise())
+			p.commitSequence()
+		}
+		if ex.Denoise {
+			dn := ex.DenoiseAmt * 100
+			if dn <= 0 {
+				dn = 50
+			}
+			labeledSliderRow(c, locales.StudioDenoiseAmount(), fmt.Sprintf("%.0f%%", dn), &dn, 10, 100, false, func() {
+				ex.DenoiseAmt = clampF(dn/100, 0.1, 1.0)
+				p.noteEdit(locales.StudioDenoise())
+				p.commitSequence()
+			})
+		}
+		if inlineSwitch(c, &ex.VoiceEnhance, locales.StudioVoiceEnhance()).Changed() {
+			p.noteEdit(locales.StudioVoiceEnhance())
+			p.commitSequence()
+		}
+		lobeButton(c, locales.StudioAutoLoudness()).FillWidth().Disabled(a.editActionBusy() || cl.Muted || p.source(cl.Input) == nil).OnClick(func() {
+			a.autoBalanceClipLoudness(i)
+		})
 	})
 	inspectorBlock(c, locales.StudioSpeed(), nil, func() {
 		presets := []float64{0.5, 1, 1.5, 2}
@@ -665,6 +722,21 @@ func (a *NativeApp) clipTimingAndActions(c *ui.Context, i int, isVideo bool) {
 		})
 		if isVideo && p.source(cl.Input) != nil && p.source(cl.Input).audio {
 			lobeButton(c, locales.StudioDetachAudio()).FillWidth().Disabled(locked || !p.canDetachAudio(i)).OnClick(func() { p.detachAudio(i) })
+		}
+		if clipExtra(cl).hasCompound() {
+			lobeButton(c, locales.StudioBreakCompound()).FillWidth().Disabled(locked).OnClick(func() {
+				if n := p.node(p.sequence); n != nil {
+					cid := clipExtra(cl).ID
+					if idx := findClipID(n.Clips, cid); idx >= 0 {
+						if next, err := breakApartCompoundInSlice(n.Clips, idx); err == nil {
+							p.noteEdit(locales.StudioBreakCompound())
+							n.Clips = next
+							p.restoreTimeline(n)
+							p.commitSequence()
+						}
+					}
+				}
+			})
 		}
 		next := p.joinTarget(i)
 		lobeButton(c, locales.StudioJoin()).FillWidth().Tooltip(locales.StudioJoinHint()).Disabled(locked || next < 0).OnClick(func() { p.join(i, next) })
@@ -949,6 +1021,60 @@ func (a *NativeApp) projectInspector(c *ui.Context) {
 			lobeButton(c, "+V").Tooltip(locales.StudioAddVideoTrack()).Label(locales.StudioAddVideoTrack()).Grow(1).MinHeight(em(c, 26)).Height(em(c, 26)).Disabled(vCount >= maxVideoTracks).OnClick(func() { p.addVideoTrack() })
 			lobeButton(c, "+A").Tooltip(locales.StudioAddAudioTrack()).Label(locales.StudioAddAudioTrack()).Grow(1).MinHeight(em(c, 26)).Height(em(c, 26)).Disabled(aCount >= maxAudioTracks).OnClick(func() { p.addAudioTrack() })
 		})
+		lobeButton(c, locales.StudioAddAdjustmentLayer()).FillWidth().OnClick(func() {
+			p.addAdjustmentLayer(p.playhead, 5*time.Second)
+		})
+	})
+	inspectorBlock(c, locales.StudioLoudnessNorm(), nil, func() {
+		if inlineSwitch(c, &p.loudness.Enabled, locales.StudioLoudnessNorm()).Changed() {
+			if p.loudness.Enabled && p.loudness.Preset == "" {
+				p.loudness = p.loudness.Normalized()
+			}
+		}
+		if p.loudness.Enabled {
+			presetIDs := []string{media.LoudnessPresetStreaming, media.LoudnessPresetPodcast, media.LoudnessPresetBroadcastEBU, media.LoudnessPresetBroadcastATSC}
+			presetLabels := strings.Split(locales.StudioLoudnessPresets(), "|")
+			opts := make([]option, 0, len(presetIDs))
+			for idx, id := range presetIDs {
+				lbl := id
+				if idx < len(presetLabels) {
+					lbl = presetLabels[idx]
+				}
+				opts = append(opts, option{id, lbl})
+			}
+			designField(c, locales.StudioLoudnessPreset(), func() ui.Element {
+				return idSelect(c, &p.loudness.Preset, opts).Label(locales.StudioLoudnessPreset()).OnChange(func() {
+					p.loudness = p.loudness.Normalized()
+				})
+			})
+		}
+	})
+	inspectorBlock(c, locales.StudioCheckpoints(), nil, func() {
+		lobeButton(c, locales.StudioSaveCheckpoint()).FillWidth().Disabled(a.store == nil).OnClick(func() {
+			name := fmt.Sprintf("cp-%s", time.Now().Format("150405"))
+			if _, err := a.handleNativeCheckpoint(checkpointRequest{Action: "save", Name: name}); err != nil {
+				a.showError("checkpoint", err.Error())
+			} else {
+				a.status = locales.StudioSaveCheckpoint() + " " + name
+			}
+		})
+		for idx, cp := range p.checkpoints {
+			cpName := cp.Name
+			ui.Row(c.Key(fmt.Sprintf("cp-%d", idx))).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+				lobeQuietButton(c, cpName).Justify(ui.Start).Grow(1).MinWidth(0).OnClick(func() {
+					if _, err := a.handleNativeCheckpoint(checkpointRequest{Action: "restore", Name: cpName}); err != nil {
+						a.showError("checkpoint", err.Error())
+					}
+				})
+				toolIcon(c, locales.StudioRemove(), "trash-2").Size(em(c, 24), em(c, 24)).OnClick(func() {
+					_, _ = a.handleNativeCheckpoint(checkpointRequest{Action: "delete", Name: cpName})
+				})
+			})
+		}
+		ui.Row(c).Gap(em(c, 8)).PaddingTop(em(c, 4)).Children(func() {
+			lobeButton(c, locales.StudioExportFCPXML()).Grow(1).Disabled(a.editActionBusy()).OnClick(func() { a.exportSequenceExchange("fcpxml") })
+			lobeButton(c, locales.StudioExportOTIO()).Grow(1).Disabled(a.editActionBusy()).OnClick(func() { a.exportSequenceExchange("otio") })
+		})
 	})
 }
 
@@ -966,4 +1092,116 @@ func markerUIColor(c *ui.Context, look studio, id string) ui.Color {
 	default:
 		return t.Warning
 	}
+}
+
+func (a *NativeApp) chooseClipLUT(i int) {
+	p := &a.production
+	if i < 0 || i >= len(p.clips) {
+		return
+	}
+	a.runEdit(locales.StudioCubeLUT(), func(ctx context.Context) (func(), error) {
+		paths, err := a.openDialog(mygo.OpenDialogOptions{
+			Parent:  a.win,
+			Title:   locales.StudioChooseLUT(),
+			Filters: []mygo.FileFilter{{Name: "3D LUT (.cube)", Extensions: []string{"cube"}}},
+		})
+		if err != nil || len(paths) == 0 {
+			return nil, err
+		}
+		if _, err := media.ValidateCubeLUT(paths[0]); err != nil {
+			return nil, err
+		}
+		chosen := paths[0]
+		return func() {
+			if i >= 0 && i < len(p.clips) {
+				ex := clipExtra(&p.clips[i])
+				ex.LUTPath = chosen
+				if ex.LUTIntensity <= 0 {
+					ex.LUTIntensity = 1.0
+				}
+				p.noteEdit(locales.StudioCubeLUT())
+				p.commitSequence()
+			}
+		}, nil
+	})
+}
+
+func (a *NativeApp) autoBalanceClipLoudness(i int) {
+	p := &a.production
+	if i < 0 || i >= len(p.clips) {
+		return
+	}
+	cl := p.clips[i]
+	m := p.source(cl.Input)
+	if m == nil || m.path == "" {
+		return
+	}
+	ff := a.ffmpeg
+	path := m.path
+	inMs := cl.In.Milliseconds()
+	durMs := sourceSpanMs(cl.Length.Milliseconds(), cl.Rate(), cl.Freeze)
+	opts := p.loudness
+	opts.Enabled = true
+	opts = opts.Normalized()
+	a.runEdit(locales.StudioAutoLoudness(), func(ctx context.Context) (func(), error) {
+		meas, err := media.MeasureLoudness(ctx, ff, path, inMs, durMs)
+		if err != nil {
+			return nil, err
+		}
+		norm := media.ComputeNormalizationGain(meas, opts)
+		return func() {
+			if i >= 0 && i < len(p.clips) && norm.Applied {
+				p.clips[i].Gain = clampF(norm.LinearGain, 0.01, 16)
+				p.noteEdit(locales.StudioAutoLoudness())
+				p.commitSequence()
+				a.status = fmt.Sprintf("%s %.1f LUFS (%+.1f dB)", locales.StudioAutoLoudness(), meas.IntegratedLUFS, norm.GainDB)
+			}
+		}, nil
+	})
+}
+
+func (a *NativeApp) exportSequenceExchange(format string) {
+	p := &a.production
+	seq := p.node(p.sequence)
+	if seq == nil {
+		return
+	}
+	seqCopy := *seq
+	seqCopy.Clips = cloneSequenceClips(seq.Clips)
+	seqCopy.Titles = slices.Clone(seq.Titles)
+	seqCopy.Markers = slices.Clone(seq.Markers)
+	inputs := make([]string, len(seqCopy.Inputs))
+	for idx := range seqCopy.Inputs {
+		if src := p.source(idx); src != nil {
+			inputs[idx] = src.path
+		}
+	}
+	cues := a.timelineCaptions()
+	w, h := sequenceFrame(seqCopy.Aspect, 1920, 1080)
+	fps := sequenceFPS(seqCopy.FPS)
+	ext := strings.ToLower(format)
+	title := locales.StudioExportFCPXML()
+	if ext == "otio" {
+		title = locales.StudioExportOTIO()
+	}
+	a.runEdit(title, func(ctx context.Context) (func(), error) {
+		dest, err := a.saveDialog(mygo.SaveDialogOptions{
+			Parent:      a.win,
+			Title:       title,
+			DefaultPath: "sequence." + ext,
+			Filters:     []mygo.FileFilter{{Name: strings.ToUpper(ext), Extensions: []string{ext}}},
+		})
+		if err != nil || dest == "" {
+			return nil, err
+		}
+		if !strings.EqualFold(filepath.Ext(dest), "."+ext) {
+			dest += "." + ext
+		}
+		if _, err := writeTimelineExchange(ext, dest, seqCopy, inputs, cues, w, h, fps); err != nil {
+			return nil, err
+		}
+		return func() {
+			a.status = title + " " + filepath.Base(dest)
+		}, nil
+	})
 }

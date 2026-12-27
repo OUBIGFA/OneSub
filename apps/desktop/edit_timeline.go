@@ -871,26 +871,60 @@ func (p *productionState) splitTitles() {
 }
 
 // removeSilence keeps only where the timeline's source speaks, as one
-// undo step. It applies to the continuous original pair a new timeline
-// starts with, the same rough cut the subtitle-based cut makes.
+// undo step. Works on both untouched single-clip timelines and already-edited
+// multi-clip timelines using cached local silence detection.
 func (a *NativeApp) removeSilence() {
 	p := &a.production
-	m := p.cutSource()
-	if m == nil {
+	if m := p.cutSource(); m != nil {
+		ff, path, length := a.ffmpeg, m.path, time.Duration(m.length)*time.Millisecond
+		a.runEdit(locales.StudioRemoveSilence(), func(ctx context.Context) (func(), error) {
+			spans, err := speechRanges(ctx, ff, path, length)
+			if err != nil {
+				return nil, err
+			}
+			return func() {
+				if cut := p.cutTo(spans); len(cut) > 0 {
+					p.applyCut(cut)
+				}
+			}, nil
+		})
 		return
 	}
-	ff, path, length := a.ffmpeg, m.path, time.Duration(m.length)*time.Millisecond
+	n := p.node(p.sequence)
+	if n == nil || len(n.Clips) == 0 {
+		return
+	}
+	clips := cloneSequenceClips(n.Clips)
+	inputPaths := make([]string, len(n.Inputs))
+	for idx := range n.Inputs {
+		if src := p.source(idx); src != nil {
+			inputPaths[idx] = src.path
+		}
+	}
+	ff, probe := a.ffmpeg, a.probe
+	cacheDir := filepath.Join(a.dataRoot, "cache", "analysis")
+	opts := p.silenceOpts.Normalized()
 	a.runEdit(locales.StudioRemoveSilence(), func(ctx context.Context) (func(), error) {
-		spans, err := speechRanges(ctx, ff, path, length)
+		ranges, err := computeTimelineSilenceRanges(ctx, ff, probe, cacheDir, clips, inputPaths, opts)
 		if err != nil {
 			return nil, err
 		}
 		return func() {
-			if cut := p.cutTo(spans); len(cut) > 0 {
-				p.applyCut(cut)
+			if len(ranges) > 0 {
+				p.noteEdit(locales.StudioRemoveSilence())
+				p.rippleRanges(ranges)
 			}
 		}, nil
 	})
+}
+
+func (p *productionState) hasEditableMediaClips() bool {
+	for _, c := range p.clips {
+		if c.Input >= 0 && !c.Disabled && !p.isLaneLocked(c.Track) && p.source(c.Input) != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // cutSource is the source of a timeline that holds one continuous
