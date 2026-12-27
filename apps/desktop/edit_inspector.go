@@ -729,10 +729,10 @@ func (a *NativeApp) clipTimingAndActions(c *ui.Context, i int, isVideo bool) {
 					cid := clipExtra(cl).ID
 					if idx := findClipID(n.Clips, cid); idx >= 0 {
 						if next, err := breakApartCompoundInSlice(n.Clips, idx); err == nil {
-							p.noteEdit(locales.StudioBreakCompound())
+							p.pushNodeEdit(locales.StudioBreakCompound())
 							n.Clips = next
+							p.invalidateSequence()
 							p.restoreTimeline(n)
-							p.commitSequence()
 						}
 					}
 				}

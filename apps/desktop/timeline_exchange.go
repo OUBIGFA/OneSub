@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -156,6 +157,18 @@ func ExportFCPXML(seq flowNode, inputPaths []string, captions []subtitle.Cue, wi
 		durationMs = 1000
 	}
 
+	assetDurMs := make([]int64, len(inputPaths))
+	for i := range assetDurMs {
+		assetDurMs[i] = durationMs
+	}
+	for _, c := range clips {
+		if c.Adjustment || c.Source < 0 || c.Source >= len(assetDurMs) {
+			continue
+		}
+		need := c.In + sourceSpanMs(c.Length, c.Speed, c.Freeze)
+		assetDurMs[c.Source] = max(assetDurMs[c.Source], need)
+	}
+
 	assets := make([]fcpxmlAsset, 0, len(inputPaths))
 	for i, p := range inputPaths {
 		name := filepath.Base(p)
@@ -166,7 +179,7 @@ func ExportFCPXML(seq flowNode, inputPaths []string, captions []subtitle.Cue, wi
 			ID:       fmt.Sprintf("r%d", i+2),
 			Name:     name,
 			Start:    "0/1s",
-			Duration: fcpRational(durationMs, fps),
+			Duration: fcpRational(assetDurMs[i], fps),
 			HasVideo: 1,
 			HasAudio: 1,
 			MediaRep: fcpxmlMediaRep{Kind: "original-media", Src: fileURI(p)},
@@ -194,9 +207,9 @@ func ExportFCPXML(seq flowNode, inputPaths []string, captions []subtitle.Cue, wi
 	sorted := slices.Clone(clips)
 	slices.SortFunc(sorted, func(a, b sequenceClip) int {
 		if a.Start != b.Start {
-			return int(a.Start - b.Start)
+			return cmp.Compare(a.Start, b.Start)
 		}
-		return a.Track - b.Track
+		return cmp.Compare(a.Track, b.Track)
 	})
 	for idx, c := range sorted {
 		if c.Adjustment || c.Source < 0 || c.Source >= len(assets) {
@@ -322,7 +335,7 @@ func ExportOTIO(seq flowNode, inputPaths []string, captions []subtitle.Cue, widt
 				tClips = append(tClips, c)
 			}
 		}
-		slices.SortFunc(tClips, func(a, b sequenceClip) int { return int(a.Start - b.Start) })
+		slices.SortFunc(tClips, func(a, b sequenceClip) int { return cmp.Compare(a.Start, b.Start) })
 		children := []any{}
 		var cursor int64
 		for _, c := range tClips {

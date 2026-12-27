@@ -340,6 +340,7 @@ func (s mcpServer) cliExport(ctx context.Context, args []string, stdout, stderr 
 		fs.Float64Var(&loudnessTarget, "loudness-target", 0, "")
 		fs.BoolVar(&asJSON, "json", false, "")
 	})
+	format = strings.ToLower(strings.TrimSpace(format))
 	single := len(paths) == 1 && filepath.Ext(output) != ""
 	if format == "" && single {
 		format = strings.TrimPrefix(strings.ToLower(filepath.Ext(output)), ".")

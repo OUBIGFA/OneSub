@@ -127,7 +127,14 @@ if ($CoreOnly) {
                 'BundledStaticFontsRenderTrueSemiBoldWithoutSyntheticBold',
                 'StudioOpaqueTextRendering', 'DisabledMenuUsesSingleDisabledColor', 'ExpandedToastTextRendering',
                 'WorkspacesStayIndependentDuringComposeAndTasks', 'MonitorSourceAndTimelineUseSameTransportHeight',
-                'NodeCanvasOpenTVFeaturesAndPreflight', 'NodeCanvasMenusLeftAlignedAndDismissOutside', 'OneBotAgentModesPlanChoiceCardQueueAndCanvasTools'
+                'NodeCanvasOpenTVFeaturesAndPreflight', 'NodeCanvasMenusLeftAlignedAndDismissOutside', 'OneBotAgentModesPlanChoiceCardQueueAndCanvasTools',
+                'AudioEnhanceDuckRampAndCompoundFlatten', 'ValidateSequenceSupportsAdjustmentAndCompound',
+                'AudioMeterPeakHoldLUFSAndDecay', 'AudioMeterConsumesWholeVariableAudioBuffer',
+                'PrecisionRollSlipSlideReplaceAndCompound', 'UnifiedTimelineOpsAnchorsAndDryRun',
+                'LiveIPCRoundTripAuthAndStaleCleanup', 'RenderQueueDedupeCancelAndProgression',
+                'TimelineExchangeFCPXMLAndOTIO', 'ProxyFallbackStartupGuardAndOneBotModelSwitch',
+                'InspectorNewControlsRenderInZHAndEN', 'LiveTimelineEditPushesUndoAndIsolatesOtherSequence',
+                'FCPXMLAssetDurationCoversSourceInPointAndCompoundPreviewUsesLiveBounds'
             )
             & go test . -tags=mygo_nowebview -timeout=5m -run ('^Test(' + ($applicationTests -join '|') + ')$')
             if ($LASTEXITCODE -ne 0) { throw 'Application unit tests failed' }

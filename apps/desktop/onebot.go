@@ -548,7 +548,7 @@ func isOneBotReadOnlyTool(name string) bool {
 	switch name {
 	case "read_subtitles", "search_subtitles", "check_subtitles", "list_commands",
 		"read_timeline", "read_timeline_captions", "get_canvas", "update_plan",
-		"analyze_media", "measure_loudness", "peek_frame", "timeline_checkpoint":
+		"analyze_media", "measure_loudness", "peek_frame":
 		return true
 	}
 	return false

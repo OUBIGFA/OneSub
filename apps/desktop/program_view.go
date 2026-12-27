@@ -103,7 +103,13 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 			continue
 		}
 		if extra.hasCompound() {
-			expanded := flattenCompoundClips([]sequenceClip{cloneSequenceClip(*extra)})
+			comp := cloneSequenceClip(*extra)
+			comp.Start = c.Start.Milliseconds()
+			comp.In = c.In.Milliseconds()
+			comp.Length = c.Length.Milliseconds()
+			comp.Muted = c.Muted
+			comp.Disabled = c.Disabled
+			expanded := flattenCompoundClips([]sequenceClip{comp})
 			for _, ec := range expanded {
 				em := p.source(ec.Source)
 				if ec.Source < 0 || em == nil || em.path == "" || em.length <= 0 || !em.canPlace(ec.Track) {

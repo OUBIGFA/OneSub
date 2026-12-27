@@ -1,9 +1,15 @@
 package media
 
 import (
+	"context"
 	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 )
 
 func TestParseEBU128SummaryAndGainClamp(t *testing.T) {
@@ -63,5 +69,52 @@ func TestParseEBU128SilenceIsNotFinite(t *testing.T) {
 	norm := ComputeNormalizationGain(m, LoudnessOptions{Enabled: true, Preset: LoudnessPresetStreaming})
 	if norm.Applied || norm.LinearGain != 1.0 {
 		t.Fatalf("silence must remain untouched: %+v", norm)
+	}
+}
+
+func TestComposeFilteredWithLoudnessNormalizesInsideFilterComplex(t *testing.T) {
+	ff := os.Getenv("ONESUB_FFMPEG")
+	fp := os.Getenv("ONESUB_FFPROBE")
+	if ff == "" || fp == "" {
+		t.Skip("ONESUB_FFMPEG / ONESUB_FFPROBE not set")
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "input.mp4")
+	cmd := exec.Command(ff, "-nostdin", "-hide_banner", "-v", "error",
+		"-f", "lavfi", "-i", "color=c=black:s=160x90:r=25:d=1",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+		"-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-y", src)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("create fixture failed: %v %s", err, string(out))
+	}
+	scriptPath := filepath.Join(dir, "graph.txt")
+	if err := os.WriteFile(scriptPath, []byte("[0:V:0]null[vout];\n[0:a:0]anull[sound];\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(dir, "normalized.mp4")
+	loud := LoudnessOptions{Enabled: true, Preset: LoudnessPresetStreaming}.Normalized()
+	rep, err := Compose(context.Background(), ff, fp, filepath.Join(dir, "scratch"), ComposeOptions{
+		Source:      src,
+		Destination: dest,
+		Mode:        "hard",
+		Quality:     "crf23",
+		Encoder:     "cpu-h264",
+		Loudness:    &loud,
+		Filter: &FilterSource{
+			Inputs:     []string{"-i", src},
+			ScriptPath: scriptPath,
+			VideoMap:   "[vout]",
+			AudioMap:   "[sound]",
+			Width:      160,
+			Height:     90,
+			FPS:        25,
+			DurationMs: 1000,
+		},
+	}, styles.Document{}, func(ComposeProgress) {})
+	if err != nil {
+		t.Fatalf("filtered compose with loudness failed: %v", err)
+	}
+	if rep.IntegratedLUFS == nil || rep.TruePeakDBTP == nil || rep.SizeBytes <= 0 {
+		t.Fatalf("missing loudness receipt metrics: %+v", rep)
 	}
 }

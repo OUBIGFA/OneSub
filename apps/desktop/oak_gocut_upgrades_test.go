@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -69,6 +70,17 @@ func TestAudioEnhanceDuckRampAndCompoundFlatten(t *testing.T) {
 	if flat[1].Start != 3000 || flat[1].Length != 1000 || !flat[1].Muted {
 		t.Fatalf("unexpected second flattened child: %+v", flat[1])
 	}
+	nested := sequenceClip{
+		Source: -1, Track: 1, Start: 1000, Length: 3000,
+		Compound: encodeCompoundChildren([]sequenceClip{{
+			Source: -1, Track: 1, Start: 500, In: 250, Length: 2000,
+			Compound: encodeCompoundChildren([]sequenceClip{{Source: 0, Track: 1, Start: 0, In: 40, Length: 1000}}),
+		}}),
+	}
+	flat = flattenCompoundClips([]sequenceClip{nested})
+	if len(flat) != 1 || flat[0].Source != 0 || flat[0].Start != 1500 || flat[0].Length != 750 || flat[0].In != 290 {
+		t.Fatalf("nested compound was not recursively flattened: %+v", flat)
+	}
 }
 
 func TestValidateSequenceSupportsAdjustmentAndCompound(t *testing.T) {
@@ -124,6 +136,21 @@ func TestAudioMeterPeakHoldLUFSAndDecay(t *testing.T) {
 	m.Reset()
 	if m.Snapshot(false).LeftPeakDBFS > -90 {
 		t.Fatalf("reset should return meter to floor")
+	}
+}
+
+func TestAudioMeterConsumesWholeVariableAudioBuffer(t *testing.T) {
+	m := newAudioMeterState()
+	buf := make([]float32, 3600*2)
+	for i := range buf {
+		buf[i] = 0.25
+	}
+	m.Ingest(buf)
+	m.mu.Lock()
+	filled, frames := m.ringFilled, m.windowFrames
+	m.mu.Unlock()
+	if filled != 1 || frames != 1200 {
+		t.Fatalf("variable audio buffer lost bucket remainder: filled=%d frames=%d", filled, frames)
 	}
 }
 
@@ -457,6 +484,12 @@ func TestProxyFallbackStartupGuardAndOneBotModelSwitch(t *testing.T) {
 	if p1 != p2 {
 		t.Fatalf("proxyFilePath not deterministic: %s vs %s", p1, p2)
 	}
+	if _, err := proxyFilePath(root, "   "); err == nil {
+		t.Fatal("proxyFilePath must reject empty/whitespace source path")
+	}
+	if isOneBotReadOnlyTool("timeline_checkpoint") {
+		t.Fatal("timeline_checkpoint mutates project state and must not be marked read-only")
+	}
 
 	sentinelPath := startupSentinelPath(root)
 	_ = os.MkdirAll(filepath.Dir(sentinelPath), 0700)
@@ -514,5 +547,117 @@ func TestInspectorNewControlsRenderInZHAndEN(t *testing.T) {
 				tt.Frame()
 			}
 		})
+	}
+}
+
+func TestLiveTimelineEditPushesUndoAndIsolatesOtherSequence(t *testing.T) {
+	a := nativeForTest(t)
+	a.mediaPath, a.duration, a.studioPage = "demo.mp4", 10, 1
+	a.initProduction()
+	p := &a.production
+	for i := range p.graph.Nodes {
+		if p.graph.Nodes[i].Kind == "sequence" {
+			p.sequence = p.graph.Nodes[i].ID
+			break
+		}
+	}
+	mainSeq := p.node(p.sequence)
+	if mainSeq == nil || len(mainSeq.Clips) == 0 {
+		t.Fatal("expected initialized main sequence")
+	}
+	normalizeTimelineClipIDs(mainSeq.ID, mainSeq.Clips)
+	p.restoreTimeline(mainSeq)
+	beforeCount := len(mainSeq.Clips)
+	otherSeq := flowNode{
+		ID: "seq_other", Kind: "sequence", Name: "Other",
+		Inputs: slices.Clone(mainSeq.Inputs),
+		Clips:  []sequenceClip{{ID: "other_c1", Source: 0, Track: 1, Start: 0, Length: 2000}},
+	}
+	p.graph.Nodes = append(p.graph.Nodes, otherSeq)
+	p.files = map[string]string{p.sequence: "cached-preview.mp4"}
+
+	splitAt := int64(2000)
+	if _, err := a.applyLiveTimelineEdit(editTimelineIn{
+		SequenceID: p.sequence,
+		Operations: []timelineEditOperation{{Action: "split_clip", ClipID: mainSeq.Clips[0].ID, AtMs: &splitAt}},
+	}); err != nil {
+		t.Fatalf("live edit on active sequence failed: %v", err)
+	}
+	if len(p.undo) == 0 {
+		t.Fatal("live timeline edit must push an undo entry")
+	}
+	if _, stale := p.files[p.sequence]; stale {
+		t.Fatal("live timeline edit must invalidate cached sequence files")
+	}
+	p.history(false)
+	if len(p.node(p.sequence).Clips) != beforeCount {
+		t.Fatalf("Ctrl+Z undo did not restore pre-edit clip count: got %d want %d", len(p.node(p.sequence).Clips), beforeCount)
+	}
+
+	otherSplitAt := int64(1000)
+	if _, err := a.applyLiveTimelineEdit(editTimelineIn{
+		SequenceID: "seq_other",
+		Operations: []timelineEditOperation{{Action: "split_clip", ClipID: "other_c1", AtMs: &otherSplitAt}},
+	}); err != nil {
+		t.Fatalf("live edit on secondary sequence failed: %v", err)
+	}
+	if len(p.node(p.sequence).Clips) != beforeCount {
+		t.Fatalf("editing non-active sequence overwrote active sequence clips")
+	}
+	if len(p.node("seq_other").Clips) != 2 {
+		t.Fatalf("secondary sequence was not updated: %+v", p.node("seq_other").Clips)
+	}
+}
+
+func TestFCPXMLAssetDurationCoversSourceInPointAndCompoundPreviewUsesLiveBounds(t *testing.T) {
+	seq := flowNode{
+		ID:   "seq1",
+		Kind: "sequence",
+		Name: "Offset Cut",
+		FPS:  30,
+		Clips: []sequenceClip{
+			{ID: "c1", Source: 0, Track: 1, Start: 0, In: 60000, Length: 3000},
+		},
+	}
+	raw, err := ExportFCPXML(seq, []string{filepath.Join(t.TempDir(), "long.mp4")}, nil, 1920, 1080, 30)
+	if err != nil {
+		t.Fatalf("ExportFCPXML: %v", err)
+	}
+	if !strings.Contains(string(raw), `duration="1890/30s"`) {
+		t.Fatalf("FCPXML asset duration did not cover clip source range (60s+3s=1890/30s):\n%s", string(raw))
+	}
+
+	a := nativeForTest(t)
+	a.mediaPath, a.duration, a.studioPage = "demo.mp4", 10, 1
+	a.initProduction()
+	p := &a.production
+	for i := range p.graph.Nodes {
+		if p.graph.Nodes[i].Kind == "sequence" {
+			p.sequence = p.graph.Nodes[i].ID
+			break
+		}
+	}
+	p.recordAsset("video", "demo.mp4", media.Info{
+		Format: struct {
+			Duration   string            `json:"duration"`
+			StartTime  string            `json:"start_time"`
+			FormatName string            `json:"format_name"`
+			Tags       map[string]string `json:"tags"`
+		}{Duration: "10.0"},
+		Streams: []media.Stream{
+			{CodecType: "video", CodecName: "h264", Width: 1920, Height: 1080},
+		},
+	})
+	n := p.node(p.sequence)
+	n.Clips = []sequenceClip{{
+		ID: "comp1", Source: -1, Track: 1, Start: 0, Length: 2000,
+		Compound: encodeCompoundChildren([]sequenceClip{{ID: "leaf1", Source: 0, Track: 1, Start: 0, Length: 2000}}),
+	}}
+	p.restoreTimeline(n)
+	p.clips[0].Start = 1500 * time.Millisecond
+	p.clips[0].Length = 1000 * time.Millisecond
+	sources, _, _ := p.programSources()
+	if len(sources) != 1 || sources[0].start != 1500*time.Millisecond || sources[0].length != 1000*time.Millisecond {
+		t.Fatalf("compound preview ignored live timeline bounds: %+v", sources)
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -230,7 +231,9 @@ func (s mcpServer) readTimeline(ctx context.Context, req *mcp.CallToolRequest, i
 	if in.Revision == 0 {
 		if live, ok := discoverLiveWindow(ctx, s.tools.dataRoot, in.Path); ok {
 			if st, err := live.State(ctx); err == nil {
-				return nil, st.Timeline, nil
+				if in.SequenceID == "" || st.Timeline.SequenceID == in.SequenceID {
+					return nil, st.Timeline, nil
+				}
 			}
 		}
 	}
@@ -272,6 +275,10 @@ func (s mcpServer) editTimeline(ctx context.Context, req *mcp.CallToolRequest, i
 	if err != nil {
 		return nil, editTimelineOut{}, err
 	}
+	var captions []subtitle.Cue
+	if snap, snapErr := store.Snapshot(); snapErr == nil {
+		captions = snap.Document.Cues
+	}
 	anchorCtx := timelineAnchorContext{
 		FPS:        sequenceFPS(sequence.FPS),
 		DurationMs: sequenceDurationMs(sequence),
@@ -279,6 +286,7 @@ func (s mcpServer) editTimeline(ctx context.Context, req *mcp.CallToolRequest, i
 		RangeOutMs: sequence.RangeOut,
 		Clips:      sequence.Clips,
 		Markers:    sequence.Markers,
+		Captions:   captions,
 	}
 	out, err := applyTimelineOps(sequence, &graph, in.Operations, anchorCtx, in.DryRun)
 	if err != nil {

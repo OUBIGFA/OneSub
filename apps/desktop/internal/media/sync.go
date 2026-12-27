@@ -319,7 +319,8 @@ func ParseSMPTETimecode(tc string, fps float64) (int64, error) {
 	m, err2 := strconv.Atoi(parts[1])
 	s, err3 := strconv.Atoi(parts[2])
 	f, err4 := strconv.Atoi(parts[3])
-	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || h < 0 || h > 48 || m < 0 || m >= 60 || s < 0 || s >= 60 || f < 0 || float64(f) > math.Ceil(fps)+1 {
+	maxFrame := int(math.Ceil(fps)) - 1
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil || h < 0 || h > 48 || m < 0 || m >= 60 || s < 0 || s >= 60 || f < 0 || f > maxFrame {
 		return 0, fmt.Errorf("invalid timecode %q", tc)
 	}
 	totalSec := float64(h*3600+m*60+s) + float64(f)/fps

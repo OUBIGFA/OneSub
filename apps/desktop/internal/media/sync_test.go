@@ -100,3 +100,12 @@ func TestReadBWFTimecodeAndFallback(t *testing.T) {
 		t.Fatal("expected plain WAV without bext to report missing timecode")
 	}
 }
+
+func TestParseSMPTETimecodeRejectsOutOfRangeFrame(t *testing.T) {
+	if ms, err := ParseSMPTETimecode("00:00:01:29", 30); err != nil || ms <= 0 {
+		t.Fatalf("valid frame 29 at 30fps rejected: ms=%d err=%v", ms, err)
+	}
+	if _, err := ParseSMPTETimecode("00:00:01:30", 30); err == nil {
+		t.Fatal("expected frame 30 at 30fps to be rejected")
+	}
+}

@@ -118,19 +118,24 @@ func (m *audioMeterState) Ingest(interleaved []float32) {
 		m.holdAtR = now
 	}
 
-	// Accumulate 50ms (2400-frame) stereo mean-square buckets for 400ms momentary LUFS.
-	m.windowSumSq += sumSqL + sumSqR
-	m.windowFrames += frames
+	// Accumulate exact 50ms (2400-frame) stereo mean-square buckets for the
+	// 400ms momentary LUFS window. Audio callbacks can contain more than one
+	// bucket, so consume every frame instead of dropping the remainder.
 	const bucketFrames = 2400
-	if m.windowFrames >= bucketFrames {
-		meanSq := m.windowSumSq / float64(m.windowFrames)
-		m.ringEnergy[m.ringCursor] = meanSq
-		m.ringCursor = (m.ringCursor + 1) % len(m.ringEnergy)
-		if m.ringFilled < len(m.ringEnergy) {
-			m.ringFilled++
+	for i := 0; i < frames; i++ {
+		l := float64(interleaved[i*2])
+		r := float64(interleaved[i*2+1])
+		m.windowSumSq += l*l + r*r
+		m.windowFrames++
+		if m.windowFrames == bucketFrames {
+			m.ringEnergy[m.ringCursor] = m.windowSumSq / float64(bucketFrames)
+			m.ringCursor = (m.ringCursor + 1) % len(m.ringEnergy)
+			if m.ringFilled < len(m.ringEnergy) {
+				m.ringFilled++
+			}
+			m.windowSumSq = 0
+			m.windowFrames = 0
 		}
-		m.windowSumSq = 0
-		m.windowFrames = 0
 	}
 }
 

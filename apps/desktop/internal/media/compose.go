@@ -784,6 +784,41 @@ func composeFiltered(ctx context.Context, ffmpeg, probe, scratchRoot string, opt
 	}
 	isSize := options.Mode == "size" || options.Size != nil
 	wantAudio := f.AudioMap != "" && (!isSize || options.Size.Audio != "none")
+	applyLoudnormSimple := false
+	if wantAudio && options.Loudness != nil && options.Loudness.Enabled {
+		loudFilter := LoudnormFilter(*options.Loudness, nil)
+		inPad := f.AudioMap
+		if !strings.HasPrefix(inPad, "[") {
+			inPad = "[" + inPad + "]"
+		}
+		switch {
+		case f.ScriptPath != "":
+			raw, readErr := os.ReadFile(f.ScriptPath)
+			if readErr != nil {
+				return report, readErr
+			}
+			loudScript := filepath.Join(scratch, "filter-loud.txt")
+			body := strings.TrimRight(string(raw), " \t\r\n;")
+			if body != "" {
+				body += ";\n"
+			}
+			body += fmt.Sprintf("%s%s[aout_loud]\n", inPad, loudFilter)
+			if writeErr := os.WriteFile(loudScript, []byte(body), 0600); writeErr != nil {
+				return report, writeErr
+			}
+			f.ScriptPath = loudScript
+			f.AudioMap = "[aout_loud]"
+		case f.Inline != "":
+			body := strings.TrimRight(f.Inline, " \t\r\n;")
+			if body != "" {
+				body += ";"
+			}
+			f.Inline = fmt.Sprintf("%s%s%s[aout_loud]", body, inPad, loudFilter)
+			f.AudioMap = "[aout_loud]"
+		default:
+			applyLoudnormSimple = true
+		}
+	}
 	if isSize {
 		if options.Size == nil {
 			return report, errors.New(locales.ErrSizeOptions())
@@ -808,6 +843,9 @@ func composeFiltered(ctx context.Context, ffmpeg, probe, scratchRoot string, opt
 		}
 		mArgs = append(mArgs, "-c:v:0", "libx264", "-preset", "ultrafast", "-crf", "12", "-pix_fmt:v:0", "yuv420p")
 		if wantAudio {
+			if applyLoudnormSimple {
+				mArgs = append(mArgs, "-filter:a:0", LoudnormFilter(*options.Loudness, nil))
+			}
 			mArgs = append(mArgs, "-c:a", "aac", "-aac_coder", "fast", "-b:a", "192k")
 		} else {
 			mArgs = append(mArgs, "-an")
@@ -881,7 +919,7 @@ func composeFiltered(ctx context.Context, ffmpeg, probe, scratchRoot string, opt
 			args = append(args, vArgs...)
 		}
 		if wantAudio {
-			if options.Loudness != nil && options.Loudness.Enabled {
+			if applyLoudnormSimple {
 				args = append(args, "-filter:a:0", LoudnormFilter(*options.Loudness, nil))
 			}
 			args = append(args, "-c:a", "aac", "-aac_coder", "fast", "-b:a", "192k")

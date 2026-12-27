@@ -406,44 +406,7 @@ func (a *NativeApp) startNativeLiveIPC() {
 		}, nil
 	}
 	editFn := func(in editTimelineIn) (editTimelineOut, error) {
-		p := &a.production
-		seq := p.node(p.sequence)
-		if seq == nil {
-			return editTimelineOut{}, errors.New("no active timeline sequence")
-		}
-		if in.SequenceID != "" && in.SequenceID != seq.ID {
-			seq = p.node(in.SequenceID)
-			if seq == nil {
-				return editTimelineOut{}, fmt.Errorf("unknown sequence node %q", in.SequenceID)
-			}
-		}
-		if !in.DryRun && in.ExpectedRevision > 0 && in.ExpectedRevision != p.revision {
-			return editTimelineOut{}, errors.New("workflow revision conflict; read_timeline again")
-		}
-		anchorCtx := timelineAnchorContext{
-			FPS:        sequenceFPS(seq.FPS),
-			PlayheadMs: p.playhead.Milliseconds(),
-			DurationMs: sequenceDurationMs(seq),
-			RangeInMs:  seq.RangeIn,
-			RangeOutMs: seq.RangeOut,
-			Clips:      seq.Clips,
-			Markers:    seq.Markers,
-			Captions:   a.timelineCaptions(),
-		}
-		out, err := applyTimelineOps(seq, &p.graph, in.Operations, anchorCtx, in.DryRun)
-		if err != nil {
-			return editTimelineOut{}, err
-		}
-		if !in.DryRun {
-			p.restoreTimeline(seq)
-			p.noteEdit("Agent timeline edit")
-			p.commitSequence()
-			_ = a.flushWorkflow()
-			a.syncProgram()
-		}
-		out.Revision = p.revision
-		out.LiveWindow = true
-		return out, nil
+		return a.applyLiveTimelineEdit(in)
 	}
 	seekFn := func(atMs int64) error {
 		d := time.Duration(max(int64(0), atMs)) * time.Millisecond
@@ -461,6 +424,72 @@ func (a *NativeApp) startNativeLiveIPC() {
 			srv.UpdateProject(a.snapshot.Path, a.production.sequence)
 		}
 	}
+}
+
+func (a *NativeApp) applyLiveTimelineEdit(in editTimelineIn) (editTimelineOut, error) {
+	p := &a.production
+	seq := p.node(p.sequence)
+	if seq == nil {
+		return editTimelineOut{}, errors.New("no active timeline sequence")
+	}
+	if in.SequenceID != "" && in.SequenceID != seq.ID {
+		seq = p.node(in.SequenceID)
+		if seq == nil {
+			return editTimelineOut{}, fmt.Errorf("unknown sequence node %q", in.SequenceID)
+		}
+	}
+	if !in.DryRun && in.ExpectedRevision > 0 && in.ExpectedRevision != p.revision {
+		return editTimelineOut{}, errors.New("workflow revision conflict; read_timeline again")
+	}
+	anchorCtx := timelineAnchorContext{
+		FPS:        sequenceFPS(seq.FPS),
+		PlayheadMs: p.playhead.Milliseconds(),
+		DurationMs: sequenceDurationMs(seq),
+		RangeInMs:  seq.RangeIn,
+		RangeOutMs: seq.RangeOut,
+		Clips:      seq.Clips,
+		Markers:    seq.Markers,
+		Captions:   a.timelineCaptions(),
+	}
+	var prevEdit *sequenceEdit
+	if !in.DryRun && seq.ID == p.sequence {
+		snap := sequenceEdit{
+			label:      "Agent timeline edit",
+			clips:      cloneSequenceClips(seq.Clips),
+			titles:     slices.Clone(seq.Titles),
+			markers:    slices.Clone(seq.Markers),
+			rangeIn:    seq.RangeIn,
+			rangeOut:   seq.RangeOut,
+			look:       seq.Look,
+			adjust:     cloneAdjust(seq.Adjust),
+			tracks:     slices.Clone(seq.Tracks),
+			vTracks:    seq.VideoTracks,
+			aTracks:    seq.AudioTracks,
+			inputs:     slices.Clone(seq.Inputs),
+			mediaNodes: p.snapshotMediaNodes(),
+		}
+		prevEdit = &snap
+	}
+	out, err := applyTimelineOps(seq, &p.graph, in.Operations, anchorCtx, in.DryRun)
+	if err != nil {
+		return editTimelineOut{}, err
+	}
+	if !in.DryRun {
+		if prevEdit != nil {
+			p.undo = append(p.undo[max(0, len(p.undo)-99):], *prevEdit)
+			p.redo = nil
+			p.restoreTimeline(seq)
+			p.invalidateSequence()
+			a.syncProgram()
+		} else {
+			delete(p.files, seq.ID)
+			delete(p.resultInfo, seq.ID)
+		}
+		_ = a.flushWorkflow()
+	}
+	out.Revision = p.revision
+	out.LiveWindow = true
+	return out, nil
 }
 
 func (a *NativeApp) handleNativeCheckpoint(in checkpointRequest) (checkpointResponse, error) {
@@ -509,6 +538,7 @@ func (a *NativeApp) handleNativeCheckpoint(in checkpointRequest) (checkpointResp
 				}
 			}
 		}
+		p.invalidateSequence()
 		_ = a.flushWorkflow()
 		a.syncProgram()
 		a.refreshCheckpoints()
@@ -576,6 +606,9 @@ func (a *NativeApp) hydrateTimelineUndo() {
 			rangeIn:    seq.RangeIn,
 			rangeOut:   seq.RangeOut,
 			tracks:     slices.Clone(seq.Tracks),
+			vTracks:    seq.VideoTracks,
+			aTracks:    seq.AudioTracks,
+			inputs:     slices.Clone(seq.Inputs),
 			look:       seq.Look,
 			adjust:     cloneAdjust(seq.Adjust),
 			mediaNodes: mediaNodes,

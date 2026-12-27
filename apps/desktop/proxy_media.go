@@ -40,14 +40,20 @@ type proxyManager struct {
 	cacheRoot string
 	enabled   bool
 	disabled  map[string]bool
-	running   map[string]context.CancelFunc
+	running   map[string]proxyRun
+	nextRun   uint64
 	lastError map[string]string
+}
+
+type proxyRun struct {
+	cancel context.CancelFunc
+	token  uint64
 }
 
 func newProxyManager() *proxyManager {
 	return &proxyManager{
 		disabled:  map[string]bool{},
-		running:   map[string]context.CancelFunc{},
+		running:   map[string]proxyRun{},
 		lastError: map[string]string{},
 	}
 }
@@ -55,10 +61,11 @@ func newProxyManager() *proxyManager {
 // proxyFilePath returns a deterministic cache path for sourcePath based on
 // path, byte size and modification time so stale proxies are never reused.
 func proxyFilePath(cacheRoot, sourcePath string) (string, error) {
-	clean := filepath.Clean(strings.TrimSpace(sourcePath))
-	if clean == "" {
+	trimmed := strings.TrimSpace(sourcePath)
+	if trimmed == "" {
 		return "", errors.New("source path is empty")
 	}
+	clean := filepath.Clean(trimmed)
 	st, err := os.Stat(clean)
 	if err != nil {
 		return "", err
@@ -85,12 +92,14 @@ func generateProxyFile(ctx context.Context, ffmpeg, cacheRoot, sourcePath string
 	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 		return "", err
 	}
-	working := target + ".working"
-	_ = os.Remove(working)
+	tmpFile, err := os.CreateTemp(filepath.Dir(target), filepath.Base(target)+".*.working")
+	if err != nil {
+		return "", err
+	}
+	working := tmpFile.Name()
+	_ = tmpFile.Close()
 	defer func() {
-		if _, err := os.Stat(working); err == nil {
-			_ = os.Remove(working)
-		}
+		_ = os.Remove(working)
 	}()
 	args := []string{
 		"-nostdin", "-hide_banner", "-v", "error",
@@ -103,6 +112,9 @@ func generateProxyFile(ctx context.Context, ffmpeg, cacheRoot, sourcePath string
 		"-f", "mp4", "-y", working,
 	}
 	if err := jobs.Run(ctx, exec.Command(ffmpeg, args...), nil); err != nil {
+		return "", err
+	}
+	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	st, err := os.Stat(working)
@@ -183,8 +195,8 @@ func (pm *proxyManager) DeleteProxy(cacheRoot, sourcePath string) error {
 	}
 	pm.mu.Lock()
 	key := strings.ToLower(filepath.Clean(sourcePath))
-	if cancel, ok := pm.running[key]; ok {
-		cancel()
+	if run, ok := pm.running[key]; ok {
+		run.cancel()
 		delete(pm.running, key)
 	}
 	delete(pm.lastError, key)
@@ -207,19 +219,25 @@ func (pm *proxyManager) StartGenerate(ffmpeg, cacheRoot, sourcePath string, onDo
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	pm.running[key] = cancel
+	pm.nextRun++
+	token := pm.nextRun
+	pm.running[key] = proxyRun{cancel: cancel, token: token}
 	delete(pm.lastError, key)
 	pm.mu.Unlock()
 
 	go func() {
 		_, err := generateProxyFile(ctx, ffmpeg, cacheRoot, sourcePath)
 		pm.mu.Lock()
-		delete(pm.running, key)
-		if err != nil && !errors.Is(err, context.Canceled) {
-			pm.lastError[key] = err.Error()
+		current, ok := pm.running[key]
+		isCurrent := ok && current.token == token
+		if isCurrent {
+			delete(pm.running, key)
+			if err != nil && !errors.Is(err, context.Canceled) {
+				pm.lastError[key] = err.Error()
+			}
 		}
 		pm.mu.Unlock()
-		if onDone != nil {
+		if isCurrent && onDone != nil {
 			onDone(pm.Status(cacheRoot, sourcePath))
 		}
 	}()
@@ -231,8 +249,8 @@ func (pm *proxyManager) CancelAll() {
 		return
 	}
 	pm.mu.Lock()
-	for k, cancel := range pm.running {
-		cancel()
+	for k, run := range pm.running {
+		run.cancel()
 		delete(pm.running, k)
 	}
 	pm.mu.Unlock()

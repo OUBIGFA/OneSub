@@ -337,7 +337,7 @@ func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []strin
 }
 
 func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []string, n flowNode, preview bool, maxHeight int) (media.FilterSource, error) {
-	clips := n.Clips
+	clips := flattenCompoundClips(n.Clips)
 	var fInputs []string
 	inputCount := 0
 	addClipInput := func(sourceIdx int, inMs, spanMs int64, freeze bool) int {
@@ -366,6 +366,16 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 		if c.Disabled {
 			continue
 		}
+		duration = max(duration, c.Start+c.Length)
+		if c.Adjustment {
+			if !isVideoTrackID(c.Track) {
+				return media.FilterSource{}, fmt.Errorf("clip %d adjustment layer must be on a video track", i+1)
+			}
+			continue
+		}
+		if c.Source < 0 || c.Source >= len(infos) {
+			return media.FilterSource{}, fmt.Errorf("clip %d has invalid source index %d", i+1, c.Source)
+		}
 		info := infos[c.Source]
 		span := sourceSpanMs(c.Length, c.Speed, c.Freeze)
 		if c.Freeze {
@@ -375,7 +385,6 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 		} else if c.In+span > info.DurationMs()+50 {
 			return media.FilterSource{}, fmt.Errorf("clip %d exceeds source duration", i+1)
 		}
-		duration = max(duration, c.Start+c.Length)
 		if isVideoTrackID(c.Track) {
 			if !info.HasVideo() {
 				return media.FilterSource{}, fmt.Errorf("clip %d has no video", i+1)
@@ -527,7 +536,6 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 	}
 
 	v1Lane := trackIDToLane(1, vCount, aCount)
-	clips = flattenCompoundClips(clips)
 	var v1Indices []int
 	v1Linear := !trackHidden(n.Tracks, v1Lane)
 	if v1Linear {
