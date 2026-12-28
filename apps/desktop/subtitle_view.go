@@ -59,11 +59,32 @@ func matchesSubtitleQuery(cue subtitle.Cue, track int, lowerQuery string) bool {
 
 func (a *NativeApp) subtitlesView() {
 	c := ui.Current()
-	width := c.Size().Get().Width
-	a.subtitlesViewAtWidth(width)
+	a.subtitlesViewAtWidth(c.Size().Get().Width, a.syncSubtitlePlayback(c.Now()))
 }
 
-func (a *NativeApp) subtitlesViewAtWidth(width float32) {
+// A delayed click can start or pause playback. Resolve it and select the
+// current cue before the transport, table and editor snapshot their state.
+func (a *NativeApp) syncSubtitlePlayback(now time.Time) int {
+	a.finishSubtitleClick(now)
+	a.syncPlayer()
+	if !a.settings.FollowPlayback || a.paused || a.savePromptOpen || a.followHeld || a.pendingClick != nil || a.showsTranslationProgress() {
+		return -1
+	}
+	active := cueAt(a.activeDocument().Cues, a.position)
+	if active < 0 || active == a.activeCue && !a.followPending {
+		return -1
+	}
+	if active != a.activeCue {
+		a.activeCue = active
+		if !a.editing && !a.composing && a.commitEdit(true) {
+			a.selected = active
+			a.loadDraft()
+		}
+	}
+	return active
+}
+
+func (a *NativeApp) subtitlesViewAtWidth(width float32, follow int) {
 	c := ui.Current()
 	compact := width < em(680)
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(studioColors().panel)).Children(func() {
@@ -124,6 +145,9 @@ func (a *NativeApp) subtitlesViewAtWidth(width float32) {
 		if a.showsTranslationProgress() {
 			a.translationProgressViewAtWidth(width)
 			return
+		}
+		if a.pendingClick != nil {
+			restartViewAfter(a.pendingClick.due.Sub(c.Now()))
 		}
 		a.subtitleToolbar(width, hasCues)
 		separator()
@@ -205,6 +229,14 @@ func (a *NativeApp) subtitlesViewAtWidth(width float32) {
 						lobeButton(locales.ActionShowAllSubtitles()).OnClick(viewAction(func() { a.problems.filter = false }))
 					}
 				})
+			}
+		}
+		// Only the previous list has measured rows. A scrollbar drag can
+		// move the followed row away without delivering a wheel event.
+		if a.followRow >= 0 && !a.followHeld && a.pendingClick == nil && a.locateCue < 0 {
+			if first, last := a.list.Visible(); last >= first && (a.followRow < first || a.followRow > last) {
+				a.browseHeld = true
+				a.followPending = true
 			}
 		}
 		table := subtitleTableWithEmpty(&a.list, cols, len(rows), func(row, col int) {
@@ -306,13 +338,9 @@ func (a *NativeApp) subtitlesViewAtWidth(width float32) {
 			if !showChecks && i >= 0 && i < len(rows) {
 				a.pendingClick = nil
 				a.selectSubtitle(rows[i], a.settings.DoubleClickAction)
+				refreshView()
 			}
 		})
-		a.finishSubtitleClick(c.Now())
-		if a.pendingClick != nil {
-			restartViewAfter(a.pendingClick.due.Sub(c.Now()))
-		}
-		locatedThisFrame := a.locateCue >= 0
 		if a.locateCue >= 0 {
 			if row := rowOf(a.locateCue); row >= 0 {
 				a.list.ScrollTo(row, s.Center, subtitleFollowAnimation)
@@ -320,39 +348,15 @@ func (a *NativeApp) subtitlesViewAtWidth(width float32) {
 			}
 			a.locateCue = -1
 		}
-		// Dragging the scroll bar moves the followed row out of view, which
-		// the wheel's notches do too. The rows in view are those of the last
-		// frame, so this comes before this frame asks to scroll.
-		if a.followRow >= 0 && !a.followHeld && a.pendingClick == nil && !locatedThisFrame {
-			if first, last := a.list.Visible(); last >= first && (a.followRow < first || a.followRow > last) {
-				a.browseHeld = true
-				a.followPending = true
-			}
-		}
-		// While the video plays the cue at the playhead is chosen; the list
-		// keeps it in the middle until the user scrolls away. Typing keeps
-		// the cue being edited.
-		if a.settings.FollowPlayback && !a.paused && !a.savePromptOpen && !a.followHeld && a.pendingClick == nil {
-			active := cueAt(cues, a.position)
-			if active >= 0 && (active != a.activeCue || a.followPending) {
-				if active != a.activeCue {
-					a.activeCue = active
-					if !a.editing && !a.composing && a.commitEdit(true) {
-						a.selected = active
-						a.loadDraft()
-					}
-				}
-				if row := rowOf(active); row >= 0 {
-					// Keep choosing the cue at the playhead without moving
-					// the reader's viewport until they explicitly locate it.
-					if a.browsing(c.Now()) {
-						a.followPending = true
-						a.followRow = -1
-					} else {
-						a.list.ScrollTo(row, s.Center, subtitleFollowAnimation)
-						a.followPending = false
-						a.followRow = row
-					}
+		if follow >= 0 {
+			if row := rowOf(follow); row >= 0 {
+				if a.browsing(c.Now()) {
+					a.followPending = true
+					a.followRow = -1
+				} else {
+					a.list.ScrollTo(row, s.Center, subtitleFollowAnimation)
+					a.followPending = false
+					a.followRow = row
 				}
 			}
 		}
@@ -501,7 +505,7 @@ func (a *NativeApp) editorViewAtHeight(height float32) {
 				}
 				metaPill(locales.EditorSeconds(math.Max(0, a.end-a.start)), pillNeutral).Label(locales.EditorDuration())
 			})
-			timeFocused, timeComposing := false, false
+			var times [2]*ui.TextInputElement
 			// Start and end are peer fields. No connector sits between them: it
 			// pushed the pair past the pane width and stayed behind after a wrap.
 			ui.Row().Style(s.GapX(em(8)), s.GapY(em(4)), s.Wrap(true), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Label(locales.EditorTiming()).Children(func() {
@@ -511,8 +515,7 @@ func (a *NativeApp) editorViewAtHeight(height float32) {
 				}{{locales.EditorStart(), &a.start}, {locales.EditorEnd(), &a.end}} {
 					ui.Row().Style(s.Gap(em(4)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 						input := timecodeField(field.label, field.value, .001, fixedTiming, func() { a.changed(c.Now()) })
-						timeFocused = timeFocused || input.Focused()
-						timeComposing = timeComposing || input.Composing()
+						times[i] = input
 						// Compare the live draft with real document neighbors, never
 						// the search-filtered rows. Touching boundaries are not overlap.
 						millis := int64(math.Round(*field.value * 1000))
@@ -545,12 +548,21 @@ func (a *NativeApp) editorViewAtHeight(height float32) {
 			if !short {
 				area = textField()
 			}
-			a.composing = area.Composing() || timeComposing
-			a.editing = area.Focused() || timeFocused
+			a.watchCueEditor(area, times[:]...)
 			area.OnChange(viewAction(func() {
 				a.changed(c.Now())
 			}))
 		})
+	})
+}
+
+func (a *NativeApp) watchCueEditor(area *ui.TextAreaElement, times ...*ui.TextInputElement) {
+	ui.Effect(func() {
+		a.editing, a.composing = area.Focused(), area.Composing()
+		for _, field := range times {
+			a.editing = a.editing || field.Focused()
+			a.composing = a.composing || field.Composing()
+		}
 	})
 }
 

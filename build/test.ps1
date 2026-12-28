@@ -62,6 +62,8 @@ if ($CoreOnly) {
                 'BusinessPackagesDoNotImportViews', 'VideoEncodingChoices',
                 'SpeechRegionsKeepPartiallyConfirmedDialogue', 'SpeechRegionsConfirmUnpaddedCandidatesBeforeJoining',
                 'NativePlayerBuildExcludesWebView', 'NativePlayerControlsAndSubtitleSeek', 'NativePlayerRendersOpaqueVideoAndSubtitleLayer',
+                'VideoPlaybackDrivesSubtitleList', 'VideoPlaybackWithoutListFollow', 'VideoPlaybackKeepsControlsUsable', 'SingleClickStartsContinuousVideoFollow',
+                'PlaybackKeepsManualScrollUntilLocate', 'ManualScrollHoldOnBothSubtitleTracks', 'SourceMonitorFollowsWorkbenchVideo',
                 'PlayerCodecDetection', 'PlayerCodecRecovery', 'PlayerCodecWorkbench',
                 'NativePlayerOpensAndSeeksH264File', 'NativePlayerUsesDisplayAspect', 'PlayerKeepsNativeViewport',
                 'PlayerViewportSurvivesTasksAndResizing', 'SubtitlePlaybackActionsAndBoundaries',

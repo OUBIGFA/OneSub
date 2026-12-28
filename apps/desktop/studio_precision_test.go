@@ -164,6 +164,17 @@ func TestMediaBinLargeSmallDifferenceAndSmoothZoom(t *testing.T) {
 			}
 			prev = w
 		}
+		measureCard(mode, 0.25)
+		tt.HoldModifiers(ui.Cmd)
+		for range 2 {
+			card, _ := tt.Find("interview.mp4")
+			tt.Scroll(ui.Point{X: card.X + card.W/2, Y: card.Y + card.H/2}, 0, -90)
+			zoomed, _ := tt.Find("interview.mp4")
+			if zoomed.W <= card.W {
+				t.Fatal("wheel zoom did not update the thumbnail", mode, a.binZoom(), card, zoomed)
+			}
+		}
+		tt.HoldModifiers(0)
 	}
 }
 

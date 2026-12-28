@@ -24,7 +24,7 @@ func TestEditableTimecodeDoubleClickBlurNeverDriftsTime(t *testing.T) {
 	tt := newViewTester(t, func() {
 		applyStudioTheme()
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(20)).Children(func() {
-			editableTimecode("test-clock", current, 10, 13, 600, style.Palette.Text, false, func(target float64) {
+			editableTimecode("test-clock", ui.NewSignal(current), 10, 13, 600, style.Palette.Text, false, func(target float64) {
 				seekCalls++
 				current = target
 			})

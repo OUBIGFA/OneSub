@@ -137,13 +137,17 @@ func (a *NativeApp) refreshSubtitles() {
 			}
 			a.clearNativeSubtitles()
 			a.subtitleRenderer, renderer = renderer, nil
+			a.subtitleBitmap = ui.NewSignal[ui.ImageSource](nil)
 		})
 	}()
 }
 
 func (a *NativeApp) clearNativeSubtitles() {
 	a.subtitleEpoch++
-	a.subtitleBitmap = nil
+	if a.subtitleBitmap != nil {
+		a.subtitleBitmap.Set(nil)
+		a.subtitleBitmap = nil
+	}
 	a.subtitleFrameTime = -1
 	a.subtitleRendering = false
 	if r := a.subtitleRenderer; r != nil {
@@ -179,22 +183,28 @@ func (a *NativeApp) renderNativeSubtitles() {
 	a.subtitleFrameTime, a.subtitleFrameWidth, a.subtitleFrameHeight = milliseconds, width, height
 	go func() {
 		frame, changed, err := r.Render(milliseconds, width, height)
-		a.update(func() {
+		a.win.Update(func() {
 			if r != a.subtitleRenderer {
 				return
 			}
 			a.subtitleRendering = false
 			if epoch != a.subtitleEpoch {
 				a.subtitleFrameTime = -1
+				a.renderNativeSubtitles()
 				return
 			}
 			if err != nil {
 				a.clearNativeSubtitles()
 				a.showError("preview", err.Error())
+				a.refresh()
 				return
 			}
 			if changed {
-				a.subtitleBitmap = ui.NewBitmap(frame)
+				a.subtitleBitmap.Set(ui.NewBitmap(frame))
+			}
+			if a.paused {
+				// A pause or resize may have landed during the last render.
+				a.renderNativeSubtitles()
 			}
 		})
 	}()

@@ -1014,7 +1014,8 @@ func (a *NativeApp) mediaBin(look studio, sounds bool, panelW float32) {
 			sc := ui.ScrollView().Style(style.Grow(1), style.MinHeight(0))
 			sc.OnScroll(func(ev ui.ScrollEvent) bool {
 				if ev.Mods&(ui.Cmd|ui.Alt) != 0 {
-					a.setBinZoom(zoom-float64(ev.DY)/600, c.Now())
+					a.setBinZoom(a.binZoom()-float64(ev.DY)/600, c.Now())
+					refreshView()
 					return true
 				}
 				return false

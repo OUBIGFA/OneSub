@@ -108,6 +108,19 @@ func refreshView() {
 func scheduleViewRefresh(c *ui.Context, d time.Duration) {
 	workbenches[c].scheduleRefresh(c, d)
 }
+
+// A window revision replaces native elements. Keep transient input alive
+// through background updates, then publish the latest state once it closes.
+func holdViewWhile(active func() bool) {
+	state := workbenches[ui.Current()]
+	ui.Watch(active, func(on, _ bool) {
+		if on {
+			state.setDragHold(true)
+			ui.OnCleanup(func() { state.setDragHold(false) })
+		}
+	})
+}
+
 func holdViewDrag(el ui.Element) ui.Element {
 	c := ui.Current()
 	held := false
@@ -154,6 +167,7 @@ func (state *viewState) mount(render func()) {
 	c := ui.Current()
 	state.revision = ui.NewSignal(uint64(0))
 	workbenches[c] = state
+	holdViewWhile(c.PopoverMenuOpen)
 	pointerHeld := false
 	var cancelFlush func()
 	releasePointer := func(deferFlush bool) {

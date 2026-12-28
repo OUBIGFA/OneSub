@@ -210,6 +210,7 @@ func (a *NativeApp) providerModelSelect() ui.Element {
 	row.Children(func() {
 		v := ui.NewSignal(a.modelEdit.text)
 		cb := ui.ComboboxBase(v)
+		holdViewWhile(cb.Open)
 		cb.Input.Placeholder(locales.TranslationModelPlaceholder()).
 			OnSubmit(viewAction(a.commitProviderModelInput))
 		cb.Input.Style(s.Grow(1), s.MinWidth(0), s.Padding(em(4), 0), s.Background(s.Transparent), s.BorderWidth(0)).

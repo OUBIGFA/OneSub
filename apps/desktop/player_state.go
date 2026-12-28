@@ -9,6 +9,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo/ui"
 )
 
 func stamp(seconds float64) string {
@@ -70,10 +71,9 @@ func (a *NativeApp) loadVideo() {
 	}()
 }
 
-// Read the same clock used by the native video or audio output. Video schedules
-// its own frames; only audio and loading need an explicit view refresh.
+// MyGo repaints just the video texture. Sample the same clock for the
+// transport, ASS overlay and cue list even when there is no other input.
 func (a *NativeApp) syncPlayer() {
-
 	if a.player == nil {
 		return
 	}
@@ -98,9 +98,47 @@ func (a *NativeApp) syncPlayer() {
 		a.playerError = message
 		a.showError("player", message)
 	}
-	if message == "" && (!p.Ready() || p.audio != nil && !paused) {
+	if message == "" && !p.Ready() {
 		restartViewAfter(33 * time.Millisecond)
 	}
+}
+
+// Playback advances independently of window edits in MyGo 1.0. Keep the
+// transport and ASS layer live without replacing every panel on every frame.
+func (a *NativeApp) playbackClock() *ui.Signal[float64] {
+	clock := ui.NewSignal(a.position)
+	p := a.player
+	if p == nil || !p.Ready() || !p.Playing() || a.playerError != "" {
+		return clock
+	}
+	cues := a.activeDocument().Cues
+	if a.showsTranslationProgress() {
+		cues = a.translationLive.units
+	}
+	// In fullscreen the previous/next buttons use the playhead, including
+	// gaps between cues, even when list following is disabled.
+	if !a.playerFullscreen && (!a.settings.FollowPlayback || a.followHeld) {
+		cues = nil
+	}
+	last := cueAt(cues, a.position)
+	ui.OnFrame(func(ui.Frame) bool {
+		if a.player != p {
+			return false
+		}
+		if !p.Playing() || !p.Ready() || p.Err() != nil {
+			a.refresh()
+			return false
+		}
+		a.position = p.Position().Seconds()
+		clock.Set(a.position)
+		a.renderNativeSubtitles()
+		if current := cueAt(cues, a.position); current != last && (current >= 0 || a.playerFullscreen) {
+			last = current
+			a.refresh()
+		}
+		return true
+	})
+	return clock
 }
 
 func (a *NativeApp) applyPlayerSettings() {

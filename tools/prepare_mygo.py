@@ -12,7 +12,7 @@ import stat
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = "github.com/egoist/mygo@v1.0.0-beta.17.0.20261228043450-8635e86cfb1e"
+MODULE = "github.com/egoist/mygo@v1.0.0-beta.17.0.20261228105546-6f1ca770db54"
 BASE_HASHES = {
     "cmd/mygo/nsis.go": "3e79a57e25886cb18db5f2566b9cd527dce2dbcc1b504fda6267bea84902b7a9",
     "cmd/mygo/nsis_test.go": "47da5cd2b2b5988bed0f316bf2e3eeb62ddefca11ff514f23f7b69ab65d7307f",

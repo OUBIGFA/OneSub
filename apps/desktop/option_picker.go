@@ -21,6 +21,7 @@ type pickerOptions struct {
 func optionPicker(value *string, p pickerOptions) ui.Element {
 	v := ui.NewSignal(*value)
 	parts := ui.SelectBase(v)
+	holdViewWhile(parts.Open)
 	b := parts.Trigger.Disabled(p.Disabled).OnChange(viewAction(func() { *value = v.Peek() }))
 	b.Style(s.MinWidth(0), s.Align(s.Center), s.Gap(em(6)), s.Padding(em(4), em(8)), s.Radius(em(6)), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	if !p.Borderless {

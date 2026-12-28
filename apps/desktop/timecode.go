@@ -94,30 +94,24 @@ func parseSeekInput(raw string, duration float64) (float64, bool) {
 }
 
 type inlineSeekState struct {
-	editing  bool
-	draft    string
-	initial  string
-	dirty    bool
-	justOpen bool
-	wasFocus bool
+	draft   string
+	initial string
+	dirty   bool
 }
 
 // editableTimecode renders a tabular monospace playback clock that enters an
 // inline numeric input on double-click so users can type a timestamp or seconds
 // and press Enter to seek directly without moving layout.
-func editableTimecode(key string, seconds, duration float64, fontSize float32, weight int, color style.Color, disabled bool, onSeek func(float64)) ui.Element {
-
+func editableTimecode(key string, clock *ui.Signal[float64], duration float64, fontSize float32, weight int, color style.Color, disabled bool, onSeek func(float64)) ui.Element {
 	look := studioColors()
-	display := stamp(seconds)
-	measuredW, _ := textExtent(0, ui.Span{Text: display, Style: style.Of(style.Font(monoFont), style.FontSize(fontSize), style.FontWeight(style.Weight(weight)), style.FontFeatures("tnum"))})
+	display := func() string { return stamp(clock.Get()) }
+	measuredW, _ := textExtent(0, ui.Span{Text: display(), Style: style.Of(style.Font(monoFont), style.FontSize(fontSize), style.FontWeight(style.Weight(weight)), style.FontFeatures("tnum"))})
 	boxW := float32(math.Ceil(float64(measuredW))) + em(10)
 	boxH := max(em(22), fontSize+em(6))
 	host := ui.Box().Key(key).Style(style.MinWidth(boxW), style.Height(boxH), style.Align(style.Center), style.Justify(style.Start), style.NoShrink(true))
 	st := &inlineSeekState{}
 	editing := ui.NewSignal(false)
-	if disabled {
-		st.editing = false
-	}
+	holdViewWhile(editing.Get)
 	host.Children(func() {
 		ui.DynamicOn(editing.Get, func(active bool) {
 			if active {
@@ -129,10 +123,7 @@ func editableTimecode(key string, seconds, duration float64, fontSize float32, w
 					weight)), style.FontFeatures("tnum"), style.TextColor(style.Palette.
 					Text), style.NoWrap(true)).FocusRing(false).
 					Label(locales.PlayerTimeSeekHint())
-				if st.justOpen {
-					in.Focus()
-					st.justOpen = false
-				}
+				in.Focus()
 				in.OnChange(func() {
 					st.draft = sig.Peek()
 					st.dirty = true
@@ -148,14 +139,15 @@ func editableTimecode(key string, seconds, duration float64, fontSize float32, w
 				commit := func() {
 					trimmed := strings.TrimSpace(st.draft)
 					if st.dirty && trimmed != st.initial {
-						if target, ok := parseSeekInput(trimmed, duration); ok && onSeek != nil && math.Abs(target-seconds) >= 0.0005 {
+						if target, ok := parseSeekInput(trimmed, duration); ok && onSeek != nil && math.Abs(target-clock.Peek()) >= 0.0005 {
 							onSeek(target)
+							refreshView()
 						}
 					}
 					st.dirty = false
 					editing.Set(false)
 				}
-				in.OnSubmit(viewAction(commit))
+				in.OnSubmit(commit)
 				in.OnFocus(func(f bool) {
 					if !f && editing.Peek() {
 						commit()
@@ -164,7 +156,7 @@ func editableTimecode(key string, seconds, duration float64, fontSize float32, w
 				return
 			}
 			btn := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(0, em(4), 0, em(4)), style.Radius(em(5)), style.Align(style.Center), style.Justify(style.Start)).
-				Role(ui.RoleButton).Label(fmt.Sprintf("%s · %s", display, locales.PlayerTimeSeekHint()))
+				Role(ui.RoleButton).Label(func() string { return fmt.Sprintf("%s · %s", display(), locales.PlayerTimeSeekHint()) })
 			if !disabled {
 				btn.Style(style.Cursor(style.CursorText)).Tooltip(locales.PlayerTimeSeekHint())
 				{
@@ -174,11 +166,9 @@ func editableTimecode(key string, seconds, duration float64, fontSize float32, w
 					if e.Kind != ui.PointerPress || e.Clicks != 2 {
 						return
 					}
-					st.editing = true
-					st.draft = display
-					st.initial = display
+					st.draft = display()
+					st.initial = st.draft
 					st.dirty = false
-					st.justOpen = true
 					editing.Set(true)
 				})
 			}
@@ -232,6 +222,8 @@ func timecodeField(label string, value *float64, step float64, disabled bool, ch
 	draft := &timecodeDraft{text: stamp(*value), value: *value}
 	sig := ui.NewSignal(draft.text)
 	invalid := ui.NewSignal(false)
+	// A partial timestamp lives only in the field until all digits are valid.
+	holdViewWhile(invalid.Get)
 	set := func(seconds float64) {
 		if seconds != *value {
 			*value, draft.value = seconds, seconds

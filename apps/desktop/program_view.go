@@ -907,6 +907,9 @@ func (a *NativeApp) sourceSurface(width float32) {
 			a.togglePlayback()
 		}))
 		a.syncPlayer()
+		if a.player != nil && a.player.Playing() && a.playerError == "" {
+			restartViewAfter(33 * time.Millisecond)
+		}
 		pos := time.Duration(math.Round(a.position * float64(time.Second)))
 		length := time.Duration(math.Round(a.duration * float64(time.Second)))
 		playing := a.player != nil && a.player.Playing()
@@ -974,14 +977,15 @@ func (a *NativeApp) monitorTransport(width float32, playing bool, pos, length ti
 				seekKey = "mon-prog-pos"
 			}
 			onSeekSec := func(sec float64) { seek(time.Duration(math.Round(sec * float64(time.Second)))) }
+			clock := ui.NewSignal(pos.Seconds())
 			if width >= em(700) {
 				ui.Row().Style(style.Gap(em(4)), style.Align(style.Center), style.MinWidth(0), style.JustifySelf(style.Start)).Children(func() {
-					editableTimecode(seekKey, pos.Seconds(), length.Seconds(), em(17), 700, style.Palette.Text, disabled, onSeekSec)
+					editableTimecode(seekKey, clock, length.Seconds(), em(17), 700, style.Palette.Text, disabled, onSeekSec)
 					ui.Text("/").Style(style.Font(monoFont), style.FontSize(em(captionSize)), style.TextColor(style.Palette.TextMuted.Alpha(0.75)), style.NoWrap(true))
 					ui.Text(stamp(length.Seconds())).Style(style.Font(monoFont), style.FontSize(em(captionSize)), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted.Alpha(0.85)), style.NoWrap(true))
 				})
 			} else {
-				editableTimecode(seekKey, pos.Seconds(), length.Seconds(), em(14), 600, style.Palette.Text, disabled, onSeekSec).Style(style.JustifySelf(style.Start))
+				editableTimecode(seekKey, clock, length.Seconds(), em(14), 600, style.Palette.Text, disabled, onSeekSec).Style(style.JustifySelf(style.Start))
 			}
 			ui.Toolbar(func() {
 				// A narrow viewer keeps the frame steps and play; the ends move

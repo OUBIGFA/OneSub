@@ -17,6 +17,7 @@ import (
 func (a *NativeApp) playerView() {
 	c := ui.Current()
 	width := c.Size().Get().Width
+	a.syncPlayer()
 	a.playerViewAtWidth(width)
 }
 
@@ -31,7 +32,7 @@ func (a *NativeApp) playerViewAtWidth(width float32) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Label(locales.A11yPlayer()).Children(func() {
 		a.playerSurface()
 		if a.playerCodec == nil {
-			a.transportBar(width)
+			a.transportBar(width, a.playbackClock())
 		}
 	})
 }
@@ -72,18 +73,15 @@ func (a *NativeApp) playerSurface() {
 			}
 		})
 	})
-	// Video advances its native state while building its element. Read that
-	// state before controls and subtitles so the final frame shows paused.
-	a.syncPlayer()
 	a.renderNativeSubtitles()
 }
 
 // Equal grid tracks center transport on the picture, independently of the
 // side controls. Narrow panes put those controls below the centered transport.
-func (a *NativeApp) transportBar(width float32) {
+func (a *NativeApp) transportBar(width float32, clock *ui.Signal[float64]) {
 	c := ui.Current()
 	if width < em(320) && !a.playerFullscreen {
-		a.compactTransport(width)
+		a.compactTransport(width, clock)
 		return
 	}
 	disabled := !a.playbackAvailable()
@@ -95,9 +93,8 @@ func (a *NativeApp) transportBar(width float32) {
 			if a.playbackAvailable() {
 				posColor = s.Palette.Text
 			}
-			editableTimecode("wb-pos", a.position, a.duration, em(15), 600, posColor, disabled, a.seekPlayback)
-			value := a.position
-			lobeSlider(&value, 0, math.Max(a.duration, .001)).Style(s.Grow(1), s.MinWidth(0)).Label(locales.PlayerPosition()).Disabled(disabled).OnChange(viewAction(func() { a.seekPlayback(value) }))
+			editableTimecode("wb-pos", clock, a.duration, em(15), 600, posColor, disabled, a.seekPlayback)
+			a.playbackSlider(clock)
 			ui.Text(stamp(a.duration)).Style(s.Font(monoFont), s.FontSize(em(captionSize)), s.FontFeatures("tnum"), s.TextColor(s.Palette.TextMuted.Alpha(0.75)), s.NoWrap(true), s.NoShrink(true))
 		})
 		compact := width < em(640)
@@ -177,7 +174,7 @@ func (a *NativeApp) transportBar(width float32) {
 
 // Share the monitor's short controls on displays too narrow for the full
 // transport. Fullscreen still exposes all playback and volume controls.
-func (a *NativeApp) compactTransport(width float32) {
+func (a *NativeApp) compactTransport(width float32, clock *ui.Signal[float64]) {
 	ui.Row().Style(s.Height(em(42)), s.NoShrink(true), s.Padding(0, em(10), 0, em(10)), s.Gap(em(6)), s.Align(s.Center)).Label(locales.A11yPlayerControls()).Children(func() {
 		name, glyph := locales.PlayerPlay(), "play"
 		if !a.paused {
@@ -185,15 +182,19 @@ func (a *NativeApp) compactTransport(width float32) {
 		}
 		toolIcon(name, glyph).Style(s.Width(em(26)), s.Height(em(26))).Disabled(!a.playbackAvailable()).OnClick(viewAction(a.togglePlayback))
 		if width >= em(260) {
-			editableTimecode("wb-compact-pos", a.position, a.duration, em(captionSize), 500, s.Palette.TextMuted, !a.playbackAvailable(), a.seekPlayback)
+			editableTimecode("wb-compact-pos", clock, a.duration, em(captionSize), 500, s.Palette.TextMuted, !a.playbackAvailable(), a.seekPlayback)
 		}
-		at := a.position
-		lobeSlider(&at, 0, max(.001, a.duration)).Style(s.Grow(1), s.MinWidth(0)).Label(locales.PlayerPosition()).Disabled(!a.playbackAvailable()).OnChange(viewAction(func() { a.seekPlayback(at) }))
+		a.playbackSlider(clock)
 		if width >= em(460) {
 			muted(stamp(a.duration)).Style(s.FontFeatures("tnum"))
 		}
 		toolIcon(locales.PlayerFullscreen(), "maximize").Style(s.Width(em(26)), s.Height(em(26))).Disabled(!a.playbackAvailable()).OnClick(viewAction(func() { a.setPlayerFullscreen(true) }))
 	})
+}
+
+func (a *NativeApp) playbackSlider(clock *ui.Signal[float64]) {
+	holdViewDrag(ui.Slider(clock, 0, max(.001, a.duration))).Style(s.Grow(1), s.MinWidth(0)).
+		Label(locales.PlayerPosition()).Disabled(!a.playbackAvailable()).OnChange(viewAction(func() { a.seekPlayback(clock.Peek()) }))
 }
 
 // playerOverlay handles native clicks, imports and the context menu.

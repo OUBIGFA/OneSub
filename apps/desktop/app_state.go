@@ -31,7 +31,7 @@ type NativeApp struct {
 	player                               *nativePlayer
 	playerLoadCancel                     context.CancelFunc
 	subtitleRenderer                     *subtitlerender.Renderer
-	subtitleBitmap                       *ui.Bitmap
+	subtitleBitmap                       *ui.Signal[ui.ImageSource]
 	subtitleRendering                    bool
 	subtitleFrameTime                    int64
 	subtitleFrameWidth                   int

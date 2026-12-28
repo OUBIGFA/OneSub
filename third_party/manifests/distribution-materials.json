@@ -18,11 +18,11 @@
   "buildInputs": [
     {
       "file": "apps/desktop/go.mod",
-      "sha256": "18018c8c9376c483e4ba0339f4a05257d9bfa7a6eb220c54d322769af0737c4c"
+      "sha256": "bc39e6695a696cdfedddb002f8cd9ab31a75fd945f86a05592eed808020d0d45"
     },
     {
       "file": "apps/desktop/go.sum",
-      "sha256": "afa1012902f277395eae8dc7ae961b408174d882a50f4bf44379b3d0a2ac7fb1"
+      "sha256": "4cd54ac0e4e58dd43a2c90d878413bbc9dede779737b42aec1e0f8c509a08b8e"
     },
     {
       "file": "workers/style-core/package.json",
@@ -181,7 +181,7 @@
     {
       "file": "third_party/licenses/materials/mygo-current.txt",
       "path": "licenses/materials/mygo-current.txt",
-      "sha256": "a3191ecececfe6cea95d6d47602cc77038332f0ced27f25a74c2bf412d85467b",
+      "sha256": "d200e725c24db7376bf83dbfd2f1b41427e5b965e0bdaf9bc9858735e4ed24f0",
       "bytes": 12777
     },
     {
@@ -5287,11 +5287,11 @@
     },
     {
       "name": "github.com/egoist/mygo",
-      "version": "v1.0.0-beta.17.0.20261228043450-8635e86cfb1e",
+      "version": "v1.0.0-beta.17.0.20261228105546-6f1ca770db54",
       "repository": "https://github.com/egoist/mygo",
       "source": {
-        "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.17.0.20261228043450-8635e86cfb1e.zip",
-        "sha256": "9f3e686d051138ae0fd8076af8e60b28244fb699d793101ebe17cbd425db7b2f"
+        "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.17.0.20261228105546-6f1ca770db54.zip",
+        "sha256": "54991eacf3fb388cdc63d0b2aa39b8a3ab3a293972187f401626693c4daad60e"
       },
       "license": "MIT"
     },
@@ -14378,11 +14378,11 @@
       "group": "opencc-js-source"
     },
     {
-      "archive": "v1.0.0-beta.17.0.20261228043450-8635e86cfb1e.zip",
-      "file": ".local/gomodcache/cache/download/github.com/egoist/mygo/@v/v1.0.0-beta.17.0.20261228043450-8635e86cfb1e.zip",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.17.0.20261228043450-8635e86cfb1e.zip",
-      "sha256": "9f3e686d051138ae0fd8076af8e60b28244fb699d793101ebe17cbd425db7b2f",
-      "bytes": 18541839,
+      "archive": "v1.0.0-beta.17.0.20261228105546-6f1ca770db54.zip",
+      "file": ".local/gomodcache/cache/download/github.com/egoist/mygo/@v/v1.0.0-beta.17.0.20261228105546-6f1ca770db54.zip",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.17.0.20261228105546-6f1ca770db54.zip",
+      "sha256": "54991eacf3fb388cdc63d0b2aa39b8a3ab3a293972187f401626693c4daad60e",
+      "bytes": 18564669,
       "group": "mygo-current"
     },
     {

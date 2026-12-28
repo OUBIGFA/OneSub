@@ -26,7 +26,7 @@ TXT 文稿导出直接调用固定 libse 的 `HtmlUtil.RemoveHtmlTags`、`HtmlUt
 
 旧版浅色主题的 WinOne 来源、许可副本、哈希与适配边界见 [历史配色登记](ports/winone/README.md)；当前浅深色主题均使用 Lobe MyGo 的主题令牌。
 
-2026-12-28 锁定 MyGo 主分支开发版 `v1.0.0-beta.17.0.20261228043450-8635e86cfb1e`，原生界面使用 MyGo 1.0 接口。Lobe MyGo 保持 `v0.0.0-20261204063053-301314e86855`，FFmpeg 和 ffprobe 使用 MSYS2 UCRT64 的 `9.1-4`。源码 ZIP 与许可校验见 [运行时清单](manifests/runtimes.json)，有限补丁与行为边界见 [补丁登记](patches/mygo/README.md)。
+2026-12-28 锁定 MyGo 主分支开发版 `v1.0.0-beta.17.0.20261228105546-6f1ca770db54`，原生界面使用 MyGo 1.0 接口。Lobe MyGo 保持 `v0.0.0-20261204063053-301314e86855`，FFmpeg 和 ffprobe 使用 MSYS2 UCRT64 的 `9.1-4`。源码 ZIP 与许可校验见 [运行时清单](manifests/runtimes.json)，有限补丁与行为边界见 [补丁登记](patches/mygo/README.md)。
 
 MyGo 的签名更新直接复用 `mygo.Updater.Check`／`Update.Install`，包括 HTTPS／系统代理、Ed25519 校验、解包与替换／回滚。签名清单返回 404 时，应用通过 MyGo 同一系统代理读取 GitHub 最新正式发布，按产品版本识别安装器，并提供浏览器下载入口；安装器须手动安装，不进入自动安装路径。没有引入另一套下载器或安装器。设置“关于”与任务协调由应用原生 UI 承担，产品版本以 `apps/desktop/mygo.json` 为准，用数值第四段区分内部构建。归档与签名由 MyGo 构建器生成，只调整清单中的内部构建号与不可变 Release URL，见 [构建与更新说明](../build/README.md)。新增 GitHub 和“关于”图标继续直接复用同一固定 Lucide 修订，原字节、大小和哈希见 [图标清单](manifests/lucide.json)。
 

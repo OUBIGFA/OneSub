@@ -17,6 +17,7 @@ import (
 
 func (a *NativeApp) translationWorkspace(look studio) {
 	c := ui.Current()
+	follow := a.syncSubtitlePlayback(c.Now())
 	x, y, subtitles, editor := a.paneSizes()
 	width, height := a.workspaceSize()
 	// The split percentage and viewport are known in this frame; the list
@@ -52,11 +53,11 @@ func (a *NativeApp) translationWorkspace(look studio) {
 			// without changing the split restored when translation finishes.
 			if a.showsTranslationProgress() {
 				a.editing, a.composing = false, false
-				workbenchPanel(look, func() { a.subtitlesViewAtWidth(subtitleWidth()) })
+				workbenchPanel(look, func() { a.subtitlesViewAtWidth(subtitleWidth(), follow) })
 				return
 			}
 			panelSplit(true, &subtitles, func() {
-				workbenchPanel(look, func() { a.subtitlesViewAtWidth(subtitleWidth()) })
+				workbenchPanel(look, func() { a.subtitlesViewAtWidth(subtitleWidth(), follow) })
 			}, func() {
 				workbenchPanel(look, func() { a.editorViewAtHeight(paneHeight*(100-subtitles)/100 - insets) })
 			}, func() {

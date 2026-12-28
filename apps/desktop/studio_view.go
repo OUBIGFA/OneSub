@@ -732,8 +732,7 @@ func (a *NativeApp) dialogueView(look studio) {
 				readonly := a.workbenchBusy() || k < 0 || cues[k].ReadOnly
 				area := multilineField(&a.draft)
 				area.ReadOnly(readonly).Style(style.MinHeight(em(64)), style.Padding(em(10), em(12)), style.Radius(em(8)), style.FontSize(em(bodySize+2)), style.LineHeight(1.5), style.Background(look.panel)).Label(locales.A11yCueText())
-				a.composing = area.Composing()
-				a.editing = area.Focused()
+				a.watchCueEditor(area)
 				area.OnChange(viewAction(func() {
 					a.changed(c.Now())
 				}))
