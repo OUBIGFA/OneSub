@@ -1299,14 +1299,6 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 			markers[k] = timeline.Marker{At: time.Duration(m.At) * time.Millisecond, Label: m.Label, Color: markerUIColor(look, m.Color)}
 		}
 		p.edit.Markers = markers
-		p.edit.OnMarkerClick = func(k int) {
-			if k >= 0 && k < len(n.Markers) {
-				a.showTimelineProgram()
-				if p.program != nil {
-					a.seekProgram(time.Duration(n.Markers[k].At) * time.Millisecond)
-				}
-			}
-		}
 	} else {
 		p.edit.RangeIn, p.edit.RangeOut = 0, 0
 		p.edit.Markers = nil
@@ -1417,21 +1409,6 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 					p.edit.Reveal(target)
 				}
 			}))
-			if p.timelineHovered || p.monitorMode == 0 || p.splitMonitor {
-				ui.Shortcut(0, ui.KeyI, viewAction(func() {
-					p.setRangeIn(p.playhead)
-				}))
-			}
-			if p.timelineHovered || p.monitorMode == 0 || p.splitMonitor {
-				ui.Shortcut(0, ui.KeyO, viewAction(func() {
-					p.setRangeOut(p.playhead)
-				}))
-			}
-			if p.timelineHovered || p.monitorMode == 0 || p.splitMonitor {
-				ui.Shortcut(ui.Alt, ui.KeyX, viewAction(func() {
-					p.clearRange()
-				}))
-			}
 			if p.assetID != "" {
 				ui.Shortcut(ui.Shift, ui.KeyE, viewAction(func() {
 					p.place(p.assetID, p.activeTargetFor(p.assets[p.assetID], p.libraryTab == 1), -1)
@@ -1555,7 +1532,7 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 			}
 		})
 	}
-	p.edit.OnRulerContext = func(el ui.Element, at time.Duration) {
+	p.edit.OnRulerContext = func(el ui.Element, position func() time.Duration) {
 		contextCommands(el, menuContent{
 			ItemsFunc: func() []commandItem {
 				hasRange := n != nil && n.RangeOut > n.RangeIn
@@ -1568,6 +1545,7 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 				}
 			},
 		}, func(chosen string) {
+			at := position()
 			switch chosen {
 			case "marker":
 				p.addMarker(at)
@@ -1595,9 +1573,7 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 	p.edit.ClampPlayhead = true
 	p.edit.OnScrub = func(at time.Duration) {
 		a.showTimelineProgram()
-		if program != nil {
-			program.Seek(at)
-		}
+		a.seekProgram(at)
 	}
 	canCut := (p.cutShape() && p.cutSource() != nil) || p.hasEditableMediaClips()
 	p.edit.Tools = func() {
@@ -1706,8 +1682,6 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 			cl.Name = p.titles[titleIndex(*cl)].Text
 		}
 	}
-	before := p.playhead
-
 	// The caption lane is rebuilt from the workbench's subtitles each frame
 	// and follows the edit; only media and titles belong to the timeline.
 	// Tools and gestures must mutate the same slice, including when a split
@@ -1723,7 +1697,6 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 		p.syncClipExtras()
 		p.commitSequence()
 		a.syncProgram()
-		refreshView()
 	}))
 	pane.OnHover(func(over bool) { p.timelineHovered = over })
 	p.clips = slices.DeleteFunc(p.clips, isCaption)
@@ -1795,9 +1768,5 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 		}
 	})
 	p.commitSequence()
-	if before != p.playhead && program != nil {
-		a.showTimelineProgram()
-		program.Seek(p.playhead)
-	}
 	a.syncProgram()
 }

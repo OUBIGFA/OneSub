@@ -476,6 +476,9 @@ func (a *NativeApp) seekProgram(d time.Duration) {
 	d = max(0, min(d, p.program.Duration()))
 	p.program.Seek(d)
 	p.playhead = d
+	if frame := p.program.scrubFrame; frame != nil {
+		frame.Start()
+	}
 }
 
 // showSource opens a source or a rendered file in the monitor's source view.
@@ -513,9 +516,8 @@ func (a *NativeApp) monitor(look studio, width float32) {
 			case split:
 				studioHeading(locales.StudioMonitor(), "eye")
 			case program != nil:
-				before := p.monitorMode
-				lobeTabs(&p.monitorMode, locales.StudioProgram(), locales.StudioSourceView()).Label(locales.StudioMonitor())
-				if p.monitorMode != before {
+				tabs := lobeTabs(&p.monitorMode, locales.StudioProgram(), locales.StudioSourceView()).Label(locales.StudioMonitor())
+				tabs.OnChange(func() {
 					if p.monitorMode == 0 {
 						p.closeMonitor()
 						a.pausePlayback()
@@ -523,7 +525,7 @@ func (a *NativeApp) monitor(look studio, width float32) {
 						program.Pause()
 						a.openSourceMonitor()
 					}
-				}
+				})
 			default:
 				studioHeading(locales.StudioSourceView(), "eye")
 			}
@@ -804,14 +806,18 @@ func (a *NativeApp) programSurface(width float32, program *programMonitor) {
 	}
 	pos := max(0, min(p.playhead, program.Duration()))
 	overlay := a.overlayFrame(program.w, program.h, pos)
+	var captions *ui.Signal[ui.ImageSource]
+	if overlay != nil {
+		captions = ui.NewSignal[ui.ImageSource](overlay)
+	}
 	aspect := ""
 	if n := p.node(p.sequence); n != nil {
 		aspect = n.Aspect
 	}
 	surface := ui.Box().Style(style.Grow(1), style.MinHeight(0), style.Background(style.RGB(0, 0, 0)), style.Overflow(style.Clip)).Role(ui.RoleImage).Label(locales.StudioProgram()).Children(func() {
 		ui.Image(bitmap).Fit(ui.Contain).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0))
-		if overlay != nil {
-			ui.Image(overlay).Fit(ui.Contain).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true)
+		if captions != nil {
+			ui.Image(captions).Fit(ui.Contain).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true)
 		}
 	})
 	if p.showSafeZones {
@@ -823,7 +829,26 @@ func (a *NativeApp) programSurface(width float32, program *programMonitor) {
 	surface.OnClick(viewAction(func() {
 		a.toggleProgram()
 	}))
-	a.monitorTransport(width, program.Playing(), pos, program.Duration(), program.fps, false, true, a.toggleProgram, a.seekProgram)
+	clock := a.monitorTransport(width, program.Playing(), pos, program.Duration(), program.fps, false, true, a.toggleProgram, a.seekProgram)
+	// While scrubbing, keep the pressed control mounted. Only the clock,
+	// decoded picture and subtitle layer need to change before release.
+	program.scrubFrame = ui.OnFrame(func(f ui.Frame) bool {
+		if p.program != program {
+			return false
+		}
+		clock.Set(p.playhead.Seconds())
+		program.advancePicture(f.Now)
+		if !program.Waiting() && captions != nil {
+			if frame := a.overlayFrame(program.w, program.h, p.playhead); frame != nil {
+				captions.Set(frame)
+			} else {
+				captions.Set(nil)
+			}
+		}
+		return program.Waiting()
+	})
+	program.scrubFrame.Stop()
+	ui.OnCleanup(func() { program.scrubFrame = nil })
 }
 
 // drawSafeZones draws non-exported composition guides fitted to the actual
@@ -946,17 +971,17 @@ func (a *NativeApp) sourceSurface(width float32) {
 // (program) viewer and the Source viewer: fixed scrub row height + fixed 32 DIP
 // control row so Source and Timeline always match to the pixel and never jitter
 // when toggling play/pause, subclip tools, or resize thresholds.
-func (a *NativeApp) monitorTransport(width float32, playing bool, pos, length time.Duration, fps frameRate, disabled bool, isProgram bool, toggle func(), seek func(time.Duration)) {
+func (a *NativeApp) monitorTransport(width float32, playing bool, pos, length time.Duration, fps frameRate, disabled bool, isProgram bool, toggle func(), seek func(time.Duration)) *ui.Signal[float64] {
 	c := ui.Current()
 	p := &a.production
 	look := studioColors()
 	t := c.Theme()
 	srcAsset := a.activeSourceAsset()
+	clock := ui.NewSignal(pos.Seconds())
 	ui.Column().Style(style.NoShrink(true), style.Height(em(76)), style.Padding(em(8), em(14), em(10), em(14)), style.Gap(em(6)), style.Background(look.panel)).Label(locales.A11yPlayerControls()).Children(func() {
-		at := pos.Seconds()
 		scrubRow := ui.Box().Style(style.Width(style.Fill), style.Height(em(20)), style.Align(style.Center))
 		scrubRow.Children(func() {
-			lobeSlider(&at, 0, max(.001, length.Seconds())).Style(style.Width(style.Fill)).Label(locales.PlayerPosition()).Disabled(disabled).OnChange(viewAction(func() { seek(time.Duration(at * float64(time.Second))) }))
+			holdViewDrag(ui.Slider(clock, 0, max(.001, length.Seconds()))).Style(style.Width(style.Fill)).Label(locales.PlayerPosition()).Disabled(disabled).OnChange(viewAction(func() { seek(time.Duration(clock.Peek() * float64(time.Second))) }))
 		})
 		if !isProgram && srcAsset != nil && srcAsset.hasSubclip() && length > 0 {
 			inFrac := float32(srcAsset.markIn) / float32(max(int64(1), length.Milliseconds()))
@@ -977,7 +1002,6 @@ func (a *NativeApp) monitorTransport(width float32, playing bool, pos, length ti
 				seekKey = "mon-prog-pos"
 			}
 			onSeekSec := func(sec float64) { seek(time.Duration(math.Round(sec * float64(time.Second)))) }
-			clock := ui.NewSignal(pos.Seconds())
 			if width >= em(700) {
 				ui.Row().Style(style.Gap(em(4)), style.Align(style.Center), style.MinWidth(0), style.JustifySelf(style.Start)).Children(func() {
 					editableTimecode(seekKey, clock, length.Seconds(), em(17), 700, style.Palette.Text, disabled, onSeekSec)
@@ -1067,6 +1091,7 @@ func (a *NativeApp) monitorTransport(width float32, playing bool, pos, length ti
 			})
 		})
 	})
+	return clock
 }
 
 // Frame steps and the ends of the sequence, as an editor's keys move.

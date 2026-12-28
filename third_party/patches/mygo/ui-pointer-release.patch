@@ -1,0 +1,15 @@
+diff --git a/ui/inputmore.go b/ui/inputmore.go
+--- a/ui/inputmore.go
++++ b/ui/inputmore.go
+@@ -386,6 +386,11 @@
+ 		// the elements under it are, not those around the element
+ 		// pressed.
+ 		at = e.pressHit(p)
++	// A captured release outside the window has no hit. Balance the
++	// window observer's press without synthesizing a click on a control.
++	if at == 0 && in.Kind == InputPointerUp && e.pressed != 0 {
++		at = e.root
++	}
+ 	default:
+ 		return
+ 	}

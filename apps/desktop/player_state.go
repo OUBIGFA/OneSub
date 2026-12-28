@@ -134,7 +134,7 @@ func (a *NativeApp) playbackClock() *ui.Signal[float64] {
 		a.renderNativeSubtitles()
 		if current := cueAt(cues, a.position); current != last && (current >= 0 || a.playerFullscreen) {
 			last = current
-			a.refresh()
+			a.viewState.publishFrameRefresh()
 		}
 		return true
 	})

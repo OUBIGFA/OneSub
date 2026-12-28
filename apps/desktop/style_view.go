@@ -248,12 +248,9 @@ func (a *NativeApp) userPreset(id string) int {
 // colorWell edits a #RRGGBB color; its name is the property it paints.
 func colorWell(label string, value *string) ui.Element {
 	color := s.Hex(*value)
-	before := color
-	picker := lobeColorPicker(&color).Label(label).Style(s.AlignSelf(s.Start))
-	if color != before {
+	return lobeColorPicker(&color).Label(label).Style(s.AlignSelf(s.Start)).OnChange(func() {
 		*value = fmt.Sprintf("#%02X%02X%02X", color.R, color.G, color.B)
-	}
-	return picker
+	})
 }
 
 // number is a native number input at its own size: a narrower one would

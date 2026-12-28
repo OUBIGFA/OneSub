@@ -1,13 +1,14 @@
 # MyGo 原生 UI 与 Windows 层补丁
 
-上游：`egoist/mygo v1.0.0-beta.17.0.20261228105546-6f1ca770db54`，修订 `6f1ca770db54ea7efc40362adc1eb6928181c1e0`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
+上游：`egoist/mygo v1.0.0-beta.17.0.20261228112909-542eef72939d`，修订 `542eef72939d87a01cadc212dd44bed5845595bf`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
 
 ## 2026-12-28 主分支适配
 
-`tools/prepare_mygo.py` 校验固定源码并对本地副本应用以下三个 MyGo 补丁。
+`tools/prepare_mygo.py` 校验固定源码并对本地副本应用以下四个 MyGo 补丁。
 
 - `ui-row-click.patch` 保留重复按下同一行、虚拟列表首尾定位及滚动恢复顺序。单行输入框仅在内容被省略时显示同值提示。离屏测试排除隐藏元素。
 - `ui-table-elements.patch` 在表格挂载单元格时传入行和列，供字幕表绑定右键操作。
+- `ui-pointer-release.patch` 在拖到窗外松开鼠标且没有命中控件时，通知窗口结束按压，不触发控件点击。
 - `installer-license.patch` 在目录选择页前插入项目许可页，保留卸载页面和回调。
 
 窗口使用上游的首帧绘制和后台图形设备准备。设置导航用 `ui.TabsBase`，弹出菜单用 MyGo 窗口内菜单，表格滚动条通道和行距用原生布局属性。其余 0.x 的 Windows 菜单、编辑、布局、侧栏、图集和表格间距补丁不再应用。

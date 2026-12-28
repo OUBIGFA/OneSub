@@ -282,6 +282,65 @@ func TestStudioTimelineBoxSelection(t *testing.T) {
 	}
 }
 
+func TestTimelineRulerCommands(t *testing.T) {
+	a := nativeForTest(t)
+	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 120, 1
+	tt := settled(t, a.view, 1440, 960)
+	p := &a.production
+	n := p.node(p.sequence)
+	r, ok := tt.Find("Playhead")
+	if !ok {
+		t.Fatal("missing ruler")
+	}
+	menu := func(dx float32, label string) time.Duration {
+		t.Helper()
+		point := ui.Point{X: r.X + dx, Y: r.Y + 5}
+		want := p.edit.TimeAt(point.X)
+		tt.RightClickAt(point)
+		if err := choosePopup(tt, label); err != nil {
+			t.Fatal(label, err, popupLabels(tt))
+		}
+		return want
+	}
+	in := menu(125, locales.StudioSetIn())
+	out := menu(535, locales.StudioSetOut())
+	if n.RangeIn != in.Milliseconds() || n.RangeOut != out.Milliseconds() {
+		t.Errorf("ruler range %d..%d, want %v..%v", n.RangeIn, n.RangeOut, in, out)
+	}
+	at := menu(325, locales.StudioAddMarker())
+	if len(n.Markers) != 1 || n.Markers[0].At != at.Milliseconds() {
+		t.Errorf("marker at %v, want %v", n.Markers, at)
+	}
+	p.edit.SelectMarker(-1)
+	publishTestEdit(tt)
+	tt.Frame()
+	tt.ClickAt(ui.Point{X: r.X + 325, Y: r.Y + r.H - 7})
+	if p.playhead != at {
+		t.Fatalf("marker click went to %v, want %v", p.playhead, at)
+	}
+	tt.Key(0, ui.KeyDelete)
+	if len(n.Markers) != 0 {
+		t.Fatal("clicking a marker did not enable its Delete shortcut")
+	}
+	tt.HoldModifiers(ui.Cmd)
+	tt.Scroll(ui.Point{X: r.X + 530, Y: r.Y + 5}, 0, -300)
+	tt.HoldModifiers(0)
+	zoomed := menu(125, locales.StudioSetIn())
+	if zoomed == in || n.RangeIn != zoomed.Milliseconds() {
+		t.Errorf("zoomed ruler set %d, want %v", n.RangeIn, zoomed)
+	}
+	start := ui.Point{X: r.X + 160, Y: r.Y + r.H/2}
+	finish := ui.Point{X: r.X + 520, Y: r.Y + r.H/2}
+	a.refresh()
+	tt.Press(start, 0)
+	tt.MoveTo(finish)
+	wantScrub := p.edit.TimeAt(finish.X)
+	if (p.playhead - wantScrub).Abs() > time.Millisecond {
+		t.Fatalf("zoomed ruler drag moved to %v, want %v", p.playhead, wantScrub)
+	}
+	tt.Release(finish)
+}
+
 func TestStudioTimelineTools(t *testing.T) {
 	app := nativeForTest(t)
 	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1

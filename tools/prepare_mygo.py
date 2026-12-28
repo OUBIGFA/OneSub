@@ -12,10 +12,11 @@ import stat
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = "github.com/egoist/mygo@v1.0.0-beta.17.0.20261228105546-6f1ca770db54"
+MODULE = "github.com/egoist/mygo@v1.0.0-beta.17.0.20261228112909-542eef72939d"
 BASE_HASHES = {
     "cmd/mygo/nsis.go": "3e79a57e25886cb18db5f2566b9cd527dce2dbcc1b504fda6267bea84902b7a9",
     "cmd/mygo/nsis_test.go": "47da5cd2b2b5988bed0f316bf2e3eeb62ddefca11ff514f23f7b69ab65d7307f",
+    "ui/inputmore.go": "182031e482514ed760070f270efeb0206f5a3055ff9cbf5b99a2621487677aaf",
     "ui/list.go": "612c3460601acfc173e3a37b5427d2b7b68fc097f4c1889d6321df896fabe0c9",
     "ui/scrollstate.go": "0bf6dde42119eb6115a6c33455816e97c2ee50fe8e703b2e454980dc1d60c6b2",
     "ui/table.go": "b7f3fcd2cfccd54c9ab0a2b98a36da6d248e98ea27cc68e98ded9905bbfdac63",
@@ -106,7 +107,7 @@ def prepare_kit(name):
 def prepare():
     source = ROOT / ".local/gomodcache" / MODULE
     patches = [ROOT / "third_party/patches/mygo" / name for name in
-               ("ui-row-click.patch", "ui-table-elements.patch", "installer-license.patch")]
+               ("ui-row-click.patch", "ui-table-elements.patch", "ui-pointer-release.patch", "installer-license.patch")]
     relative = ".local/mygo-menu-source-" + MODULE.rsplit("@", 1)[1]
     output = ROOT / relative
     for name, expected in BASE_HASHES.items():

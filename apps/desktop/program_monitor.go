@@ -579,6 +579,7 @@ type programMonitor struct {
 	pending          time.Duration // a picture seek not started yet, or -1
 	volume           float64
 	started          time.Time
+	scrubFrame       *ui.FrameLoop
 }
 
 func newProgramMonitor(ff string, clips []programClip, w, h int, fps frameRate, minLength time.Duration, wake func()) *programMonitor {
@@ -702,17 +703,15 @@ func (m *programMonitor) show(pic programPicture) {
 	m.current, m.shownAt = pic.img, pic.at
 }
 
-// Present advances the picture to the sound and returns what to show.
-func (m *programMonitor) Present() *ui.Bitmap {
-	c := ui.Current()
-	now := c.Now()
+// advancePicture can also run while the timeline has pointer capture.
+// Return the remaining delay if another seek is still being coalesced.
+func (m *programMonitor) advancePicture(now time.Time) time.Duration {
 	if m.pending >= 0 {
 		if wait := 40*time.Millisecond - now.Sub(m.started); wait > 0 && m.frames != nil {
-			restartViewAfter(wait)
-		} else {
-			m.startPicture(m.pending, now)
-			m.pending = -1
+			return wait
 		}
+		m.startPicture(m.pending, now)
+		m.pending = -1
 	}
 	pos := m.Position()
 	for m.frames != nil {
@@ -733,6 +732,16 @@ func (m *programMonitor) Present() *ui.Bitmap {
 		m.show(*m.next)
 		m.next = nil
 	}
+	return 0
+}
+
+// Present advances the picture to the sound and returns what to show.
+func (m *programMonitor) Present() *ui.Bitmap {
+	now := ui.Current().Now()
+	if wait := m.advancePicture(now); wait > 0 {
+		restartViewAfter(wait)
+	}
+	pos := m.Position()
 	if m.waiting && !m.Playing() {
 		restartViewAfter(15 * time.Millisecond)
 	}

@@ -11,6 +11,143 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestStudioPlaybackPointerInput(t *testing.T) {
+	a := withStyleCatalog(t)
+	morningWalk(a)
+	studioMediaFixture(t, a, "studio-cut")
+	p := &a.production
+	tt := settled(t, a.view, 1440, 960)
+	if p.program == nil {
+		t.Fatal("missing program monitor")
+	}
+	var surface ui.Point
+	var targets []ui.Point
+	for _, item := range tt.AccessAll() {
+		if item.Name == locales.StudioProgram() && item.Role == ui.RoleImage {
+			surface = item.Bounds.Center()
+			targets = append(targets, surface)
+		} else if item.Name == locales.PlayerPlay() && item.Role == ui.RoleButton {
+			targets = append(targets, item.Bounds.Center())
+		}
+	}
+	if len(targets) != 3 {
+		t.Fatal("expected monitor surface and both play buttons", targets)
+	}
+	for _, pt := range targets {
+		for i := range 4 {
+			before := p.program.Playing()
+			// A desktop timer may run before input, without an intervening
+			// layout. Tester.Advance alone always includes a layout.
+			if before {
+				a.refresh()
+			}
+			tt.PressButton(pt, 0, 1+i%2)
+			tt.Advance(65 * time.Millisecond)
+			tt.Release(pt)
+			if p.program.Playing() == before {
+				t.Errorf("click %d at %v did not toggle playing=%t", i, pt, before)
+			}
+		}
+	}
+	tt.Key(0, ui.KeySpace)
+	for _, dx := range []float32{120, 350, 90, 240} {
+		r, ok := tt.Find("Playhead")
+		if !ok {
+			t.Fatal("missing ruler")
+		}
+		pt := ui.Point{X: r.X + dx, Y: r.Y + r.H/2}
+		want := p.edit.TimeAt(pt.X)
+		a.refresh()
+		tt.Press(pt, 0)
+		if (p.playhead - want).Abs() > time.Millisecond {
+			t.Errorf("press at %v got %v want %v, ruler %v", pt, p.playhead, want, r)
+		}
+		tt.Advance(65 * time.Millisecond)
+		tt.Release(pt)
+		if !p.program.Playing() || (p.program.Position()-want).Abs() > 250*time.Millisecond {
+			t.Errorf("seek to %v got %v playing=%v", want, p.program.Position(), p.program.Playing())
+		}
+	}
+	p.assetID = "video"
+	a.player = testNativePlayer(t)
+	if err := tt.Click(locales.StudioSourceView()); err != nil || p.monitorMode != 1 || p.program.Playing() {
+		t.Errorf("source tab did not pause timeline: %v, mode=%d playing=%v", err, p.monitorMode, p.program.Playing())
+	}
+	ruler, _ := tt.Find("Playhead")
+	tt.MoveTo(ui.Point{X: ruler.X + 80, Y: ruler.Y + 5})
+	tt.Key(0, ui.KeyI)
+	tt.Key(0, ui.KeyO)
+	n := p.node(p.sequence)
+	if n.RangeIn != p.playhead.Milliseconds() || n.RangeOut != n.RangeIn {
+		t.Errorf("I over timeline marked %d, want %v", n.RangeIn, p.playhead)
+	}
+	tt.Key(ui.Alt, ui.KeyX)
+	if n.RangeIn != 0 || n.RangeOut != 0 {
+		t.Fatal("Alt+X did not clear timeline range")
+	}
+	tt.MoveTo(surface)
+	a.player.Seek(500 * time.Millisecond)
+	tt.Key(0, ui.KeyI)
+	a.player.Seek(time.Second)
+	tt.Key(0, ui.KeyO)
+	m := a.activeSourceAsset()
+	if m.markIn != 500 || m.markOut != 1000 || n.RangeIn != 0 || n.RangeOut != 0 {
+		t.Errorf("source range %d..%d, timeline range %d..%d", m.markIn, m.markOut, n.RangeIn, n.RangeOut)
+	}
+	tt.Key(ui.Alt, ui.KeyX)
+	if m.markIn != 0 || m.markOut != 0 {
+		t.Fatal("Alt+X did not clear source range")
+	}
+	a.player.Play()
+	if err := tt.Click(locales.StudioProgram()); err != nil || p.monitorMode != 0 || a.player.Playing() {
+		t.Errorf("timeline tab did not pause source: %v, mode=%d playing=%v", err, p.monitorMode, a.player.Playing())
+	}
+	tt.Press(ui.Point{X: ruler.X + 125, Y: ruler.Y + 5}, 0)
+	tt.MoveTo(ui.Point{X: ruler.X + 310, Y: ruler.Y + 60})
+	want := p.program.fps.at(p.program.fps.index(p.playhead))
+	for deadline := time.Now().Add(3 * time.Second); p.program.Waiting() && time.Now().Before(deadline); {
+		tt.Frame()
+		time.Sleep(10 * time.Millisecond)
+	}
+	if p.program.shownAt != want || !tt.HasText(stamp(p.playhead.Seconds())) || p.overlayAt != p.playhead.Milliseconds() {
+		t.Errorf("drag preview at %v, want %v before release", p.program.shownAt, want)
+	}
+	tt.Release(ui.Point{X: -10, Y: ruler.Y + 5})
+	tt.Frame()
+	if !tt.HasText(stamp(0)) || p.playhead != 0 {
+		t.Errorf("release outside window did not update clock at %v", p.playhead)
+	}
+	bar, ok := tt.Find(locales.PlayerPosition())
+	if !ok {
+		t.Fatal("missing monitor scrubber")
+	}
+	for _, fraction := range []float32{.75, .25, .5} {
+		a.refresh()
+		tt.ClickAt(ui.Point{X: bar.X + bar.W*fraction, Y: bar.Center().Y})
+		want := time.Duration(float64(p.program.Duration()) * float64(fraction))
+		if (p.program.Position()-want).Abs() > p.program.Duration()/50 || p.program.Playing() {
+			t.Fatalf("scrubber at %.2f: position %v, want near %v while paused", fraction, p.program.Position(), want)
+		}
+	}
+	start := ui.Point{X: bar.X + bar.W*.15, Y: bar.Center().Y}
+	finish := ui.Point{X: bar.X + bar.W*.82, Y: bar.Center().Y}
+	a.refresh()
+	tt.Press(start, 0)
+	tt.MoveTo(finish)
+	scrubWant := time.Duration(float64(p.program.Duration()) * .82)
+	if (p.playhead-scrubWant).Abs() > p.program.Duration()/50 || p.program.Playing() {
+		t.Fatalf("dragged scrubber to %v, want near %v while paused", p.playhead, scrubWant)
+	}
+	tt.Release(ui.Point{X: -12, Y: finish.Y})
+	if p.program.Playing() || p.program.Position() != 0 || p.playhead != 0 {
+		t.Fatalf("outside scrubber release did not clamp to the start while paused: %v playhead=%v playing=%v", p.program.Position(), p.playhead, p.program.Playing())
+	}
+	tt.Key(0, ui.KeySpace)
+	if !p.program.Playing() || !tt.HasText(locales.PlayerPause()) {
+		t.Fatal("outside release left playback controls frozen")
+	}
+}
+
 // The user's case: move a clip on the timeline, then play. The monitor
 // shows the edited program at the playhead, with no render in between.
 func TestStudioProgramFollowsEdits(t *testing.T) {

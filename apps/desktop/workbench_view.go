@@ -260,7 +260,7 @@ func (a *NativeApp) workbench() {
 			surface.OnShortcut(0, ui.KeySpace, viewAction(play))
 		}
 		a.programKeys()
-		a.sourceKeys()
+		a.monitorRangeKeys()
 		return
 	}
 	a.production.timelineHovered = false

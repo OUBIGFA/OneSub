@@ -38,6 +38,7 @@ func (s *lazyScroll) ScrollTo(x, y float32, a ...ui.Animation) {
 // Changes to that data publish a new revision on the window thread.
 type viewState struct {
 	revision       *ui.Signal[uint64]
+	refreshFrame   *ui.FrameLoop
 	owner          *viewState
 	dragHolds      int
 	pendingRefresh bool
@@ -56,11 +57,21 @@ func (state *viewState) target() *viewState {
 
 func (state *viewState) requestRefresh() {
 	state = state.target()
-	if state == nil || state.revision == nil {
+	if state == nil || state.refreshFrame == nil {
 		return
 	}
-	if state.dragHolds > 0 {
-		state.pendingRefresh = true
+	state.pendingRefresh = true
+	if state.dragHolds == 0 {
+		state.refreshFrame.Start()
+	}
+}
+
+// publishFrameRefresh applies a frame callback's state change to that same
+// frame. An existing frame loop cannot be started again from inside the frame.
+func (state *viewState) publishFrameRefresh() {
+	state = state.target()
+	if state == nil || state.revision == nil || state.dragHolds > 0 {
+		state.requestRefresh()
 		return
 	}
 	state.pendingRefresh = false
@@ -167,34 +178,24 @@ func (state *viewState) mount(render func()) {
 	c := ui.Current()
 	state.revision = ui.NewSignal(uint64(0))
 	workbenches[c] = state
+	// DynamicOn replaces the hit targets immediately. A playback timer can
+	// fire between frames, when their replacements have no bounds yet.
+	// Publish once just before layout, rechecking for a press since the timer.
+	state.refreshFrame = ui.OnFrame(func(ui.Frame) bool {
+		if state.dragHolds == 0 && state.pendingRefresh {
+			state.pendingRefresh = false
+			state.revision.Update(func(v uint64) uint64 { return v + 1 })
+		}
+		return false
+	})
 	holdViewWhile(c.PopoverMenuOpen)
 	pointerHeld := false
-	var cancelFlush func()
-	releasePointer := func(deferFlush bool) {
+	releasePointer := func() {
 		if !pointerHeld {
 			return
 		}
 		pointerHeld = false
-		target := state.target()
-		if target != nil && target.dragHolds > 0 {
-			target.dragHolds--
-		}
-		if target == nil || target.dragHolds > 0 || !target.pendingRefresh {
-			return
-		}
-		if !deferFlush {
-			target.requestRefresh()
-			return
-		}
-		if cancelFlush != nil {
-			cancelFlush()
-		}
-		cancelFlush = c.After(0, func() {
-			cancelFlush = nil
-			if target.dragHolds == 0 && target.pendingRefresh {
-				target.requestRefresh()
-			}
-		})
+		state.setDragHold(false)
 	}
 	c.Root().ObserveInput(func(ev ui.InputEvent) {
 		if ev.Button != 0 {
@@ -207,14 +208,12 @@ func (state *viewState) mount(render func()) {
 				state.setDragHold(true)
 			}
 		case ui.InputPointerUp:
-			// Release before the control's PointerRelease/OnClick handlers run
-			// without tearing down the pressed element out from under them.
-			releasePointer(true)
+			releasePointer()
 		}
 	})
 	ui.Watch(c.WindowActive().Get, func(active, _ bool) {
 		if !active {
-			releasePointer(false)
+			releasePointer()
 		}
 	})
 	ui.OnCleanup(func() {
@@ -222,11 +221,7 @@ func (state *viewState) mount(render func()) {
 			state.cancelDelayed()
 			state.cancelDelayed = nil
 		}
-		if cancelFlush != nil {
-			cancelFlush()
-			cancelFlush = nil
-		}
-		releasePointer(false)
+		releasePointer()
 		delete(workbenches, c)
 	})
 	size := c.Size()

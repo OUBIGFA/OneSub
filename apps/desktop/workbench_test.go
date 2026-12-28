@@ -54,6 +54,20 @@ func withStyleCatalog(t *testing.T) *NativeApp {
 	return a
 }
 
+func TestStyleColorSelection(t *testing.T) {
+	value := "#000000"
+	tt := settled(t, func() { colorWell(locales.StyleTextColor(), &value) }, 400, 500)
+	if err := tt.Click(locales.StyleTextColor()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Green"); err != nil {
+		t.Fatal(err)
+	}
+	if value != "#22C55E" {
+		t.Fatalf("selected green, style has %q", value)
+	}
+}
+
 func TestWorkbenchRegionsAndStyleSections(t *testing.T) {
 	a := withStyleCatalog(t)
 	a.splitY = 40

@@ -1172,7 +1172,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  	"github.com/egoist/mygo/ui"
  )
  
-@@ -23,32 +25,159 @@ import (
+@@ -23,32 +25,157 @@ import (
  // and how long it plays, where in its source it starts, and how long the
  // source is, 0 for a source with no end, as a title.
  type Clip struct {
@@ -1237,7 +1237,6 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  type State struct {
 +	root              ui.Element
 +	bodyHeight        float32
-+	rulerAt           time.Duration
 +	LaneHeight        float32
 +	LaneHeights       []float32
 +	MinLaneHeight     float32
@@ -1258,7 +1257,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
 +	TrackControls     func(int)
 +	OnTrackHeader     func(int, ui.Element)
 +	OnClipContext     func(ui.Element, int)
-+	OnRulerContext    func(ui.Element, time.Duration)
++	OnRulerContext    func(ui.Element, func() time.Duration)
 +	OnRazorSplit      func(clip int, at time.Duration) bool
 +	OnScrub           func(time.Duration)
 +	FormatPlayhead    func(time.Duration) string
@@ -1280,8 +1279,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
 +	// SnapDisabled turns off edge snapping for drags and ruler scrubs.
 +	SnapDisabled bool
 +	// Markers are drawn on the ruler and act as snap targets.
-+	Markers       []Marker
-+	OnMarkerClick func(int)
++	Markers []Marker
 +	// RangeIn and RangeOut mark an optional active timeline range.
 +	RangeIn  time.Duration
 +	RangeOut time.Duration
@@ -1342,7 +1340,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  const (
  	body part = iota
  	head
-@@ -69,6 +198,9 @@ type drag struct {
+@@ -69,6 +196,9 @@ type drag struct {
  // Chosen returns the index of the clip chosen.
  func (s *State) Chosen() (int, bool) { return s.chosen - 1, s.chosen > 0 }
  
@@ -1352,7 +1350,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  const minLength = 100 * time.Millisecond
  
  // Clock writes d as minutes, seconds and hundredths: 1:04.25.
-@@ -78,14 +210,28 @@ func Clock(d time.Duration) string {
+@@ -78,14 +208,28 @@ func Clock(d time.Duration) string {
  }
  
  // split splits clip i at t, when t is inside it.
@@ -1383,7 +1381,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  	(*clips)[i] = left
  	*clips = slices.Insert(*clips, i+1, right)
  	return true
-@@ -103,147 +249,927 @@ func overlaps(clips []Clip, i int) bool {
+@@ -103,147 +247,928 @@ func overlaps(clips []Clip, i int) bool {
  
  // View creates the timeline of *clips on tracks, the playhead at
  // *playhead.
@@ -2081,10 +2079,12 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
 +						bodyRow.Repaint()
 +					})
 +					if s.OnRulerContext != nil {
++						position := *playhead
 +						scrub.OnMenuPress(func(at ui.Point) {
-+							s.rulerAt = max(0, time.Duration(float64(at.X/zoom)*float64(time.Second)).Round(time.Millisecond))
++							px, _, _ := bodyRow.WindowToLocal(at.X, at.Y)
++							position = s.TimeAt(px)
 +						})
-+						s.OnRulerContext(scrub, s.rulerAt)
++						s.OnRulerContext(scrub, func() time.Duration { return position })
  					}
 -					for i := range cs {
 -						s.clip(c.Key(i), clips, i, len(tracks), zoom, ruler, laneH, *playhead)
@@ -2108,9 +2108,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
 +							if s.OnScrub != nil {
 +								s.OnScrub(target)
 +							}
-+							if s.OnMarkerClick != nil {
-+								s.OnMarkerClick(k)
-+							}
++							root.SetChanged()
 +						})
  					}
 +
@@ -2160,6 +2158,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
 +							case ui.PointerRelease, ui.PointerCancel:
 +								if !s.selecting && ev.Kind == ui.PointerRelease {
 +									s.Select(-1)
++									s.SelectMarker(-1)
 +								}
 +								s.selecting = false
 +								selection = ui.Rect{}
@@ -2393,7 +2392,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  		}
  	})
  }
-@@ -258,16 +1184,20 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -258,16 +1183,20 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  	cs := *clips
  	if !s.drag.on || s.drag.clip != i || s.drag.part != pt {
  		s.drag = drag{on: true, clip: i, part: pt, from: cs[i]}
@@ -2419,7 +2418,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  	}
  	reach := time.Duration(8 / float64(zoom) * float64(time.Second))
  	// nudge returns how far to move d to the edge nearest it within reach.
-@@ -282,6 +1212,7 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -282,6 +1211,7 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  	}
  	s.drag.snap = -1
  	cl := &cs[i]
@@ -2427,7 +2426,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  	switch pt {
  	case body:
  		start := max(0, from.Start+delta)
-@@ -296,16 +1227,50 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -296,16 +1226,50 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  			s.drag.snap = start + from.Length
  		}
  		cl.Start = max(0, start)
@@ -2481,7 +2480,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  	case tail:
  		e := from.End() + delta
  		if d, ok := nudge(e); ok {
-@@ -313,8 +1278,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -313,8 +1277,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  			s.drag.snap = e
  		}
  		length := max(minLength, e-from.Start)
@@ -2495,7 +2494,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  		}
  		cl.Length = length
  	}
-@@ -323,11 +1291,57 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -323,11 +1290,57 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  
  // end ends the drag as e lets go, putting the clip back where it was when
  // it overlaps another.
@@ -2557,7 +2556,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  		s.drag = drag{}
  	}
  }
-@@ -341,8 +1355,8 @@ func abs(d time.Duration) time.Duration {
+@@ -341,8 +1354,8 @@ func abs(d time.Duration) time.Duration {
  
  // grid draws the ruler of times above the lanes of r, at zoom DIPs a
  // second, a label at least 80 DIPs from the next.
@@ -2568,7 +2567,7 @@ diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
  	step := steps[len(steps)-1]
  	for _, st := range steps {
  		if float32(st)*zoom >= 80 {
-@@ -351,26 +1365,66 @@ func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler
+@@ -351,26 +1364,66 @@ func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler
  		}
  	}
  	minor := step / 5

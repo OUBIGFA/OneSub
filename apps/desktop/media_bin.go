@@ -367,30 +367,32 @@ func (a *NativeApp) sourceSubclipTools(m *studioAsset, pos time.Duration, disabl
 	}
 }
 
-func (a *NativeApp) sourceKeys() {
+func (a *NativeApp) monitorRangeKeys() {
 	c := ui.Current()
 	p := &a.production
-	if a.studioPage != 1 || c.FocusTakesText() || c.ShortcutRepeated() || p.timelineHovered || p.monitorMode != 1 || p.splitMonitor {
+	if a.studioPage != 1 {
 		return
 	}
-	m := a.activeSourceAsset()
-	if m == nil || m.length <= 0 {
-		return
+	// Hover and the source clock can change without rebuilding the view.
+	bind := func(mods ui.Modifiers, key ui.Key, timeline func(), source func(time.Duration)) {
+		ui.Shortcut(mods, key, viewAction(func() {
+			if c.FocusTakesText() || c.ShortcutRepeated() || p.edit.Dragging() {
+				return
+			}
+			if p.timelineHovered || p.monitorMode == 0 || p.splitMonitor {
+				timeline()
+			} else if _, pos, ok := a.sourceFrame(); ok {
+				source(pos)
+			}
+		}))
 	}
-	_, pos, ok := a.sourceFrame()
-	if !ok {
-		return
-	}
-	ui.Shortcut(0, ui.KeyI, viewAction(func() {
-		a.setSourceMark(true, pos)
-	}))
-	ui.Shortcut(0, ui.KeyO, viewAction(func() {
-		a.setSourceMark(false, pos)
-	}))
-	ui.Shortcut(ui.Alt, ui.KeyX, viewAction(func() {
-		m.markIn, m.markOut = 0, 0
-	}))
-
+	bind(0, ui.KeyI, func() { p.setRangeIn(p.playhead) }, func(pos time.Duration) { a.setSourceMark(true, pos) })
+	bind(0, ui.KeyO, func() { p.setRangeOut(p.playhead) }, func(pos time.Duration) { a.setSourceMark(false, pos) })
+	bind(ui.Alt, ui.KeyX, p.clearRange, func(time.Duration) {
+		if m := a.activeSourceAsset(); m != nil {
+			m.markIn, m.markOut = 0, 0
+		}
+	})
 }
 
 func targetShortName(target int, m *studioAsset) string {
