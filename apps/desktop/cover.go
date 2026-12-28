@@ -24,6 +24,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitlerender"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 	xdraw "golang.org/x/image/draw"
@@ -441,100 +442,102 @@ func (a *NativeApp) generateCoverBackground() {
 
 // imageSizeFor asks for the common size closest to the cover's shape.
 
-func (a *NativeApp) coverView(c *ui.Context) {
+func (a *NativeApp) coverView() {
 	s := &a.production.cover
 	if !s.open {
 		return
 	}
 	a.refreshCoverPreview()
-	t := c.Theme()
+
 	plat := coverPlatforms[s.platform]
-	fixedDialog(c, &s.open, locales.StudioCover(), 980, 620, func() {
-		ui.Row(c).Grow(1).MinHeight(0).Gap(em(c, 20)).AlignItems(ui.Stretch).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Gap(em(c, 8)).Children(func() {
-				ui.Column(c).Grow(1).MinHeight(0).Background(ui.RGB(10, 10, 12)).Radius(em(c, 8)).Center().Padding(em(c, 12)).Children(func() {
+	fixedDialog(&s.open, locales.StudioCover(), 980, 620, func() {
+		ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Gap(em(20)), style.Align(style.Stretch)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Gap(em(8))).Children(func() {
+				ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Background(style.RGB(10, 10, 12)), style.Radius(em(8)), style.Align(style.Center), style.Justify(style.Center), style.Padding(em(12))).Children(func() {
 					if s.preview != nil {
-						ui.Image(c, s.preview).Fill().Fit(ui.Contain).Label(locales.StudioCoverPreview())
+						ui.Image(s.preview).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill)).Label(locales.StudioCoverPreview())
 					} else {
-						muted(c, locales.StudioCoverRendering())
+						muted(locales.StudioCoverRendering())
 					}
 				})
-				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
-					metaPill(c, fmt.Sprintf("%d × %d", plat.w, plat.h), pillNeutral)
-					muted(c, locales.StudioCoverZonesHint()).FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
+				ui.Row().Style(style.Gap(em(8)), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+					metaPill(fmt.Sprintf("%d × %d", plat.w, plat.h), pillNeutral)
+					muted(locales.StudioCoverZonesHint()).Style(style.FontSize(em(captionSize)), style.Grow(1), style.MinWidth(0))
 				})
 			})
-			ui.Scroll(c).Width(em(c, 340)).Shrink(0).MinHeight(0).Clip().Children(func() {
-				ui.Column(c).Gap(em(c, 16)).Padding(0, scrollbarLane(c), 0, 0).Children(func() {
+			ui.ScrollView().Style(style.Width(em(340)), style.NoShrink(true), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
+				ui.Column().Style(style.Gap(em(16)), style.Padding(0, scrollbarLane(), 0, 0)).Children(func() {
 					var names []option
 					for i, p := range coverPlatforms {
 						names = append(names, option{fmt.Sprint(i), coverPlatformName(p.id)})
 					}
 					chosen := fmt.Sprint(s.platform)
-					designField(c, locales.StudioCoverPlatform(), func() ui.Element {
-						return idSelect(c, &chosen, names).Label(locales.StudioCoverPlatform()).OnChange(func() { fmt.Sscan(chosen, &s.platform) })
+					designField(locales.StudioCoverPlatform(), func() ui.Element {
+						return idSelect(&chosen, names).Label(locales.StudioCoverPlatform()).OnChange(viewAction(func() { fmt.Sscan(chosen, &s.platform) }))
 					})
-					designField(c, locales.StudioCoverTitle(), func() ui.Element {
-						return lobeTextArea(c, &s.title).Height(em(c, 64)).Label(locales.StudioCoverTitle())
+					designField(locales.StudioCoverTitle(), func() ui.Element {
+						return lobeTextArea(&s.title).Style(style.Height(em(64))).Label(locales.StudioCoverTitle())
 					})
-					designField(c, locales.StudioCoverSubtitle(), func() ui.Element {
-						return lobeTextInput(c, &s.subtitle).Label(locales.StudioCoverSubtitle())
+					designField(locales.StudioCoverSubtitle(), func() ui.Element {
+						return lobeTextInput(&s.subtitle).Label(locales.StudioCoverSubtitle())
 					})
-					segmentedFill(c, &s.position, strings.Split(locales.StudioCoverPositions(), "|")...).Label(locales.StudioCoverPosition())
-					ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
-						muted(c, locales.StudioTitleColor()).FontSize(em(c, captionSize)).Grow(1)
+					segmentedFill(&s.position, strings.Split(locales.StudioCoverPositions(), "|")...).Label(locales.StudioCoverPosition())
+					ui.Row().Style(style.Gap(em(6)), style.Align(style.Center)).Children(func() {
+						muted(locales.StudioTitleColor()).Style(style.FontSize(em(captionSize)), style.Grow(1))
 						for _, hex := range stickerInks {
-							sw := ui.ButtonBase(c.Key("cc-"+hex)).Size(em(c, 22), em(c, 22)).Radius(em(c, 6)).Center().Label(hex).Cursor(ui.CursorPointer).OnClick(func() { s.color = hex })
+							sw := ui.ButtonBase().Key("cc-"+hex).Style(style.Width(em(22)), style.Height(em(22)), style.Radius(em(6)), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer)).Label(hex).OnClick(viewAction(func() { s.color = hex }))
 							if strings.EqualFold(s.color, hex) {
-								sw.Border(2, t.Accent)
+								sw.Style(style.BorderWidth(2), style.BorderColor(style.Palette.Accent))
 							} else {
-								sw.Border(1, t.Border)
+								sw.Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border))
 							}
-							sw.Children(func() { ui.Box(c).Size(em(c, 12), em(c, 12)).Radius(em(c, 6)).Background(ui.Hex(hex)) })
+							sw.Children(func() {
+								ui.Box().Style(style.Width(em(12)), style.Height(em(12)), style.Radius(em(6)), style.Background(style.Hex(hex)))
+							})
 						}
 					})
-					designField(c, locales.StudioCoverSize(), func() ui.Element {
+					designField(locales.StudioCoverSize(), func() ui.Element {
 						percent := s.size * 100
-						return number(c, locales.StudioCoverSize(), &percent, 4, 25, 1, func() { s.size = percent / 100 })
+						return number(locales.StudioCoverSize(), &percent, 4, 25, 1, func() { s.size = percent / 100 })
 					})
-					dialogSection(c, locales.StudioCoverBackground(), nil, func() {
+					dialogSection(locales.StudioCoverBackground(), nil, func() {
 						bgLabel := locales.StudioCoverFrameAt(timeline.Clock(s.frameAt))
 						if s.background != "" {
 							bgLabel = filepath.Base(s.background)
 						}
-						elidedText(c, bgLabel).FontSize(em(c, captionSize))
-						ui.Row(c).Gap(em(c, 8)).Children(func() {
-							lobeButton(c, locales.StudioCoverPicture()).Grow(1).Disabled(a.editActionBusy()).OnClick(a.pickCoverBackground)
-							lobeQuietButton(c, locales.StudioCoverUseFrame()).Grow(1).Disabled(a.editActionBusy() || s.background == "").OnClick(func() { s.background, s.previewKey = "", "" })
+						elidedText(bgLabel).Style(style.FontSize(em(captionSize)))
+						ui.Row().Style(style.Gap(em(8))).Children(func() {
+							lobeButton(locales.StudioCoverPicture()).Style(style.Grow(1)).Disabled(a.editActionBusy()).OnClick(viewAction(a.pickCoverBackground))
+							lobeQuietButton(locales.StudioCoverUseFrame()).Style(style.Grow(1)).Disabled(a.editActionBusy() || s.background == "").OnClick(viewAction(func() { s.background, s.previewKey = "", "" }))
 						})
 					})
-					dialogSection(c, locales.StudioCoverAI(), func() { infoHint(c, locales.StudioCoverAIHint()) }, func() {
-						parameterGrid(c, 160, 2, func() {
-							designField(c, locales.StudioCoverImageProvider(), func() ui.Element {
-								return idSelect(c, &a.settings.ImageProvider, a.providerOptions(), locales.WorkflowNoService()).Label(locales.StudioCoverImageProvider()).OnChange(func() {
+					dialogSection(locales.StudioCoverAI(), func() { infoHint(locales.StudioCoverAIHint()) }, func() {
+						parameterGrid(160, 2, func() {
+							designField(locales.StudioCoverImageProvider(), func() ui.Element {
+								return idSelect(&a.settings.ImageProvider, a.providerOptions(), locales.WorkflowNoService()).Label(locales.StudioCoverImageProvider()).OnChange(viewAction(func() {
 									a.settings.ImageModel = ""
 									a.saveSettings()
-								})
+								}))
 							})
 						}, func() {
-							designField(c, locales.StudioCoverImageModel(), func() ui.Element {
-								return idSelect(c, &a.settings.ImageModel, a.keptModelOptions(a.settings.ImageProvider, a.settings.ImageModel), locales.TranslationModelPlaceholder()).Label(locales.StudioCoverImageModel()).OnChange(a.saveSettings)
+							designField(locales.StudioCoverImageModel(), func() ui.Element {
+								return idSelect(&a.settings.ImageModel, a.keptModelOptions(a.settings.ImageProvider, a.settings.ImageModel), locales.TranslationModelPlaceholder()).Label(locales.StudioCoverImageModel()).OnChange(viewAction(a.saveSettings))
 							})
 						})
-						designField(c, locales.StudioCoverPrompt(), func() ui.Element {
-							return lobeTextArea(c, &s.prompt).Height(em(c, 64)).Label(locales.StudioCoverPrompt())
+						designField(locales.StudioCoverPrompt(), func() ui.Element {
+							return lobeTextArea(&s.prompt).Style(style.Height(em(64))).Label(locales.StudioCoverPrompt())
 						})
-						lobeButton(c, locales.StudioCoverGenerate()).FillWidth().Disabled(a.editActionBusy() || s.generating).OnClick(a.generateCoverBackground)
+						lobeButton(locales.StudioCoverGenerate()).Style(style.Width(style.Fill)).Disabled(a.editActionBusy() || s.generating).OnClick(viewAction(a.generateCoverBackground))
 					})
 				})
 			})
 		})
 		if s.err != "" {
-			ui.Text(c, s.err).TextColor(t.Danger).Wrap().Shrink(0)
+			ui.Text(s.err).Style(style.TextColor(style.Palette.Danger), style.NoShrink(true))
 		}
 	}, func() {
-		ui.Spacer(c)
-		lobeButton(c, locales.StudioCoverIntro()).Tooltip(locales.StudioCoverIntroHint()).Disabled(a.editActionBusy()).OnClick(a.useCoverAsIntro)
-		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.StudioCoverExport()), a.editActionBusy()).OnClick(a.exportCover)
+		ui.Spacer()
+		lobeButton(locales.StudioCoverIntro()).Tooltip(locales.StudioCoverIntroHint()).Disabled(a.editActionBusy()).OnClick(viewAction(a.useCoverAsIntro))
+		stylePrimaryDisabled(lobePrimaryButton(locales.StudioCoverExport()), a.editActionBusy()).OnClick(viewAction(a.exportCover))
 	})
 }

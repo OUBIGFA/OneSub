@@ -12,7 +12,7 @@ func (a *NativeApp) requestExit() {
 			if err != nil {
 				return
 			}
-			a.win.Update(func() {
+			a.update(func() {
 				switch result.Button {
 				case 0:
 					a.quitAfterTask = true
@@ -70,7 +70,7 @@ func (a *NativeApp) trayMenu() *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Label: locales.TrayOpen(), Click: func(*mygo.MenuItem, *mygo.Window) { a.activate() }},
 		mygo.Separator(),
-		{Label: locales.TrayExit(), Click: func(*mygo.MenuItem, *mygo.Window) { a.requestExit() }},
+		{Label: locales.TrayExit(), Click: func(*mygo.MenuItem, *mygo.Window) { a.requestExit(); a.refresh() }},
 	})
 }
 func (a *NativeApp) makeTray() error {

@@ -31,11 +31,12 @@ func TestStudioEditByTextCutsCheckedLinesInOneStep(t *testing.T) {
 		subtitle.Cue{ID: "d", Text: "Next", OriginalText: "Next", StartMs: 7000, EndMs: 8000},
 	)
 	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
-	view := settled(app.view, 1440, 960)
+	view := settled(t, app.view, 1440, 960)
 	view.SetPreferences(ui.Preferences{ReduceMotion: true})
 	studio := &app.production
 	studio.node(studio.sequence).Captions = &sequenceCaptions{}
 	studio.libraryTab = 3
+	publishTestEdit(view)
 	view.Frame()
 	if err := view.Click(locales.StudioTextCut()); err != nil {
 		t.Fatal(err)
@@ -78,9 +79,10 @@ func TestStudioCutsTimedFillerWordsAndHidesThemInText(t *testing.T) {
 			Words: []subtitle.Word{{Text: "Um,", StartMs: 5000, EndMs: 5400}, {Text: "next", StartMs: 5400, EndMs: 6000}}},
 	)
 	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
-	view := settled(app.view, 1440, 960)
+	view := settled(t, app.view, 1440, 960)
 	studio := &app.production
 	studio.node(studio.sequence).Captions = &sequenceCaptions{}
+	publishTestEdit(view)
 	view.Frame()
 	ranges := app.fillerWordRanges()
 	if len(ranges) != 2 || ranges[0] != [2]time.Duration{time.Second, 1500 * time.Millisecond} {

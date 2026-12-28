@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"fmt"
+
 	"strings"
 	"time"
 
@@ -10,6 +10,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 )
@@ -20,7 +21,7 @@ import (
 type textCutState struct {
 	view    int // 0 caption settings, 1 edit by text
 	checked map[[2]int64]bool
-	list    ui.ListState
+	list    rowNavigation
 }
 
 func fillerLine(text string) bool { return subtitle.IsFiller(text) }
@@ -170,9 +171,9 @@ func (a *NativeApp) checkFillerLines() {
 
 // textCutView lists the timeline's lines. Checking a line marks its video
 // and audio for removal; clicking it moves the program to its start.
-func (a *NativeApp) textCutView(c *ui.Context, look studio) {
+func (a *NativeApp) textCutView(look studio) {
 	p := &a.production
-	t := c.Theme()
+
 	lines := a.timelineCaptions()
 	checked := 0
 	for _, cue := range lines {
@@ -180,43 +181,43 @@ func (a *NativeApp) textCutView(c *ui.Context, look studio) {
 			checked++
 		}
 	}
-	ui.Column(c).Grow(1).MinHeight(0).Padding(em(c, 12), em(c, 14), em(c, 14), em(c, 14)).Gap(em(c, 12)).Children(func() {
-		ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Shrink(0).Children(func() {
-			lobeButton(c, locales.StudioSelectFillers()).Disabled(len(lines) == 0).OnClick(a.checkFillerLines)
-			lobeButton(c, locales.StudioCutChecked()).Disabled(checked == 0).OnClick(a.cutTextLines)
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Padding(em(12), em(14), em(14), em(14)), s.Gap(em(12))).Children(func() {
+		ui.Row().Style(s.Gap(em(8)), s.Wrap(true), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			lobeButton(locales.StudioSelectFillers()).Disabled(len(lines) == 0).OnClick(viewAction(a.checkFillerLines))
+			lobeButton(locales.StudioCutChecked()).Disabled(checked == 0).OnClick(viewAction(a.cutTextLines))
 			words := a.fillerWordRanges()
-			lobeButton(c, locales.StudioCutFillerWordsCount(len(words))).Tooltip(actionTooltip(locales.StudioCutFillerWordsHint(), locales.StudioNoFillerWords(), len(words) == 0)).Disabled(len(words) == 0).OnClick(a.cutFillerWords)
-			lobeButton(c, locales.SubtitleHideFillers()).Tooltip(locales.SubtitleHideFillersHint()).Disabled(a.workbenchBusy() || len(lines) == 0).OnClick(a.hideFillers)
-			ui.Spacer(c)
+			lobeButton(locales.StudioCutFillerWordsCount(len(words))).Tooltip(actionTooltip(locales.StudioCutFillerWordsHint(), locales.StudioNoFillerWords(), len(words) == 0)).Disabled(len(words) == 0).OnClick(viewAction(a.cutFillerWords))
+			lobeButton(locales.SubtitleHideFillers()).Tooltip(locales.SubtitleHideFillersHint()).Disabled(a.workbenchBusy() || len(lines) == 0).OnClick(viewAction(a.hideFillers))
+			ui.Spacer()
 			if checked > 0 {
-				toolIcon(c, locales.StudioClearChecks(), "eraser").OnClick(func() { p.textCut.checked = nil })
+				toolIcon(locales.StudioClearChecks(), "eraser").OnClick(viewAction(func() { p.textCut.checked = nil }))
 			}
-			metaPill(c, locales.StudioTextCutCount(checked), pillNeutral)
-			infoHint(c, locales.StudioTextCutHint())
+			metaPill(locales.StudioTextCutCount(checked), pillNeutral)
+			infoHint(locales.StudioTextCutHint())
 		})
 		if len(lines) == 0 {
-			ui.Column(c).Grow(1).Center().Children(func() {
-				muted(c, locales.StudioTextCutEmpty()).TextAlign(ui.Center)
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				muted(locales.StudioTextCutEmpty()).Style(s.TextAlign(s.Center))
 			})
 			return
 		}
-		p.textCut.list.Key = func(i int) any { return textCutKey(lines[i]) }
-		ui.List(c, &p.textCut.list, len(lines), func(i int) {
+
+		p.textCut.list.list(len(lines), func(i int) {
 			cue := lines[i]
 			key := textCutKey(cue)
 			on := p.textCut.checked[key]
-			row := ui.Row(c.Key(key)).Gap(em(c, 8)).Padding(em(c, 6), em(c, 8)).Radius(em(c, 6)).MarginBottom(em(c, 2)).AlignItems(ui.Start).Cursor(ui.CursorPointer)
+			row := ui.Row().Key(key).Style(s.Gap(em(8)), s.Padding(em(6), em(8)), s.Radius(em(6)), s.Margin(0, 0, em(2), 0), s.Align(s.Start), s.Cursor(s.CursorPointer))
 			if on {
-				row.Background(look.rowSelected)
-			} else if row.Hovered() {
-				row.Background(t.SurfaceHover)
+				row.Style(s.Background(look.rowSelected))
+			} else {
+				row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 			}
-			row.OnClick(func() {
+			row.OnClick(viewAction(func() {
 				a.showTimelineProgram()
 				a.seekProgram(time.Duration(cue.StartMs) * time.Millisecond)
-			})
+			}))
 			row.Children(func() {
-				lobeCheckbox(c, &on, "").Label(locales.StudioTextCutLine(i + 1)).OnChange(func() {
+				lobeCheckbox(&on, "").Label(locales.StudioTextCutLine(i + 1)).OnChange(viewAction(func() {
 					if p.textCut.checked == nil {
 						p.textCut.checked = map[[2]int64]bool{}
 					}
@@ -225,13 +226,13 @@ func (a *NativeApp) textCutView(c *ui.Context, look studio) {
 					} else {
 						delete(p.textCut.checked, key)
 					}
-				})
-				ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 2)).Children(func() {
-					ui.Text(c, fmt.Sprintf("%s – %s", timeline.Clock(time.Duration(cue.StartMs)*time.Millisecond), timeline.Clock(time.Duration(cue.EndMs)*time.Millisecond))).
-						Font(monoFont).FontFeatures("tnum").FontSize(em(c, captionSize)).TextColor(t.TextMuted)
-					ui.Text(c, strings.Join(strings.Fields(cue.Text), " ")).Wrap()
+				}))
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(em(2))).Children(func() {
+					ui.Textf("%s – %s", timeline.Clock(time.Duration(cue.StartMs)*time.Millisecond), timeline.Clock(time.Duration(cue.EndMs)*time.Millisecond)).
+						Style(s.Font(monoFont), s.FontFeatures("tnum"), s.FontSize(em(captionSize)), s.TextColor(s.Palette.TextMuted))
+					ui.Text(strings.Join(strings.Fields(cue.Text), " "))
 				})
 			})
-		}).Grow(1).MinHeight(0).Padding(0, scrollbarLane(c), 0, 0).Label(locales.StudioTextCut())
+		}).Style(s.Grow(1), s.MinHeight(0), s.Padding(0, scrollbarLane(), 0, 0)).Label(locales.StudioTextCut())
 	})
 }

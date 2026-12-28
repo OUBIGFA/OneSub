@@ -8,8 +8,8 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	lobeField "github.com/lobehub/lobe-mygo/pkg/field"
 )
 
 // Flags are unmodified flag-icons assets, drawn in their own colors by
@@ -46,9 +46,9 @@ func sourceLanguages() []languageOption {
 		{"fr", "fr", locales.LanguageFrance() + "-FR"}, {"es", "es", locales.LanguageSpain() + "-ES"},
 		{"it", "it", locales.LanguageItaly() + "-IT"}, {"pt", "pt", locales.LanguagePortugal() + "-PT"},
 		{"ru", "ru", locales.LanguageRussia() + "-RU"},
-		{"ar", "", locales.LanguageArabic() + "-AR"}, {"el", "", locales.LanguageGreek() + "-EL"},
-		{"nl", "", locales.LanguageDutch() + "-NL"}, {"pl", "", locales.LanguagePolish() + "-PL"},
-		{"vi", "", locales.LanguageVietnamese() + "-VI"},
+		{"ar", "sa", locales.LanguageArabic() + "-AR"}, {"el", "gr", locales.LanguageGreek() + "-EL"},
+		{"nl", "nl", locales.LanguageDutch() + "-NL"}, {"pl", "pl", locales.LanguagePolish() + "-PL"},
+		{"vi", "vn", locales.LanguageVietnamese() + "-VI"},
 	}
 }
 
@@ -161,28 +161,28 @@ func targetLanguages() []languageOption {
 
 // Lobe owns the selector, popup and keyboard interaction. Its label slot
 // retains the registered flag assets and complete localized language names.
-func languageSelect(c *ui.Context, value *string, options []languageOption, disabled bool) ui.Element {
-	items := make([]lobeField.SelectOption, len(options))
+func languageSelect(value *string, options []languageOption, disabled bool) ui.Element {
+	items := make([]pickerOption, len(options))
 	byID := make(map[string]languageOption, len(options))
 	for i, option := range options {
-		items[i] = lobeField.SelectOption{Value: option.ID, Label: option.Label}
+		items[i] = pickerOption{Value: option.ID, Label: option.Label}
 		byID[option.ID] = option
 	}
-	return lobeField.Select(c, value, lobeField.SelectProps{
+	return optionPicker(value, pickerOptions{
 		Options: items, Disabled: disabled, Placeholder: *value,
-		RenderLabel: func(option lobeField.SelectOption) { languageLabel(c, byID[option.Value]).Grow(1) },
-	}).MinWidth(0)
+		RenderLabel: func(option pickerOption, _ bool) { languageLabel(byID[option.Value]).Style(s.Grow(1)) },
+	}).Style(s.MinWidth(0))
 }
 
 // languageLabel is a language's flag, in the 4:3 of flag-icons, before its
 // name and code.
-func languageLabel(c *ui.Context, o languageOption) ui.Element {
-	return ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).MinWidth(0).Children(func() {
+func languageLabel(o languageOption) ui.Element {
+	return ui.Row().Style(s.Gap(em(8)), s.Align(s.Center), s.MinWidth(0)).Children(func() {
 		if flag := languageFlags()[o.Country]; flag != nil {
-			ui.Image(c, flag).Size(em(c, 20), em(c, 15)).Shrink(0)
+			ui.Image(flag).Style(s.Width(em(20)), s.Height(em(15)), s.NoShrink(true))
 		}
 		// Keep selector triggers single-line so switching between short and
 		// long language names never changes row height; hover reveals elided text.
-		lobeField.ChoiceLabel(c, o.Label).Grow(1)
+		elidedText(o.Label).Style(s.Grow(1))
 	})
 }

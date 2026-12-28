@@ -78,9 +78,9 @@ func TestPlayerCodecRecovery(t *testing.T) {
 					a.settings.Volume = 37
 					a.playerCodec, _ = missingPlaybackCodec(media.Info{Streams: []media.Stream{{CodecType: "video", CodecName: codec}}}, "windows", func(string) (bool, error) { return false, nil })
 					a.playerError = "missing decoder"
-					tt := settled(func(c *ui.Context) {
-						applyStudioTheme(c)
-						a.playerView(c)
+					tt := settled(t, func() {
+						applyStudioTheme()
+						a.playerView()
 					}, width, 500)
 					for _, dark := range []bool{false, true} {
 						tt.SetDark(dark)
@@ -136,7 +136,7 @@ func TestPlayerCodecWorkbench(t *testing.T) {
 				a := nativeForTest(t)
 				a.mediaPath, a.playerError = "video.mp4", "missing decoder"
 				a.playerCodec = &playbackCodec{name: "HEVC", url: "https://apps.microsoft.com/detail/9nmzlz57r3t7"}
-				tt := settled(a.view, width, 640)
+				tt := settled(t, a.view, width, 640)
 				insideRedesign(t, tt, locales.A11yPlayerSurface(), locales.PlayerCodecMissing("HEVC"), locales.PlayerCodecHevcFree(), locales.PlayerCodecDownload("HEVC"), locales.PlayerCodecRetry())
 				captureRedesign(t, tt, fmt.Sprintf("codec-workbench-%s-%d", language, width))
 			}

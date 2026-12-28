@@ -5,13 +5,13 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+
 	"github.com/egoist/mygo/ui"
-	lobeFeedback "github.com/lobehub/lobe-mygo/pkg/feedback"
 )
 
 type pendingToast struct {
 	ID, Title, Description string
-	Type                   lobeFeedback.ToastType
+	Type                   string
 	Timeout                time.Duration
 	Action                 string
 	OnAction               func()
@@ -26,16 +26,17 @@ func (a *NativeApp) notifyToast(t pendingToast) {
 		t.Timeout = 4 * time.Second
 	}
 	a.pendingToasts = append(a.pendingToasts, t)
+	a.refresh()
 }
 
 func (a *NativeApp) notifyInfo(title string) {
-	a.notifyToast(pendingToast{Title: title, Type: lobeFeedback.ToastInfo, Timeout: 3500 * time.Millisecond})
+	a.notifyToast(pendingToast{Title: title, Type: "info", Timeout: 3500 * time.Millisecond})
 }
 
 func (a *NativeApp) notifyUndo(title string, undo func()) {
 	a.notifyToast(pendingToast{
 		Title:    title,
-		Type:     lobeFeedback.ToastInfo,
+		Type:     "info",
 		Timeout:  6 * time.Second,
 		Action:   locales.EditorUndo(),
 		OnAction: undo,
@@ -57,18 +58,18 @@ func (a *NativeApp) notifyProjectUndo(title string) {
 	})
 }
 
-func (a *NativeApp) toastHostView(c *ui.Context) {
+func (a *NativeApp) toastHostView() {
 	for _, t := range a.pendingToasts {
-		lobeFeedback.ShowToast(c, lobeFeedback.ToastProps{
+		ui.Current().AddToast(ui.Toast{
 			ID:          t.ID,
 			Title:       t.Title,
 			Description: t.Description,
 			Type:        t.Type,
 			Timeout:     t.Timeout,
 			Action:      t.Action,
-			OnAction:    t.OnAction,
+			OnAction:    viewAction(t.OnAction),
 		})
 	}
 	a.pendingToasts = nil
-	lobeFeedback.ToastHost(c, lobeFeedback.ToastHostProps{Placement: lobeFeedback.ToastBottomRight})
+
 }

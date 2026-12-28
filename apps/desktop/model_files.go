@@ -13,7 +13,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 type modelDownloadPhase uint8
@@ -66,11 +65,11 @@ func (d *modelDownloadState) percent() float64 {
 
 func (a *NativeApp) dispatchUI(fn func()) {
 	if a.win != nil {
-		a.win.Update(fn)
+		a.update(fn)
 		return
 	}
 	if a.uiDispatch != nil {
-		a.uiDispatch(fn)
+		a.uiDispatch(func() { fn(); a.refresh() })
 		return
 	}
 	fn()
@@ -213,7 +212,7 @@ func recycleModelAssets(ctx context.Context, model models.Model, dir string) err
 	return nil
 }
 
-func (a *NativeApp) modelRecycleView(c *ui.Context) {
+func (a *NativeApp) modelRecycleView() {
 	if a.modelRecycle == "" {
 		return
 	}
@@ -223,29 +222,30 @@ func (a *NativeApp) modelRecycleView(c *ui.Context) {
 		return
 	}
 	open := true
-	choice := confirmationDialog(c, &open, locales.ModelRecycleTitle(), locales.ModelRecycleNote(), locales.ActionCancel(), locales.ModelDelete())
-	if !open {
-		a.modelRecycle = ""
-	}
-	if choice != 1 || a.busy || a.modelDownloadActive(model.ID) {
-		return
-	}
-	dir := a.modelPath(model.ID)
-	a.run(locales.TaskRecycleModel(), func(ctx context.Context) (func(), error) {
-		err := recycleModelAssets(ctx, model, dir)
-		// Even a failed/cancelled multi-file operation may have moved some
-		// files. Refresh availability on every outcome, and keep the paths.
-		a.dispatchUI(func() {
-			delete(a.modelStates, model.ID)
-			delete(a.modelDownloads, model.ID)
-			a.clearError("model-download:" + model.ID)
-			a.refreshDownloadedAsrModels()
-		})
-		if err != nil && !errors.Is(err, context.Canceled) {
-			err = fmt.Errorf("%s: %w", locales.ErrModelRecycle(), err)
+	confirmationDialog(func(choice int) {
+		if !open {
+			a.modelRecycle = ""
 		}
-		return func() { a.status = locales.ModelRecycled() }, err
-	})
+		if choice != 1 || a.busy || a.modelDownloadActive(model.ID) {
+			return
+		}
+		dir := a.modelPath(model.ID)
+		a.run(locales.TaskRecycleModel(), func(ctx context.Context) (func(), error) {
+			err := recycleModelAssets(ctx, model, dir)
+			// Even a failed/cancelled multi-file operation may have moved some
+			// files. Refresh availability on every outcome, and keep the paths.
+			a.dispatchUI(func() {
+				delete(a.modelStates, model.ID)
+				delete(a.modelDownloads, model.ID)
+				a.clearError("model-download:" + model.ID)
+				a.refreshDownloadedAsrModels()
+			})
+			if err != nil && !errors.Is(err, context.Canceled) {
+				err = fmt.Errorf("%s: %w", locales.ErrModelRecycle(), err)
+			}
+			return func() { a.status = locales.ModelRecycled() }, err
+		})
+	}, &open, locales.ModelRecycleTitle(), locales.ModelRecycleNote(), locales.ActionCancel(), locales.ModelDelete())
 }
 
 func (a *NativeApp) modelPath(id string) string { return a.toolset().modelPath(a.settings, id) }

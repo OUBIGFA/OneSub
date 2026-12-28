@@ -19,12 +19,13 @@ func TestTranslationRestartAction(t *testing.T) {
 		inLocale(t, language, func() {
 			a, _, candidate := translationApp(t)
 			a.workflowTab = 1
-			tt := settled(a.workflowPanel, 360, 800)
+			tt := settled(t, a.workflowPanel, 360, 800)
 			if !tt.HasText(locales.WorkflowStartTranslate()) {
 				t.Fatal("initial translation action is missing")
 			}
 			before, _ := tt.Find(locales.WorkflowStartTranslate())
 			a.applyTranslation(candidate, "", nil)
+			publishTestEdit(tt)
 			tt.Frame()
 			label := "重新翻译字幕"
 			if language == "en" {
@@ -37,6 +38,7 @@ func TestTranslationRestartAction(t *testing.T) {
 				t.Fatal("retranslation changed the command position or size", before, after)
 			}
 			a.undo(false)
+			publishTestEdit(tt)
 			tt.Frame()
 			if !tt.HasText(locales.WorkflowStartTranslate()) {
 				t.Fatal("undoing the translation did not restore the initial action")
@@ -44,6 +46,7 @@ func TestTranslationRestartAction(t *testing.T) {
 			a.translationLive = newTranslationLive()
 			a.translationLive.texts[0] = "partial translation"
 			a.translationLive.stopped = "interrupted"
+			publishTestEdit(tt)
 			tt.Frame()
 			if !tt.HasText(label) {
 				t.Fatal("interrupted translation has no fresh-start action")

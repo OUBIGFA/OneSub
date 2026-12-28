@@ -18,6 +18,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitlerender"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 )
@@ -1139,12 +1140,12 @@ func (a *NativeApp) sequenceMeta() string {
 }
 
 // inspectorChoice is a labelled segmented choice on one inspector row.
-func inspectorChoice(c *ui.Context, label string, value *int, options []string, disabled bool, changed func()) {
-	ui.Column(c).Gap(em(c, 6)).Children(func() {
-		muted(c, label).FontSize(em(c, captionSize))
-		if segmentedFill(c, value, options...).Label(label).Disabled(disabled).Changed() {
+func inspectorChoice(label string, value *int, options []string, disabled bool, changed func()) {
+	ui.Column().Style(s.Gap(em(6))).Children(func() {
+		muted(label).Style(s.FontSize(em(captionSize)))
+		segmentedFill(value, options...).Label(label).Disabled(disabled).OnChange(viewAction(func() {
 			changed()
-		}
+		}))
 	})
 }
 
@@ -1160,105 +1161,108 @@ func lookName(id string) string {
 
 // editLibrary is the edit page's left panel, by what it adds: media,
 // audio, titles, subtitles and the colour style, as an editor's library.
-func (a *NativeApp) editLibrary(c *ui.Context, look studio, panelW float32) {
+func (a *NativeApp) editLibrary(look studio, panelW float32) {
 	p := &a.production
 	tabs := strings.Split(locales.StudioLibraryTabs(), "|")
-	panelTabs(c, &p.libraryTab, tabs...).Label(locales.StudioLibrary())
+	panelTabs(&p.libraryTab, tabs...).Label(locales.StudioLibrary())
 	switch p.libraryTab {
 	case 0, 1:
-		a.mediaBin(c, look, p.libraryTab == 1, panelW)
+		a.mediaBin(look, p.libraryTab == 1, panelW)
 	case 2:
-		a.titleLibrary(c, look, panelW)
+		a.titleLibrary(look, panelW)
 	case 3:
-		a.captionLibrary(c, look)
+		a.captionLibrary(look)
 	default:
-		a.lookLibrary(c, look, panelW)
+		a.lookLibrary(look, panelW)
 	}
 }
 
 // libraryGrid lays cards across the actual panel width in the same frame.
-func libraryGrid(c *ui.Context, panelW float32, body func()) {
-	columns := []ui.Track{ui.Fr(1)}
-	if panelW >= em(c, 260) {
-		columns = append(columns, ui.Fr(1))
+func libraryGrid(panelW float32, body func()) {
+	columns := []s.Track{s.Fr(1)}
+	if panelW >= em(260) {
+		columns = append(columns, s.Fr(1))
 	}
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Grid(c).ColumnTracks(columns...).Gap(em(c, 10)).Padding(em(c, 12), em(c, 12)+scrollbarLane(c), em(c, 12), em(c, 12)).Children(body)
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Box().Style(s.Columns(s.Tracks(columns...))).Style(s.Gap(em(10)), s.Padding(em(12), em(12)+scrollbarLane(), em(12), em(12))).Children(body)
 	})
 }
 
 // libraryCard is a picked card: a 16:9 face and its name below. The ring
 // of a chosen card is inset from its neighbours by the grid's gap.
-func libraryCard(c *ui.Context, look studio, name string, chosen bool, face func()) ui.Element {
+func libraryCard(look studio, name string, chosen bool, face func()) ui.Element {
+	c := ui.Current()
 	t := c.Theme()
-	card := ui.Column(c).Gap(em(c, 6)).Padding(em(c, 4)).Radius(em(c, 8)).MinWidth(0).AlignItems(ui.Center).Role(ui.RoleButton).Label(name).Focusable().Cursor(ui.CursorPointer)
+	card := ui.Column().Style(s.Gap(em(6)), s.Padding(em(4)), s.Radius(em(8)), s.MinWidth(0), s.Align(s.Center), s.Cursor(s.CursorPointer)).Role(ui.RoleButton).Label(name).Focusable()
 	switch {
 	case chosen:
-		ring := ui.Hex("#FFFFFF")
+		ring := s.Hex("#FFFFFF")
 		if !t.Dark {
-			ring = t.Accent
+			ring = s.Palette.Accent
 		}
-		card.Background(look.rowSelected).Border(2, ring)
-	case card.Hovered():
-		card.Background(t.SurfaceHover).Border(2, ui.Transparent)
+		card.Style(s.Background(look.rowSelected)).Style(s.BorderWidth(2), s.BorderColor(ring))
 	default:
-		card.Border(2, ui.Transparent)
+		card.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
+		card.Style(s.BorderWidth(2), s.BorderColor(s.Transparent))
 	}
 	card.Children(func() {
-		ui.Box(c).FillWidth().AspectRatio(16.0 / 9).Radius(em(c, 6)).Clip().Background(ui.RGB(0, 0, 0)).Center().Children(face)
-		elidedText(c, name).FillWidth().TextAlign(ui.Center).FontSize(em(c, captionSize)).MinWidth(0)
+		ui.Box().Style(s.Width(s.Fill), s.AspectRatio(16.0/9), s.Radius(em(6)), s.Overflow(s.Clip), s.Background(s.RGB(0, 0, 0)), s.Align(s.Center), s.Justify(s.Center)).Children(face)
+		elidedText(name).Style(s.Width(s.Fill), s.TextAlign(s.Center), s.FontSize(em(captionSize)), s.MinWidth(0))
 	})
 	return card
 }
 
-func (a *NativeApp) titleLibrary(c *ui.Context, look studio, panelW float32) {
+func (a *NativeApp) titleLibrary(look studio, panelW float32) {
 	p := &a.production
-	ui.Box(c).Padding(em(c, 12), em(c, 12), em(c, 4), em(c, 12)).Shrink(0).Children(func() {
-		segmentedFill(c, &p.stickers.view, locales.StudioTitlesView(), locales.StudioStickers()).Label(locales.StudioLibrary())
+	ui.Box().Style(s.Padding(em(12), em(12), em(4), em(12)), s.NoShrink(true)).Children(func() {
+		segmentedFill(&p.stickers.view, locales.StudioTitlesView(), locales.StudioStickers()).Label(locales.StudioLibrary())
 	})
 	if p.stickers.view == 1 {
-		a.stickerLibrary(c, look, panelW)
+		a.stickerLibrary(look, panelW)
 		return
 	}
-	libraryGrid(c, panelW, func() {
+	libraryGrid(panelW, func() {
 		for i, preset := range titlePresets {
-			card := libraryCard(c.Key(preset.id), look, titlePresetName(preset.id), false, func() {
-				ui.Column(c).Fill().Padding(em(c, 8)).Children(func() {
-					align := []ui.Align{ui.Start, ui.Center, ui.End}[(preset.alignment-1)%3]
-					vertical := []ui.Align{ui.End, ui.Center, ui.Start}[(preset.alignment-1)/3]
-					ui.Column(c).Fill().AlignItems(align).Justify(vertical).Children(func() {
-						sample := ui.Text(c, locales.StudioTitleSample()).FontSize(em(c, 6+float32(preset.size)/3)).TextColor(ui.Hex(preset.color)).SingleLine()
+			card := libraryCard(look, titlePresetName(preset.id), false, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(em(8))).Children(func() {
+					align := []s.Alignment{s.Start, s.Center, s.End}[(preset.alignment-1)%3]
+					vertical := []s.Alignment{s.End, s.Center, s.Start}[(preset.alignment-1)/3]
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(align), s.Justify(vertical)).Children(func() {
+						sample := ui.Text(locales.StudioTitleSample()).Style(s.FontSize(em(6+float32(preset.size)/3)), s.TextColor(s.Hex(preset.color)), s.SingleLine(true))
 						if preset.bold {
-							sample.FontWeight(700)
+							sample.Style(s.FontWeight(700))
 						}
 						if preset.box {
-							sample.Background(ui.RGB(0, 0, 0).Alpha(0.62)).Padding(em(c, 2), em(c, 6)).Radius(em(c, 3))
+							sample.Style(s.Background(s.RGB(0, 0, 0).Alpha(0.62))).Style(s.Padding(em(2), em(6))).Style(s.Radius(em(3)))
 						}
 					})
 				})
 			}).Tooltip(locales.StudioAddTitle()).Disabled(p.isLaneLocked(laneTitle))
-			if card.Clicked() && !p.isLaneLocked(laneTitle) {
+			card.OnClick(viewAction(func() {
+				if !(!p.isLaneLocked(laneTitle)) {
+					return
+				}
 				a.addTitle(i)
-			}
+			}))
 		}
 	})
 }
 
 // captionLibrary is where the workbench's subtitles meet the timeline:
 // whether they show and burn in, which content, and making them.
-func (a *NativeApp) captionLibrary(c *ui.Context, look studio) {
+func (a *NativeApp) captionLibrary(look studio) {
 	p := &a.production
 	n := p.node(p.sequence)
-	t := c.Theme()
-	ui.Box(c).Padding(em(c, 12), em(c, 14), 0, em(c, 14)).Shrink(0).Children(func() {
-		segmentedFill(c, &p.textCut.view, locales.StudioCaptionSettings(), locales.StudioTextCut()).Label(locales.StudioCaptionLines())
+
+	ui.Box().Style(s.Padding(em(12), em(14), 0, em(14)), s.NoShrink(true)).Children(func() {
+		segmentedFill(&p.textCut.view, locales.StudioCaptionSettings(), locales.StudioTextCut()).Label(locales.StudioCaptionLines())
 	})
 	if p.textCut.view == 1 {
-		a.textCutView(c, look)
+		a.textCutView(look)
 		return
 	}
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(em(c, 14), em(c, 14)+scrollbarLane(c), em(c, 14), em(c, 14)).Gap(em(c, 20)).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Padding(em(14), em(14)+scrollbarLane(), em(14), em(14)), s.Gap(em(20))).Children(func() {
 			if n == nil {
 				return
 			}
@@ -1266,42 +1270,42 @@ func (a *NativeApp) captionLibrary(c *ui.Context, look studio) {
 			if a.snapshot != nil {
 				count = len(a.snapshot.Document.Cues)
 			}
-			ui.Column(c).Gap(em(c, 10)).Children(func() {
-				ui.Row(c).Gap(em(c, 10)).AlignItems(ui.Center).Children(func() {
-					icon(c, "subtitles").TextColor(t.TextMuted)
-					ui.Text(c, locales.StudioWorkbenchSubtitles()).FontWeight(600).Grow(1).MinWidth(0)
+			ui.Column().Style(s.Gap(em(10))).Children(func() {
+				ui.Row().Style(s.Gap(em(10)), s.Align(s.Center)).Children(func() {
+					icon("subtitles").Style(s.TextColor(s.Palette.TextMuted))
+					ui.Text(locales.StudioWorkbenchSubtitles()).Style(s.FontWeight(600), s.Grow(1), s.MinWidth(0))
 					if count > 0 {
-						metaPill(c, locales.StudioLinesCount(count), pillNeutral)
+						metaPill(locales.StudioLinesCount(count), pillNeutral)
 					}
 				})
 				if count == 0 {
-					muted(c, locales.StudioNoSubtitles()).FontSize(em(c, captionSize)).Wrap()
+					muted(locales.StudioNoSubtitles()).Style(s.FontSize(em(captionSize)), s.Wrap(true))
 				}
 				show := n.Captions != nil
-				if inlineSwitch(c, &show, locales.StudioShowCaptions()).Changed() {
+				inlineSwitch(&show, locales.StudioShowCaptions()).OnChange(viewAction(func() {
 					n.Captions = nil
 					if show {
 						n.Captions = &sequenceCaptions{}
 					}
 					p.invalidateSequence()
-				}
+				}))
 			})
 			if count > 0 && n.Captions != nil {
-				a.outputFields(c, false)[0]()
+				a.outputFields(false)[0]()
 			}
-			ui.Column(c).Gap(em(c, 8)).Children(func() {
+			ui.Column().Style(s.Gap(em(8))).Children(func() {
 				label, glyph := locales.StudioAutoCaptions(), "subtitles"
 				if count > 0 {
 					label = locales.StudioEditSubtitles()
 				}
 				autoDisabled := count == 0 && (a.workbenchBusy() || a.mediaPath == "")
-				iconButton(c, label, glyph).FillWidth().Disabled(autoDisabled).OnClick(func() {
+				iconButton(label, glyph).Style(s.Width(s.Fill)).Disabled(autoDisabled).OnClick(viewAction(func() {
 					if count > 0 {
 						a.studioPage = 0
 						return
 					}
 					a.autoCaptions()
-				})
+				}))
 			})
 		})
 	})
@@ -1309,7 +1313,7 @@ func (a *NativeApp) captionLibrary(c *ui.Context, look studio) {
 
 // lookLibrary shows each colour style on a frame of the timeline's main
 // source, followed by global colour adjustment sliders.
-func (a *NativeApp) lookLibrary(c *ui.Context, look studio, panelW float32) {
+func (a *NativeApp) lookLibrary(look studio, panelW float32) {
 	p := &a.production
 	n := p.node(p.sequence)
 	var frame image.Image
@@ -1317,27 +1321,30 @@ func (a *NativeApp) lookLibrary(c *ui.Context, look studio, panelW float32) {
 	if m := p.cutPreview(); m != nil && len(m.images) > 0 {
 		frame, frameKey = m.images[len(m.images)/3], m.path
 	}
-	columns := []ui.Track{ui.Fr(1)}
-	if panelW >= em(c, 260) {
-		columns = append(columns, ui.Fr(1))
+	columns := []s.Track{s.Fr(1)}
+	if panelW >= em(260) {
+		columns = append(columns, s.Fr(1))
 	}
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(em(c, 12), em(c, 12)+scrollbarLane(c), em(c, 16), em(c, 12)).Gap(em(c, 18)).Children(func() {
-			ui.Grid(c).ColumnTracks(columns...).Gap(em(c, 10)).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Padding(em(12), em(12)+scrollbarLane(), em(16), em(12)), s.Gap(em(18))).Children(func() {
+			ui.Box().Style(s.Columns(s.Tracks(columns...))).Style(s.Gap(em(10))).Children(func() {
 				for _, l := range looks {
 					chosen := n != nil && n.Look == l.id
-					card := libraryCard(c.Key("look"+l.id), look, lookName(l.id), chosen, func() {
+					card := libraryCard(look, lookName(l.id), chosen, func() {
 						if frame == nil {
-							ui.Column(c).Fill().Center().Children(func() { icon(c, "palette").TextColor(ui.RGB(160, 164, 176)) })
+							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() { icon("palette").Style(s.TextColor(s.RGB(160, 164, 176))) })
 							return
 						}
-						ui.Image(c, p.lookThumb(frameKey, frame, l.id)).Fill().Fit(ui.Cover)
+						ui.Image(p.lookThumb(frameKey, frame, l.id)).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 					})
-					if card.Clicked() && n != nil {
+					card.OnClick(viewAction(func() {
+						if !(n != nil) {
+							return
+						}
 						p.pushNodeEdit(locales.StudioClipLook())
 						n.Look = l.id
 						p.invalidateSequence()
-					}
+					}))
 				}
 			})
 			if n != nil {
@@ -1345,14 +1352,14 @@ func (a *NativeApp) lookLibrary(c *ui.Context, look studio, panelW float32) {
 				if n.Adjust != nil {
 					adj = *n.Adjust
 				}
-				ui.Column(c).Gap(em(c, 10)).PaddingTop(em(c, 8)).InsetShadow(0, 1, 0, 0, look.hairline).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
-						ui.Text(c, locales.StudioAdjustments()).FontWeight(600).Grow(1).MinWidth(0)
-						quietIconButton(c, locales.StudioReset(), "rotate-cw").Disabled(adjustIsZero(adj)).OnClick(func() {
+				ui.Column().Style(s.Gap(em(10)), s.Padding(em(8), 0, 0, 0), s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: look.hairline, Inset: true})).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(em(8))).Children(func() {
+						ui.Text(locales.StudioAdjustments()).Style(s.FontWeight(600), s.Grow(1), s.MinWidth(0))
+						quietIconButton(locales.StudioReset(), "rotate-cw").Disabled(adjustIsZero(adj)).OnClick(viewAction(func() {
 							p.pushNodeEdit(locales.StudioReset())
 							n.Adjust = nil
 							p.invalidateSequence()
-						})
+						}))
 					})
 					applyAdj := func(next sequenceAdjust) {
 						if adjustIsZero(next) {
@@ -1363,11 +1370,11 @@ func (a *NativeApp) lookLibrary(c *ui.Context, look studio, panelW float32) {
 						}
 						p.invalidateSequence()
 					}
-					adjustSliderRow(c, locales.StudioBrightness(), &adj.Brightness, -1, 1, false, func() { applyAdj(adj) })
-					adjustSliderRow(c, locales.StudioContrast(), &adj.Contrast, -1, 1, false, func() { applyAdj(adj) })
-					adjustSliderRow(c, locales.StudioSaturation(), &adj.Saturation, -1, 1, false, func() { applyAdj(adj) })
-					adjustSliderRow(c, locales.StudioWarmth(), &adj.Warmth, -1, 1, false, func() { applyAdj(adj) })
-					adjustSliderRow(c, locales.StudioVignette(), &adj.Vignette, 0, 1, false, func() { applyAdj(adj) })
+					adjustSliderRow(locales.StudioBrightness(), &adj.Brightness, -1, 1, false, func() { applyAdj(adj) })
+					adjustSliderRow(locales.StudioContrast(), &adj.Contrast, -1, 1, false, func() { applyAdj(adj) })
+					adjustSliderRow(locales.StudioSaturation(), &adj.Saturation, -1, 1, false, func() { applyAdj(adj) })
+					adjustSliderRow(locales.StudioWarmth(), &adj.Warmth, -1, 1, false, func() { applyAdj(adj) })
+					adjustSliderRow(locales.StudioVignette(), &adj.Vignette, 0, 1, false, func() { applyAdj(adj) })
 				})
 			}
 		})

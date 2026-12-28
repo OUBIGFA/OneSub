@@ -16,6 +16,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -93,7 +94,7 @@ func TestNativePlayerRendersOpaqueVideoAndSubtitleLayer(t *testing.T) {
 		}
 	}
 	a.subtitleBitmap = ui.NewBitmap(overlay)
-	tt := settled(a.playerView, 900, 600)
+	tt := settled(t, a.playerView, 900, 600)
 	r, ok := tt.Find(locales.A11yPlayerViewport())
 	if !ok {
 		t.Fatal("missing native viewport")
@@ -103,12 +104,13 @@ func TestNativePlayerRendersOpaqueVideoAndSubtitleLayer(t *testing.T) {
 		t.Fatal("subtitle layer is missing", center)
 	}
 	a.subtitleBitmap = nil
+	publishTestEdit(tt)
 	tt.Frame()
 	center = tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2))
 	if center.R != 180 || center.A != 255 {
 		t.Fatal("video did not reach the native scene", center)
 	}
-	if tt.WebViewAt(r.X+r.W/2, r.Y+r.H/2) != nil {
+	if tt.WebViewAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}) != nil {
 		t.Fatal("native player retained a WebView")
 	}
 }
@@ -132,7 +134,7 @@ func TestNativePlayerOpensAndSeeksH264File(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.Close()
-	tt := ui.NewTester(func(c *ui.Context) { ui.Video(c, p.video).Fill().Fit(ui.Contain) }, 320, 180)
+	tt := newViewTester(t, func() { ui.Video(p.video).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(s.Fill)) }, 320, 180)
 	waitColor := func(blue bool) {
 		t.Helper()
 		deadline := time.Now().Add(8 * time.Second)
@@ -177,7 +179,7 @@ func TestNativePlayerUsesDisplayAspect(t *testing.T) {
 	for _, aspect := range []float64{16.0 / 9, 4.0 / 3, 9.0 / 16} {
 		a.frameAspect = aspect
 		for _, size := range [][2]int{{900, 600}, {550, 900}, {1200, 500}} {
-			tt := settled(a.playerView, size[0], size[1])
+			tt := settled(t, a.playerView, size[0], size[1])
 			area, _ := tt.Find(locales.A11yPlayerSurface())
 			pixels := tt.Image()
 			box := image.Rectangle{}

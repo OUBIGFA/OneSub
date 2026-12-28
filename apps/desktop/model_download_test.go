@@ -119,13 +119,14 @@ func TestModelDownloadsShowProgressRunConcurrentlyAndSurviveClosingManager(t *te
 		t.Fatalf("activeModelDownloadCount = %d, want 2", a.activeModelDownloadCount())
 	}
 
-	tt := settled(a.view, 1280, 800)
+	tt := settled(t, a.view, 1280, 800)
 	insideRedesign(t, tt, locales.ModelManageTitle(), locales.ModelDownloadingCount(2), locales.A11yModelDownloadProgress(), locales.ModelCancelDownload())
 	captureRedesign(t, tt, "model-downloading")
 
 	// Closing the model manager and settings must keep both downloads running and show progress in the status bar.
 	a.modelOpen = false
 	a.settingsOpen = false
+	publishTestEdit(tt)
 	tt.Frame()
 	if a.activeModelDownloadCount() != 2 {
 		t.Fatalf("closing model manager stopped active downloads: %d", a.activeModelDownloadCount())
@@ -140,6 +141,7 @@ func TestModelDownloadsShowProgressRunConcurrentlyAndSurviveClosingManager(t *te
 		t.Fatal("clicking status bar download progress did not reopen model manager")
 	}
 	a.modelOpen = false
+	publishTestEdit(tt)
 	tt.Frame()
 
 	// Cancel model A while model B continues in the background.
@@ -203,7 +205,7 @@ func TestSettingsNetworkProxyUIAndPersistence(t *testing.T) {
 					t.Run(fmt.Sprintf("%s/%d/dark%t", language, width, dark), func(t *testing.T) {
 						a := nativeForTest(t)
 						a.settingsOpen, a.settingsTab = true, 0
-						tt := settled(a.view, width, 840)
+						tt := settled(t, a.view, width, 840)
 						tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 						tt.SetDark(dark)
 						tt.Frame()

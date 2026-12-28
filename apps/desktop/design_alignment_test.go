@@ -15,9 +15,9 @@ func TestDesignAlignment(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%d", language, width), func(t *testing.T) {
 					app := nativeForTest(t)
 					app.settingsOpen = true
-					view := settled(func(c *ui.Context) {
-						applyStudioTheme(c)
-						app.settingsView(c)
+					view := settled(t, func() {
+						applyStudioTheme()
+						app.settingsView()
 					}, width, 840)
 					for _, dark := range []bool{false, true} {
 						view.SetDark(dark)
@@ -54,9 +54,9 @@ func TestDesignAlignment(t *testing.T) {
 			t.Run(language+"/media", func(t *testing.T) {
 				app := nativeForTest(t)
 				app.compressOpen = true
-				view := settled(func(c *ui.Context) {
-					applyStudioTheme(c)
-					app.compressView(c)
+				view := settled(t, func() {
+					applyStudioTheme()
+					app.compressView()
 				}, 1360, 768)
 				for _, pair := range [][2]string{{locales.MediaProcessMode(), locales.CompressFormat()}, {locales.ComposeEncoder(), locales.ComposeQuality()}} {
 					first, okFirst := view.Find(pair[0])
@@ -71,7 +71,7 @@ func TestDesignAlignment(t *testing.T) {
 			t.Run(language+"/speakers", func(t *testing.T) {
 				app := nativeForTest(t)
 				app.settings.SpeakerCount = 3
-				view := settled(app.recognizeTab, 720, 1200)
+				view := settled(t, app.recognizeTab, 720, 1200)
 				for _, enabled := range []bool{false, true, false} {
 					if app.settings.Diarize != enabled {
 						if err := view.Click(locales.SpeakerAnnotate()); err != nil {

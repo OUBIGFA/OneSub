@@ -13,6 +13,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,7 +25,7 @@ type prompterState struct {
 	open     bool
 	tab      int // 0 read, 1 write
 	playing  bool
-	scroll   ui.ScrollState
+	scroll   lazyScroll
 	last     time.Time
 	voice    bool
 	mic      *prompterMic
@@ -85,7 +86,7 @@ func (p *prompterState) advance(now time.Time, speed float64) bool {
 	if !p.last.IsZero() {
 		dt := now.Sub(p.last).Seconds()
 		if !p.voice || p.mic != nil && p.mic.speaking(now) {
-			p.scroll.Y += float32(speed * min(dt, 0.1))
+			p.scroll.ScrollTo(0, p.scroll.Y()+float32(speed*min(dt, 0.1)))
 		}
 	}
 	p.last = now
@@ -113,7 +114,8 @@ func (a *NativeApp) toggleVoiceFollow() {
 	p.mic, p.err = mic, ""
 }
 
-func (a *NativeApp) prompterView(c *ui.Context) {
+func (a *NativeApp) prompterView() {
+	c := ui.Current()
 	p := &a.prompter
 	if !p.open {
 		if p.mic != nil || p.playing {
@@ -121,78 +123,80 @@ func (a *NativeApp) prompterView(c *ui.Context) {
 		}
 		return
 	}
-	t := c.Theme()
+
 	s := &a.settings
 	now := c.Now()
 	if p.advance(now, s.PrompterSpeed) {
-		c.After(16 * time.Millisecond)
+		restartViewAfter(16 * time.Millisecond)
 	}
 	if p.mic != nil {
-		c.After(100 * time.Millisecond)
+		restartViewAfter(100 * time.Millisecond)
 	}
 	if p.tab == 0 && !c.FocusTakesText() {
-		switch {
-		case c.Shortcut(0, ui.KeySpace):
+		ui.Shortcut(0, ui.KeySpace, viewAction(func() {
 			p.playing = !p.playing
-		case c.Shortcut(0, ui.KeyDown):
-			p.scroll.Y += p.lineStep
-		case c.Shortcut(0, ui.KeyUp):
-			p.scroll.Y = max(0, p.scroll.Y-p.lineStep)
-		}
+		}))
+		ui.Shortcut(0, ui.KeyDown, viewAction(func() {
+			p.scroll.ScrollTo(0, p.scroll.Y()+p.lineStep)
+		}))
+		ui.Shortcut(0, ui.KeyUp, viewAction(func() {
+			p.scroll.ScrollTo(0, max(0, p.scroll.Y()-p.lineStep))
+		}))
+
 	}
-	fixedDialog(c, &p.open, locales.PrompterTitle(), 4000, 4000, func() {
-		ui.Column(c).Fill().Gap(em(c, 12)).Padding(em(c, 4), em(c, formInset), em(c, formInset), em(c, formInset)).Children(func() {
-			ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Shrink(0).Wrap().Children(func() {
-				segmentedFill(c, &p.tab, locales.PrompterRead(), locales.PrompterWrite()).Width(em(c, 220)).Label(locales.PrompterTitle())
+	fixedDialog(&p.open, locales.PrompterTitle(), 4000, 4000, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(em(12)), style.Padding(em(4), em(formInset), em(formInset), em(formInset))).Children(func() {
+			ui.Row().Style(style.Gap(em(12)), style.Align(style.Center), style.NoShrink(true), style.Wrap(true)).Children(func() {
+				segmentedFill(&p.tab, locales.PrompterRead(), locales.PrompterWrite()).Style(style.Width(em(220))).Label(locales.PrompterTitle())
 				if p.tab == 1 {
-					ui.Spacer(c)
-					lobeButton(c, locales.PrompterFromSubtitles()).Disabled(len(a.activeDocument().Cues) == 0).OnClick(a.prompterFromSubtitles)
+					ui.Spacer()
+					lobeButton(locales.PrompterFromSubtitles()).Disabled(len(a.activeDocument().Cues) == 0).OnClick(viewAction(a.prompterFromSubtitles))
 					return
 				}
 				label, glyph := locales.PlayerPlay(), "play"
 				if p.playing {
 					label, glyph = locales.PlayerPause(), "pause"
 				}
-				iconButton(c, label, glyph).Tooltip(tooltipWithShortcut(label, "Space")).OnClick(func() { p.playing = !p.playing })
-				toolIcon(c, locales.PrompterRestart(), "skip-back").OnClick(func() { p.scroll.Y, p.playing = 0, false })
-				toolIcon(c, locales.PrompterLineUp(), "arrow-up-to-line").Tooltip(tooltipWithShortcut(locales.PrompterLineUp(), "↑")).OnClick(func() { p.scroll.Y = max(0, p.scroll.Y-p.lineStep) })
-				toolIcon(c, locales.PrompterLineDown(), "arrow-down-to-line").Tooltip(tooltipWithShortcut(locales.PrompterLineDown(), "↓")).OnClick(func() { p.scroll.Y += p.lineStep })
-				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-					muted(c, locales.PrompterSpeed()).FontSize(em(c, captionSize))
-					number(c, locales.PrompterSpeed(), &s.PrompterSpeed, 5, 300, 5, a.saveSettings).Width(em(c, 96))
+				iconButton(label, glyph).Tooltip(tooltipWithShortcut(label, "Space")).OnClick(viewAction(func() { p.playing = !p.playing }))
+				toolIcon(locales.PrompterRestart(), "skip-back").OnClick(viewAction(func() { p.scroll.ScrollTo(0, 0); p.playing = false }))
+				toolIcon(locales.PrompterLineUp(), "arrow-up-to-line").Tooltip(tooltipWithShortcut(locales.PrompterLineUp(), "↑")).OnClick(viewAction(func() { p.scroll.ScrollTo(0, max(0, p.scroll.Y()-p.lineStep)) }))
+				toolIcon(locales.PrompterLineDown(), "arrow-down-to-line").Tooltip(tooltipWithShortcut(locales.PrompterLineDown(), "↓")).OnClick(viewAction(func() { p.scroll.ScrollTo(0, p.scroll.Y()+p.lineStep) }))
+				ui.Row().Style(style.Gap(em(8)), style.Align(style.Center)).Children(func() {
+					muted(locales.PrompterSpeed()).Style(style.FontSize(em(captionSize)))
+					number(locales.PrompterSpeed(), &s.PrompterSpeed, 5, 300, 5, a.saveSettings).Style(style.Width(em(96)))
 				})
-				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-					muted(c, locales.PrompterSize()).FontSize(em(c, captionSize))
-					number(c, locales.PrompterSize(), &s.PrompterSize, 20, 120, 2, a.saveSettings).Width(em(c, 96))
+				ui.Row().Style(style.Gap(em(8)), style.Align(style.Center)).Children(func() {
+					muted(locales.PrompterSize()).Style(style.FontSize(em(captionSize)))
+					number(locales.PrompterSize(), &s.PrompterSize, 20, 120, 2, a.saveSettings).Style(style.Width(em(96)))
 				})
-				ui.Spacer(c)
-				inlineSwitch(c, &p.voice, locales.PrompterVoice()).Tooltip(locales.PrompterVoiceHint()).OnChange(a.toggleVoiceFollow)
+				ui.Spacer()
+				inlineSwitch(&p.voice, locales.PrompterVoice()).Tooltip(locales.PrompterVoiceHint()).OnChange(viewAction(a.toggleVoiceFollow))
 				if p.mic != nil {
 					level := p.mic.level()
 					tone := pillNeutral
 					if p.mic.speaking(now) {
 						tone = pillSuccess
 					}
-					metaPill(c, locales.PrompterLevel(int(math.Round(level))), tone).Tooltip(p.mic.device)
+					metaPill(locales.PrompterLevel(int(math.Round(level))), tone).Tooltip(p.mic.device)
 				}
 			})
 			if p.err != "" {
-				ui.Text(c, p.err).TextColor(t.Danger).Wrap().Shrink(0)
+				ui.Text(p.err).Style(style.TextColor(style.Palette.Danger), style.NoShrink(true))
 			}
 			if p.tab == 1 {
-				lobeTextArea(c, &s.PrompterScript).Grow(1).MinHeight(0).Label(locales.PrompterScript()).Placeholder(locales.PrompterScriptHint()).OnChange(a.saveSettings)
+				lobeTextArea(&s.PrompterScript).Style(style.Grow(1), style.MinHeight(0)).Label(locales.PrompterScript()).Placeholder(locales.PrompterScriptHint()).OnChange(viewAction(a.saveSettings))
 				return
 			}
-			size := em(c, float32(s.PrompterSize))
+			size := em(float32(s.PrompterSize))
 			p.lineStep = size * 1.5
-			stage := ui.Grid(c).Columns(1).Grow(1).MinHeight(0).Background(ui.RGB(0, 0, 0)).Radius(em(c, 8)).Clip()
+			stage := ui.Box().Style(style.Columns(style.Repeat(1, style.Fr(1))), style.Grow(1), style.MinHeight(0), style.Background(style.RGB(0, 0, 0)), style.Radius(em(8)), style.Overflow(style.Clip))
 			stage.Children(func() {
-				_, h := c.Size()
+				h := c.Size().Get().Height
 				// The reading band: the line to read sits in it.
-				ui.Box(c).ColumnStart(1).RowStart(1).Height(p.lineStep).Margin(h*prompterLine, 0, 0, 0).AlignSelf(ui.Start).Background(t.Accent.Alpha(0.22)).IgnoreInput(true)
-				ui.Scroll(c).ColumnStart(1).RowStart(1).TrackScroll(&p.scroll).Children(func() {
-					ui.Column(c).Padding(h*prompterLine, em(c, 64), h, em(c, 64)).Children(func() {
-						ui.Text(c, s.PrompterScript).FontSize(size).LineHeight(1.5).FontWeight(600).TextColor(ui.RGB(255, 255, 255)).TextAlign(ui.Center).FillWidth().Wrap().Label(locales.PrompterScript())
+				ui.Box().Style(style.ColumnStart(1), style.RowStart(1), style.Height(p.lineStep), style.Margin(h*prompterLine, 0, 0, 0), style.AlignSelf(style.Start), style.Background(style.Palette.Accent.Alpha(0.22))).IgnoreInput(true)
+				ui.ScrollView().Style(style.ColumnStart(1), style.RowStart(1)).TrackScroll(p.scroll.raw()).Children(func() {
+					ui.Column().Style(style.Padding(h*prompterLine, em(64), h, em(64))).Children(func() {
+						ui.Text(s.PrompterScript).Style(style.FontSize(size), style.LineHeight(1.5), style.FontWeight(600), style.TextColor(style.RGB(255, 255, 255)), style.TextAlign(style.Center), style.Width(style.Fill)).Label(locales.PrompterScript())
 					})
 				})
 			})

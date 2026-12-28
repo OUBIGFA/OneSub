@@ -8,6 +8,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,7 +30,7 @@ func TestSubtitleRowsShowOnlySeriousProblemDetails(t *testing.T) {
 							a.translationLive.units = slices.Clone(a.snapshot.Document.Cues)
 							a.translationLive.texts[0], a.translationLive.final[0], a.translationLive.selected = text, true, 0
 						}
-						tt := settled(a.subtitlesView, 1200, 700)
+						tt := settled(t, a.subtitlesView, 1200, 700)
 						check := func(serious bool) {
 							t.Helper()
 							var row string
@@ -60,6 +61,7 @@ func TestSubtitleRowsShowOnlySeriousProblemDetails(t *testing.T) {
 						} else {
 							a.draft, a.editPending = text+"\U0004e7fd", true
 						}
+						publishTestEdit(tt)
 						tt.Frame()
 						check(true)
 					})
@@ -74,11 +76,11 @@ func TestInlineProblemDetailsKeepBlockingErrorsWithoutEmptyRows(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			a := nativeForTest(t)
 			a.problems.rows = [][]subtitle.CueProblem{{{Kind: kind, Characters: "\U0004e7fd", Other: 2}}}
-			tt := settled(func(c *ui.Context) {
-				ui.Column(c).Gap(8).Children(func() {
-					ui.Text(c, "Before")
-					a.subtitleProblemDetail(c, 0, true)
-					ui.Text(c, "After")
+			tt := settled(t, func() {
+				ui.Column().Style(s.Gap(8)).Children(func() {
+					ui.Text("Before")
+					a.subtitleProblemDetail(0, true)
+					ui.Text("After")
 				})
 			}, 700, 200)
 			before, _ := tt.Find("Before")
@@ -98,12 +100,13 @@ func TestInlineProblemDetailsKeepBlockingErrorsWithoutEmptyRows(t *testing.T) {
 func TestSubtitleIssuesDoNotReuseAnotherProjectsFontReport(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "old", Text: "Old \U000f0000", StartMs: 0, EndMs: 5000})
 	a.problems.glyphs, a.problems.filter = []string{"\U000f0000"}, true
-	tt := settled(a.subtitlesView, 1100, 640)
+	tt := settled(t, a.subtitlesView, 1100, 640)
 	if !tt.HasText("1 条异常字幕 · 1 项") {
 		t.Fatal("the first project's known missing glyph was not shown")
 	}
 	b := storeApp(t, subtitle.Cue{ID: "new", Text: "New \U000f0000", StartMs: 0, EndMs: 5000})
 	a.setSnapshot(*b.snapshot)
+	publishTestEdit(tt)
 	tt.Frame()
 	if tt.HasText("1 条异常字幕 · 1 项") || !tt.HasText("New \U000f0000") {
 		t.Fatal("the new project inherited the old project's font diagnosis or filter", tt.Texts())
@@ -117,7 +120,7 @@ func TestSubtitleIssueControlsFitLanguagesAndTextScales(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%g/%d", language, scale, width), func(t *testing.T) {
 					inLocale(t, language, func() {
 						a := storeApp(t, subtitle.Cue{ID: "bad", Text: "Caption \U0004e7fd", StartMs: 0, EndMs: 5000})
-						tt := settled(a.subtitlesView, int(float32(width)*scale), int(800*scale))
+						tt := settled(t, a.subtitlesView, int(float32(width)*scale), int(800*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale})
 						if err := tt.Click(locales.SubtitleIssuesToggle()); err != nil {
 							t.Fatal(err)
@@ -142,7 +145,7 @@ func TestSubtitleIssueFilterLocatesAndUpdatesAfterEditing(t *testing.T) {
 	a.subtitleTab = 1
 	a.loadDraft()
 	a.position, a.paused = 2, true
-	tt := settled(a.subtitlesView, 1100, 640)
+	tt := settled(t, a.subtitlesView, 1100, 640)
 	if !tt.HasText("1 条异常字幕 · 1 项") {
 		t.Fatal("the affected subtitle and issue counts are missing", tt.Texts())
 	}
@@ -156,6 +159,7 @@ func TestSubtitleIssueFilterLocatesAndUpdatesAfterEditing(t *testing.T) {
 		t.Fatal("the invalid character has no actionable reason", tt.Texts())
 	}
 	a.draft, a.editPending = "已修正", true
+	publishTestEdit(tt)
 	tt.Frame()
 	if !tt.HasText("未发现字幕异常") {
 		t.Fatal("issue count did not follow the current draft", tt.Texts())
@@ -177,13 +181,14 @@ func TestSubtitleIssueFilterKeepsTheCurrentProblemWhilePlaying(t *testing.T) {
 		subtitle.Cue{ID: "bad", Text: "Caption \U0004e7fd", StartMs: 0, EndMs: 5000},
 		subtitle.Cue{ID: "clean", Text: "Next caption", StartMs: 6000, EndMs: 11000})
 	a.position, a.paused = 1, false
-	tt := settled(a.subtitlesView, 1100, 640)
+	tt := settled(t, a.subtitlesView, 1100, 640)
 	if err := tt.Click(locales.SubtitleIssuesToggle()); err != nil {
 		t.Fatal(err)
 	}
 	// The next playback update must not move editing off the problem the
 	// filter has just located, even when it was already selected on entry.
 	a.position = 7
+	publishTestEdit(tt)
 	tt.Frame()
 	if a.selected != 0 || a.paused || a.position != 7 {
 		t.Fatal("playback took selection away from the current subtitle problem", a.selected, a.paused, a.position)
@@ -200,7 +205,7 @@ func TestSubtitleIssuesIncludeBothTextLayersAndTiming(t *testing.T) {
 	a.selected = 1
 	a.loadDraft()
 	a.end, a.editPending = a.start, true
-	tt := settled(a.subtitlesView, 1100, 640)
+	tt := settled(t, a.subtitlesView, 1100, 640)
 	text := strings.Join(tt.Texts(), "\n")
 	if !strings.Contains(text, "2 条异常字幕") {
 		t.Fatal("source-text and timing issues were not counted", text)
@@ -219,7 +224,7 @@ func TestSubtitleIssueFilterUsesInterruptedLiveRows(t *testing.T) {
 	}
 	live.texts[0], live.final[0] = "已完成 \U0004e7fd", true
 	live.texts[1] = "未完成片段"
-	tt := settled(a.subtitlesView, 1100, 640)
+	tt := settled(t, a.subtitlesView, 1100, 640)
 	if !tt.HasText("2 条异常字幕 · 2 项") {
 		t.Fatal("interrupted live issues were confused with the stored source track", tt.Texts())
 	}
@@ -241,7 +246,7 @@ func TestSubtitleIssuesPreserveValidUnicodeAndProtectedASS(t *testing.T) {
 	a := storeApp(t,
 		subtitle.Cue{ID: "unicode", Text: "中文 e\u0301 👩\u200d💻\nالعربية", StartMs: 0, EndMs: 15000},
 		subtitle.Cue{ID: "drawing", Text: "{\\p1}m 0 0 l 10 10", ReadOnly: true, StartMs: 16000, EndMs: 17000})
-	tt := settled(func(c *ui.Context) { a.subtitlesView(c) }, 1100, 640)
+	tt := settled(t, func() { a.subtitlesView() }, 1100, 640)
 	if tt.HasText("字幕时间无效") || strings.Contains(strings.Join(tt.Texts(), "\n"), "条异常字幕") {
 		t.Fatal("valid Unicode or protected drawing content was marked as broken", tt.Texts())
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -104,87 +105,91 @@ type inlineSeekState struct {
 // editableTimecode renders a tabular monospace playback clock that enters an
 // inline numeric input on double-click so users can type a timestamp or seconds
 // and press Enter to seek directly without moving layout.
-func editableTimecode(c *ui.Context, key string, seconds, duration float64, fontSize float32, weight int, color ui.Color, disabled bool, onSeek func(float64)) ui.Element {
-	t := c.Theme()
-	look := studioColors(c)
+func editableTimecode(key string, seconds, duration float64, fontSize float32, weight int, color style.Color, disabled bool, onSeek func(float64)) ui.Element {
+
+	look := studioColors()
 	display := stamp(seconds)
-	measuredW, _ := c.MeasureText(0, ui.Span{Text: display, Font: monoFont, Size: fontSize, Weight: weight, Features: "tnum"})
-	boxW := float32(math.Ceil(float64(measuredW))) + em(c, 10)
-	boxH := max(em(c, 22), fontSize+em(c, 6))
-	host := ui.Box(c.Key(key)).MinWidth(boxW).Height(boxH).AlignItems(ui.Center).Justify(ui.Start).Shrink(0)
-	st := ui.Local(host, "inline-seek", func() inlineSeekState { return inlineSeekState{} })
+	measuredW, _ := textExtent(0, ui.Span{Text: display, Style: style.Of(style.Font(monoFont), style.FontSize(fontSize), style.FontWeight(style.Weight(weight)), style.FontFeatures("tnum"))})
+	boxW := float32(math.Ceil(float64(measuredW))) + em(10)
+	boxH := max(em(22), fontSize+em(6))
+	host := ui.Box().Key(key).Style(style.MinWidth(boxW), style.Height(boxH), style.Align(style.Center), style.Justify(style.Start), style.NoShrink(true))
+	st := &inlineSeekState{}
+	editing := ui.NewSignal(false)
 	if disabled {
 		st.editing = false
 	}
 	host.Children(func() {
-		if st.editing {
-			in := ui.TextInputBase(c, &st.draft).Width(boxW).Height(boxH).Padding(em(c, 2), em(c, 4)).
-				Radius(em(c, 5)).Background(look.well).Border(1, t.Accent).FocusRing(false).
-				Font(monoFont).FontSize(fontSize).FontWeight(weight).FontFeatures("tnum").TextColor(t.Text).
-				NoWrap().Label(locales.PlayerTimeSeekHint())
-			if st.justOpen {
-				in.Focus()
-				st.justOpen = false
-			}
-			if in.Changed() {
-				st.dirty = true
-			}
-			cancel := false
-			in.OnTextKey(func(k ui.TextKey) bool {
-				if k.Key == ui.KeyEscape {
-					cancel = true
-					return true
+		ui.DynamicOn(editing.Get, func(active bool) {
+			if active {
+				sig := ui.NewSignal(st.draft)
+				in := ui.TextInputBase(sig)
+				in.Style(style.Width(boxW), style.Height(boxH), style.Padding(em(2), em(4)), style.Radius(em(5)), style.Background(look.well), style.BorderWidth(1), style.BorderColor(style.Palette.
+					Accent), style.Font(monoFont), style.FontSize(fontSize), style.FontWeight(style.Weight(
+
+					weight)), style.FontFeatures("tnum"), style.TextColor(style.Palette.
+					Text), style.NoWrap(true)).FocusRing(false).
+					Label(locales.PlayerTimeSeekHint())
+				if st.justOpen {
+					in.Focus()
+					st.justOpen = false
 				}
-				return false
-			})
-			commit := func() {
-				trimmed := strings.TrimSpace(st.draft)
-				if st.dirty && trimmed != st.initial {
-					if target, ok := parseSeekInput(trimmed, duration); ok && onSeek != nil && math.Abs(target-seconds) >= 0.0005 {
-						onSeek(target)
+				in.OnChange(func() {
+					st.draft = sig.Peek()
+					st.dirty = true
+				})
+				in.OnTextKey(func(k ui.TextKey) bool {
+					if k.Key == ui.KeyEscape {
+						st.dirty = false
+						editing.Set(false)
+						return true
 					}
+					return false
+				})
+				commit := func() {
+					trimmed := strings.TrimSpace(st.draft)
+					if st.dirty && trimmed != st.initial {
+						if target, ok := parseSeekInput(trimmed, duration); ok && onSeek != nil && math.Abs(target-seconds) >= 0.0005 {
+							onSeek(target)
+						}
+					}
+					st.dirty = false
+					editing.Set(false)
 				}
-				st.editing = false
-				st.wasFocus = false
-				st.dirty = false
+				in.OnSubmit(viewAction(commit))
+				in.OnFocus(func(f bool) {
+					if !f && editing.Peek() {
+						commit()
+					}
+				})
+				return
 			}
-			switch {
-			case cancel:
-				st.editing = false
-				st.wasFocus = false
-				st.dirty = false
-			case in.Submitted():
-				commit()
-			case st.wasFocus && !in.Focused():
-				commit()
+			btn := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(0, em(4), 0, em(4)), style.Radius(em(5)), style.Align(style.Center), style.Justify(style.Start)).
+				Role(ui.RoleButton).Label(fmt.Sprintf("%s · %s", display, locales.PlayerTimeSeekHint()))
+			if !disabled {
+				btn.Style(style.Cursor(style.CursorText)).Tooltip(locales.PlayerTimeSeekHint())
+				{
+					btn.Style(style.Hover(style.Background(style.Palette.SurfaceHover.Alpha(0.65))))
+				}
+				btn.OnPointer(func(e ui.PointerEvent) {
+					if e.Kind != ui.PointerPress || e.Clicks != 2 {
+						return
+					}
+					st.editing = true
+					st.draft = display
+					st.initial = display
+					st.dirty = false
+					st.justOpen = true
+					editing.Set(true)
+				})
 			}
-			if st.editing && in.Focused() {
-				st.wasFocus = true
-			}
-			return
-		}
-		btn := ui.Box(c).FillWidth().FillHeight().PaddingX(em(c, 4)).Radius(em(c, 5)).AlignItems(ui.Center).Justify(ui.Start).
-			Role(ui.RoleButton).Label(fmt.Sprintf("%s · %s", display, locales.PlayerTimeSeekHint()))
-		if !disabled {
-			btn.Cursor(ui.CursorText).Tooltip(locales.PlayerTimeSeekHint())
-			if btn.Hovered() {
-				btn.Background(t.SurfaceHover.Alpha(0.65))
-			}
-			if btn.DoubleClicked() {
-				st.editing = true
-				st.draft = display
-				st.initial = display
-				st.dirty = false
-				st.justOpen = true
-				st.wasFocus = false
-			}
-		}
-		btn.Children(func() {
-			ui.Text(c, display).Font(monoFont).FontSize(fontSize).FontFeatures("tnum").FontWeight(weight).TextColor(color).NoWrap()
+			btn.Children(func() {
+				ui.Text(display).Style(style.Font(monoFont), style.FontSize(fontSize), style.FontFeatures("tnum"), style.FontWeight(style.Weight(weight)), style.TextColor(color), style.NoWrap(true))
+			})
 		})
 	})
 	return host
 }
+
 type timecodeHold struct {
 	down, cancelled, stepped bool
 	started, next            time.Time
@@ -221,12 +226,12 @@ type timecodeDraft struct {
 // Use the native text field, with the very same formatter as the list/player.
 // MyGo's time-of-day input omits milliseconds and cannot represent long media.
 // Incomplete typing stays local; only a complete valid time updates the cue.
-func timecodeField(c *ui.Context, label string, value *float64, step float64, disabled bool, changed func()) ui.Element {
-	box := ui.Column(c.Key(label)).Shrink(0)
-	draft := ui.Local(box, "timecode", func() timecodeDraft { return timecodeDraft{text: stamp(*value), value: *value} })
-	if draft.value != *value {
-		draft.text, draft.value, draft.invalid = stamp(*value), *value, false
-	}
+func timecodeField(label string, value *float64, step float64, disabled bool, changed func()) *ui.TextInputElement {
+	c := ui.Current()
+	box := ui.Column().Key(label).Style(style.NoShrink(true))
+	draft := &timecodeDraft{text: stamp(*value), value: *value}
+	sig := ui.NewSignal(draft.text)
+	invalid := ui.NewSignal(false)
 	set := func(seconds float64) {
 		if seconds != *value {
 			*value, draft.value = seconds, seconds
@@ -235,31 +240,24 @@ func timecodeField(c *ui.Context, label string, value *float64, step float64, di
 			}
 		}
 	}
-	var input ui.Element
+	var input *ui.TextInputElement
 	box.Children(func() {
-		ui.Column(c).Gap(em(c, 4)).Shrink(0).Children(func() {
+		ui.Column().Style(style.Gap(em(4)), style.NoShrink(true)).Children(func() {
 			var lbl ui.Element
-			look := studioColors(c)
-			t := c.Theme()
-			ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Shrink(0).Children(func() {
-				lbl = ui.Text(c, label).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
-				borderColor := t.Border
-				if draft.invalid {
-					borderColor = t.Danger
-				} else if draft.focused {
-					borderColor = t.Accent
-				}
-				ui.Row(c).Gap(0).AlignItems(ui.Center).Shrink(0).MinHeight(em(c, 30)).
-					Background(look.well).Border(1, borderColor).Radius(em(c, 6)).Clip().Children(func() {
+			look := studioColors()
+
+			ui.Row().Style(style.Gap(em(6)), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+				lbl = ui.Text(label).Style(style.FontSize(em(captionSize)), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+				ui.Row().Style(style.Gap(0), style.Align(style.Center), style.NoShrink(true), style.MinHeight(em(30)), style.Background(look.well), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.When(invalid, style.BorderColor(style.Palette.Danger)), style.Radius(em(6)), style.Overflow(style.Clip)).Children(func() {
 					// Measure the exact text style and own the field's padding. Kit
 					// defaults must not consume the final milliseconds after migration.
-					fontSize, padding := em(c, captionSize+1), em(c, 8)
-					width, _ := c.MeasureText(0, ui.Span{Text: stamp(*value), Font: monoFont, Size: fontSize, Features: "tnum"})
+					fontSize, padding := em(captionSize+1), em(8)
+					width, _ := textExtent(0, ui.Span{Text: stamp(*value), Style: style.Of(style.Font(monoFont), style.FontSize(fontSize), style.FontFeatures("tnum"))})
 					width = float32(math.Ceil(float64(width + 2*padding + 4)))
-					input = ui.TextInputBase(c, &draft.text).Width(width).MinWidth(width).Shrink(0).
-						MinHeight(em(c, 28)).Padding(em(c, 4), padding).Background(ui.Transparent).Border(0, ui.Transparent).
-						FocusRing(false).Font(monoFont).FontSize(fontSize).FontFeatures("tnum").TextColor(t.Text).NoWrap().
-						Disabled(disabled).LabelledBy(lbl)
+					input = ui.TextInputBase(sig)
+					input.Style(style.Width(width), style.MinWidth(width), style.NoShrink(true), style.MinHeight(em(28)), style.Padding(em(4), padding), style.Background(style.Transparent), style.BorderWidth(0), style.BorderColor(style.Transparent), style.Font(monoFont), style.FontSize(fontSize), style.FontFeatures("tnum"), style.TextColor(style.Palette.
+						Text), style.NoWrap(true)).FocusRing(false).
+						Disabled(disabled).Label(label).LabelledBy(lbl)
 					input.OnTextKey(func(k ui.TextKey) bool {
 						if disabled || k.Mods != 0 || (k.Key != ui.KeyUp && k.Key != ui.KeyDown) {
 							return false
@@ -271,100 +269,123 @@ func timecodeField(c *ui.Context, label string, value *float64, step float64, di
 							} else {
 								seconds += step
 							}
-							k.SetText(stamp(max(0, min(9007199254740, seconds))))
-							draft.stepped = true
+							seconds = max(0, min(9007199254740, seconds))
+							k.SetText(stamp(seconds))
+							set(seconds)
 						}
 						return true
 					})
-					if input.Changed() || draft.stepped {
-						draft.stepped = false
-						seconds, valid := parseTimecode(draft.text)
-						draft.invalid = !valid
+					input.OnChange(func() {
+						seconds, valid := parseTimecode(sig.Peek())
+						invalid.Set(!valid)
 						if valid {
 							set(seconds)
+							refreshView()
 						}
-					}
-					if input.Submitted() && !draft.invalid || draft.focused && !input.Focused() {
-						// Invalid input never silently changes the time: restore the
-						// last valid value on blur and retain the inline error message.
-						draft.text = stamp(*value)
-					}
-					draft.focused = input.Focused()
-					ui.Box(c).Width(1).Height(em(c, 16)).Background(look.hairline).Shrink(0)
+					})
+					input.OnSubmit(viewAction(func() {
+						if !invalid.Peek() {
+							sig.Set(stamp(*value))
+						}
+					}))
+					input.OnFocus(func(f bool) {
+						if !f {
+							invalid.Set(false)
+							sig.Set(stamp(*value))
+						}
+					})
+					ui.Box().Style(style.Width(1), style.Height(em(16)), style.Background(look.hairline), style.NoShrink(true))
 					for _, button := range []struct {
 						text, name string
 						delta      float64
 					}{{"−", locales.EditorDecreaseTime(label), -step}, {"+", locales.EditorIncreaseTime(label), step}} {
-						arrow := ui.ButtonBase(c).MinWidth(em(c, 24)).MinHeight(em(c, 28)).Padding(em(c, 2), em(c, 4)).
-							Center().Radius(0).Background(ui.Transparent).TextColor(t.TextMuted).Cursor(ui.CursorPointer).
+						arrow := ui.ButtonBase().Style(style.MinWidth(em(24)), style.MinHeight(em(28)), style.Padding(em(2), em(4)), style.Align(style.Center), style.Justify(style.Center), style.Radius(0), style.Background(style.Transparent), style.TextColor(style.Palette.
+							TextMuted), style.Cursor(style.CursorPointer)).
 							KeepFocus().Label(button.name).
 							Tooltip(button.name + "\n" + locales.EditorTimeStepHint(int(step*1000))).
-							Disabled(disabled || button.delta < 0 && *value <= 0 || button.delta > 0 && *value >= 9007199254740)
-						if arrow.Hovered() && !disabled {
-							arrow.Background(t.SurfaceHover).TextColor(t.Text)
+							Disabled(func() bool {
+								return disabled || button.delta < 0 && *value <= 0 || button.delta > 0 && *value >= 9007199254740
+							})
+						if !disabled {
+							arrow.Style(style.Hover(style.Background(style.Palette.SurfaceHover), style.TextColor(style.Palette.Text)))
 						}
 						arrow.Children(func() {
-							ui.Text(c, button.text).FontSize(em(c, bodySize)).FontWeight(600).SingleLine()
+							ui.Text(button.text).Style(style.FontSize(em(bodySize)), style.FontWeight(600), style.SingleLine(true))
 						})
-						hold := ui.Local(arrow, "hold", func() timecodeHold { return timecodeHold{} })
-						arrow.HandleInput(func(ev ui.InputEvent) bool {
-							if ev.Button == 0 {
-								switch ev.Kind {
-								case ui.InputPointerDown:
-									*hold = timecodeHold{down: true}
-								case ui.InputPointerUp:
-									hold.down = false
-								}
-							}
-							// Observe the primary button without replacing native capture,
-							// focus, click or accessibility behavior.
-							return false
-						})
+						hold := &timecodeHold{}
 						apply := func(delta float64) {
 							// Use the shared formatter to keep every increment in whole
 							// milliseconds, without accumulating floating-point drift.
 							draft.text = stamp(max(0, min(9007199254740, *value+delta)))
 							seconds, _ := parseTimecode(draft.text)
-							draft.invalid = false
+							invalid.Set(false)
+							sig.Set(draft.text)
 							set(seconds)
 							input.Focus()
-							c.After(0)
 						}
-						if arrow.Pressed() && hold.down && !hold.cancelled {
-							now := c.Now()
-							if !hold.stepped {
-								hold.stepped, hold.started, hold.next = true, now, now.Add(timecodeRepeatDelay)
-								apply(button.delta)
-							} else if !now.Before(hold.next) {
-								delta := timecodeHoldStep(step, now.Sub(hold.started))
-								if button.delta < 0 {
-									delta = -delta
+						var cancel func()
+						var repeat func()
+						repeat = func() {
+							if !hold.down || !c.WindowActive().Get() {
+								return
+							}
+							delta := timecodeHoldStep(step, c.Now().Sub(hold.started))
+							if button.delta < 0 {
+								delta = -delta
+							}
+							apply(delta)
+							cancel = c.After(timecodeRepeatInterval, repeat)
+						}
+						stopHold := func() {
+							hold.down = false
+							if cancel != nil {
+								cancel()
+								cancel = nil
+							}
+						}
+						arrow.OnHover(func(over bool) {
+							if !over {
+								stopHold()
+							}
+						})
+						arrow.OnPointer(func(ev ui.PointerEvent) {
+							if ev.Kind == ui.PointerMove && hold.down {
+								b := arrow.Bounds()
+								if ev.X < 0 || ev.Y < 0 || ev.X > b.W || ev.Y > b.H {
+									stopHold()
 								}
-								apply(delta)
-								// A delayed UI frame must not cause a burst of large steps.
-								hold.next = now.Add(timecodeRepeatInterval)
 							}
-							c.After(hold.next.Sub(now))
-						} else {
-							// Keyboard/accessibility activation still steps once. A
-							// pointer release must not repeat the press's last step.
-							if arrow.Clicked() && !hold.stepped {
+						})
+						arrow.OnPress(func(down bool) {
+							if cancel != nil {
+								cancel()
+								cancel = nil
+							}
+							hold.down = down
+							if down {
+								hold.started = c.Now()
+								hold.stepped = true
+								apply(button.delta)
+								cancel = c.After(timecodeRepeatDelay, repeat)
+							}
+						})
+						arrow.OnClick(viewAction(func() {
+							if !hold.stepped {
 								apply(button.delta)
 							}
-							if hold.down {
-								// Leaving or disabling a held button cancels this gesture,
-								// even if the pointer returns before it is released.
-								hold.cancelled = true
-							} else {
-								*hold = timecodeHold{}
+							hold.stepped = false
+						}))
+						ui.OnCleanup(func() {
+							if cancel != nil {
+								cancel()
 							}
-						}
+						})
 					}
 				})
+				ui.Show(invalid, func() {
+					ui.Text(locales.EditorTimecodeFormat()).Style(style.FontSize(em(captionSize)), style.TextColor(style.Palette.Danger))
+				})
 			})
-			if draft.invalid {
-				ui.Text(c, locales.EditorTimecodeFormat()).FontSize(em(c, captionSize)).TextColor(c.Theme().Danger)
-			}
 		})
 	})
 	return input

@@ -16,7 +16,7 @@ func TestSizeExportForm(t *testing.T) {
 		inLocale(t, language, func() {
 			for _, dark := range []bool{false, true} {
 				a := nativeForTest(t)
-				tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.composeView(c) }, 900, 640)
+				tt := newViewTester(t, func() { applyStudioTheme(); a.composeView() }, 900, 640)
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 				tt.SetDark(dark)
 				firstFrameSettled(t, tt, "size-export", func() { a.composeOpen = true })
@@ -52,6 +52,7 @@ func TestSizeExportForm(t *testing.T) {
 				if _, err := a.sizeExportOptions(); err == nil {
 					t.Fatal("invalid size accepted")
 				}
+				publishTestEdit(tt)
 				tt.Frame()
 				if !tt.HasText(locales.ErrSizeValue()) {
 					t.Fatal("invalid size lacks an in-place explanation")
@@ -60,6 +61,7 @@ func TestSizeExportForm(t *testing.T) {
 					t.Fatal("validation resized the form", action, after)
 				}
 				a.settings.SizeExport.Value = "20"
+				publishTestEdit(tt)
 				tt.Frame()
 				captureRedesign(t, tt, fmt.Sprintf("size-export-%s-dark%t", language, dark))
 			}
@@ -73,7 +75,7 @@ func TestSizeExportEntryAndTextScaling(t *testing.T) {
 			for _, width := range []int{900, 1440} {
 				a := nativeForTest(t)
 				a.snapshot = &project.Snapshot{Manifest: project.Manifest{MediaPath: "source.mp4"}}
-				tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.topBar(c, studioColors(c)) }, width, 80)
+				tt := settled(t, func() { applyStudioTheme(); a.topBar(studioColors()) }, width, 80)
 				if tt.HasText(locales.SizeExportTitle()) {
 					t.Fatal("standalone size export toolbar button should be removed")
 				}
@@ -83,12 +85,14 @@ func TestSizeExportEntryAndTextScaling(t *testing.T) {
 				}
 				a.composeOpen = false
 				a.studioPage = 1
+				publishTestEdit(tt)
 				tt.Frame()
 				if err := tt.Click(locales.StudioGenerate()); err != nil || !a.composeOpen || a.composeScope != composeScopeEdit {
 					t.Fatal("edit export entry did not open unified compose dialog", err, a.composeOpen, a.composeScope)
 				}
 				a.composeOpen = false
 				a.studioPage = 4
+				publishTestEdit(tt)
 				tt.Frame()
 				if err := tt.Click(locales.StudioExportTargets()); err != nil || !a.composeOpen || a.composeScope != composeScopeDeliver {
 					t.Fatal("deliver export entry did not open unified compose dialog", err, a.composeOpen, a.composeScope)
@@ -101,7 +105,7 @@ func TestSizeExportEntryAndTextScaling(t *testing.T) {
 					a.composeScope = scope
 					a.composeOpen = true
 					a.settings.ComposeBySize = true
-					tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.composeView(c) }, int(900*scale), int(640*scale))
+					tt := newViewTester(t, func() { applyStudioTheme(); a.composeView() }, float32(900*scale), float32(640*scale))
 					tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: scale})
 					tt.Frame()
 					insideRedesign(t, tt, a.composeDialogTitle(), a.composePrimaryLabel(), locales.SizeExportLimit(), locales.SizeExportAudio())

@@ -59,13 +59,14 @@ func TestCoverRendersTitleOverBackgroundAtPlatformSize(t *testing.T) {
 func TestCoverIntroMovesTheTimelineAsOneStep(t *testing.T) {
 	app := nativeForTest(t)
 	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
-	view := settled(app.view, 1440, 960)
+	view := settled(t, app.view, 1440, 960)
 	studio := &app.production
 	studio.addMarker(3 * time.Second)
 	depth := len(studio.undo)
 	info := media.Info{Streams: []media.Stream{{CodecType: "video", Width: 1280, Height: 720, PixFmt: "argb"}}}
 	info.Format.Duration = "600"
 	studio.insertIntro(filepath.Join(t.TempDir(), "cover.mov"), locales.StudioCover(), info, time.Second)
+	publishTestEdit(view)
 	view.Frame()
 	n := studio.node(studio.sequence)
 	if studio.end() != 13*time.Second || len(studio.undo) != depth+1 || n.Markers[0].At != 4000 {
@@ -83,7 +84,7 @@ func TestCoverDialogLaysOutItsControls(t *testing.T) {
 		inLocale(t, lang, func() {
 			app := nativeForTest(t)
 			app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
-			view := settled(app.view, 1440, 960)
+			view := settled(t, app.view, 1440, 960)
 			view.SetPreferences(ui.Preferences{ReduceMotion: true})
 			app.ffmpeg = os.Getenv("ONESUB_FFMPEG")
 			app.production.cover = coverState{open: true, title: "OneSub 教程", subtitle: "三分钟上手", size: 0.11, position: 1, color: "#FFFFFF"}

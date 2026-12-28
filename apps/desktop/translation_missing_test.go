@@ -12,7 +12,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 // A search or playback follow must not hide the subtitle the missing-translation
@@ -30,7 +29,7 @@ func TestInterruptedTranslationLocatesMissingCues(t *testing.T) {
 	live.texts[20], live.final[20] = "未完成片段", false
 	live.texts[59], live.final[59] = "", false
 	a.query = "No matching subtitles"
-	tt := settled(a.subtitlesView, 740, 600)
+	tt := settled(t, a.subtitlesView, 740, 600)
 	for _, want := range []int{20, 59, 20} {
 		if err := tt.Click("定位未翻译字幕"); err != nil {
 			t.Fatal("missing-translation prompt has no locate action", err)
@@ -124,7 +123,7 @@ func TestTranslationJournalRetainsElapsedExecutionWithoutOfflineWait(t *testing.
 	}
 	a := nativeForTest(t)
 	a.taskTimes[timingTranslation] = &taskTiming{elapsed: live.elapsed, finished: true}
-	tt := settled(a.view, 1280, 800)
+	tt := settled(t, a.view, 1280, 800)
 	tt.Advance(24 * time.Hour)
 	if !tt.HasText("字幕翻译 12 秒") {
 		t.Fatal("offline wait extended the restored elapsed time", tt.Texts())
@@ -145,7 +144,7 @@ func TestOutputMissingTranslationsHaveActions(t *testing.T) {
 			if compose {
 				build, action = a.composeView, locales.ComposeStart()
 			}
-			tt := settled(func(c *ui.Context) { applyStudioTheme(c); build(c) }, 1000, 800)
+			tt := settled(t, func() { applyStudioTheme(); build() }, 1000, 800)
 			before, _ := tt.Find(action)
 			actions := []string{"定位未翻译字幕", locales.TranslationResume(), "跳过未翻译字幕"}
 			if compose {

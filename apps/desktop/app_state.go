@@ -19,6 +19,8 @@ import (
 // NativeApp keeps model data, not ui.Element values. The view and callbacks run
 // on MyGo's main thread; background results enter through Window.Update.
 type NativeApp struct {
+	viewState                            viewState
+	styleContentScroll                   lazyScroll
 	studioPage                           int
 	production                           productionState
 	speechModels                         speechCatalog
@@ -69,8 +71,8 @@ type NativeApp struct {
 	workflowTab                          int // 0 recognition, 1 translation
 	recognitionMode                      int // 0 current media, 1 file queue; both use settings
 	translationMode                      int // 0 current subtitles, 1 subtitle file queue
-	workflowScroll, styleScroll          ui.ScrollState
-	list                                 ui.ListState
+	workflowScroll, styleScroll          lazyScroll
+	list                                 rowNavigation
 	subtitleGuide                        subtitleLengthGuide
 	correctionPromptHeight               float32
 	correctionPromptHeightLoaded         bool
@@ -155,14 +157,14 @@ type NativeApp struct {
 	recognitionStep                      recognitionStep
 	recognitionRoute                     recognitionRoute
 	batchItems                           []batchItem
-	batchList                            ui.ListState
+	batchList                            rowNavigation
 	batchTranscribe                      func(context.Context, toolset, string, settings.Settings, styles.Style, float64) (string, string, error)
 	translationItems                     []batchItem
 	translationFeed                      translationQueueFeed
 	batchSkips, translationSkips         queueSkips
 	oneBot                               oneBotState
 	prompter                             prompterState
-	translationList                      ui.ListState
+	translationList                      rowNavigation
 	translationRunning                   bool
 	translationCancel                    context.CancelFunc
 	translationLive                      *translationLive // what the running translation has shown
@@ -195,7 +197,7 @@ type NativeApp struct {
 	providerKeyVisible                   bool
 	modelQuery                           string
 	modelEdit                            providerModelDraft
-	modelList                            ui.ListState
+	modelList                            rowNavigation
 	modelsError                          string
 	modelsLoading                        bool
 	modelsGeneration                     uint64
@@ -207,7 +209,7 @@ type NativeApp struct {
 	translationProfiles                  []translator.Profile
 	profilesError                        string
 	translationCheckTab                  int
-	translationIssueList                 ui.ListState
+	translationIssueList                 rowNavigation
 	translationIssueSelected             int
 	translationIssueQuery                string
 	palette                              commandPaletteState

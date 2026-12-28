@@ -21,7 +21,7 @@ func TestDialogPresentationReview(t *testing.T) {
 					r.rows[0].cue.TranslationSource = "Check the timing before exporting the subtitles."
 					r.rows[0].cue.Text = "在导出之前检查时间。"
 					r.rows[0].result = &retranslationResult{text: "导出字幕前，请检查时间轴。", valid: true}
-					tt := settled(a.view, size[0], size[1])
+					tt := settled(t, a.view, size[0], size[1])
 					tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 					tt.SetDark(dark)
 					captureRedesign(t, tt, fmt.Sprintf("review-reader-%s-%d-dark%t", language, size[0], dark))

@@ -26,7 +26,7 @@ func TestMediaToolsKeepGeometryAcrossModes(t *testing.T) {
 					t.Run(fmt.Sprintf("%s/%g/%s", language, scale, first), func(t *testing.T) {
 						a := nativeForTest(t)
 						a.compressOpen, a.settings.MediaProcessMode = true, first
-						tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.compressView(c) }, int(900*scale), int(720*scale))
+						tt := newViewTester(t, func() { applyStudioTheme(); a.compressView() }, float32(900*scale), float32(720*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						tt.Frame()
 						labels := []string{locales.ActionCompress(), locales.MediaProcessMode(), locales.CompressFormat(), locales.ComposeAskPath()}
@@ -129,11 +129,11 @@ func TestToolbarKeepsFilenameAndOutputActionsInOrder(t *testing.T) {
 					a := draftApp(t)
 					filename := strings.Repeat("subtitle-", 40) + ".srt"
 					a.snapshot.Manifest.SubtitlePath = filepath.Join("captions", filename)
-					tt := ui.NewTester(func(c *ui.Context) { a.topBar(c, applyStudioTheme(c)) }, int(float32(width)*scale), int(100*scale))
+					tt := newViewTester(t, func() { a.topBar(applyStudioTheme()) }, float32(float32(width)*scale), float32(100*scale))
 					tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 					tt.Frame()
 					var previous ui.Rect
-					for _, label := range []string{locales.ActionAddFiles(), locales.ActionClearWorkbench(), filename, locales.ActionSettings(), locales.MenuExportSubtitles(), locales.ActionCompress(), locales.ActionCompose()} {
+					for _, label := range []string{locales.ActionAddFiles(), locales.ActionClearWorkbench(), filename, locales.MenuExportSubtitles(), locales.ActionCompress(), locales.OneBotTitle(), locales.ActionSettings(), locales.ActionCompose()} {
 						r, ok := tt.Find(label)
 						if !ok || r.X < previous.X+previous.W {
 							t.Fatalf("toolbar order incorrect: %s %v after %v", label, r, previous)
@@ -142,6 +142,7 @@ func TestToolbarKeepsFilenameAndOutputActionsInOrder(t *testing.T) {
 					}
 					insideRedesign(t, tt, locales.A11yToolbar(), filename, locales.ActionSettings(), locales.MenuExportSubtitles())
 					a.snapshot.Manifest.MediaPath = filepath.Join("media", "lesson.mp4")
+					publishTestEdit(tt)
 					tt.Frame()
 					insideRedesign(t, tt, locales.A11yToolbar(), "lesson.mp4")
 				}
@@ -160,7 +161,7 @@ func TestCandidateRowsContainDetails(t *testing.T) {
 				name := strings.Repeat("Long subtitle filename ", 6) + ".srt"
 				a.candidatesOpen = true
 				a.pending = &importing.Loaded{Selection: importing.Selection{Candidates: []importing.Candidate{{Path: filepath.Join("fixtures", name), Score: 100, Reason: "exact"}}}}
-				tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.candidatesView(c) }, int(900*scale), int(640*scale))
+				tt := newViewTester(t, func() { applyStudioTheme(); a.candidatesView() }, float32(900*scale), float32(640*scale))
 				tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 				tt.Frame()
 				insideRedesign(t, tt, name, locales.CandidatesExact())
@@ -203,7 +204,7 @@ func TestDropdownSelectionsKeepDialogAndLayoutGeometry(t *testing.T) {
 						)
 						a.settings.LanguageModels["en"] = "Qwen3-ASR-0.6B-hf"
 						a.settingsOpen, a.settingsTab = true, 5
-						tt := ui.NewTester(a.view, int(float32(viewport[0])*scale), int(float32(viewport[1])*scale))
+						tt := newViewTester(t, a.view, float32(float32(viewport[0])*scale), float32(float32(viewport[1])*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						for range 4 {
 							tt.Frame()
@@ -265,7 +266,7 @@ func TestDropdownSelectionsKeepDialogAndLayoutGeometry(t *testing.T) {
 				a := storeApp(t, subtitle.Cue{ID: "c1", Text: "hello", TranslationSource: "hi", Translated: true})
 				a.subtitleTab = 1
 				a.findReplace.open = true
-				tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.findReplaceView(c) }, 1280, 720)
+				tt := settled(t, func() { applyStudioTheme(); a.findReplaceView() }, 1280, 720)
 				titleBefore, _ := tt.Find(locales.FindReplace())
 				scopeBefore, _ := tt.Find(locales.FindScope())
 				replaceBefore, _ := tt.Find(locales.ReplaceAll())
@@ -293,13 +294,14 @@ func TestDropdownSelectionsKeepDialogAndLayoutGeometry(t *testing.T) {
 				a := nativeForTest(t)
 				a.workflowTab = 1
 				a.settings.TargetLanguage = "en"
-				tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.workflowPanel(c) }, 320, 900)
+				tt := settled(t, func() { applyStudioTheme(); a.workflowPanel() }, 320, 900)
 				targetBefore, ok := tt.Find(locales.TranslationTarget())
 				styleBefore, ok2 := tt.Find(locales.TranslationStyle())
 				if !ok || !ok2 {
 					t.Fatalf("missing workflow controls: target=%v style=%v", ok, ok2)
 				}
 				a.settings.TargetLanguage = "zh-TW"
+				publishTestEdit(tt)
 				tt.Frame()
 				if r, _ := tt.Find(locales.TranslationTarget()); r != targetBefore {
 					t.Fatalf("language select resized across options: %v -> %v", targetBefore, r)

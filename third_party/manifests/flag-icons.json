@@ -66,6 +66,36 @@
       "source": "https://unpkg.com/flag-icons@7.6.0/flags/4x3/ru.svg",
       "sha256": "7100aaae51ff3b6a2bf0ca932b3bc518bdc760814725e7cca31d821a26c3dd7c",
       "bytes": 225
+    },
+    {
+      "path": "apps/desktop/flags/sa.svg",
+      "source": "https://unpkg.com/flag-icons@7.6.0/flags/4x3/sa.svg",
+      "sha256": "5738c8cfca5fea63587cbcf69237996c8ce6283f8016853150686f37311b620e",
+      "bytes": 9968
+    },
+    {
+      "path": "apps/desktop/flags/gr.svg",
+      "source": "https://unpkg.com/flag-icons@7.6.0/flags/4x3/gr.svg",
+      "sha256": "a184070f7678b06777be8ac38cb05ba41829591a6dac9b64b2b72db66aec82f5",
+      "bytes": 868
+    },
+    {
+      "path": "apps/desktop/flags/nl.svg",
+      "source": "https://unpkg.com/flag-icons@7.6.0/flags/4x3/nl.svg",
+      "sha256": "8f691f17fe70894537af8e92f2ca47761d353639b0defc15cbe561eb503ab010",
+      "bytes": 225
+    },
+    {
+      "path": "apps/desktop/flags/pl.svg",
+      "source": "https://unpkg.com/flag-icons@7.6.0/flags/4x3/pl.svg",
+      "sha256": "06687a4b90fc00195d0795aea1c26a9f73f1b6ea6a76e358724b2f1f32b7c8f4",
+      "bytes": 215
+    },
+    {
+      "path": "apps/desktop/flags/vn.svg",
+      "source": "https://unpkg.com/flag-icons@7.6.0/flags/4x3/vn.svg",
+      "sha256": "2355037201315d74581ab0ad60b5587a29a087d26b0525bdeb8676e64fae5b86",
+      "bytes": 490
     }
   ]
 }

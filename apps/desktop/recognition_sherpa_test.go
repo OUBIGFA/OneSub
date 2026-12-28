@@ -244,7 +244,7 @@ func TestWorkflowSherpaModelLanguagesAndOptions(t *testing.T) {
 					if got := modelLanguages(a.settings.AsrModel); len(got) != 10 || got[0].ID != "en" {
 						t.Fatal(got)
 					}
-					tt := settled(a.workflowPanel, width, 900)
+					tt := settled(t, a.workflowPanel, width, 900)
 					for range 4 {
 						tt.Frame()
 					}
@@ -276,7 +276,7 @@ func TestSettingsLanguageRoutesFitFixedDialog(t *testing.T) {
 				inLocale(t, language, func() {
 					a := nativeForTest(t)
 					a.settingsOpen, a.settingsTab = true, 5
-					tt := settled(a.view, width, 640)
+					tt := settled(t, a.view, width, 640)
 					for range 6 {
 						tt.Frame()
 					}
@@ -384,7 +384,7 @@ func TestWorkflowRecognitionModes(t *testing.T) {
 	if a.settings.RecognitionMode != recognitionRouted {
 		t.Fatal("smart routing is not the default", a.settings.RecognitionMode)
 	}
-	tt := settled(a.workflowPanel, 450, 900)
+	tt := settled(t, a.workflowPanel, 450, 900)
 	if !tt.HasText(locales.RecognitionModeRouted()) || tt.HasText(locales.SettingsSourceLanguage()) || tt.HasText("Qwen3-ASR 0.6B") {
 		t.Fatal(tt.Texts())
 	}
@@ -393,7 +393,7 @@ func TestWorkflowRecognitionModes(t *testing.T) {
 	if a.settings.Language != languageAuto {
 		t.Fatal("SenseVoiceSmall lost its own detection")
 	}
-	tt = settled(a.workflowPanel, 450, 900)
+	tt = settled(t, a.workflowPanel, 450, 900)
 	if !tt.HasText(locales.SettingsSourceLanguage()) || !tt.HasText("SenseVoiceSmall INT8") {
 		t.Fatal(tt.Texts())
 	}

@@ -5,12 +5,11 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
-func (a *NativeApp) chineseConversionMenu(c *ui.Context, layout subtitleToolbarLayout) {
+func (a *NativeApp) chineseConversionMenu(layout subtitleToolbarLayout) {
 	label := locales.ChineseConvert()
-	button := subtitleMenuTool(c, label, "languages", layout, func() []menuCommand {
+	button := subtitleMenuTool(label, "languages", layout, func() []menuCommand {
 		return []menuCommand{
 			{Label: locales.ChineseToSimplified(), Run: func() { a.convertChinese("simplified") }},
 			{Label: locales.ChineseToTraditional(), Run: func() { a.convertChinese("traditional") }},

@@ -14,7 +14,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 func (a *NativeApp) recognitionQueue() fileQueue {
@@ -31,8 +30,8 @@ func (a *NativeApp) recognitionQueue() fileQueue {
 // The queue is an input target inside speech recognition. Its list is also a
 // native drop target, so one or many files can be added without opening a
 // separate page or replacing the current workbench's media and subtitles.
-func (a *NativeApp) batchRecognitionView(c *ui.Context) {
-	a.fileQueueView(c, a.recognitionQueue())
+func (a *NativeApp) batchRecognitionView() {
+	a.fileQueueView(a.recognitionQueue())
 }
 
 func batchStateLabel(item batchItem) string {
@@ -48,13 +47,13 @@ func (a *NativeApp) acceptFiles(paths []string) {
 	}
 	if a.filesTargetQueue(paths) {
 		a.workflowTab, a.recognitionMode = 0, 1
-		a.workflowScroll.Y = 0
+		a.workflowScroll.ScrollTo(0, 0)
 		a.queueBatchFiles(paths)
 		return
 	}
 	if a.filesTargetTranslationQueue(paths) {
 		a.workflowTab, a.translationMode = 1, 1
-		a.workflowScroll.Y = 0
+		a.workflowScroll.ScrollTo(0, 0)
 		a.queueFiles(a.translationQueue(), paths)
 		return
 	}

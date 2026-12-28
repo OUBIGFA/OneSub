@@ -47,7 +47,7 @@ func TestModelDropDownSwitchesOnBothSurfaces(t *testing.T) {
 						a.settingsOpen, a.settingsTab = true, 2
 						view = a.view
 					}
-					tt := settled(view, 1100, 760)
+					tt := settled(t, view, 1100, 760)
 					if err := tt.Click(locales.TranslationSwitchModel()); err != nil {
 						t.Fatal(err)
 					}
@@ -65,7 +65,7 @@ func TestModelDropDownSwitchesOnBothSurfaces(t *testing.T) {
 						t.Fatal("drop-down exposed an unchecked model or lost an enabled one", choices)
 					}
 					// The catalog contains the same ID; choose the popup's real item.
-					tt.ClickAt(optionBounds.X+optionBounds.W/2, optionBounds.Y+optionBounds.H/2)
+					tt.ClickAt(ui.Point{X: optionBounds.X + optionBounds.W/2, Y: optionBounds.Y + optionBounds.H/2})
 					loaded, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
 					if err != nil || loaded.ProviderModel != "model-b" || loaded.ModelInfo().ContextWindow != 128000 || len(loaded.Provider().Models) != 2 {
 						t.Fatal("native selection was not persisted with its limits", err, loaded.ProviderModel)
@@ -73,7 +73,7 @@ func TestModelDropDownSwitchesOnBothSurfaces(t *testing.T) {
 					// A later frame and opening the other surface still show the
 					// same model; there is no view-local selection authority.
 					a.settingsOpen, a.settingsTab = true, 2
-					tt = settled(a.view, 1100, 760)
+					tt = settled(t, a.view, 1100, 760)
 					if !tt.HasText("model-b") {
 						t.Fatal("model selection did not reach settings")
 					}
@@ -88,7 +88,7 @@ func TestModelLibrarySearchAndRetentionDoNotChangeSelection(t *testing.T) {
 		inLocale(t, language, func() {
 			a := modelApp(t)
 			a.settingsOpen, a.settingsTab = true, 2
-			tt := settled(a.view, 1100, 760)
+			tt := settled(t, a.view, 1100, 760)
 			if err := tt.Click(locales.TranslationKeepModel("model-b")); err != nil {
 				t.Fatal(err)
 			}
@@ -115,6 +115,7 @@ func TestModelLibrarySearchAndRetentionDoNotChangeSelection(t *testing.T) {
 				t.Fatal("the active model could be removed")
 			}
 			a.addProvider()
+			publishTestEdit(tt)
 			tt.Frame()
 			if a.modelQuery != "" || tt.HasText("model-b") {
 				t.Fatal("search or catalog leaked between providers")
@@ -126,7 +127,7 @@ func TestModelLibrarySearchAndRetentionDoNotChangeSelection(t *testing.T) {
 func TestManualModelCommitsWholeIdentifierWithoutPartialSavedModels(t *testing.T) {
 	a := modelApp(t)
 	a.settingsOpen, a.settingsTab = true, 2
-	tt := settled(a.view, 1100, 760)
+	tt := settled(t, a.view, 1100, 760)
 	name := "private/" + strings.Repeat("long-model-", 24) + "v2"
 	if err := tt.Click(locales.TranslationModel()); err != nil {
 		t.Fatal(err)
@@ -175,7 +176,7 @@ func TestPopulatedModelLibraryGeometry(t *testing.T) {
 						}
 						a.useProviderModel("model-001")
 						a.settingsOpen, a.settingsTab = true, 2
-						tt := settled(a.view, int(float32(width)*scale), int(640*scale))
+						tt := settled(t, a.view, int(float32(width)*scale), int(640*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						for _, dark := range []bool{false, true} {
 							tt.SetDark(dark)
@@ -207,19 +208,19 @@ func TestNativeFileDropsEnterSharedRecognitionQueue(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	player, _ := tt.Find(locales.A11yPlayerSurface())
-	if !tt.DropFiles(player.X+player.W/2, player.Y+player.H/2, files[0], files[1]) {
+	if !tt.DropFiles(ui.Point{X: player.X + player.W/2, Y: player.Y + player.H/2}, files[0], files[1]) {
 		t.Fatal("the native player overlay did not route dropped files")
 	}
 	if a.workflowTab != 0 || a.recognitionMode != 1 || len(a.batchItems) != 2 || a.snapshot != before || a.savePromptOpen {
 		t.Fatal("multiple media replaced the workbench instead of becoming a queue")
 	}
 	// Drop one file on the queue, then the same file again on a populated row.
-	tt = settled(a.workflowPanel, 900, 900)
+	tt = settled(t, a.workflowPanel, 900, 900)
 	area, _ := tt.Find(locales.BatchDropArea())
 	for range 2 {
-		if !tt.DropFiles(area.X+area.W/2, area.Y+20, files[2]) {
+		if !tt.DropFiles(ui.Point{X: area.X + area.W/2, Y: area.Y + 20}, files[2]) {
 			t.Fatal("queue did not accept a single-file drop")
 		}
 	}

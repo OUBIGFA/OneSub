@@ -12,24 +12,16 @@ import stat
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = "github.com/egoist/mygo@v0.11.1"
+MODULE = "github.com/egoist/mygo@v1.0.0-beta.17.0.20261228043450-8635e86cfb1e"
 BASE_HASHES = {
-    "internal/raster/transform.go": "43b1e77fc2ea986c681e40eaf3ddad129bdadcf4ea0630dbb0095a67ce997c85",
-    "internal/raster/effect.go": "e4d1295769c6e8070645fded0244f7bdc70fa5c7172d46de6bf95a8888a2409a",
-    "cmd/mygo/nsis_test.go": "f065f5ded8ffb46c14bd99b021bbf99d3a5350c54f0fbf397e77b626ebc97b68",
-    "cmd/mygo/nsis.go": "6bb70b993168cc7b8bdeabbb178a9aef0ef053dcda589f36045920eb5d669a87",
-    "internal/windows/menu.go": "a24a11f9099724b47aef3028703a93bc59b191f1a1f87b1a245359cc90c95d09",
-    "internal/windows/menudraw.go": "af2e4b4a21a7e990a5f1532dfb93603f6b01b62bc7f6d348fddd12c0880df6cd",
-    "internal/windows/menudraw_test.go": "25939c77ffa455c6fff2d1ffdecf16530a8291942293da7a7c5b8e453bfb794e",
-    "ui/editor.go": "89782791fa9889752c2f107b60639fe88d67e67555e6ba0c4d60bca82fd4366a",
-    "ui/editor_layout.go": "9073736bfc6baf168c02da678cb8c855df931215df33b2fc27dc4daa5b94decb",
-    "ui/headless.go": "7f4416def678f1e75622a221ca367af94b5c1271a6781353b882155ab5dc3ead",
-    "ui/sidebar.go": "7f1f02a733b05af1002189e27ba484f0cd1a1842cdeaabf73ab450707ae3e7a0",
-    "ui/list.go": "571b34947a7042d82f292120842be82323bb9503a409240b65b3a5e70ab7bddd",
-    "ui/value_input.go": "1e94aafba28709ca9fae2f91dd6d3355925236a7235f0a79539770419aa6866e",
-    "ui/textinput.go": "84b3e7f556ec3b972cda6eb21e84a4e52279de80b870ea27287b88e83a2bfd03",
-    "ui/tooltip.go": "da5a21abc1f562465d2d61e6acdc0c57fa4e7d6d71aa3832e4ffdd03713842df",
-    "ui/table.go": "0605d76915423c1d7af55879cc706e9d885f955859ce137d7eebc08ee8a8fe9e",
+    "cmd/mygo/nsis.go": "3e79a57e25886cb18db5f2566b9cd527dce2dbcc1b504fda6267bea84902b7a9",
+    "cmd/mygo/nsis_test.go": "47da5cd2b2b5988bed0f316bf2e3eeb62ddefca11ff514f23f7b69ab65d7307f",
+    "ui/list.go": "612c3460601acfc173e3a37b5427d2b7b68fc097f4c1889d6321df896fabe0c9",
+    "ui/scrollstate.go": "0bf6dde42119eb6115a6c33455816e97c2ee50fe8e703b2e454980dc1d60c6b2",
+    "ui/table.go": "b7f3fcd2cfccd54c9ab0a2b98a36da6d248e98ea27cc68e98ded9905bbfdac63",
+    "ui/tester.go": "38ba56874ce74ea954f6f6649c3af7af113eb3f876d28dd3dd5cbbff23956d52",
+    "ui/tooltip.go": "cd6dbfd2c452340535667cd8bc9f6fc3aecae46a840471e5c8839409ae6a1e9b",
+    "ui/virtual.go": "7074c95c5a5338947d06b70c1f527e068653af71e187bd99247eff7dbb2649ba",
 }
 
 
@@ -114,7 +106,7 @@ def prepare_kit(name):
 def prepare():
     source = ROOT / ".local/gomodcache" / MODULE
     patches = [ROOT / "third_party/patches/mygo" / name for name in
-               ("windows-native.patch", "ui-interaction.patch", "ui-layout.patch", "ui-row-click.patch", "ui-sidebar.patch", "ui-table-elements.patch", "installer-license.patch", "atlas-local.patch", "ui-table-gutter.patch")]
+               ("ui-row-click.patch", "ui-table-elements.patch", "installer-license.patch")]
     relative = ".local/mygo-menu-source-" + MODULE.rsplit("@", 1)[1]
     output = ROOT / relative
     for name, expected in BASE_HASHES.items():
@@ -124,14 +116,10 @@ def prepare():
     # A new upstream version must refresh the mirror even when its patch text
     # is unchanged; the locked module and patches together identify the output.
     fingerprint = hashlib.sha256(MODULE.encode("ascii") + b"\0" + b"".join(p.read_bytes() for p in patches)).hexdigest()
-    added = ["ui/" + name for name in ("onesub_interaction_test.go", "onesub_layout_test.go", "onesub_menu_tester.go", "onesub_sidebar_test.go")]
+    added = []
     if not cache_matches(output, fingerprint):
         # The pristine module, then the current patch on top of it.
         mirror(source, output)
-        # Upstream files are reset by mirror. Reset this patch-added test too,
-        # so a changed or interrupted patch can be applied again safely.
-        for name in added:
-            (output / name).unlink(missing_ok=True)
         for patch in patches:
             subprocess.run(
                 ["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", "--directory=" + relative, str(patch)],

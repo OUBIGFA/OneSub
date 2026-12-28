@@ -84,7 +84,7 @@ func TestNativeTranslationSettings(t *testing.T) {
 	a := nativeForTest(t)
 	a.settingsOpen = true
 	a.settingsTab, a.providerSettingsTab = 2, 1
-	tt := settled(a.view, 1280, 840)
+	tt := settled(t, a.view, 1280, 840)
 	for _, label := range []string{"API Key", locales.TranslationSaveKey(), "API 请求上限"} {
 		if !tt.HasText(label) {
 			t.Fatal("missing setting", label)
@@ -192,7 +192,7 @@ func TestTranslationWithCheckErrorsStaysUnsaved(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "lesson-zh.srt")); err == nil {
 		t.Fatal("a translation with errors was saved")
 	}
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	if tt.HasText(locales.ReviewBatchScope()) {
 		t.Fatal("translation check results opened automatically")
 	}
@@ -230,7 +230,7 @@ func TestApplyFailureKeepsTranslationResultsVisible(t *testing.T) {
 func TestTranslateTabHoldsItsOptions(t *testing.T) {
 	a := withStyleCatalog(t)
 	a.workflowTab = 1
-	tt := settled(a.workflowPanel, 800, 800)
+	tt := settled(t, a.workflowPanel, 800, 800)
 	for _, text := range []string{"开始翻译字幕", "目标语言", "翻译风格", "按意群重建时间轴", "保存目录"} {
 		if !tt.HasText(text) {
 			t.Fatal(text, tt.Texts())

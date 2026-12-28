@@ -9,12 +9,13 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/google/uuid"
 )
 
-func (a *NativeApp) subtitleActionsMenu(c *ui.Context) {
-	menu := lobeMenuButton(c, locales.SubtitleActionsMenu(), "ellipsis", true, func() []menuCommand {
+func (a *NativeApp) subtitleActionsMenu() {
+	menu := lobeMenuButton(locales.SubtitleActionsMenu(), "ellipsis", true, func() []menuCommand {
 		return append(a.subtitleStructureCommands(a.selected),
 			menuCommand{Divider: true},
 			menuCommand{Label: locales.FindReplace(), Hotkey: "mod+h", Run: a.openFindReplace},
@@ -23,7 +24,7 @@ func (a *NativeApp) subtitleActionsMenu(c *ui.Context) {
 			menuCommand{Label: locales.ToFullWidth(), Run: func() { a.convertPunctuationWidth(subtitle.WidthFull) }},
 			menuCommand{Label: locales.ToHalfWidth(), Run: func() { a.convertPunctuationWidth(subtitle.WidthHalf) }})
 	}, func() { a.pendingClick = nil })
-	subtitleNavButton(c, menu).Disabled(a.workbenchBusy() || a.subtitleSelectionMode() || len(a.activeDocument().Cues) == 0 || a.showsTranslationProgress())
+	subtitleNavButton(menu).Disabled(a.workbenchBusy() || a.subtitleSelectionMode() || len(a.activeDocument().Cues) == 0 || a.showsTranslationProgress())
 }
 
 // Both Lobe menu presentations use these same permissions and commands. Build
@@ -71,8 +72,9 @@ func (a *NativeApp) subtitleStructureCommands(index int) []menuCommand {
 	}
 }
 
-func (a *NativeApp) subtitleContextMenu(c *ui.Context, target ui.Element, index, row int, selected *int) {
-	lobeContextMenu(c, target, func() []menuCommand {
+func (a *NativeApp) subtitleContextMenu(target ui.Element, index, row int, selected *int) {
+	c := ui.Current()
+	lobeContextMenu(target, func() []menuCommand {
 		a.noteBrowse(c.Now())
 		if index >= 0 && a.selected != index {
 			return nil
@@ -89,9 +91,11 @@ func (a *NativeApp) subtitleContextMenu(c *ui.Context, target ui.Element, index,
 				*selected = row
 			}
 			a.loadDraft()
-			c.Invalidate()
+			a.list.selection.Set(row)
 		}
-		a.list.Focus(c)
+		if a.list.rows != nil {
+			a.list.rows.Focus()
+		}
 	})
 }
 
@@ -207,27 +211,27 @@ func (a *NativeApp) refreshAfterStructure(index int) {
 	a.locateCue = a.selected
 }
 
-func (a *NativeApp) insertSubtitleView(c *ui.Context) {
-	fixedDialog(c, &a.insertOpen, locales.SubtitleInsertTitle(), 600, 0, func() {
+func (a *NativeApp) insertSubtitleView() {
+	fixedDialog(&a.insertOpen, locales.SubtitleInsertTitle(), 600, 0, func() {
 		step := 0.001
 		if format := a.activeDocument().Format; format == "ass" || format == "ssa" {
 			step = 0.01
 		}
-		ui.Row(c).Wrap().Gap(em(c, 20)).AlignItems(ui.Start).Children(func() {
-			timecodeField(c, locales.EditorStart(), &a.insertStart, step, false, nil)
-			timecodeField(c, locales.EditorEnd(), &a.insertEnd, step, false, nil)
+		ui.Row().Style(s.Wrap(true), s.Gap(em(20)), s.Align(s.Start)).Children(func() {
+			timecodeField(locales.EditorStart(), &a.insertStart, step, false, nil)
+			timecodeField(locales.EditorEnd(), &a.insertEnd, step, false, nil)
 		})
-		designField(c, locales.TabSource(), func() ui.Element {
-			return lobeTextArea(c, &a.insertSource).Height(em(c, 80)).Padding(em(c, 12)).Radius(em(c, 8)).Label(locales.TabSource()).AutoFocus()
+		designField(locales.TabSource(), func() ui.Element {
+			return lobeTextArea(&a.insertSource).Style(s.Height(em(80)), s.Padding(em(12)), s.Radius(em(8))).Label(locales.TabSource()).AutoFocus()
 		})
-		translation := designField(c, locales.SubtitleTranslationOptional(), func() ui.Element {
-			return lobeTextArea(c, &a.insertTranslation).Height(em(c, 80)).Padding(em(c, 12)).Radius(em(c, 8)).Label(locales.SubtitleTranslationOptional())
+		translation := designField(locales.SubtitleTranslationOptional(), func() ui.Element {
+			return lobeTextArea(&a.insertTranslation).Style(s.Height(em(80)), s.Padding(em(12)), s.Radius(em(8))).Label(locales.SubtitleTranslationOptional())
 		})
 		if a.subtitleTab == 0 {
-			translation.Invisible()
+			translation.Style(s.Invisible(true))
 		}
 	}, func() {
-		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.insertOpen = false })
-		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.SubtitleInsertConfirm()), strings.TrimSpace(a.insertSource) == "" || a.insertEnd <= a.insertStart).OnClick(a.insertSubtitle)
+		lobeButton(locales.ActionCancel()).OnClick(viewAction(func() { a.insertOpen = false }))
+		stylePrimaryDisabled(lobePrimaryButton(locales.SubtitleInsertConfirm()), strings.TrimSpace(a.insertSource) == "" || a.insertEnd <= a.insertStart).OnClick(viewAction(a.insertSubtitle))
 	})
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/mygo-native-ui/ui/nodegraph"
 	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
@@ -40,38 +41,39 @@ func (p *productionState) snapshotGraph() workflowInput {
 	return g
 }
 
-func studioHeading(c *ui.Context, title, image string) {
-	ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-		icon(c, image).TextColor(c.Theme().TextMuted)
-		ui.Text(c, title).FontWeight(600).SingleLine()
+func studioHeading(title, image string) {
+	ui.Row().Style(style.Gap(em(8)), style.Align(style.Center)).Children(func() {
+		icon(image).Style(style.TextColor(style.Palette.TextMuted))
+		ui.Text(title).Style(style.FontWeight(600), style.SingleLine(true))
 	})
 }
 
-func studioPane(c *ui.Context, look studio, body func()) ui.Element {
-	return ui.Column(c).Fill().Background(look.panel).MinWidth(0).MinHeight(0).Clip().Children(body)
+func studioPane(look studio, body func()) ui.Element {
+	return ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(look.panel), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip)).Children(body)
 }
 
-func studioScroll(c *ui.Context, body func()) {
-	pad, gap := em(c, 16), em(c, 12)
-	if _, h := c.Size(); h < em(c, 760) {
-		pad, gap = em(c, 12), em(c, 8)
+func studioScroll(body func()) {
+	c := ui.Current()
+	pad, gap := em(16), em(12)
+	if h := c.Size().Get().Height; h < em(760) {
+		pad, gap = em(12), em(8)
 	}
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(pad, max(pad, em(c, 16)), pad, pad).Gap(gap).Children(body)
+	ui.ScrollView().Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+		ui.Column().Style(style.Padding(pad, max(pad, em(16)), pad, pad), style.Gap(gap)).Children(body)
 	})
 }
 
-func (a *NativeApp) productionAction(c *ui.Context) {
+func (a *NativeApp) productionAction() {
 	p := &a.production
-	ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
+	ui.Row().Style(style.Gap(em(8)), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 		if a.studioPage >= 3 {
 			var check ui.Element
-			if w, _ := a.workspaceSize(c); w < em(c, 1640) {
-				check = toolIcon(c, locales.StudioCheck(), "list-checks").Size(em(c, 28), em(c, 28))
+			if w, _ := a.workspaceSize(); w < em(1640) {
+				check = toolIcon(locales.StudioCheck(), "list-checks").Style(style.Width(em(28)), style.Height(em(28)))
 			} else {
-				check = iconButton(c, locales.StudioCheck(), "list-checks").MinHeight(em(c, 28)).Height(em(c, 28)).Padding(0, em(c, 10))
+				check = iconButton(locales.StudioCheck(), "list-checks").Style(style.MinHeight(em(28)), style.Height(em(28)), style.Padding(0, em(10)))
 			}
-			check.Disabled(a.nodeActionBusy()).OnClick(func() { a.executeProduction(false) })
+			check.Disabled(a.nodeActionBusy()).OnClick(viewAction(func() { a.executeProduction(false) }))
 		}
 		run, glyph := locales.StudioRun(), "play"
 		action := func() { a.executeProduction(true) }
@@ -92,28 +94,29 @@ func (a *NativeApp) productionAction(c *ui.Context) {
 		if (a.studioPage == 1 || a.studioPage == 4) && a.composeRunning && a.composeInBackground && !a.compressRunning && !a.audioExtractRunning {
 			run, disabled, action = locales.ComposeShowProgress(), false, a.showComposeProgress
 		}
-		stylePrimaryDisabled(c, primaryPillButton(c, run, glyph), disabled).OnClick(action)
+		stylePrimaryDisabled(primaryPillButton(run, glyph), disabled).OnClick(viewAction(action))
 	})
 }
 
-func (a *NativeApp) productionView(c *ui.Context, look studio) {
+func (a *NativeApp) productionView(look studio) {
+	c := ui.Current()
 	a.syncProgramPlayhead()
 	p := &a.production
-	w, h := a.workspaceSize(c)
+	w, h := a.workspaceSize()
 	outer := float32(0)
 	gap := float32(panelGap)
 	page := a.studioPage
 	prefs := &a.settings.StudioPanes[page-1]
-	side := max(em(c, 256), min(em(c, 352), w*.22))
-	leftDefault := [...]float32{0, min(w*.24, em(c, 392)), max(em(c, 420), min(w*.42, em(c, 640))), max(em(c, 272), min(w*.21, em(c, 296))), max(side, min(w*.26, em(c, 400)))}[page]
-	leftMin := em(c, [...]float32{0, 268, 320, 260, 260}[page])
-	middleMin, rightMin := em(c, 320), em(c, 256)
-	hideLibrary := page == 3 && w < em(c, 1200)
+	side := max(em(256), min(em(352), w*.22))
+	leftDefault := [...]float32{0, min(w*.24, em(392)), max(em(420), min(w*.42, em(640))), max(em(272), min(w*.21, em(296))), max(side, min(w*.26, em(400)))}[page]
+	leftMin := em([...]float32{0, 268, 320, 260, 260}[page])
+	middleMin, rightMin := em(320), em(256)
+	hideLibrary := page == 3 && w < em(1200)
 	if hideLibrary {
-		leftMin, leftDefault, middleMin = -gap, -gap, em(c, 448)
+		leftMin, leftDefault, middleMin = -gap, -gap, em(448)
 	}
 	inner := w - 2*outer - 2*gap
-	height := h - em(c, toolbarSize+statusBarSize) - 2*panelGap - 2*outer
+	height := h - em(toolbarSize+statusBarSize) - 2*panelGap - 2*outer
 	// Only write on a divider gesture. Temporary viewport limits never
 	// replace the preferred sizes, and the two sidebars stay independent.
 	size := func(saved, fallback, room, floor, ceiling float32) float32 {
@@ -126,7 +129,7 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 	if page == 2 {
 		// The dubbing page has two columns: the monitor with the voice
 		// settings under it, and the script, typed into, on the right.
-		left = size(prefs.Left, leftDefault, w, leftMin, inner-em(c, 360))
+		left = size(prefs.Left, leftDefault, w, leftMin, inner-em(360))
 	}
 	if hideLibrary {
 		left = -gap
@@ -137,16 +140,16 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 		if value == reset {
 			*dst = 0
 		}
-		a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+		a.schedulePrefsSave(c)
 	}
-	bottomMin, bottomDefault := em(c, 224), em(c, 336)
-	if h < em(c, 760) {
-		bottomDefault = em(c, 260)
+	bottomMin, bottomDefault := em(224), em(336)
+	if h < em(760) {
+		bottomDefault = em(260)
 	}
 	if page == 2 {
-		bottomMin, bottomDefault = em(c, 104), em(c, 140)
-		if h < em(c, 760) {
-			bottomDefault = em(c, 112)
+		bottomMin, bottomDefault = em(104), em(140)
+		if h < em(760) {
+			bottomDefault = em(112)
 		}
 		if a.settings.WaveExpanded {
 			a.prepareWave()
@@ -155,26 +158,26 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 			p.waveCancel, p.wavePath = nil, ""
 		}
 	}
-	bottom := size(prefs.Bottom, bottomDefault, height, bottomMin, height-gap-em(c, 208))
+	bottom := size(prefs.Bottom, bottomDefault, height, bottomMin, height-gap-em(208))
 	leftPane := func() {
 		if page == 2 {
-			monitorDefault := min(left*9/16+em(c, headerSize+96), height*.58)
+			monitorDefault := min(left*9/16+em(headerSize+96), height*.58)
 			if p.voiceMonitor <= 0 {
 				p.voiceMonitor = monitorDefault
 			}
-			studioSplit(c, true, false, &p.voiceMonitor, gap, monitorDefault, ui.SplitLimits{FirstMin: em(c, 200), SecondMin: em(c, 180)}, func() { a.monitor(c, look, left) }, func() {
-				studioPane(c, look, func() { inspectorScroll(c, func() { a.voiceInspector(c) }) })
+			studioSplit(true, false, &p.voiceMonitor, gap, monitorDefault, ui.SplitLimits{FirstMin: em(200), SecondMin: em(180)}, func() { a.monitor(look, left) }, func() {
+				studioPane(look, func() { inspectorScroll(func() { a.voiceInspector() }) })
 			}, nil)
 			return
 		}
-		studioPane(c, look, func() {
+		studioPane(look, func() {
 			switch page {
 			case 1:
-				a.editLibrary(c, look, left)
+				a.editLibrary(look, left)
 			case 3:
-				a.nodeLibraryRail(c)
+				a.nodeLibraryRail()
 			case 4:
-				a.deliveryTargets(c, look)
+				a.deliveryTargets(look)
 			}
 		})
 	}
@@ -185,71 +188,71 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 		}
 		switch page {
 		case 2:
-			studioPane(c, look, func() { a.dialogueView(c, look) })
+			studioPane(look, func() { a.dialogueView(look) })
 		case 3:
-			studioPane(c, look, func() { a.graphViewEnhanced(c, width, height-em(c, headerSize)) })
+			studioPane(look, func() { a.graphViewEnhanced(width, height-em(headerSize)) })
 		default:
-			a.monitor(c, look, width)
+			a.monitor(look, width)
 		}
 	}
 	inspector := func() {
-		studioPane(c, look, func() {
+		studioPane(look, func() {
 			switch a.studioPage {
 			case 1:
-				ui.Row(c).Height(em(c, headerSize)).Shrink(0).PaddingX(em(c, 14)).AlignItems(ui.Center).Gap(em(c, 8)).InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
+				ui.Row().Style(style.Height(em(headerSize)), style.NoShrink(true), style.Padding(0, em(14), 0, em(14)), style.Align(style.Center), style.Gap(em(8)), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: look.hairline, Inset: true})).Children(func() {
 					if i, ok := p.edit.Chosen(); ok && i < len(p.clips) {
 						cl := p.clips[i]
 						vCount, aCount := p.trackCounts()
-						elidedText(c, cl.Name).FontWeight(600).Grow(1).MinWidth(0).Tooltip(cl.Name)
-						metaPill(c, trackLabelDynamic(cl.Track, vCount, aCount), pillAccent)
+						elidedText(cl.Name).Style(style.FontWeight(600), style.Grow(1), style.MinWidth(0)).Tooltip(cl.Name)
+						metaPill(trackLabelDynamic(cl.Track, vCount, aCount), pillAccent)
 					} else if mk, ok := p.edit.ChosenMarker(); ok {
 						if seq := p.node(p.sequence); seq != nil && mk < len(seq.Markers) {
 							label := seq.Markers[mk].Label
 							if label == "" {
 								label = locales.StudioMarker()
 							}
-							elidedText(c, label).FontWeight(600).Grow(1).MinWidth(0).Tooltip(label)
-							metaPill(c, locales.StudioMarker(), pillViolet)
+							elidedText(label).Style(style.FontWeight(600), style.Grow(1), style.MinWidth(0)).Tooltip(label)
+							metaPill(locales.StudioMarker(), pillViolet)
 						}
 					} else {
 						// The format is in the title bar; the header names the project.
 						name := a.projectName()
-						elidedText(c, name).FontWeight(600).Grow(1).MinWidth(0).Tooltip(name)
+						elidedText(name).Style(style.FontWeight(600), style.Grow(1), style.MinWidth(0)).Tooltip(name)
 					}
 				})
-				a.clipInspectorTabs(c)
-				inspectorScroll(c.Key(p.inspectorTab), func() { a.clipInspector(c) })
+				a.clipInspectorTabs()
+				inspectorScroll(func() { a.clipInspector() })
 			case 2:
-				inspectorScroll(c, func() { a.voiceInspector(c) })
+				inspectorScroll(func() { a.voiceInspector() })
 			case 3:
 				opts := make([]option, 0, len(p.graph.Nodes))
 				for _, n := range p.graph.Nodes {
 					opts = append(opts, option{n.ID, kindLabel(n.Kind) + " · " + a.nodeSummary(n)})
 				}
 				selectedNode := p.node(p.selected)
-				ui.Row(c).Height(em(c, headerSize)).Shrink(0).PaddingX(em(c, 14)).AlignItems(ui.Center).Gap(em(c, 8)).InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
+				ui.Row().Style(style.Height(em(headerSize)), style.NoShrink(true), style.Padding(0, em(14), 0, em(14)), style.Align(style.Center), style.Gap(em(8)), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: look.hairline, Inset: true})).Children(func() {
 					if selectedNode != nil {
-						ui.Text(c, kindLabel(selectedNode.Kind)).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
-						lobeQuietButton(c, locales.StudioRemove()).MinHeight(em(c, 26)).Height(em(c, 26)).Padding(0, em(c, 8)).
+						ui.Text(kindLabel(selectedNode.Kind)).Style(style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+						lobeQuietButton(locales.StudioRemove()).Style(style.MinHeight(em(26)), style.Height(em(26)), style.Padding(0, em(8))).
 							Disabled(a.nodeActionBusy() || len(opts) < 2).
-							OnClick(func() {
+							OnClick(viewAction(func() {
 								p.deleteNodes([]string{selectedNode.ID})
-							})
+							}))
 					} else {
-						studioHeading(c, locales.StudioNodes(), "route")
+						studioHeading(locales.StudioNodes(), "route")
 					}
 				})
-				inspectorScroll(c.Key(p.selected), func() {
+				inspectorScroll(func() {
 					if selectedNode != nil {
-						inspectorBlock(c, "", nil, func() { a.nodeInspector(c, selectedNode, opts) })
+						inspectorBlock("", nil, func() { a.nodeInspector(selectedNode, opts) })
 					}
-					inspectorBlock(c, locales.StudioOutput(), nil, func() { a.outputControls(c, opts) })
+					inspectorBlock(locales.StudioOutput(), nil, func() { a.outputControls(opts) })
 				})
 			case 4:
-				ui.Row(c).Height(em(c, headerSize)).Shrink(0).PaddingX(em(c, 14)).AlignItems(ui.Center).InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
-					studioHeading(c, locales.StudioOutput(), "file-down")
+				ui.Row().Style(style.Height(em(headerSize)), style.NoShrink(true), style.Padding(0, em(14), 0, em(14)), style.Align(style.Center), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: look.hairline, Inset: true})).Children(func() {
+					studioHeading(locales.StudioOutput(), "file-down")
 				})
-				inspectorScroll(c, func() { a.deliveryInspector(c) })
+				inspectorScroll(func() { a.deliveryInspector() })
 			}
 		})
 	}
@@ -258,7 +261,7 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 			center()
 			return
 		}
-		studioSplit(c, false, true, &right, gap, side, ui.SplitLimits{FirstMin: middleMin, SecondMin: rightMin}, center, inspector, func() {
+		studioSplit(false, true, &right, gap, side, ui.SplitLimits{FirstMin: middleMin, SecondMin: rightMin}, center, inspector, func() {
 			save(&prefs.Right, right, w, side)
 		})
 	}
@@ -269,28 +272,28 @@ func (a *NativeApp) productionView(c *ui.Context, look studio) {
 		}
 		secondMin := middleMin + right + gap
 		if page == 2 {
-			secondMin = em(c, 360)
+			secondMin = em(360)
 		}
-		studioSplit(c, false, false, &left, gap, leftDefault, ui.SplitLimits{FirstMin: leftMin, SecondMin: secondMin}, leftPane, main, func() {
+		studioSplit(false, false, &left, gap, leftDefault, ui.SplitLimits{FirstMin: leftMin, SecondMin: secondMin}, leftPane, main, func() {
 			save(&prefs.Left, left, w, leftDefault)
 		})
 	}
-	ui.Column(c.Key(page)).Grow(1).MinHeight(0).Padding(outer).Children(func() {
+	ui.Column().Key(page).Style(style.Grow(1), style.MinHeight(0), style.Padding(outer)).Children(func() {
 		if page == 2 && !a.settings.WaveExpanded {
-			ui.Column(c).Grow(1).MinHeight(0).Children(top)
-			ui.Box(c).Height(gap).Shrink(0)
-			ui.Column(c).Height(em(c, headerSize)).Shrink(0).Children(func() { a.voiceStrip(c, look) })
+			ui.Column().Style(style.Grow(1), style.MinHeight(0)).Children(top)
+			ui.Box().Style(style.Height(gap), style.NoShrink(true))
+			ui.Column().Style(style.Height(em(headerSize)), style.NoShrink(true)).Children(func() { a.voiceStrip(look) })
 			return
 		}
 		if page != 1 && page != 2 {
 			top()
 			return
 		}
-		studioSplit(c, true, true, &bottom, gap, bottomDefault, ui.SplitLimits{FirstMin: em(c, 208), SecondMin: bottomMin}, top, func() {
+		studioSplit(true, true, &bottom, gap, bottomDefault, ui.SplitLimits{FirstMin: em(208), SecondMin: bottomMin}, top, func() {
 			if page == 1 {
-				a.sequenceView(c, look, w, h, bottom)
+				a.sequenceView(look, w, h, bottom)
 			} else {
-				a.voiceStrip(c, look)
+				a.voiceStrip(look)
 			}
 		}, func() { save(&prefs.Bottom, bottom, height, bottomDefault) })
 	})
@@ -393,43 +396,45 @@ func (p *productionState) toggleMonitor() {
 	m.Play()
 }
 
-func (a *NativeApp) outputControls(c *ui.Context, opts []option) {
+func (a *NativeApp) outputControls(opts []option) {
 	p := &a.production
 	if len(opts) > 0 {
-		designField(c, locales.StudioTarget(), func() ui.Element {
+		designField(locales.StudioTarget(), func() ui.Element {
 			target := p.graph.Targets[0]
-			return idSelect(c, &target, opts).Label(locales.StudioTarget()).Disabled(a.nodeActionBusy()).OnChange(func() {
+			return idSelect(&target, opts).Label(locales.StudioTarget()).Disabled(a.nodeActionBusy()).OnChange(viewAction(func() {
 				p.graph.Targets = []string{target}
-			})
+			}))
 		})
 	}
-	a.outputFolder(c)
+	a.outputFolder()
 	if slices.ContainsFunc(p.graph.Nodes, func(n flowNode) bool { return n.Kind == "translate" }) {
-		preferenceSwitch(c, &p.paid, locales.StudioPaid()).Disabled(a.nodeActionBusy())
+		preferenceSwitch(&p.paid, locales.StudioPaid()).Disabled(a.nodeActionBusy())
 	}
 }
 
 // stepBadge numbers a step of a workspace's flow, so the order of the work
 // reads from the screen: choose, place, check, export.
-func stepBadge(c *ui.Context, n int) ui.Element {
-	look := studioColors(c)
-	return ui.Box(c).Size(em(c, 20), em(c, 20)).Radius(em(c, 10)).Center().Background(look.selected).Shrink(0).Children(func() {
-		ui.Text(c, strconv.Itoa(n)).Font(monoFont).FontSize(em(c, 11)).FontWeight(700).TextColor(navigationInk(c.Theme()))
+func stepBadge(n int) ui.Element {
+	c := ui.Current()
+	look := studioColors()
+	return ui.Box().Style(style.Width(em(20)), style.Height(em(20)), style.Radius(em(10)), style.Align(style.Center), style.Justify(style.Center), style.Background(look.selected), style.NoShrink(true)).Children(func() {
+		ui.Text(strconv.Itoa(n)).Style(style.Font(monoFont), style.FontSize(em(11)), style.FontWeight(700), style.TextColor(navigationInk(c.Theme())))
 	})
 }
 
 // stepHeading is a panel heading led by its step number.
-func stepHeading(c *ui.Context, n int, title string) {
-	ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).MinWidth(0).Children(func() {
-		stepBadge(c, n)
-		designHeading(c, title, headingSize, 3).SingleLine().MinWidth(0)
+func stepHeading(n int, title string) {
+	ui.Row().Style(style.Gap(em(8)), style.Align(style.Center), style.MinWidth(0)).Children(func() {
+		stepBadge(n)
+		designHeading(title, headingSize, 3).Style(style.SingleLine(true), style.MinWidth(0))
 	})
 }
 
 // deliveryTargets is the first step of a delivery: which outputs to make.
 // Each is a row with its switch, what it is made from and whether it has
 // been rendered; a click on a rendered one shows it in the monitor.
-func (a *NativeApp) deliveryTargets(c *ui.Context, look studio) {
+func (a *NativeApp) deliveryTargets(look studio) {
+	c := ui.Current()
 	p := &a.production
 	t := c.Theme()
 	var outputs []flowNode
@@ -444,41 +449,41 @@ func (a *NativeApp) deliveryTargets(c *ui.Context, look studio) {
 			chosen++
 		}
 	}
-	ui.Row(c).Height(em(c, headerSize)).Shrink(0).PaddingX(em(c, 14)).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
-		stepHeading(c, 1, locales.StudioProducts())
-		ui.Box(c).Grow(1)
-		metaPill(c, fmt.Sprintf("%d / %d", chosen, len(outputs)), pillAccent)
+	ui.Row().Style(style.Height(em(headerSize)), style.NoShrink(true), style.Padding(0, em(14), 0, em(14)), style.Align(style.Center), style.Gap(em(8))).Children(func() {
+		stepHeading(1, locales.StudioProducts())
+		ui.Box().Style(style.Grow(1))
+		metaPill(fmt.Sprintf("%d / %d", chosen, len(outputs)), pillAccent)
 	})
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(em(c, 4), scrollbarLane(c), em(c, 8), em(c, 8)).Gap(em(c, 4)).Children(func() {
+	ui.ScrollView().Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+		ui.Column().Style(style.Padding(em(4), scrollbarLane(), em(8), em(8)), style.Gap(em(4))).Children(func() {
 			for _, n := range outputs {
 				checked := slices.Contains(p.graph.Targets, n.ID)
 				path := p.files[n.ID]
 				info, rendered := p.resultInfo[n.ID]
 				rendered = rendered && path != ""
-				row := ui.Row(c.Key(n.ID)).Gap(em(c, 12)).Padding(em(c, 10), em(c, 12)).Radius(em(c, 8)).AlignItems(ui.Center).MinWidth(0)
+				row := ui.Row().Key(n.ID).Style(style.Gap(em(12)), style.Padding(em(10), em(12)), style.Radius(em(8)), style.Align(style.Center), style.MinWidth(0))
 				if checked {
-					row.Background(look.rowSelected)
-				} else if row.Hovered() {
-					row.Background(t.SurfaceHover)
+					row.Style(style.Background(look.rowSelected))
+				} else {
+					row.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 				}
 				if rendered {
-					row.Cursor(ui.CursorPointer).OnClick(func() { a.showSource(n.ID, path, info) })
+					row.Style(style.Cursor(style.CursorPointer)).OnClick(viewAction(func() { a.showSource(n.ID, path, info) }))
 				}
 				row.Children(func() {
 					glyph, tint := kindGlyph(n.Kind, look)
-					ui.Box(c).Size(em(c, 30), em(c, 30)).Radius(em(c, 8)).Center().Background(tint.Alpha(0.18)).Shrink(0).Children(func() {
-						icon(c, glyph).Size(em(c, 16), em(c, 16)).TextColor(kindInk(tint, t))
+					ui.Box().Style(style.Width(em(30)), style.Height(em(30)), style.Radius(em(8)), style.Align(style.Center), style.Justify(style.Center), style.Background(tint.Alpha(0.18)), style.NoShrink(true)).Children(func() {
+						icon(glyph).Style(style.Width(em(16)), style.Height(em(16)), style.TextColor(kindInk(tint, t)))
 					})
-					ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 2)).Children(func() {
-						ui.Text(c, kindLabel(n.Kind)).FontWeight(600).SingleLine().MinWidth(0)
-						elidedText(c, a.nodeSummary(n)).FontSize(em(c, captionSize)).TextColor(t.TextMuted).MinWidth(0)
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(em(2))).Children(func() {
+						ui.Text(kindLabel(n.Kind)).Style(style.FontWeight(600), style.SingleLine(true), style.MinWidth(0))
+						elidedText(a.nodeSummary(n)).Style(style.FontSize(em(captionSize)), style.TextColor(style.Palette.TextMuted), style.MinWidth(0))
 					})
 					if rendered {
-						metaPill(c, locales.StudioRendered(), pillSuccess).Tooltip(path)
+						metaPill(locales.StudioRendered(), pillSuccess).Tooltip(path)
 					}
 					soleTarget := checked && chosen == 1
-					if ui.Switch(c, &checked).Label(kindLabel(n.Kind)).Disabled(a.composeSlotBusy() || a.nodeActionBusy() || soleTarget).Shrink(0).Changed() {
+					switchControl(&checked).Label(kindLabel(n.Kind)).Disabled(a.composeSlotBusy() || a.nodeActionBusy() || soleTarget).Style(style.NoShrink(true)).OnChange(viewAction(func() {
 						p.graph.Targets = slices.DeleteFunc(p.graph.Targets, func(id string) bool {
 							source := p.node(id)
 							return id == n.ID || source == nil || source.Kind == "media" || source.Kind == "subtitles"
@@ -486,7 +491,7 @@ func (a *NativeApp) deliveryTargets(c *ui.Context, look studio) {
 						if checked {
 							p.graph.Targets = append(p.graph.Targets, n.ID)
 						}
-					}
+					}))
 				})
 			}
 		})
@@ -495,30 +500,30 @@ func (a *NativeApp) deliveryTargets(c *ui.Context, look studio) {
 
 // deliveryInspector is the rest of the flow, in order: where the files go,
 // what will run for them, and what has been made.
-func (a *NativeApp) deliveryInspector(c *ui.Context) {
+func (a *NativeApp) deliveryInspector() {
 	p := &a.production
-	inspectorStep(c, 2, locales.StudioDestination(), func() {
-		a.outputFolder(c)
+	inspectorStep(2, locales.StudioDestination(), func() {
+		a.outputFolder()
 		if slices.ContainsFunc(p.graph.Nodes, func(n flowNode) bool { return n.Kind == "translate" }) {
-			preferenceSwitch(c, &p.paid, locales.StudioPaid()).Disabled(a.composeSlotBusy() || a.nodeActionBusy())
+			preferenceSwitch(&p.paid, locales.StudioPaid()).Disabled(a.composeSlotBusy() || a.nodeActionBusy())
 		}
 	})
-	inspectorStep(c, 3, locales.StudioPlan(), func() { a.planView(c) })
-	inspectorStep(c, 4, locales.StudioStepExport(), func() {
+	inspectorStep(3, locales.StudioPlan(), func() { a.planView() })
+	inspectorStep(4, locales.StudioStepExport(), func() {
 		if a.composeRunning && a.composeInBackground && !a.compressRunning && !a.audioExtractRunning {
-			primaryIconButton(c, locales.ComposeShowProgress(), "file-down").FillWidth().MinHeight(em(c, 36)).OnClick(a.showComposeProgress)
+			primaryIconButton(locales.ComposeShowProgress(), "file-down").Style(style.Width(style.Fill), style.MinHeight(em(36))).OnClick(viewAction(a.showComposeProgress))
 			return
 		}
-		stylePrimaryDisabled(c, primaryIconButton(c, locales.StudioExportTargets(), "file-down").FillWidth().MinHeight(em(c, 36)), a.composeSlotBusy() || a.nodeActionBusy()).OnClick(a.openDeliverExport)
+		stylePrimaryDisabled(primaryIconButton(locales.StudioExportTargets(), "file-down").Style(style.Width(style.Fill), style.MinHeight(em(36))), a.composeSlotBusy() || a.nodeActionBusy()).OnClick(viewAction(a.openDeliverExport))
 	})
 	if len(p.files) > 0 {
-		inspectorBlock(c, locales.StudioResults(), nil, func() {
+		inspectorBlock(locales.StudioResults(), nil, func() {
 			for _, n := range p.graph.Nodes {
 				if path := p.files[n.ID]; path != "" && n.Kind != "media" && n.Kind != "subtitles" {
 					if info, ok := p.resultInfo[n.ID]; ok {
-						iconButton(c, filepath.Base(path), "play").Justify(ui.Start).Tooltip(path).OnClick(func() { a.showSource(n.ID, path, info) })
+						iconButton(filepath.Base(path), "play").Style(style.Justify(style.Start)).Tooltip(path).OnClick(viewAction(func() { a.showSource(n.ID, path, info) }))
 					} else {
-						elidedText(c, filepath.Base(path)).Tooltip(path)
+						elidedText(filepath.Base(path)).Tooltip(path)
 					}
 				}
 			}
@@ -527,21 +532,21 @@ func (a *NativeApp) deliveryInspector(c *ui.Context) {
 }
 
 // inspectorStep is an inspectorBlock headed by its step number.
-func inspectorStep(c *ui.Context, n int, title string, body func()) {
-	look := studioColors(c)
-	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(title).Padding(em(c, 18), em(c, panelPad)).Gap(em(c, 12)).
-		InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
-		stepHeading(c, n, title)
-		body()
-	})
+func inspectorStep(n int, title string, body func()) {
+	look := studioColors()
+	ui.Column().Style(style.MinWidth(0), style.Padding(em(18), em(panelPad)), style.Gap(em(12)), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: look.hairline, Inset: true})).Role(ui.RoleGroup).Label(title).
+		Children(func() {
+			stepHeading(n, title)
+			body()
+		})
 }
 
 // planView lists what runs, in order, as a vertical stepper: a dot per
 // step on one line, the step's kind, then what it works on.
-func (a *NativeApp) planView(c *ui.Context) {
+func (a *NativeApp) planView() {
 	p := &a.production
-	t := c.Theme()
-	look := studioColors(c)
+
+	look := studioColors()
 	// Display structural dependencies even before a subtitle snapshot exists.
 	seen := map[string]bool{}
 	var order []string
@@ -566,29 +571,29 @@ func (a *NativeApp) planView(c *ui.Context) {
 		visit(target)
 	}
 	if missing {
-		ui.Text(c, locales.StudioConnect()).TextColor(t.Danger)
+		ui.Text(locales.StudioConnect()).Style(style.TextColor(style.Palette.Danger))
 	}
-	ui.Column(c).Gap(0).Children(func() {
+	ui.Column().Style(style.Gap(0)).Children(func() {
 		for k, id := range order {
 			n := p.node(id)
 			last := k == len(order)-1
-			ui.Row(c.Key(id)).Gap(em(c, 10)).AlignItems(ui.Stretch).MinWidth(0).Children(func() {
-				ui.Column(c).Width(em(c, 12)).AlignItems(ui.Center).Shrink(0).Children(func() {
-					ui.Box(c).Height(em(c, 11))
-					dot := ui.Box(c).Size(em(c, 10), em(c, 10)).Radius(em(c, 5)).Shrink(0)
+			ui.Row().Key(id).Style(style.Gap(em(10)), style.Align(style.Stretch), style.MinWidth(0)).Children(func() {
+				ui.Column().Style(style.Width(em(12)), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+					ui.Box().Style(style.Height(em(11)))
+					dot := ui.Box().Style(style.Width(em(10)), style.Height(em(10)), style.Radius(em(5)), style.NoShrink(true))
 					if slices.Contains(p.graph.Targets, id) {
-						dot.Background(t.Accent)
+						dot.Style(style.Background(style.Palette.Accent))
 					} else {
-						dot.Border(1.5, t.TextMuted)
+						dot.Style(style.BorderWidth(1.5), style.BorderColor(style.Palette.TextMuted))
 					}
 					if !last {
-						ui.Box(c).Width(1).Grow(1).Background(look.hairline)
+						ui.Box().Style(style.Width(1), style.Grow(1), style.Background(look.hairline))
 					}
 				})
-				ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 2)).PaddingBottom(em(c, 10)).Children(func() {
-					lobeQuietButton(c, kindLabel(n.Kind)).Justify(ui.Start).MinHeight(em(c, 30)).Padding(0, em(c, 6)).Margin(0, em(c, -6)).
-						OnClick(func() { p.closeMonitor(); p.selectNode(id); a.studioPage = 3 })
-					elidedText(c, a.nodeSummary(*n)).FontSize(em(c, captionSize)).TextColor(t.TextMuted).MinWidth(0)
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(em(2)), style.Padding(0, 0, em(10), 0)).Children(func() {
+					lobeQuietButton(kindLabel(n.Kind)).Style(style.Justify(style.Start), style.MinHeight(em(30)), style.Padding(0, em(6)), style.Margin(0, em(-6))).
+						OnClick(viewAction(func() { p.closeMonitor(); p.selectNode(id); a.studioPage = 3 }))
+					elidedText(a.nodeSummary(*n)).Style(style.FontSize(em(captionSize)), style.TextColor(style.Palette.TextMuted), style.MinWidth(0))
 				})
 			})
 		}
@@ -617,10 +622,11 @@ func (a *NativeApp) ensureVoice() {
 // dialogueView is the voice desk's work area, laid out in the order of the
 // work: choose the script first, then go down its lines, each edited where
 // it is read, with its own voice and audition beside its text.
-func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
+func (a *NativeApp) dialogueView(look studio) {
+	c := ui.Current()
 	p := &a.production
 	n := p.node(p.voiceNode)
-	t := c.Theme()
+
 	lines := p.lines
 	var choices []option
 	for _, other := range p.graph.Nodes {
@@ -628,30 +634,29 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 			choices = append(choices, option{other.ID, kindLabel(other.Kind) + " · " + a.nodeSummary(other)})
 		}
 	}
-	ui.Row(c).Height(em(c, headerSize)).Shrink(0).PaddingX(em(c, 14)).AlignItems(ui.Center).Gap(em(c, 10)).Children(func() {
-		studioHeading(c, locales.StudioScript(), "scroll-text")
+	ui.Row().Style(style.Height(em(headerSize)), style.NoShrink(true), style.Padding(0, em(14), 0, em(14)), style.Align(style.Center), style.Gap(em(10))).Children(func() {
+		studioHeading(locales.StudioScript(), "scroll-text")
 		if n.Kind == "dub" {
-			metaPill(c, strconv.Itoa(len(lines)), pillNeutral).Label(locales.StudioLines())
+			metaPill(strconv.Itoa(len(lines)), pillNeutral).Label(locales.StudioLines())
 		}
-		ui.Box(c).Grow(1)
-		if idSelect(c, &p.voiceNode, choices).Label(locales.StudioScript()).Width(em(c, 260)).Disabled(a.voiceActionBusy()).Changed() {
+		ui.Box().Style(style.Grow(1))
+		idSelect(&p.voiceNode, choices).Label(locales.StudioScript()).Style(style.Width(em(260))).Disabled(a.voiceActionBusy()).OnChange(viewAction(func() {
 			p.closeMonitor()
-		}
+		}))
 	})
 	if n.Kind == "speak" {
-		ui.Column(c).Grow(1).MinHeight(0).Padding(em(c, 4), em(c, 14), em(c, 14), em(c, 14)).Gap(em(c, 12)).Children(func() {
-			lobeTextArea(c, &n.Text).Grow(1).Padding(em(c, 12), em(c, 14)).Radius(em(c, 8)).FontSize(em(c, editSize)).LineHeight(1.5).
-				Background(look.well).Label(locales.StudioText()).Placeholder(locales.StudioText()).Disabled(a.voiceActionBusy())
-			ui.Row(c).Justify(ui.End).Children(func() {
-				iconButton(c, locales.StudioVoicePreview(), "play").Disabled(a.voiceActionBusy() || strings.TrimSpace(n.Text) == "").OnClick(func() { a.previewVoice(*n, n.Text, n.Voice, n.voiceDefaults(), 0) })
+		ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(em(4), em(14), em(14), em(14)), style.Gap(em(12))).Children(func() {
+			lobeTextArea(&n.Text).Style(style.Grow(1), style.Padding(em(12), em(14)), style.Radius(em(8)), style.FontSize(em(editSize)), style.LineHeight(1.5), style.Background(look.well)).Label(locales.StudioText()).Placeholder(locales.StudioText()).Disabled(a.voiceActionBusy())
+			ui.Row().Style(style.Justify(style.End)).Children(func() {
+				iconButton(locales.StudioVoicePreview(), "play").Disabled(a.voiceActionBusy() || strings.TrimSpace(n.Text) == "").OnClick(viewAction(func() { a.previewVoice(*n, n.Text, n.Voice, n.voiceDefaults(), 0) }))
 			})
 		})
 		return
 	}
 	if len(lines) == 0 {
-		ui.Column(c).Grow(1).Center().Gap(em(c, 8)).Padding(em(c, 16)).Children(func() {
-			icon(c, "scroll-text").Size(em(c, 24), em(c, 24)).TextColor(t.TextMuted)
-			muted(c, locales.StudioNoLines()).TextAlign(ui.Center)
+		ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(em(8)), style.Padding(em(16))).Children(func() {
+			icon("scroll-text").Style(style.Width(em(24)), style.Height(em(24)), style.TextColor(style.Palette.TextMuted))
+			muted(locales.StudioNoLines()).Style(style.TextAlign(style.Center))
 		})
 		return
 	}
@@ -676,22 +681,22 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 		}
 		return line.Text
 	}
-	ui.Column(c).Grow(1).MinHeight(0).Padding(em(c, 4), 0, em(c, 8), em(c, 8)).Children(func() {
-		ui.List(c, &p.dialogue, len(lines), func(i int) {
+	ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(em(4), 0, em(8), em(8))).Children(func() {
+		p.dialogue.list(len(lines), func(i int) {
 			line := lines[i]
 			chosen := p.line == i
 			key := strconv.Itoa(line.Position)
 			role := singleRole(line)
 			speaker := subtitle.SpeakerLabel(line, a.activeDocument().Speakers)
-			row := ui.Column(c.Key(i)).Padding(em(c, 12), em(c, 14)).Gap(em(c, 8)).Radius(em(c, 8)).MarginBottom(em(c, 2))
+			row := ui.Column().Key(i).Style(style.Padding(em(12), em(14)), style.Gap(em(8)), style.Radius(em(8)), style.Margin(0, 0, em(2), 0))
 			if chosen {
-				row.Background(look.rowSelected).Role(ui.RoleGroup).Label(textOf(line))
+				row.Style(style.Background(look.rowSelected)).Role(ui.RoleGroup).Label(textOf(line))
 			} else {
-				row.Role(ui.RoleButton).Focusable().Label(textOf(line)).Cursor(ui.CursorPointer)
-				if row.Hovered() {
-					row.Background(t.SurfaceHover)
+				row.Role(ui.RoleButton).Focusable().Label(textOf(line)).Style(style.Cursor(style.CursorPointer))
+				{
+					row.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 				}
-				row.OnClick(func() {
+				row.OnClick(viewAction(func() {
 					p.line = i
 					if a.showsProgram() {
 						a.seekProgram(time.Duration(line.StartMs) * time.Millisecond)
@@ -700,48 +705,48 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 					} else if a.playbackAvailable() && cueOf(line) >= 0 {
 						a.seekPlayback(float64(cues[cueOf(line)].StartMs) / 1000)
 					}
-				})
+				}))
 			}
 			row.Children(func() {
-				ui.Row(c).Wrap().Gap(em(c, 8)).AlignItems(ui.Center).MinHeight(em(c, 22)).Children(func() {
-					ui.Text(c, fmt.Sprintf("%02d", i+1)).Font(monoFont).FontFeatures("tnum").FontSize(em(c, captionSize)).FontWeight(600).TextColor(t.TextMuted)
-					rowFaint(c, timeline.Clock(time.Duration(line.StartMs)*time.Millisecond)+"  –  "+timeline.Clock(time.Duration(line.EndMs)*time.Millisecond), chosen).Font(monoFont).FontFeatures("tnum").FontSize(em(c, captionSize))
+				ui.Row().Style(style.Wrap(true), style.Gap(em(8)), style.Align(style.Center), style.MinHeight(em(22))).Children(func() {
+					ui.Textf("%02d", i+1).Style(style.Font(monoFont), style.FontFeatures("tnum"), style.FontSize(em(captionSize)), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+					rowFaint(timeline.Clock(time.Duration(line.StartMs)*time.Millisecond)+"  –  "+timeline.Clock(time.Duration(line.EndMs)*time.Millisecond), chosen).Style(style.Font(monoFont), style.FontFeatures("tnum"), style.FontSize(em(captionSize)))
 					if speaker != "" {
-						metaPill(c, speaker, pillViolet)
+						metaPill(speaker, pillViolet)
 					}
 					if v := n.Voices[key]; v != "" {
-						metaPill(c, a.voiceLabel(v), pillAccent).Tooltip(locales.StudioOverride())
+						metaPill(a.voiceLabel(v), pillAccent).Tooltip(locales.StudioOverride())
 					}
-					ui.Box(c).Grow(1)
+					ui.Box().Style(style.Grow(1))
 					if chosen {
-						iconButton(c, locales.StudioAudition(), "play").MinHeight(em(c, 28)).Height(em(c, 28)).Padding(0, em(c, 10)).Disabled(a.voiceActionBusy()).OnClick(func() {
+						iconButton(locales.StudioAudition(), "play").Style(style.MinHeight(em(28)), style.Height(em(28)), style.Padding(0, em(10))).Disabled(a.voiceActionBusy()).OnClick(viewAction(func() {
 							a.previewVoice(*n, textOf(line), n.voiceForRole(key, role), n.lineTuning(key), line.EndMs-line.StartMs)
-						})
+						}))
 					}
 				})
 				if !chosen {
-					ui.Text(c, textOf(line)).Wrap().LineHeight(1.5)
+					ui.Text(textOf(line)).Style(style.LineHeight(1.5))
 					return
 				}
 				k := cueOf(line)
 				readonly := a.workbenchBusy() || k < 0 || cues[k].ReadOnly
-				area := lobeTextArea(c.Key(line.Position), &a.draft).MinHeight(em(c, 64)).Padding(em(c, 10), em(c, 12)).Radius(em(c, 8)).
-					FontSize(em(c, bodySize+2)).LineHeight(1.5).Background(look.panel).ReadOnly(readonly).Label(locales.A11yCueText())
+				area := multilineField(&a.draft)
+				area.ReadOnly(readonly).Style(style.MinHeight(em(64)), style.Padding(em(10), em(12)), style.Radius(em(8)), style.FontSize(em(bodySize+2)), style.LineHeight(1.5), style.Background(look.panel)).Label(locales.A11yCueText())
 				a.composing = area.Composing()
 				a.editing = area.Focused()
-				if area.Changed() {
+				area.OnChange(viewAction(func() {
 					a.changed(c.Now())
-				}
-				ui.Row(c).Wrap().GapX(em(c, 16)).GapY(em(c, 8)).AlignItems(ui.Center).Children(func() {
+				}))
+				ui.Row().Style(style.Wrap(true), style.GapX(em(16)), style.GapY(em(8)), style.Align(style.Center)).Children(func() {
 					if role != "" {
 						name := speaker
 						if name == "" {
 							name = role
 						}
-						ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Grow(1).Basis(em(c, 220)).MinWidth(0).Children(func() {
-							muted(c, locales.StudioRoleVoice()).FontSize(em(c, captionSize)).Shrink(0)
+						ui.Row().Style(style.Gap(em(8)), style.Align(style.Center), style.Grow(1), style.Basis(em(220)), style.MinWidth(0)).Children(func() {
+							muted(locales.StudioRoleVoice()).Style(style.FontSize(em(captionSize)), style.NoShrink(true))
 							voice := n.Roles[role]
-							if a.voiceField(c.Key("role"+role), n.Model, &voice, name).Grow(1).MinWidth(0).Changed() {
+							a.voiceField(n.Model, &voice, name).Style(style.Grow(1), style.MinWidth(0)).OnChange(viewAction(func() {
 								if n.Roles == nil {
 									n.Roles = map[string]string{}
 								}
@@ -750,13 +755,13 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 								} else {
 									n.Roles[role] = voice
 								}
-							}
+							}))
 						})
 					}
-					ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Grow(1).Basis(em(c, 220)).MinWidth(0).Children(func() {
-						muted(c, locales.StudioOverride()).FontSize(em(c, captionSize)).Shrink(0)
+					ui.Row().Style(style.Gap(em(8)), style.Align(style.Center), style.Grow(1), style.Basis(em(220)), style.MinWidth(0)).Children(func() {
+						muted(locales.StudioOverride()).Style(style.FontSize(em(captionSize)), style.NoShrink(true))
 						voice := n.Voices[key]
-						if a.voiceField(c.Key("line"+key), n.Model, &voice, locales.StudioOverride()).Grow(1).MinWidth(0).Changed() {
+						a.voiceField(n.Model, &voice, locales.StudioOverride()).Style(style.Grow(1), style.MinWidth(0)).OnChange(viewAction(func() {
 							if n.Voices == nil {
 								n.Voices = map[string]string{}
 							}
@@ -765,11 +770,11 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 							} else {
 								n.Voices[key] = voice
 							}
-						}
+						}))
 					})
 				})
 				tuning, custom := n.Tuning[key]
-				if inlineSwitch(c, &custom, locales.StudioLineTuning()).Disabled(a.voiceActionBusy()).Changed() {
+				inlineSwitch(&custom, locales.StudioLineTuning()).Disabled(a.voiceActionBusy()).OnChange(viewAction(func() {
 					if custom {
 						if n.Tuning == nil {
 							n.Tuning = map[string]voiceTuning{}
@@ -779,16 +784,16 @@ func (a *NativeApp) dialogueView(c *ui.Context, look studio) {
 					} else {
 						delete(n.Tuning, key)
 					}
-				}
+				}))
 				if custom {
-					a.voiceTuningFields(c.Key(key), tuning, func(v voiceTuning) { n.Tuning[key] = v })
+					a.voiceTuningFields(tuning, func(v voiceTuning) { n.Tuning[key] = v })
 				}
 			})
-		}).Grow(1).MinHeight(0).Padding(0, scrollbarLane(c), 0, 0)
+		}).Style(style.Grow(1), style.MinHeight(0), style.Padding(0, scrollbarLane(), 0, 0))
 	})
 }
 
-func (a *NativeApp) voiceField(c *ui.Context, model string, value *string, label string) ui.Element {
+func (a *NativeApp) voiceField(model string, value *string, label string) ui.Element {
 	p := &a.production
 	template, comfy := strings.CutPrefix(model, "comfy:")
 	if probe := (flowNode{Model: model}); probe.audiocpp() || comfy && a.speechModels.cloning[template] {
@@ -804,7 +809,7 @@ func (a *NativeApp) voiceField(c *ui.Context, model string, value *string, label
 		for _, v := range p.cloned {
 			options = append(options, option{clonePrefix + v.ID, v.Name})
 		}
-		return idSelect(c, value, options, placeholder).Label(label).Disabled(a.voiceActionBusy())
+		return idSelect(value, options, placeholder).Label(label).Disabled(a.voiceActionBusy())
 	}
 	if model == qwenLarge || model == qwenSmall || model == mossModel {
 		voices := qwenVoices
@@ -820,25 +825,24 @@ func (a *NativeApp) voiceField(c *ui.Context, model string, value *string, label
 			for _, v := range voices {
 				options = append(options, option{v, v})
 			}
-			return idSelect(c, value, options, *value).Label(label).Disabled(a.voiceActionBusy())
+			return idSelect(value, options, *value).Label(label).Disabled(a.voiceActionBusy())
 		}
 	}
 	if model != "" && model != "windows" {
-		return lobeTextInput(c, value).Label(label).Placeholder(locales.StudioVoiceInherit()).Disabled(a.voiceActionBusy())
+		return lobeTextInput(value).Label(label).Placeholder(locales.StudioVoiceInherit()).Disabled(a.voiceActionBusy())
 	}
 	if a.win != nil && !p.voiceScan {
 		p.voiceScan = true
-		win := a.win
 		go func() {
 			voices := installedDesktopVoices()
-			win.Update(func() { a.production.voices = voices })
+			a.update(func() { a.production.voices = voices })
 		}()
 	}
-	return lobeCombobox(c, value, p.voices).Label(label).Placeholder(locales.StudioVoiceInherit()).Disabled(a.voiceActionBusy())
+	return lobeCombobox(value, p.voices).Label(label).Placeholder(locales.StudioVoiceInherit()).Disabled(a.voiceActionBusy())
 }
 
 // The node inspector and voice desk edit the same persisted model.
-func (a *NativeApp) speechControls(c *ui.Context, n *flowNode) {
+func (a *NativeApp) speechControls(n *flowNode) {
 	models := []option{{dotsModel, "dots.tts SOAR · " + locales.StudioVoiceClone()}, {qwenLarge, "Qwen3-TTS 1.7B · ComfyUI"}, {qwenSmall, "Qwen3-TTS 0.6B · ComfyUI"}, {mossModel, "MOSS-TTS-Nano · CPU"}, {"windows", locales.StudioSystemVoice()}}
 	for _, id := range a.speechModels.audiocpp {
 		models = append(models, option{"audiocpp:" + id, "audio.cpp · " + id})
@@ -850,26 +854,29 @@ func (a *NativeApp) speechControls(c *ui.Context, n *flowNode) {
 	if model == "" {
 		model = "windows"
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
-		muted(c, locales.StudioSpeechModel())
-		ui.Box(c).Grow(1)
+	ui.Row().Style(style.Align(style.Center), style.Gap(em(8))).Children(func() {
+		muted(locales.StudioSpeechModel())
+		ui.Box().Style(style.Grow(1))
 		if strings.HasPrefix(model, "comfy:") || model == qwenLarge || model == qwenSmall {
-			toolIcon(c, "ComfyUI", "settings").OnClick(func() {
+			toolIcon("ComfyUI", "settings").OnClick(viewAction(func() {
 				a.settingsTab, a.settingsOpen = comfyTab, true
-			})
+			}))
 		}
 		if present, known := a.speechModels.files[model]; known {
 			if present {
-				muted(c, locales.StudioFilesFound())
+				muted(locales.StudioFilesFound())
 			} else {
-				muted(c, locales.StudioFilesMissing()).TextColor(c.Theme().Danger)
+				muted(locales.StudioFilesMissing()).Style(style.TextColor(style.Palette.Danger))
 			}
 		}
 	})
-	if idSelect(c, &model, models, model).Label(locales.StudioSpeechModel()).Disabled(a.voiceActionBusy()).Changed() && model != n.Model {
+	idSelect(&model, models, model).Label(locales.StudioSpeechModel()).Disabled(a.voiceActionBusy()).OnChange(viewAction(func() {
+		if !(model != n.Model) {
+			return
+		}
 		n.Model = model
 		n.Voice, n.Style, n.Language = "", "", ""
-	}
+	}))
 	if model == dotsModel && !a.speechModels.files[dotsModel] {
 		missing := dotsDownloads(a.dataRoot)
 		var size int64
@@ -878,33 +885,33 @@ func (a *NativeApp) speechControls(c *ui.Context, n *flowNode) {
 			size += m.Size()
 			downloading = downloading || a.modelDownloadActive(m.ID)
 		}
-		lobeButton(c, locales.StudioDownloadModel()).Tooltip(locales.StudioDownloadModelHint(formatModelSize(size))).Disabled(downloading || len(missing) == 0).OnClick(func() {
+		lobeButton(locales.StudioDownloadModel()).Tooltip(locales.StudioDownloadModelHint(formatModelSize(size))).Disabled(downloading || len(missing) == 0).OnClick(viewAction(func() {
 			for _, m := range missing {
 				a.downloadModel(m)
 			}
-		})
+		}))
 	}
-	designField(c, locales.StudioSpeaker(), func() ui.Element {
-		return a.voiceField(c.Key(model), model, &n.Voice, locales.StudioSpeaker())
+	designField(locales.StudioSpeaker(), func() ui.Element {
+		return a.voiceField(model, &n.Voice, locales.StudioSpeaker())
 	})
 	if (flowNode{Model: model}).clones() {
-		a.referenceVoiceActions(c, n)
+		a.referenceVoiceActions(n)
 	}
 	if model == qwenLarge || model == qwenSmall {
 		langs := []option{{"", locales.StudioVoiceAuto()}}
 		for _, code := range []string{"zh", "en", "ja", "ko", "de", "fr", "es", "pt", "ru", "it"} {
 			langs = append(langs, option{code, qwenLanguages[code]})
 		}
-		idSelect(c, &n.Language, langs).Label(locales.StudioLanguage()).Disabled(a.voiceActionBusy())
+		idSelect(&n.Language, langs).Label(locales.StudioLanguage()).Disabled(a.voiceActionBusy())
 	}
 	if model == qwenLarge || strings.HasPrefix(model, "comfy:") {
-		lobeTextInput(c, &n.Style).Label(locales.StudioVoiceStyle()).Placeholder(locales.StudioVoiceStyle()).Disabled(a.voiceActionBusy())
+		lobeTextInput(&n.Style).Label(locales.StudioVoiceStyle()).Placeholder(locales.StudioVoiceStyle()).Disabled(a.voiceActionBusy())
 	}
-	a.voiceTuningFields(c, n.voiceDefaults(), func(v voiceTuning) {
+	a.voiceTuningFields(n.voiceDefaults(), func(v voiceTuning) {
 		n.Rate, n.Pitch, n.LevelDB = v.Rate, v.Pitch, v.LevelDB
 	})
 	if n.Kind == "speak" && a.studioPage != 2 {
-		iconButton(c, locales.StudioVoicePreview(), "play").Disabled(a.voiceActionBusy() || strings.TrimSpace(n.Text) == "").OnClick(func() { a.previewVoice(*n, n.Text, n.Voice, n.voiceDefaults(), 0) })
+		iconButton(locales.StudioVoicePreview(), "play").Disabled(a.voiceActionBusy() || strings.TrimSpace(n.Text) == "").OnClick(viewAction(func() { a.previewVoice(*n, n.Text, n.Voice, n.voiceDefaults(), 0) }))
 	}
 }
 
@@ -925,14 +932,14 @@ func (a *NativeApp) voiceLabel(voice string) string {
 
 // Reference voices come from a recording file or from the original audio
 // of the chosen dubbing line. Each addition asks for the speaker's consent.
-func (a *NativeApp) referenceVoiceActions(c *ui.Context, n *flowNode) {
+func (a *NativeApp) referenceVoiceActions(n *flowNode) {
 	p := &a.production
 	id := n.ID
-	ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
-		muted(c, locales.VoiceReference()).FontSize(em(c, captionSize))
-		infoHint(c, locales.VoiceCloneHint())
-		ui.Box(c).Grow(1)
-		quietIconButton(c, locales.VoiceAddFile(), "folder-open").Disabled(a.voiceActionBusy()).OnClick(func() {
+	ui.Row().Style(style.Gap(em(8)), style.Wrap(true), style.Align(style.Center)).Children(func() {
+		muted(locales.VoiceReference()).Style(style.FontSize(em(captionSize)))
+		infoHint(locales.VoiceCloneHint())
+		ui.Box().Style(style.Grow(1))
+		quietIconButton(locales.VoiceAddFile(), "folder-open").Disabled(a.voiceActionBusy()).OnClick(viewAction(func() {
 			a.runVoice(locales.VoiceAddFile(), func(ctx context.Context) (func(), error) {
 				paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: locales.VoiceAddFile()})
 				if err != nil || len(paths) == 0 {
@@ -941,7 +948,7 @@ func (a *NativeApp) referenceVoiceActions(c *ui.Context, n *flowNode) {
 				name := strings.TrimSuffix(filepath.Base(paths[0]), filepath.Ext(paths[0]))
 				return a.addReferenceVoice(ctx, id, paths[0], 0, 0, name, "")
 			})
-		})
+		}))
 		cues := a.activeDocument().Cues
 		k := -1
 		if n.Kind == "dub" && p.line < len(p.lines) {
@@ -951,12 +958,12 @@ func (a *NativeApp) referenceVoiceActions(c *ui.Context, n *flowNode) {
 			return
 		}
 		cue, source, number := cues[k], a.mediaPath, p.line+1
-		quietIconButton(c, locales.VoiceAddLine(), "scissors").Disabled(a.voiceActionBusy()).OnClick(func() {
+		quietIconButton(locales.VoiceAddLine(), "scissors").Disabled(a.voiceActionBusy()).OnClick(viewAction(func() {
 			a.runVoice(locales.VoiceAddLine(), func(ctx context.Context) (func(), error) {
 				start, end := time.Duration(cue.StartMs)*time.Millisecond, time.Duration(cue.EndMs)*time.Millisecond
 				return a.addReferenceVoice(ctx, id, source, start, end, locales.VoiceLineName(number), subtitle.SourceText(cue))
 			})
-		})
+		}))
 	})
 }
 
@@ -1024,34 +1031,34 @@ func (a *NativeApp) nodeSummary(n flowNode) string {
 // voiceInspector holds what applies to the whole script: the model and its
 // voice, then where the dub goes and what was made. What applies to one
 // line stays on that line.
-func (a *NativeApp) voiceInspector(c *ui.Context) {
+func (a *NativeApp) voiceInspector() {
 	p := &a.production
 	n := p.node(p.voiceNode)
-	inspectorBlock(c, locales.StudioVoiceSettings(), nil, func() {
-		a.speechControls(c, n)
+	inspectorBlock(locales.StudioVoiceSettings(), nil, func() {
+		a.speechControls(n)
 	})
-	inspectorBlock(c, locales.StudioOutput(), nil, func() {
-		a.outputFolder(c)
+	inspectorBlock(locales.StudioOutput(), nil, func() {
+		a.outputFolder()
 		if path, info, ok := p.dubResult(n); ok {
-			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).MinWidth(0).Children(func() {
-				icon(c, "audio-lines").TextColor(c.Theme().TextMuted).Shrink(0)
-				elidedText(c, filepath.Base(path)).Grow(1).MinWidth(0).Tooltip(path)
-				metaPill(c, locales.StudioRendered(), pillSuccess)
+			ui.Row().Style(style.Gap(em(8)), style.Align(style.Center), style.MinWidth(0)).Children(func() {
+				icon("audio-lines").Style(style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+				elidedText(filepath.Base(path)).Style(style.Grow(1), style.MinWidth(0)).Tooltip(path)
+				metaPill(locales.StudioRendered(), pillSuccess)
 			})
-			ui.Row(c).Gap(em(c, 8)).Children(func() {
-				iconButton(c, locales.StudioPlayResult(), "play").Grow(1).OnClick(func() { a.showSource(n.ID, path, info) })
-				iconButton(c, locales.StudioDubToTimeline(), "arrow-down-to-line").Grow(1).OnClick(func() { a.placeDub(path, info) })
+			ui.Row().Style(style.Gap(em(8))).Children(func() {
+				iconButton(locales.StudioPlayResult(), "play").Style(style.Grow(1)).OnClick(viewAction(func() { a.showSource(n.ID, path, info) }))
+				iconButton(locales.StudioDubToTimeline(), "arrow-down-to-line").Style(style.Grow(1)).OnClick(viewAction(func() { a.placeDub(path, info) }))
 			})
 		}
-		quietIconButton(c, locales.StudioNodes(), "route").Justify(ui.Start).OnClick(func() { p.closeMonitor(); p.selectNode(n.ID); a.studioPage = 3 })
+		quietIconButton(locales.StudioNodes(), "route").Style(style.Justify(style.Start)).OnClick(viewAction(func() { p.closeMonitor(); p.selectNode(n.ID); a.studioPage = 3 }))
 	})
 }
 
 // outputFolder is the workspaces' one destination row: the folder in use,
 // or the media's folder it falls back to.
-func (a *NativeApp) outputFolder(c *ui.Context) {
+func (a *NativeApp) outputFolder() {
 	p := &a.production
-	pathRow(c, p.graph.OutputDir, locales.RecognitionBesideMedia(), false, true, func() {
+	pathRow(p.graph.OutputDir, locales.RecognitionBesideMedia(), false, true, func() {
 		a.runEdit(locales.RecognitionChooseFolder(), func(context.Context) (func(), error) {
 			paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: locales.RecognitionChooseFolder(), Directory: true})
 			if err != nil || len(paths) == 0 {
@@ -1211,7 +1218,7 @@ func (a *NativeApp) addStudioNode(kind string) {
 
 // kindGlyph is the icon and tint of a node kind's group, the same groups
 // as the node library.
-func kindGlyph(kind string, look studio) (string, ui.Color) {
+func kindGlyph(kind string, look studio) (string, style.Color) {
 	switch kind {
 	case "text", "script":
 		return "scroll-text", look.trackRose
@@ -1233,15 +1240,15 @@ func kindGlyph(kind string, look studio) (string, ui.Color) {
 
 // kindInk is a node kind's icon colour: its tint lifted toward the text, so
 // the icon reads at full contrast on its tinted plate in both appearances.
-func kindInk(tint ui.Color, t *ui.Theme) ui.Color {
+func kindInk(tint style.Color, t *ui.Theme) style.Color {
 	if t.Dark {
-		return tint.Mix(ui.Hex("#FFFFFF"), 0.5)
+		return tint.Mix(style.Hex("#FFFFFF"), 0.5)
 	}
 	return tint.Mix(t.Text, 0.15)
 }
 
 // floatingBar is a small control bar floating over a canvas.
-func floatingBar(c *ui.Context) ui.Element {
-	look := studioColors(c)
-	return ui.Row(c).Gap(em(c, 2)).Padding(em(c, 4)).Radius(em(c, 10)).Background(look.panel).Border(1, c.Theme().Border).AlignItems(ui.Center)
+func floatingBar() ui.Element {
+	look := studioColors()
+	return ui.Row().Style(style.Gap(em(2)), style.Padding(em(4)), style.Radius(em(10)), style.Background(look.panel), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Align(style.Center))
 }

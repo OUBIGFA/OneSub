@@ -39,7 +39,7 @@ func TestStudioProgramFollowsEdits(t *testing.T) {
 	p.node(blueID).Path = blue
 	p.recordAsset(blueID, blue, info(blue))
 	p.selectNode("cut")
-	tt := settled(a.view, 1600, 960)
+	tt := settled(t, a.view, 1600, 960)
 	defer p.closeProgram()
 	if p.program == nil || len(p.program.clips) != 2 {
 		t.Fatal("edit page has no program monitor", p.program)
@@ -49,6 +49,7 @@ func TestStudioProgramFollowsEdits(t *testing.T) {
 	}
 	pixel := func(at time.Duration) (r, b uint8) {
 		a.seekProgram(at)
+		publishTestEdit(tt)
 		for range 400 {
 			tt.Advance(10 * time.Millisecond)
 			tt.Frame()
@@ -65,6 +66,7 @@ func TestStudioProgramFollowsEdits(t *testing.T) {
 		t.Fatal("program does not show the original clip")
 	}
 	p.place(blueID, 0, p.end())
+	publishTestEdit(tt)
 	tt.Frame()
 	if len(p.program.clips) != 4 {
 		t.Fatal("placing a source did not reach the program", p.program.clips)
@@ -79,6 +81,7 @@ func TestStudioProgramFollowsEdits(t *testing.T) {
 		}
 	}
 	p.commitSequence()
+	publishTestEdit(tt)
 	tt.Frame()
 	if _, b := pixel(500 * time.Millisecond); b < 180 {
 		t.Fatal("moved clip not shown at its new time")
@@ -112,6 +115,7 @@ func TestStudioProgramFollowsEdits(t *testing.T) {
 	// pauses, as in an editor, rather than pressing that button again.
 	p.node(p.sequence).FPS = 60
 	a.seekProgram(2 * time.Second)
+	publishTestEdit(tt)
 	tt.Frame()
 	if err := tt.Click(locales.StudioNextFrame()); err != nil {
 		t.Fatal(err)
@@ -131,12 +135,15 @@ func TestStudioProgramFollowsEdits(t *testing.T) {
 		t.Fatal("Space does not pause the program from a focused button")
 	}
 	a.studioPage = 4
+	publishTestEdit(tt)
 	tt.Frame()
 	captureRedesign(t, tt, "program-deliver")
 	a.studioPage = 3
+	publishTestEdit(tt)
 	tt.Frame()
 	captureRedesign(t, tt, "program-nodes")
 	a.studioPage = 2
+	publishTestEdit(tt)
 	tt.Frame()
 	captureRedesign(t, tt, "program-dub")
 }
@@ -170,13 +177,15 @@ func TestStudioSplitMonitorSyncsAndResizes(t *testing.T) {
 	p.node(blueID).Path = blue
 	p.recordAsset(blueID, blue, info(blue))
 	p.selectNode("cut")
-	tt := settled(a.view, 1600, 960)
+	tt := settled(t, a.view, 1600, 960)
 	defer p.closeProgram()
 	defer p.closeMonitor()
 	p.place(blueID, 0, 3*time.Second)
 	p.splitMonitor = true
+	publishTestEdit(tt)
 	tt.Frame()
 	a.seekProgram(3500 * time.Millisecond)
+	publishTestEdit(tt)
 	tt.Frame()
 	if err := tt.Click(locales.StudioSyncSource()); err != nil {
 		t.Fatal(err)
@@ -197,6 +206,7 @@ func TestStudioSplitMonitorSyncsAndResizes(t *testing.T) {
 		t.Fatal("the source viewer is not at the playhead's frame", at)
 	}
 	a.seekProgram(0)
+	publishTestEdit(tt)
 	tt.Frame()
 	if err := tt.Click(locales.StudioSyncTimeline()); err != nil {
 		t.Fatal(err)
@@ -209,10 +219,10 @@ func TestStudioSplitMonitorSyncsAndResizes(t *testing.T) {
 	button, _ := tt.Find(locales.StudioSyncSource())
 	divider := button.X + button.W + 6.5
 	y := button.Y + 200
-	tt.Press(divider, y)
-	tt.Move(divider-60, y)
-	tt.Move(divider-120, y)
-	tt.Release(divider-120, y)
+	tt.Press(ui.Point{X: divider, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: divider - 60, Y: y})
+	tt.MoveTo(ui.Point{X: divider - 120, Y: y})
+	tt.Release(ui.Point{X: divider - 120, Y: y})
 	tt.Frame()
 	if s := a.settings.MonitorSplit; s <= 0.3 || s >= 0.5 {
 		t.Fatal("dragging the divider did not keep a narrower source viewer", s)

@@ -132,12 +132,13 @@ func TestFindReplaceDialogLayoutAtScales(t *testing.T) {
 			for _, scale := range []float32{1, 1.5, 2} {
 				a := storeApp(t, subtitle.Cue{ID: "a", Text: "word word", StartMs: 0, EndMs: 3000})
 				a.openFindReplace()
-				tt := settled(a.findReplaceView, int(900*scale), int(640*scale))
+				tt := settled(t, a.findReplaceView, int(900*scale), int(640*scale))
 				tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 				insideRedesign(t, tt, locales.FindReplace(), locales.FindText(), locales.ReplaceWith(), locales.FindMatchCase(), locales.FindNext(), locales.ReplaceOne(), locales.ReplaceAll())
 				before, _ := tt.Find(locales.FindReplace())
 				a.findReplace.find = "word"
 				a.findNextText()
+				publishTestEdit(tt)
 				tt.Frame()
 				after, _ := tt.Find(locales.FindReplace())
 				if before != after {
@@ -154,7 +155,7 @@ func TestFindReplaceDialogAndButtonsInBothLanguages(t *testing.T) {
 			a := storeApp(t, subtitle.Cue{ID: "a", Text: "word word", StartMs: 0, EndMs: 3000})
 			a.openFindReplace()
 			a.findReplace.find = "word"
-			tt := settled(a.findReplaceView, 900, 650)
+			tt := settled(t, a.findReplaceView, 900, 650)
 			for _, label := range []string{locales.FindText(), locales.ReplaceWith(), locales.ReplaceOne(), locales.ReplaceAll(), locales.FindNext()} {
 				if _, ok := tt.Find(label); !ok {
 					t.Fatal(label)

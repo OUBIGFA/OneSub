@@ -12,7 +12,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestCompositionRejectsDirectStartBeforeOpeningOutputPicker(t *testing.T) {
@@ -94,7 +93,7 @@ func TestCompositionRefusesSeriousSubtitlesWithTheirNumbers(t *testing.T) {
 					a.snapshot.Manifest.MediaPath = "test.mp4"
 					a.settings.SubtitleOutput.Mode, a.composeOpen = "translation", true
 					a.settings.SubtitleOutput.SkipMissing = true
-					tt := settled(a.composeView, 900, 640)
+					tt := settled(t, a.composeView, 900, 640)
 					if !strings.Contains(strings.Join(tt.Texts(), "\n"), "#2") {
 						t.Fatal("composition error did not identify subtitle #2", tt.Texts())
 					}
@@ -103,9 +102,10 @@ func TestCompositionRefusesSeriousSubtitlesWithTheirNumbers(t *testing.T) {
 					}
 					for _, mode := range []string{"hard-mp4", "soft-mkv"} {
 						a.settings.ComposeMode = mode
+						publishTestEdit(tt)
 						tt.Frame()
 						for _, label := range []string{locales.ComposeSample(), locales.ComposeStart()} {
-							control, found := tt.Access(label)
+							control, found := tt.AccessNamed(label)
 							if !found || !control.Disabled {
 								t.Fatal("invalid subtitles can still start composition", label, control, found)
 							}
@@ -132,7 +132,7 @@ func TestCompositionDialogKeepsGeometryWhenContentRevealsIssues(t *testing.T) {
 		inLocale(t, language, func() {
 			a := storeApp(t, subtitle.Cue{ID: "a", Text: "A valid original without a translation yet", EndMs: 5000})
 			a.composeOpen = true
-			tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.composeView(c) }, 1360, 768)
+			tt := settled(t, func() { applyStudioTheme(); a.composeView() }, 1360, 768)
 			before, _ := tt.Find(locales.ActionCompose())
 			action, _ := tt.Find(locales.ComposeStart())
 			for _, mode := range []string{"translation", "bilingual", "source"} {
@@ -169,9 +169,9 @@ func TestCompositionDetectsGlyphsFromFreshStyleReport(t *testing.T) {
 func TestCompositionKeepsAdvisoryWarningsNonblocking(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "long", Text: strings.Repeat("Long readable subtitle. ", 8), StartMs: 0, EndMs: 400})
 	a.composeOpen = true
-	tt := settled(a.composeView, 1200, 900)
+	tt := settled(t, a.composeView, 1200, 900)
 	for _, label := range []string{locales.ComposeSample(), locales.ComposeStart()} {
-		control, found := tt.Access(label)
+		control, found := tt.AccessNamed(label)
 		if !found || control.Disabled {
 			t.Fatal("reading advice blocked composition", label, control, found)
 		}
@@ -188,16 +188,17 @@ func TestCompositionChecksOriginalCoverageWithoutComparingRowCounts(t *testing.T
 	state.Document.Cues = []subtitle.Cue{{ID: "merged", Position: 0, Text: "合并译文", TranslationSource: "First Second", Translated: true, SourceCueIDs: []string{"a", "b"}, StartMs: 0, EndMs: 8000}}
 	a.snapshot, a.composeOpen = &state, true
 	a.settings.SubtitleOutput.Mode = "translation"
-	tt := settled(a.composeView, 1200, 900)
-	control, found := tt.Access(locales.ComposeStart())
+	tt := settled(t, a.composeView, 1200, 900)
+	control, found := tt.AccessNamed(locales.ComposeStart())
 	if !found || control.Disabled {
 		t.Fatal("valid merged translation was rejected because counts differ", control, found)
 	}
 	// Retain the first original only; the second source is now unrepresented.
 	state.Document.Cues[0].SourceCueIDs = []string{"a"}
 	a.snapshot = &project.Snapshot{Manifest: state.Manifest, Document: state.Document, SourceDocument: state.SourceDocument, Revision: state.Revision + 1}
+	publishTestEdit(tt)
 	tt.Frame()
-	control, found = tt.Access(locales.ComposeStart())
+	control, found = tt.AccessNamed(locales.ComposeStart())
 	if !found || !control.Disabled || !strings.Contains(strings.Join(tt.Texts(), "\n"), "#2") {
 		t.Fatal("unrepresented original subtitle #2 was not reported", fmt.Sprint(control), tt.Texts(), found)
 	}

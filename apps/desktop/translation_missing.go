@@ -9,6 +9,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -86,7 +87,7 @@ func (a *NativeApp) continueMissingTranslation() {
 
 // Hidden and visible variants both participate in the dialog's native sizing.
 // The output-only checkbox cannot turn skipping into a persistent preference.
-func (a *NativeApp) outputMissingActions(c *ui.Context, skip *bool, close func()) {
+func (a *NativeApp) outputMissingActions(skip *bool, close func()) {
 	missing := 0
 	if a.snapshot != nil && a.settings.SubtitleOutput.Normalized().Mode != "source" {
 		missing = subtitle.MissingTranslations(a.snapshot.Document)
@@ -95,11 +96,11 @@ func (a *NativeApp) outputMissingActions(c *ui.Context, skip *bool, close func()
 	if missing > 0 {
 		visible = 0
 	}
-	stableVariants(c, visible, func() {
-		ui.Row(c).Wrap().Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-			lobeButton(c, locales.TranslationLocateMissing()).OnClick(func() { close(); a.locateMissingTranslation() })
-			lobeButton(c, locales.TranslationResume()).Disabled(a.workbenchBusy()).OnClick(func() { close(); a.continueMissingTranslation() })
-			inlineSwitch(c, skip, locales.TranslationSkipMissing()).Tooltip(locales.TranslationSkipNote())
+	stableVariants(visible, func() {
+		ui.Row().Style(s.Wrap(true), s.Gap(em(8)), s.Align(s.Center)).Children(func() {
+			lobeButton(locales.TranslationLocateMissing()).OnClick(viewAction(func() { close(); a.locateMissingTranslation() }))
+			lobeButton(locales.TranslationResume()).Disabled(a.workbenchBusy()).OnClick(viewAction(func() { close(); a.continueMissingTranslation() }))
+			inlineSwitch(skip, locales.TranslationSkipMissing()).Tooltip(locales.TranslationSkipNote())
 		})
 	}, func() {})
 }
@@ -169,26 +170,26 @@ func (a *NativeApp) skipTranslationWork(task *translationTask) func(context.Cont
 	}
 }
 
-func (a *NativeApp) missingSaveView(c *ui.Context) {
-	fixedDialog(c, &a.missingSaveOpen, locales.TranslationSkipMissing(), 680, 0, func() {
+func (a *NativeApp) missingSaveView() {
+	fixedDialog(&a.missingSaveOpen, locales.TranslationSkipMissing(), 680, 0, func() {
 		missing := 0
 		if a.snapshot != nil {
 			missing = subtitle.MissingTranslations(a.snapshot.Document)
 		}
-		ui.Column(c).Gap(em(c, 12)).Children(func() {
-			ui.Text(c, locales.TranslationMissingCount(missing))
-			muted(c, locales.TranslationSkipNote()).FontSize(em(c, captionSize)).LineHeight(1.45)
+		ui.Column().Style(s.Gap(em(12))).Children(func() {
+			ui.Text(locales.TranslationMissingCount(missing))
+			muted(locales.TranslationSkipNote()).Style(s.FontSize(em(captionSize)), s.LineHeight(1.45))
 		})
 	}, func() {
-		lobeButton(c, locales.TranslationLocateMissing()).OnClick(func() { a.missingSaveOpen = false; a.locateMissingTranslation() })
-		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.missingSaveOpen = false; a.missingSaveNext = nil })
-		lobeButton(c, locales.TranslationSkipMissing()).OnClick(func() {
+		lobeButton(locales.TranslationLocateMissing()).OnClick(viewAction(func() { a.missingSaveOpen = false; a.locateMissingTranslation() }))
+		lobeButton(locales.ActionCancel()).OnClick(viewAction(func() { a.missingSaveOpen = false; a.missingSaveNext = nil }))
+		lobeButton(locales.TranslationSkipMissing()).OnClick(viewAction(func() {
 			next := a.missingSaveNext
 			a.missingSaveOpen, a.missingSaveNext = false, nil
 			if next != nil {
 				next()
 			}
-		})
-		lobePrimaryButton(c, locales.TranslationResume()).OnClick(func() { a.missingSaveOpen = false; a.missingSaveNext = nil; a.continueMissingTranslation() })
+		}))
+		lobePrimaryButton(locales.TranslationResume()).OnClick(viewAction(func() { a.missingSaveOpen = false; a.missingSaveNext = nil; a.continueMissingTranslation() }))
 	})
 }

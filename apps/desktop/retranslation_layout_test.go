@@ -32,14 +32,12 @@ func TestRetranslationReaderCopiesWholeTextWithoutEditingBatch(t *testing.T) {
 	long := "A new translation.\n" + strings.Repeat("Keep every word in the review.\n", 70) + "Final line."
 	r.rows[0].result = &retranslationResult{text: long, valid: true}
 	before := r.rows[0]
-	tt := settled(a.retranslationView, 1000, 820)
+	tt := settled(t, a.retranslationView, 1000, 820)
 	box, ok := tt.Find(long)
 	if !ok || box.H <= 0 {
 		t.Fatal("candidate has no readable area", box)
 	}
-	if err := tt.Click(long); err != nil {
-		t.Fatal(err)
-	}
+	tt.ClickAt(ui.Point{X: box.X + box.W/2, Y: min(box.Y+box.H/2, box.Y+40)})
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Key(ui.Cmd, ui.KeyC)
 	if tt.Clipboard() != long {
@@ -50,7 +48,7 @@ func TestRetranslationReaderCopiesWholeTextWithoutEditingBatch(t *testing.T) {
 		t.Fatal("reader edited the candidate or saved subtitle")
 	}
 	reader, _ := tt.Find(locales.RetranslateCompare())
-	tt.Scroll(reader.X+reader.W/2, reader.Y+reader.H/2, 0, 4000)
+	tt.Scroll(ui.Point{X: reader.X + reader.W/2, Y: reader.Y + reader.H/2}, 0, 4000)
 	if err := tt.Click("Second source"); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +70,7 @@ func TestRetranslationLargeBatchUsesWorkingHeight(t *testing.T) {
 						a := bulkRetranslationApp(t)
 						r := a.retranslation
 						r.open = false
-						tt := settled(a.retranslationView, int(float32(size[0])*scale), int(float32(size[1])*scale))
+						tt := settled(t, a.retranslationView, int(float32(size[0])*scale), int(float32(size[1])*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						firstFrameSettled(t, tt, "large-batch", func() { r.open = true })
 						// A row without a result says so in its new-translation column.
@@ -100,6 +98,7 @@ func TestRetranslationLargeBatchUsesWorkingHeight(t *testing.T) {
 							t.Fatal("progress resized the dialog")
 						}
 						r.running = false
+						publishTestEdit(tt)
 						tt.Frame()
 						captureRedesign(t, tt, fmt.Sprintf("retranslation-bulk-%s-%g-%d", language, scale, size[0]))
 						if err := tt.Click(locales.ListBottom()); err != nil {
@@ -132,7 +131,7 @@ func TestRetranslationSearchKeepsBatchAndCanonicalSelection(t *testing.T) {
 		}
 	}
 	r.query = "150"
-	tt := settled(a.retranslationView, 1800, 1200)
+	tt := settled(t, a.retranslationView, 1800, 1200)
 	if err := tt.Click("Source sentence 150"); err != nil {
 		t.Fatal(err)
 	}
@@ -140,11 +139,13 @@ func TestRetranslationSearchKeepsBatchAndCanonicalSelection(t *testing.T) {
 		t.Fatal("filtered click selected a different cue", r.selected)
 	}
 	r.query = "absent"
+	publishTestEdit(tt)
 	tt.Frame()
 	if r.selected != 149 {
 		t.Fatal("empty search discarded the current comparison")
 	}
 	r.query = ""
+	publishTestEdit(tt)
 	tt.Frame()
 	if r.selected != 149 || !slices.Equal(ids, r.ids(false)) {
 		t.Fatal("clearing search changed the selected cue or batch")

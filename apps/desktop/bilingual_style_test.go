@@ -28,7 +28,7 @@ func TestBilingualIndependentControlsAndFontPayload(t *testing.T) {
 			a.snapshot.Document.Cues[0].Text = "Translated line"
 			a.snapshot.Document.Cues[0].Translated = true
 			a.snapshot.Document.Cues[0].TranslationSource = "Source line"
-			tt := settled(a.stylePanel, 1200, 700)
+			tt := settled(t, a.stylePanel, 1200, 700)
 			if err := tt.Click(locales.StyleSecondaryLayer()); err != nil {
 				t.Fatal(err)
 			}

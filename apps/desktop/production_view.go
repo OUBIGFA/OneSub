@@ -17,6 +17,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitlerender"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/mygo-native-ui/ui/nodegraph"
 	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
@@ -93,7 +94,7 @@ type productionState struct {
 	monitorMode            int
 	programRev             int
 	resultInfo             map[string]media.Info
-	dialogue               ui.ListState
+	dialogue               rowNavigation
 	voices                 []string
 	voiceScan              bool
 	cloned                 []clonedVoice // reference voices, read again after a change
@@ -105,18 +106,18 @@ type productionState struct {
 	lines                  []subtitle.Cue
 	linesNode              string
 	// OpenTV-grade node workspace state
-	nodeRailTab            int // 0 add nodes, 1 node list, 2 templates, 3 consistency cards
-	nodeSearch             string
-	nodeViewMode           int // 0 infinite canvas, 1 storyboard view
-	graphUndo, graphRedo   []graphSnapshot
-	nodeClip               *nodeClipboard
-	quickConnect           quickConnectPopup
-	canvasCtx              canvasContextPopup
-	runReview              runReviewState
-	entityDraftName        string
-	entityDraftKind        string
-	entityDraftPrompt      string
-	nodeMinimap            bool
+	nodeRailTab          int // 0 add nodes, 1 node list, 2 templates, 3 consistency cards
+	nodeSearch           string
+	nodeViewMode         int // 0 infinite canvas, 1 storyboard view
+	graphUndo, graphRedo []graphSnapshot
+	nodeClip             *nodeClipboard
+	quickConnect         quickConnectPopup
+	canvasCtx            canvasContextPopup
+	runReview            runReviewState
+	entityDraftName      string
+	entityDraftKind      string
+	entityDraftPrompt    string
+	nodeMinimap          bool
 }
 
 var nodeKinds = []string{"media", "subtitles", "transcribe", "translate", "edit", "autocut", "project", "speak", "dub", "mix", "soundtrack", "compose", "story", "overlay", "sequence", "text", "script", "image", "director"}
@@ -224,11 +225,11 @@ func (a *NativeApp) initProduction() {
 }
 
 // studioPath edits a node's source file, typed or picked.
-func (a *NativeApp) studioPath(c *ui.Context, path *string) {
+func (a *NativeApp) studioPath(path *string) {
 	label, choose := locales.StudioSource(), locales.StudioPick()
-	ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-		lobeTextInput(c, path).Label(label).Placeholder(label).MinWidth(0).Grow(1).Disabled(a.nodeActionBusy())
-		toolIcon(c, choose, "folder-open").Disabled(a.nodeActionBusy()).OnClick(func() {
+	ui.Row().Style(mygostyle.Gap(em(8)), mygostyle.Align(mygostyle.Center)).Children(func() {
+		lobeTextInput(path).Label(label).Placeholder(label).Style(mygostyle.MinWidth(0), mygostyle.Grow(1)).Disabled(a.nodeActionBusy())
+		toolIcon(choose, "folder-open").Disabled(a.nodeActionBusy()).OnClick(viewAction(func() {
 			a.runEdit(choose, func(context.Context) (func(), error) {
 				paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: choose})
 				if err != nil || len(paths) == 0 {
@@ -236,35 +237,35 @@ func (a *NativeApp) studioPath(c *ui.Context, path *string) {
 				}
 				return func() { *path = paths[0] }, nil
 			})
-		})
+		}))
 	})
 }
 
-func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
+func (a *NativeApp) nodeInspector(n *flowNode, opts []option) {
+	c := ui.Current()
 	p := &a.production
 	busy := a.nodeActionBusy()
 	markStale := func() {
 		p.markDownstreamStale([]string{n.ID}, locales.NodeStaleUpstreamChanged())
 	}
 	// Custom node display name (inline editable for every node kind)
-	designField(c, locales.NodeName(), func() ui.Element {
-		return lobeTextInput(c, &n.Name).Label(locales.NodeName()).Placeholder(kindLabel(n.Kind)).Disabled(busy)
+	designField(locales.NodeName(), func() ui.Element {
+		return lobeTextInput(&n.Name).Label(locales.NodeName()).Placeholder(kindLabel(n.Kind)).Disabled(busy)
 	})
 	// Versioned Take switcher (OpenTV v1/v2 take history)
 	if len(n.Takes) > 0 {
-		ui.Column(c).Gap(em(c, 6)).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(em(c, 6)).Children(func() {
-				muted(c, locales.NodeTakes()).FontSize(em(c, captionSize)).Grow(1)
-				metaPill(c, fmt.Sprintf("v%d / %d", n.ActiveTake+1, len(n.Takes)), pillAccent)
+		ui.Column().Style(mygostyle.Gap(em(6))).Children(func() {
+			ui.Row().Style(mygostyle.Align(mygostyle.Center), mygostyle.Gap(em(6))).Children(func() {
+				muted(locales.NodeTakes()).Style(mygostyle.FontSize(em(captionSize)), mygostyle.Grow(1))
+				metaPill(fmt.Sprintf("v%d / %d", n.ActiveTake+1, len(n.Takes)), pillAccent)
 			})
-			ui.Row(c).Wrap().Gap(em(c, 4)).Children(func() {
+			ui.Row().Style(mygostyle.Wrap(true), mygostyle.Gap(em(4))).Children(func() {
 				for idx, tk := range n.Takes {
 					active := idx == n.ActiveTake
-					btn := lobeQuietButton(c.Key("tk-"+tk.ID), tk.ID).MinHeight(em(c, 22)).Height(em(c, 22)).Padding(0, em(c, 8)).
-						Font(monoFont).FontSize(em(c, 11)).Tooltip(tk.CreatedAt + " " + tk.Model).
-						OnClick(func() { p.selectNodeTake(n.ID, idx) })
+					btn := lobeQuietButton(tk.ID).Style(mygostyle.MinHeight(em(22)), mygostyle.Height(em(22)), mygostyle.Padding(0, em(8)), mygostyle.Font(monoFont), mygostyle.FontSize(em(11))).Tooltip(tk.CreatedAt + " " + tk.Model).
+						OnClick(viewAction(func() { p.selectNodeTake(n.ID, idx) }))
 					if active {
-						btn.Background(studioColors(c).selected).TextColor(navigationInk(c.Theme()))
+						btn.Style(mygostyle.Background(studioColors().selected)).Style(mygostyle.TextColor(navigationInk(c.Theme())))
 					}
 				}
 			})
@@ -273,174 +274,174 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 	// Per-node quick actions: Run this node, Run from here, A/B branch, Duplicate.
 	// Use flex column-wrap / compact short buttons so labels never elide at 256 DIP.
 	if n.Kind != "media" && n.Kind != "subtitles" {
-		ui.Row(c).Gap(em(c, 6)).Children(func() {
+		ui.Row().Style(mygostyle.Gap(em(6))).Children(func() {
 			runLabel := locales.NodeRunSingle()
 			if n.Stale {
 				runLabel = locales.NodeRegenerate()
 			}
-			iconButton(c, runLabel, "play").Grow(1).MinWidth(0).MinHeight(em(c, 28)).Height(em(c, 28)).Padding(0, em(c, 8)).Disabled(busy).OnClick(func() {
+			iconButton(runLabel, "play").Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MinHeight(em(28)), mygostyle.Height(em(28)), mygostyle.Padding(0, em(8))).Disabled(busy).OnClick(viewAction(func() {
 				a.openRunReview([]string{n.ID}, locales.NodeRunSingle())
-			})
-			iconButton(c, locales.NodeRunFromHere(), "fast-forward").Grow(1).MinWidth(0).MinHeight(em(c, 28)).Height(em(c, 28)).Padding(0, em(c, 8)).Disabled(busy).OnClick(func() {
+			}))
+			iconButton(locales.NodeRunFromHere(), "fast-forward").Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MinHeight(em(28)), mygostyle.Height(em(28)), mygostyle.Padding(0, em(8))).Disabled(busy).OnClick(viewAction(func() {
 				targets := append([]string{n.ID}, p.graph.findDownstreamIDs([]string{n.ID})...)
 				a.openRunReview(targets, locales.NodeRunFromHere())
-			})
+			}))
 		})
-		ui.Row(c).Gap(em(c, 6)).Children(func() {
-			lobeQuietButton(c, locales.NodeBranchAB()).Grow(1).MinWidth(0).MinHeight(em(c, 26)).Height(em(c, 26)).Padding(0, em(c, 8)).Disabled(busy).OnClick(func() {
+		ui.Row().Style(mygostyle.Gap(em(6))).Children(func() {
+			lobeQuietButton(locales.NodeBranchAB()).Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MinHeight(em(26)), mygostyle.Height(em(26)), mygostyle.Padding(0, em(8))).Disabled(busy).OnClick(viewAction(func() {
 				p.branchNodeAB(n.ID)
-			})
-			lobeQuietButton(c, locales.NodeDuplicate()).Grow(1).MinWidth(0).MinHeight(em(c, 26)).Height(em(c, 26)).Padding(0, em(c, 8)).Disabled(busy).OnClick(func() {
+			}))
+			lobeQuietButton(locales.NodeDuplicate()).Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MinHeight(em(26)), mygostyle.Height(em(26)), mygostyle.Padding(0, em(8))).Disabled(busy).OnClick(viewAction(func() {
 				p.duplicateNodes([]string{n.ID})
-			})
+			}))
 		})
 	}
 	if errText := a.nodeErrors[n.ID]; errText != "" {
-		ui.Text(c, errText).FontSize(em(c, captionSize)).TextColor(c.Theme().Danger).Wrap()
+		ui.Text(errText).Style(mygostyle.FontSize(em(captionSize)), mygostyle.TextColor(mygostyle.Palette.Danger))
 	}
 	switch n.Kind {
 	case "text", "script", "director":
-		designField(c, locales.NodePrompt(), func() ui.Element {
-			return lobeTextArea(c, &n.Text).Height(em(c, 112)).Label(locales.NodePrompt()).Placeholder(locales.NodePromptHint()).Disabled(busy).OnChange(markStale)
+		designField(locales.NodePrompt(), func() ui.Element {
+			return lobeTextArea(&n.Text).Style(mygostyle.Height(em(112))).Label(locales.NodePrompt()).Placeholder(locales.NodePromptHint()).Disabled(busy).OnChange(viewAction(markStale))
 		})
 		if n.Kind == "director" || n.Kind == "script" {
-			designField(c, locales.NodeStylePreset(), func() ui.Element {
-				return lobeTextInput(c, &n.Style).Label(locales.NodeStylePreset()).Placeholder("9:16 cyberpunk, 35mm film...").Disabled(busy).OnChange(markStale)
+			designField(locales.NodeStylePreset(), func() ui.Element {
+				return lobeTextInput(&n.Style).Label(locales.NodeStylePreset()).Placeholder("9:16 cyberpunk, 35mm film...").Disabled(busy).OnChange(viewAction(markStale))
 			})
 			names := strings.Split(locales.StudioAspects(), "|")
 			aspects := []option{{"", names[0]}}
 			for i, id := range sequenceAspects {
 				aspects = append(aspects, option{id, id + " · " + names[i+1]})
 			}
-			designField(c, locales.StudioAspect(), func() ui.Element {
-				return idSelect(c, &n.Aspect, aspects).Label(locales.StudioAspect()).Disabled(busy).OnChange(markStale)
+			designField(locales.StudioAspect(), func() ui.Element {
+				return idSelect(&n.Aspect, aspects).Label(locales.StudioAspect()).Disabled(busy).OnChange(viewAction(markStale))
 			})
 		}
 		providerOpts := append([]option{{"", locales.OneBotFollowTranslation()}}, a.providerOptions()...)
-		designField(c, locales.OneBotProvider(), func() ui.Element {
-			return idSelect(c, &n.Provider, providerOpts).Label(locales.OneBotProvider()).Disabled(busy).OnChange(func() {
+		designField(locales.OneBotProvider(), func() ui.Element {
+			return idSelect(&n.Provider, providerOpts).Label(locales.OneBotProvider()).Disabled(busy).OnChange(viewAction(func() {
 				n.Model = ""
 				markStale()
-			})
+			}))
 		})
 		effProvider := n.Provider
 		if effProvider == "" {
 			effProvider = a.settings.ActiveProvider
 		}
-		designField(c, locales.OneBotModel(), func() ui.Element {
-			return idSelect(c, &n.Model, a.keptModelOptions(effProvider, n.Model), locales.TranslationModelPlaceholder()).Label(locales.OneBotModel()).Disabled(busy).OnChange(markStale)
+		designField(locales.OneBotModel(), func() ui.Element {
+			return idSelect(&n.Model, a.keptModelOptions(effProvider, n.Model), locales.TranslationModelPlaceholder()).Label(locales.OneBotModel()).Disabled(busy).OnChange(viewAction(markStale))
 		})
-		designField(c, locales.NodeSystemPrompt(), func() ui.Element {
-			return lobeTextArea(c, &n.System).Height(em(c, 64)).Label(locales.NodeSystemPrompt()).Placeholder(locales.NodeSystemPromptHint()).Disabled(busy).OnChange(markStale)
+		designField(locales.NodeSystemPrompt(), func() ui.Element {
+			return lobeTextArea(&n.System).Style(mygostyle.Height(em(64))).Label(locales.NodeSystemPrompt()).Placeholder(locales.NodeSystemPromptHint()).Disabled(busy).OnChange(viewAction(markStale))
 		})
 		if len(n.Shots) > 0 {
-			ui.Column(c).Gap(em(c, 6)).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(em(c, 6)).Children(func() {
-					muted(c, locales.NodeStoryboardShots(len(n.Shots))).FontSize(em(c, captionSize)).Grow(1)
-					lobeButton(c, locales.NodeExpandShots()).MinHeight(em(c, 26)).Height(em(c, 26)).Disabled(busy).OnClick(func() {
+			ui.Column().Style(mygostyle.Gap(em(6))).Children(func() {
+				ui.Row().Style(mygostyle.Align(mygostyle.Center), mygostyle.Gap(em(6))).Children(func() {
+					muted(locales.NodeStoryboardShots(len(n.Shots))).Style(mygostyle.FontSize(em(captionSize)), mygostyle.Grow(1))
+					lobeButton(locales.NodeExpandShots()).Style(mygostyle.MinHeight(em(26)), mygostyle.Height(em(26))).Disabled(busy).OnClick(viewAction(func() {
 						p.expandDirectorShots(n.ID, a.speechModels.preferred)
-					})
+					}))
 				})
 				for si, sh := range n.Shots {
 					if si >= 6 {
 						break
 					}
-					elidedText(c, fmt.Sprintf("#%d %s · %ds", si+1, sh.Title, sh.DurationSec)).FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted)
+					elidedText(fmt.Sprintf("#%d %s · %ds", si+1, sh.Title, sh.DurationSec)).Style(mygostyle.FontSize(em(captionSize)), mygostyle.TextColor(mygostyle.Palette.TextMuted))
 				}
 			})
 		}
 		if strings.TrimSpace(n.OutputText) != "" {
-			designField(c, locales.NodeOutputPreview(), func() ui.Element {
-				return ui.Text(c, clipOneBotPreview(n.OutputText, 360)).FontSize(em(c, captionSize)).TextColor(c.Theme().TextMuted).Wrap()
+			designField(locales.NodeOutputPreview(), func() ui.Element {
+				return ui.Text(clipOneBotPreview(n.OutputText, 360)).Style(mygostyle.FontSize(em(captionSize)), mygostyle.TextColor(mygostyle.Palette.TextMuted))
 			})
 		}
 	case "image":
-		designField(c, locales.NodePrompt(), func() ui.Element {
-			return lobeTextArea(c, &n.Text).Height(em(c, 92)).Label(locales.NodePrompt()).Placeholder(locales.NodeImagePromptHint()).Disabled(busy).OnChange(markStale)
+		designField(locales.NodePrompt(), func() ui.Element {
+			return lobeTextArea(&n.Text).Style(mygostyle.Height(em(92))).Label(locales.NodePrompt()).Placeholder(locales.NodeImagePromptHint()).Disabled(busy).OnChange(viewAction(markStale))
 		})
-		designField(c, locales.NodeStylePreset(), func() ui.Element {
-			return lobeTextInput(c, &n.Style).Label(locales.NodeStylePreset()).Placeholder("cinematic lighting, 35mm...").Disabled(busy).OnChange(markStale)
+		designField(locales.NodeStylePreset(), func() ui.Element {
+			return lobeTextInput(&n.Style).Label(locales.NodeStylePreset()).Placeholder("cinematic lighting, 35mm...").Disabled(busy).OnChange(viewAction(markStale))
 		})
 		names := strings.Split(locales.StudioAspects(), "|")
 		aspects := []option{{"16:9", "16:9 · " + names[1]}, {"9:16", "9:16 · " + names[2]}, {"1:1", "1:1 · " + names[3]}, {"4:3", "4:3 · " + names[4]}}
 		if n.Aspect == "" {
 			n.Aspect = "16:9"
 		}
-		designField(c, locales.StudioAspect(), func() ui.Element {
-			return idSelect(c, &n.Aspect, aspects).Label(locales.StudioAspect()).Disabled(busy).OnChange(markStale)
+		designField(locales.StudioAspect(), func() ui.Element {
+			return idSelect(&n.Aspect, aspects).Label(locales.StudioAspect()).Disabled(busy).OnChange(viewAction(markStale))
 		})
 		providerOpts := append([]option{{"", locales.OneBotFollowTranslation()}}, a.providerOptions()...)
-		designField(c, locales.StudioCoverImageProvider(), func() ui.Element {
-			return idSelect(c, &n.Provider, providerOpts).Label(locales.StudioCoverImageProvider()).Disabled(busy).OnChange(func() {
+		designField(locales.StudioCoverImageProvider(), func() ui.Element {
+			return idSelect(&n.Provider, providerOpts).Label(locales.StudioCoverImageProvider()).Disabled(busy).OnChange(viewAction(func() {
 				n.Model = ""
 				markStale()
-			})
+			}))
 		})
 		effProv := n.Provider
 		if effProv == "" {
 			effProv = a.settings.ImageProvider
 		}
-		designField(c, locales.StudioCoverImageModel(), func() ui.Element {
-			return idSelect(c, &n.Model, a.keptModelOptions(effProv, n.Model), locales.TranslationModelPlaceholder()).Label(locales.StudioCoverImageModel()).Disabled(busy).OnChange(markStale)
+		designField(locales.StudioCoverImageModel(), func() ui.Element {
+			return idSelect(&n.Model, a.keptModelOptions(effProv, n.Model), locales.TranslationModelPlaceholder()).Label(locales.StudioCoverImageModel()).Disabled(busy).OnChange(viewAction(markStale))
 		})
-		a.studioPath(c, &n.Path)
+		a.studioPath(&n.Path)
 	case "sequence":
-		muted(c, fmt.Sprintf("%s   %d", locales.StudioClip(), len(n.Clips)))
+		muted(fmt.Sprintf("%s   %d", locales.StudioClip(), len(n.Clips)))
 		for i, id := range n.Inputs {
-			ui.Row(c.Key(i)).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
-				muted(c, fmt.Sprintf("%02d", i+1))
+			ui.Row().Key(i).Style(mygostyle.Align(mygostyle.Center), mygostyle.Gap(em(8))).Children(func() {
+				muted(fmt.Sprintf("%02d", i+1))
 				if id == "" {
-					ui.Text(c, locales.StudioConnect()).TextColor(c.Theme().Danger)
+					ui.Text(locales.StudioConnect()).Style(mygostyle.TextColor(mygostyle.Palette.Danger))
 				} else {
-					elidedText(c, a.inputName(id))
+					elidedText(a.inputName(id))
 				}
 			})
 		}
-		iconButton(c, locales.StudioCut(), "clapperboard").OnClick(func() {
+		iconButton(locales.StudioCut(), "clapperboard").OnClick(viewAction(func() {
 			if p.sequence != n.ID {
 				p.sequence = n.ID
 				p.restoreTimeline(n)
 				p.undo, p.redo = nil, nil
-				w, _ := a.workspaceSize(c)
-				p.edit.Fit(w-em(c, 160), p.end())
+				w, _ := a.workspaceSize()
+				p.edit.Fit(w-em(160), p.end())
 			}
 			a.studioPage = 1
-		})
+		}))
 		return
 	case "media", "subtitles":
-		a.studioPath(c, &n.Path)
+		a.studioPath(&n.Path)
 		if n.Kind == "subtitles" {
-			lobeButton(c, locales.StudioTrack()).Disabled(busy || len(a.activeDocument().Cues) == 0).OnClick(func() { n.Path = ""; markStale() })
+			lobeButton(locales.StudioTrack()).Disabled(busy || len(a.activeDocument().Cues) == 0).OnClick(viewAction(func() { n.Path = ""; markStale() }))
 			if n.Path == "" {
-				muted(c, fmt.Sprintf("%s  %d", locales.StudioTrack(), len(a.activeDocument().Cues)))
+				muted(fmt.Sprintf("%s  %d", locales.StudioTrack(), len(a.activeDocument().Cues)))
 			}
 		}
 		return
 	case "speak", "dub":
 		if n.Kind == "speak" {
-			lobeTextArea(c, &n.Text).Height(em(c, 128)).Label(locales.StudioText()).Placeholder(locales.StudioText()).Disabled(busy).OnChange(markStale)
+			lobeTextArea(&n.Text).Style(mygostyle.Height(em(128))).Label(locales.StudioText()).Placeholder(locales.StudioText()).Disabled(busy).OnChange(viewAction(markStale))
 		}
-		a.speechControls(c, n)
+		a.speechControls(n)
 	case "translate", "transcribe":
-		lobeTextInput(c, &n.Language).Placeholder(locales.StudioLanguage()).Label(locales.StudioLanguage()).Disabled(busy).OnChange(markStale)
+		lobeTextInput(&n.Language).Placeholder(locales.StudioLanguage()).Label(locales.StudioLanguage()).Disabled(busy).OnChange(viewAction(markStale))
 	case "compose":
-		lobeSelect(c, &n.Mode, []string{"soft", "hard"}).Disabled(busy).OnChange(markStale)
+		lobeSelect(&n.Mode, []string{"soft", "hard"}).Disabled(busy).OnChange(viewAction(markStale))
 	case "overlay":
 		for i, v := range []*int{&n.Width, &n.X, &n.Y} {
 			label := []string{locales.StudioWidth(), "X", "Y"}[i]
 			x := float64(*v)
-			muted(c, label)
-			lobeNumberInput(c, &x, 0, 16384, 2, busy, func() { *v = int(x); markStale() }).Label(label)
+			muted(label)
+			lobeNumberInput(&x, 0, 16384, 2, busy, func() { *v = int(x); markStale() }).Label(label)
 		}
 	}
-	muted(c, locales.StudioInputs())
+	muted(locales.StudioInputs())
 	for i, id := range n.Inputs {
-		ui.Row(c.Key(i)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-			lobeQuietButton(c, a.inputName(id)).Grow(1).MinWidth(0).Justify(ui.Start).OnClick(func() { p.selectNode(id); a.studioPage = 3 })
+		ui.Row().Key(i).Style(mygostyle.Gap(em(8)), mygostyle.Align(mygostyle.Center)).Children(func() {
+			lobeQuietButton(a.inputName(id)).Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Justify(mygostyle.Start)).OnClick(viewAction(func() { p.selectNode(id); a.studioPage = 3 }))
 			if n.Kind == "mix" && len(n.Gains) == len(n.Inputs) {
-				lobeNumberInput(c, &n.Gains[i], 0, 16, .1, busy).Label(locales.StudioGain())
+				lobeNumberInput(&n.Gains[i], 0, 16, .1, busy).Label(locales.StudioGain())
 			}
-			lobeButton(c, locales.StudioRemove()).Disabled(busy || len(n.Spans) > 0).OnClick(func() {
+			lobeButton(locales.StudioRemove()).Disabled(busy || len(n.Spans) > 0).OnClick(viewAction(func() {
 				p.pushGraphUndo(locales.NodeDisconnect())
 				if len(n.Gains) == len(n.Inputs) {
 					n.Gains = slices.Delete(n.Gains, i, i+1)
@@ -451,12 +452,12 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 					n.Inputs[i] = ""
 				}
 				markStale()
-			})
+			}))
 		})
 	}
-	ui.Row(c).Gap(em(c, 8)).Children(func() {
-		idSelect(c, &p.input, opts).Label(locales.StudioInputs()).Grow(1).Disabled(busy)
-		lobeButton(c, locales.StudioConnect()).Disabled(busy || p.input == "" || p.input == n.ID).OnClick(func() {
+	ui.Row().Style(mygostyle.Gap(em(8))).Children(func() {
+		idSelect(&p.input, opts).Label(locales.StudioInputs()).Style(mygostyle.Grow(1)).Disabled(busy)
+		lobeButton(locales.StudioConnect()).Disabled(busy || p.input == "" || p.input == n.ID).OnClick(viewAction(func() {
 			p.pushGraphUndo(locales.StudioConnect())
 			if i := slices.Index(n.Inputs, ""); i >= 0 {
 				n.Inputs[i] = p.input
@@ -469,46 +470,46 @@ func (a *NativeApp) nodeInspector(c *ui.Context, n *flowNode, opts []option) {
 				}
 			}
 			markStale()
-		})
+		}))
 	})
 	if n.Kind != "edit" {
 		return
 	}
-	muted(c, locales.StudioRange())
+	muted(locales.StudioRange())
 	var total int64
 	for _, r := range n.Spans {
 		total += max(0, r.End-r.Start)
 	}
 	if total > 0 {
-		ui.Row(c).Height(em(c, 32)).Children(func() {
+		ui.Row().Style(mygostyle.Height(em(32))).Children(func() {
 			for i, r := range n.Spans {
 				if r.End <= r.Start {
 					continue
 				}
-				lobeButton(c.Key(i), fmt.Sprint(i+1)).MinWidth(0).WidthPercent(100 * float32(r.End-r.Start) / float32(total)).Tooltip(srtClock(r.Start) + " - " + srtClock(r.End)).Disabled(busy || i == 0).OnClick(func() {
+				lobeButton(fmt.Sprint(i+1)).Style(mygostyle.MinWidth(0), mygostyle.Width(mygostyle.Percent(100*float32(r.End-r.Start)/float32(total)))).Tooltip(srtClock(r.Start) + " - " + srtClock(r.End)).Disabled(busy || i == 0).OnClick(viewAction(func() {
 					n.Spans[i-1], n.Spans[i] = n.Spans[i], n.Spans[i-1]
 					markStale()
-				})
+				}))
 			}
 		})
-		muted(c, locales.StudioMoveEarlier())
+		muted(locales.StudioMoveEarlier())
 	}
 	for i := range n.Spans {
 		r := &n.Spans[i]
-		ui.Column(c.Key(i)).Gap(em(c, 4)).Children(func() {
+		ui.Column().Key(i).Style(mygostyle.Gap(em(4))).Children(func() {
 			if r.Source >= 0 && r.Source < len(n.Inputs) {
-				muted(c, n.Inputs[r.Source])
+				muted(n.Inputs[r.Source])
 			}
-			ui.Row(c).Gap(em(c, 8)).Children(func() {
+			ui.Row().Style(mygostyle.Gap(em(8))).Children(func() {
 				start, end := float64(r.Start), float64(r.End)
-				lobeNumberInput(c, &start, 0, 1e9, 100, busy, func() { r.Start = int64(start); markStale() }).Grow(1).MinWidth(0)
-				lobeNumberInput(c, &end, 0, 1e9, 100, busy, func() { r.End = int64(end); markStale() }).Grow(1).MinWidth(0)
-				lobeQuietButton(c, locales.StudioRemove()).Disabled(busy).OnClick(func() { n.Spans = slices.Delete(n.Spans, i, i+1); markStale() })
+				lobeNumberInput(&start, 0, 1e9, 100, busy, func() { r.Start = int64(start); markStale() }).Style(mygostyle.Grow(1), mygostyle.MinWidth(0))
+				lobeNumberInput(&end, 0, 1e9, 100, busy, func() { r.End = int64(end); markStale() }).Style(mygostyle.Grow(1), mygostyle.MinWidth(0))
+				lobeQuietButton(locales.StudioRemove()).Disabled(busy).OnClick(viewAction(func() { n.Spans = slices.Delete(n.Spans, i, i+1); markStale() }))
 			})
 		})
 	}
 	for i, id := range n.Inputs {
-		lobeButton(c, locales.StudioAddRange()+"  "+id).Disabled(busy).OnClick(func() { n.Spans = append(n.Spans, flowSpan{Source: i, End: 1000}); markStale() })
+		lobeButton(locales.StudioAddRange() + "  " + id).Disabled(busy).OnClick(viewAction(func() { n.Spans = append(n.Spans, flowSpan{Source: i, End: 1000}); markStale() }))
 	}
 }
 

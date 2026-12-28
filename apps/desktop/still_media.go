@@ -14,6 +14,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -92,16 +93,16 @@ func savePNG(path string, img image.Image) error {
 // black: the difference of the two gives each pixel's coverage, and the black
 // render divided by it gives the colour.
 func emojiImage(emoji string, size int) *image.RGBA {
-	render := func(bg ui.Color) *image.RGBA {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Fill().Background(bg).Center().Children(func() {
-				ui.Text(c, emoji).FontSize(float32(size) * 0.6).NoWrap()
+	render := func(bg style.Color) *image.RGBA {
+		tt := ui.NewTester(func() {
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(bg), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Text(emoji).Style(style.FontSize(float32(size)*0.6), style.NoWrap(true))
 			})
-		}, size, size)
+		}, float32(size), float32(size))
 		tt.Frame()
 		return tt.Image()
 	}
-	white, black := render(ui.RGB(255, 255, 255)), render(ui.RGB(0, 0, 0))
+	white, black := render(style.RGB(255, 255, 255)), render(style.RGB(0, 0, 0))
 	out := image.NewRGBA(white.Rect)
 	for i := 0; i+3 < len(out.Pix); i += 4 {
 		diff := (int(white.Pix[i]) - int(black.Pix[i]) + int(white.Pix[i+1]) - int(black.Pix[i+1]) + int(white.Pix[i+2]) - int(black.Pix[i+2])) / 3

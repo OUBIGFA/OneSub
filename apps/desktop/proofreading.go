@@ -10,6 +10,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/google/uuid"
 )
@@ -28,7 +29,8 @@ type proofreadingFile struct {
 	ids      map[string]string
 }
 
-func (a *NativeApp) proofreadingButton(c *ui.Context, compact, iconOnly bool) {
+func (a *NativeApp) proofreadingButton(compact, iconOnly bool) {
+	c := ui.Current()
 	label := locales.ProofreadingEnter()
 	if a.proofreading {
 		label = locales.ProofreadingExit()
@@ -37,16 +39,16 @@ func (a *NativeApp) proofreadingButton(c *ui.Context, compact, iconOnly bool) {
 	// other file actions, leaving room for the list and its navigation rail.
 	var button ui.Element
 	if iconOnly {
-		button = toolIcon(c, label, "scroll-text")
+		button = toolIcon(label, "scroll-text")
 	} else {
-		button = quietIconButton(c, label, "scroll-text")
+		button = quietIconButton(label, "scroll-text")
 	}
-	button.Shrink(0).Tooltip(label).Disabled(a.workbenchBusy() || a.translationLive != nil).OnClick(a.toggleProofreading)
+	button.Style(s.Shrink(0)).Tooltip(label).Disabled(a.workbenchBusy() || a.translationLive != nil).OnClick(viewAction(a.toggleProofreading))
 	if a.proofreading {
-		button.Background(studioColors(c).selected).TextColor(navigationInk(c.Theme()))
+		button.Style(s.Background(studioColors().selected)).Style(s.TextColor(navigationInk(c.Theme())))
 	}
 	if compact && !iconOnly {
-		button.PaddingX(em(c, 8))
+		button.Style(s.PaddingX(em(8)))
 	}
 }
 
@@ -98,29 +100,30 @@ func (a *NativeApp) requestProofreadingImport(paths []string) bool {
 	return true
 }
 
-func (a *NativeApp) proofreadingImportView(c *ui.Context) {
+func (a *NativeApp) proofreadingImportView() {
+	c := ui.Current()
 	pending := a.proofreadingImport
 	if pending == nil || !pending.open {
 		return
 	}
-	fixedDialog(c, &pending.open, locales.ProofreadingImportTitle(), 600, 0, func() {
-		_, height := c.Size()
-		ui.Scroll(c).MaxHeight(height * .55).Children(func() {
-			ui.Column(c).Gap(em(c, 16)).Children(func() {
+	fixedDialog(&pending.open, locales.ProofreadingImportTitle(), 600, 0, func() {
+		height := c.Size().Get().Height
+		ui.ScrollView().Style(s.MaxHeight(height * .55)).Children(func() {
+			ui.Column().Style(s.Gap(em(16))).Children(func() {
 				for i, path := range pending.subtitles {
-					ui.Column(c.Key(path)).Gap(em(c, 8)).Children(func() {
-						ui.Text(c, filepath.Base(path)).SingleLine().Tooltip(path)
-						segmentedFill(c, &pending.roles[i], locales.TabSource(), locales.TabTranslation())
+					ui.Column().Key(path).Style(s.Gap(em(8))).Children(func() {
+						ui.Text(filepath.Base(path)).Style(s.SingleLine(true)).Tooltip(path)
+						segmentedFill(&pending.roles[i], locales.TabSource(), locales.TabTranslation())
 					})
 				}
 			})
 		})
 	}, func() {
-		lobeButton(c, locales.ActionCancel()).OnClick(func() { pending.open = false })
-		lobePrimaryButton(c, locales.ListImport()).OnClick(func() {
+		lobeButton(locales.ActionCancel()).OnClick(viewAction(func() { pending.open = false }))
+		lobePrimaryButton(locales.ListImport()).OnClick(viewAction(func() {
 			pending.open = false
 			a.acceptProofreadingImport(pending)
-		})
+		}))
 	})
 }
 

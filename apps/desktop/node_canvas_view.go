@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
 	"github.com/xingkaixin/mygo-native-ui/ui/nodegraph"
@@ -38,27 +39,28 @@ func entityKindLabel(kind string) string {
 	}
 }
 
-func (a *NativeApp) nodeLibraryRail(c *ui.Context) {
+func (a *NativeApp) nodeLibraryRail() {
 	p := &a.production
-	look := studioColors(c)
-	panelTabs(c, &p.nodeRailTab, locales.StudioAdd(), locales.NodeRailList(), locales.NodeRailTemplates(), locales.NodeRailEntities()).Label(locales.StudioNodes())
+	look := studioColors()
+	panelTabs(&p.nodeRailTab, locales.StudioAdd(), locales.NodeRailList(), locales.NodeRailTemplates(), locales.NodeRailEntities()).Label(locales.StudioNodes())
 	switch p.nodeRailTab {
 	case 1:
-		a.nodeListDrawer(c, look)
+		a.nodeListDrawer(look)
 	case 2:
-		a.nodeTemplatesDrawer(c, look)
+		a.nodeTemplatesDrawer(look)
 	case 3:
-		a.nodeEntitiesDrawer(c, look)
+		a.nodeEntitiesDrawer(look)
 	default:
-		a.nodeAddDrawer(c, look)
+		a.nodeAddDrawer(look)
 	}
 }
 
-func (a *NativeApp) nodeAddDrawer(c *ui.Context, look studio) {
+func (a *NativeApp) nodeAddDrawer(look studio) {
+	c := ui.Current()
 	p := &a.production
 	t := c.Theme()
-	ui.Box(c).Shrink(0).Padding(em(c, 8), em(c, 10), em(c, 4), em(c, 10)).Children(func() {
-		lobeSearchField(c, &p.nodeSearch, func() {}).Placeholder(locales.NodeSearchPlaceholder()).Label(locales.NodeSearchPlaceholder())
+	ui.Box().Style(s.NoShrink(true), s.Padding(em(8), em(10), em(4), em(10))).Children(func() {
+		lobeSearchField(&p.nodeSearch, func() {}).Placeholder(locales.NodeSearchPlaceholder()).Label(locales.NodeSearchPlaceholder())
 	})
 	q := strings.ToLower(strings.TrimSpace(p.nodeSearch))
 	groups := []struct {
@@ -72,8 +74,8 @@ func (a *NativeApp) nodeAddDrawer(c *ui.Context, look studio) {
 		{locales.NodeGroupAudio(), []string{"speak", "dub", "mix", "soundtrack"}},
 		{locales.NodeGroupOutput(), []string{"compose"}},
 	}
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(em(c, 4), scrollbarLane(c), em(c, 14), em(c, 8)).Gap(em(c, 14)).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Padding(em(4), scrollbarLane(), em(14), em(8)), s.Gap(em(14))).Children(func() {
 			for _, g := range groups {
 				var matched []string
 				for _, kind := range g.kinds {
@@ -85,21 +87,20 @@ func (a *NativeApp) nodeAddDrawer(c *ui.Context, look studio) {
 				if len(matched) == 0 {
 					continue
 				}
-				ui.Column(c.Key(g.title)).Gap(em(c, 3)).Children(func() {
-					ui.Text(c, g.title).FontSize(em(c, 11)).FontWeight(600).TextColor(t.TextMuted).Padding(0, em(c, 8), em(c, 2), em(c, 8)).SingleLine()
+				ui.Column().Key(g.title).Style(s.Gap(em(3))).Children(func() {
+					ui.Text(g.title).Style(s.FontSize(em(11)), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Padding(0, em(8), em(2), em(8)), s.SingleLine(true))
 					for _, kind := range matched {
 						glyph, tint := kindGlyph(kind, look)
 						disabled := a.nodeActionBusy() || len(p.graph.Nodes) >= 512
-						item := ui.ButtonBase(c.Key(kind)).FillWidth().Gap(em(c, 10)).Padding(em(c, 6), em(c, 8)).Radius(em(c, 8)).
-							AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer).Label(kindLabel(kind)).Disabled(disabled).OnClick(func() { a.addStudioNode(kind) })
-						if item.Hovered() && !disabled {
-							item.Background(t.SurfaceHover)
+						item := ui.ButtonBase().Key(kind).Style(s.Width(s.Fill), s.Gap(em(10)), s.Padding(em(6), em(8)), s.Radius(em(8)), s.Align(s.Center), s.Justify(s.Start), s.Cursor(s.CursorPointer)).Label(kindLabel(kind)).Disabled(disabled).OnClick(viewAction(func() { a.addStudioNode(kind) }))
+						if !disabled {
+							item.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 						}
 						item.Children(func() {
-							ui.Box(c).Size(em(c, 26), em(c, 26)).Radius(em(c, 7)).Center().Background(tint.Alpha(0.22)).Shrink(0).Children(func() {
-								icon(c, glyph).Size(em(c, 15), em(c, 15)).TextColor(kindInk(tint, t))
+							ui.Box().Style(s.Width(em(26)), s.Height(em(26)), s.Radius(em(7)), s.Align(s.Center), s.Justify(s.Center), s.Background(tint.Alpha(0.22)), s.NoShrink(true)).Children(func() {
+								icon(glyph).Style(s.Width(em(15)), s.Height(em(15)), s.TextColor(kindInk(tint, t)))
 							})
-							ui.Text(c, kindLabel(kind)).SingleLine().Grow(1).MinWidth(0)
+							ui.Text(kindLabel(kind)).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 						})
 					}
 				})
@@ -108,46 +109,46 @@ func (a *NativeApp) nodeAddDrawer(c *ui.Context, look studio) {
 	})
 }
 
-func (a *NativeApp) nodeListDrawer(c *ui.Context, look studio) {
+func (a *NativeApp) nodeListDrawer(look studio) {
+	c := ui.Current()
 	p := &a.production
 	t := c.Theme()
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(em(c, 8), scrollbarLane(c), em(c, 12), em(c, 8)).Gap(em(c, 4)).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Padding(em(8), scrollbarLane(), em(12), em(8)), s.Gap(em(4))).Children(func() {
 			for i, n := range p.graph.Nodes {
 				nodeID := n.ID
 				selected := p.selected == nodeID
 				glyph, tint := kindGlyph(n.Kind, look)
-				row := ui.ButtonBase(c.Key(nodeID)).FillWidth().Row().Gap(em(c, 8)).Padding(em(c, 6), em(c, 8)).Radius(em(c, 7)).
-					AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer).Label(kindLabel(n.Kind) + " " + a.nodeSummary(n))
+				row := ui.ButtonBase().Key(nodeID).Style(s.Width(s.Fill), s.Direction(s.Horizontal), s.Gap(em(8)), s.Padding(em(6), em(8)), s.Radius(em(7)), s.Align(s.Center), s.Justify(s.Start), s.Cursor(s.CursorPointer)).Label(kindLabel(n.Kind) + " " + a.nodeSummary(n))
 				if selected {
-					row.Background(look.rowSelected)
-				} else if row.Hovered() {
-					row.Background(t.SurfaceHover)
+					row.Style(s.Background(look.rowSelected))
+				} else {
+					row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 				}
-				row.OnClick(func() {
+				row.OnClick(viewAction(func() {
 					p.selectNode(nodeID)
 					if n.Position != nil {
 						w, h := p.canvas.NodeSize(i)
 						p.canvas.CenterOn(n.Position.X+w/2, n.Position.Y+h/2)
 					}
-				})
+				}))
 				row.Children(func() {
-					ui.Box(c).Size(em(c, 24), em(c, 24)).Radius(em(c, 6)).Center().Background(tint.Alpha(0.20)).Shrink(0).Children(func() {
-						icon(c, glyph).Size(em(c, 14), em(c, 14)).TextColor(kindInk(tint, t))
+					ui.Box().Style(s.Width(em(24)), s.Height(em(24)), s.Radius(em(6)), s.Align(s.Center), s.Justify(s.Center), s.Background(tint.Alpha(0.20)), s.NoShrink(true)).Children(func() {
+						icon(glyph).Style(s.Width(em(14)), s.Height(em(14)), s.TextColor(kindInk(tint, t)))
 					})
-					ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 1)).Children(func() {
-						ui.Text(c, kindLabel(n.Kind)).FontSize(em(c, captionSize)).FontWeight(600).SingleLine()
-						elidedText(c, a.nodeSummary(n)).FontSize(em(c, 11)).TextColor(t.TextMuted).MinWidth(0)
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(em(1))).Children(func() {
+						ui.Text(kindLabel(n.Kind)).Style(s.FontSize(em(captionSize)), s.FontWeight(600), s.SingleLine(true))
+						elidedText(a.nodeSummary(n)).Style(s.FontSize(em(11)), s.TextColor(s.Palette.TextMuted), s.MinWidth(0))
 					})
 					switch {
 					case a.nodeRunningIDs[nodeID]:
-						metaPill(c, locales.NodeStatusRunning(), pillAccent)
+						metaPill(locales.NodeStatusRunning(), pillAccent)
 					case a.nodeErrors[nodeID] != "":
-						metaPill(c, locales.NodeStatusError(), pillDanger)
+						metaPill(locales.NodeStatusError(), pillDanger)
 					case n.Stale:
-						metaPill(c, locales.NodeStatusStale(), pillWarning)
+						metaPill(locales.NodeStatusStale(), pillWarning)
 					case p.files[nodeID] != "" || len(n.Takes) > 0:
-						metaPill(c, fmt.Sprintf("v%d", max(1, n.ActiveTake+1)), pillSuccess)
+						metaPill(fmt.Sprintf("v%d", max(1, n.ActiveTake+1)), pillSuccess)
 					}
 				})
 			}
@@ -155,21 +156,21 @@ func (a *NativeApp) nodeListDrawer(c *ui.Context, look studio) {
 	})
 }
 
-func (a *NativeApp) nodeTemplatesDrawer(c *ui.Context, look studio) {
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(em(c, 10), scrollbarLane(c), em(c, 14), em(c, 10)).Gap(em(c, 8)).Children(func() {
+func (a *NativeApp) nodeTemplatesDrawer(look studio) {
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Padding(em(10), scrollbarLane(), em(14), em(10)), s.Gap(em(8))).Children(func() {
 			for _, tpl := range builtinWorkflowTemplates {
 				template := tpl
-				card := ui.Column(c.Key(template.ID)).Padding(em(c, 10), em(c, 12)).Gap(em(c, 6)).Radius(em(c, 8)).Background(look.well)
+				card := ui.Column().Key(template.ID).Style(s.Padding(em(10), em(12)), s.Gap(em(6)), s.Radius(em(8)), s.Background(look.well))
 				card.Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(em(c, 6)).Children(func() {
-						ui.Text(c, template.Name()).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
-						metaPill(c, locales.NodeTemplateNodes(len(template.Build("", "").Nodes)), pillViolet)
+					ui.Row().Style(s.Align(s.Center), s.Gap(em(6))).Children(func() {
+						ui.Text(template.Name()).Style(s.FontWeight(600), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+						metaPill(locales.NodeTemplateNodes(len(template.Build("", "").Nodes)), pillViolet)
 					})
-					muted(c, template.Description()).FontSize(em(c, captionSize)).LineHeight(1.4).Wrap()
-					lobeButton(c, locales.NodeTemplateApply()).FillWidth().MinHeight(em(c, 28)).Height(em(c, 28)).Disabled(a.nodeActionBusy()).OnClick(func() {
+					muted(template.Description()).Style(s.FontSize(em(captionSize)), s.LineHeight(1.4), s.Wrap(true))
+					lobeButton(locales.NodeTemplateApply()).Style(s.Width(s.Fill), s.MinHeight(em(28)), s.Height(em(28))).Disabled(a.nodeActionBusy()).OnClick(viewAction(func() {
 						a.applyWorkflowTemplate(template)
-					})
+					}))
 				})
 			}
 		})
@@ -197,27 +198,27 @@ func (a *NativeApp) applyWorkflowTemplate(tpl workflowTemplate) {
 	a.status = tpl.Name()
 }
 
-func (a *NativeApp) nodeEntitiesDrawer(c *ui.Context, look studio) {
+func (a *NativeApp) nodeEntitiesDrawer(look studio) {
 	p := &a.production
 	if p.entityDraftKind == "" {
 		p.entityDraftKind = "character"
 	}
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(em(c, 10), scrollbarLane(c), em(c, 14), em(c, 10)).Gap(em(c, 12)).Children(func() {
-			muted(c, locales.NodeEntitiesHint()).FontSize(em(c, captionSize)).LineHeight(1.4).Wrap()
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Padding(em(10), scrollbarLane(), em(14), em(10)), s.Gap(em(12))).Children(func() {
+			muted(locales.NodeEntitiesHint()).Style(s.FontSize(em(captionSize)), s.LineHeight(1.4), s.Wrap(true))
 			// Add new character / scene / prop card
-			ui.Column(c).Padding(em(c, 10)).Gap(em(c, 8)).Radius(em(c, 8)).Background(look.well).Children(func() {
-				lobeTextInput(c, &p.entityDraftName).Placeholder(locales.NodeEntityNamePlaceholder()).Label(locales.NodeEntityName())
+			ui.Column().Style(s.Padding(em(10)), s.Gap(em(8)), s.Radius(em(8)), s.Background(look.well)).Children(func() {
+				lobeTextInput(&p.entityDraftName).Placeholder(locales.NodeEntityNamePlaceholder()).Label(locales.NodeEntityName())
 				kindOpts := []option{
 					{"character", locales.NodeEntityCharacter()},
 					{"scene", locales.NodeEntityScene()},
 					{"prop", locales.NodeEntityProp()},
 				}
-				idSelect(c, &p.entityDraftKind, kindOpts).Label(locales.NodeEntityKind())
-				lobeTextArea(c, &p.entityDraftPrompt).Height(em(c, 58)).Placeholder(locales.NodeEntityPromptPlaceholder()).Label(locales.NodeEntityPrompt())
-				lobeButton(c, locales.NodeEntityAdd()).FillWidth().MinHeight(em(c, 28)).Height(em(c, 28)).
+				idSelect(&p.entityDraftKind, kindOpts).Label(locales.NodeEntityKind())
+				lobeTextArea(&p.entityDraftPrompt).Style(s.Height(em(58))).Placeholder(locales.NodeEntityPromptPlaceholder()).Label(locales.NodeEntityPrompt())
+				lobeButton(locales.NodeEntityAdd()).Style(s.Width(s.Fill), s.MinHeight(em(28)), s.Height(em(28))).
 					Disabled(strings.TrimSpace(p.entityDraftName) == "").
-					OnClick(func() {
+					OnClick(viewAction(func() {
 						p.pushGraphUndo(locales.NodeEntityAdd())
 						p.graph.Entities = append(p.graph.Entities, storyEntity{
 							ID:           fmt.Sprintf("ent-%d", len(p.graph.Entities)+1),
@@ -226,21 +227,21 @@ func (a *NativeApp) nodeEntitiesDrawer(c *ui.Context, look studio) {
 							VisualPrompt: strings.TrimSpace(p.entityDraftPrompt),
 						})
 						p.entityDraftName, p.entityDraftPrompt = "", ""
-					})
+					}))
 			})
 			for idx, ent := range p.graph.Entities {
 				entIdx := idx
-				ui.Column(c.Key(ent.ID)).Padding(em(c, 8), em(c, 10)).Gap(em(c, 4)).Radius(em(c, 8)).Background(look.well).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(em(c, 6)).Children(func() {
-						ui.Text(c, ent.Name).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
-						metaPill(c, entityKindLabel(ent.Kind), pillViolet)
-						toolIcon(c, locales.StudioRemove(), "trash-2").Size(em(c, 22), em(c, 22)).OnClick(func() {
+				ui.Column().Key(ent.ID).Style(s.Padding(em(8), em(10)), s.Gap(em(4)), s.Radius(em(8)), s.Background(look.well)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(em(6))).Children(func() {
+						ui.Text(ent.Name).Style(s.FontWeight(600), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+						metaPill(entityKindLabel(ent.Kind), pillViolet)
+						toolIcon(locales.StudioRemove(), "trash-2").Style(s.Width(em(22)), s.Height(em(22))).OnClick(viewAction(func() {
 							p.pushGraphUndo(locales.StudioRemove())
 							p.graph.Entities = slices.Delete(p.graph.Entities, entIdx, entIdx+1)
-						})
+						}))
 					})
 					if ent.VisualPrompt != "" {
-						muted(c, ent.VisualPrompt).FontSize(em(c, captionSize)).Wrap()
+						muted(ent.VisualPrompt).Style(s.FontSize(em(captionSize)), s.Wrap(true))
 					}
 				})
 			}
@@ -248,75 +249,93 @@ func (a *NativeApp) nodeEntitiesDrawer(c *ui.Context, look studio) {
 	})
 }
 
-func (a *NativeApp) graphViewEnhanced(c *ui.Context, w, h float32) {
+func (a *NativeApp) graphViewEnhanced(w, h float32) {
+	c := ui.Current()
 	p := &a.production
-	look := studioColors(c)
+	look := studioColors()
 	t := c.Theme()
 
 	// Keyboard shortcuts scoped to the Nodes canvas when not typing in a text input.
 	if !a.anyModalOpen() && !c.FocusTakesText() && !c.ShortcutRepeated() {
-		switch {
-		case c.Shortcut(ui.Cmd, ui.KeyZ):
+		ui.Shortcut(ui.Cmd, ui.KeyZ, viewAction(func() {
 			p.undoGraph(false)
-		case c.Shortcut(ui.Cmd, ui.KeyY), c.Shortcut(ui.Cmd|ui.Shift, ui.KeyZ):
+		}))
+		ui.Shortcut(ui.Cmd, ui.KeyY, viewAction(func() {
 			p.undoGraph(true)
-		case c.Shortcut(ui.Cmd, ui.KeyC):
+		}))
+		ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyZ, viewAction(func() {
+			p.undoGraph(true)
+		}))
+		ui.Shortcut(ui.Cmd, ui.KeyC, viewAction(func() {
 			p.copySelectedNodes()
-		case c.Shortcut(ui.Cmd, ui.KeyV):
+		}))
+		ui.Shortcut(ui.Cmd, ui.KeyV, viewAction(func() {
 			cx, cy := p.canvas.Center()
 			p.pasteClipboardNodes(cx, cy)
-		case c.Shortcut(ui.Cmd, ui.KeyD):
+		}))
+		ui.Shortcut(ui.Cmd, ui.KeyD, viewAction(func() {
 			p.duplicateNodes(p.selectedNodeIDs())
-		case c.Shortcut(ui.Shift, ui.KeyL):
+		}))
+		ui.Shortcut(ui.Shift, ui.KeyL, viewAction(func() {
 			p.autoLayoutGraph()
-		case c.Shortcut(0, ui.KeyV):
+		}))
+		ui.Shortcut(0, ui.KeyV, viewAction(func() {
 			p.canvas.Tool = nodegraph.Select
-		case c.Shortcut(0, ui.KeyH):
+		}))
+		ui.Shortcut(0, ui.KeyH, viewAction(func() {
 			p.canvas.Tool = nodegraph.Pan
-		case c.Shortcut(0, ui.KeyDelete), c.Shortcut(0, ui.KeyBackspace):
+		}))
+		ui.Shortcut(0, ui.KeyDelete, viewAction(func() {
 			if len(p.selectedNodeIDs()) > 0 {
 				p.deleteNodes(p.selectedNodeIDs())
 			}
-		case c.Shortcut(0, ui.KeyEscape):
+		}))
+		ui.Shortcut(0, ui.KeyBackspace, viewAction(func() {
+			if len(p.selectedNodeIDs()) > 0 {
+				p.deleteNodes(p.selectedNodeIDs())
+			}
+		}))
+		ui.Shortcut(0, ui.KeyEscape, viewAction(func() {
 			p.quickConnect.open = false
 			p.canvasCtx.open = false
-		}
+		}))
+
 	}
 
 	// Header strip: Undo/Redo, Node count, Canvas/Storyboard switcher, Stale badge
-	ui.Row(c).AlignItems(ui.Center).Height(em(c, headerSize)).PaddingX(em(c, 12)).Gap(em(c, 8)).InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
-		if width, _ := a.workspaceSize(c); width < em(c, 1200) {
+	ui.Row().Style(s.Align(s.Center), s.Height(em(headerSize)), s.Padding(0, em(12), 0, em(12)), s.Gap(em(8)), s.Shadow(s.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: look.hairline, Inset: true})).Children(func() {
+		if width, _ := a.workspaceSize(); width < em(1200) {
 			var kinds []option
 			for _, k := range nodeKinds {
 				kinds = append(kinds, option{k, kindLabel(k)})
 			}
-			idSelect(c, &p.kind, kinds).Label(locales.StudioAdd()).Width(em(c, 168))
-			lobeButton(c, locales.StudioAdd()).Disabled(a.nodeActionBusy() || len(p.graph.Nodes) >= 512).OnClick(func() { a.addStudioNode(p.kind) })
+			idSelect(&p.kind, kinds).Label(locales.StudioAdd()).Style(s.Width(em(168)))
+			lobeButton(locales.StudioAdd()).Disabled(a.nodeActionBusy() || len(p.graph.Nodes) >= 512).OnClick(viewAction(func() { a.addStudioNode(p.kind) }))
 		} else {
-			studioHeading(c, locales.StudioNodes(), "route")
-			metaPill(c, strconv.Itoa(len(p.graph.Nodes)), pillNeutral)
+			studioHeading(locales.StudioNodes(), "route")
+			metaPill(strconv.Itoa(len(p.graph.Nodes)), pillNeutral)
 		}
-		toolGroup(c, func() {
-			toolIcon(c, locales.EditorUndo(), "undo-2").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.EditorUndo(), "Ctrl+Z")).Disabled(len(p.graphUndo) == 0).OnClick(func() { p.undoGraph(false) })
-			toolIcon(c, locales.EditorRedo(), "redo-2").Size(em(c, 24), em(c, 24)).Tooltip(tooltipWithShortcut(locales.EditorRedo(), "Ctrl+Y")).Disabled(len(p.graphRedo) == 0).OnClick(func() { p.undoGraph(true) })
+		toolGroup(func() {
+			toolIcon(locales.EditorUndo(), "undo-2").Style(s.Width(em(24)), s.Height(em(24))).Tooltip(tooltipWithShortcut(locales.EditorUndo(), "Ctrl+Z")).Disabled(len(p.graphUndo) == 0).OnClick(viewAction(func() { p.undoGraph(false) }))
+			toolIcon(locales.EditorRedo(), "redo-2").Style(s.Width(em(24)), s.Height(em(24))).Tooltip(tooltipWithShortcut(locales.EditorRedo(), "Ctrl+Y")).Disabled(len(p.graphRedo) == 0).OnClick(viewAction(func() { p.undoGraph(true) }))
 		})
 		if stale := p.staleNodeIDs(); len(stale) > 0 {
-			btn := lobeQuietButton(c, locales.NodeRunStaleCount(len(stale))).MinHeight(em(c, 24)).Height(em(c, 24)).Padding(0, em(c, 8)).
-				Background(look.warningSoft).TextColor(t.Warning).Disabled(a.nodeActionBusy()).
-				OnClick(func() { a.openRunReview(stale, locales.NodeRunStaleCount(len(stale))) })
+			btn := lobeQuietButton(locales.NodeRunStaleCount(len(stale))).Style(s.MinHeight(em(24)), s.Height(em(24)), s.Padding(0, em(8)), s.Background(look.warningSoft), s.TextColor(s.Palette.
+				Warning)).Disabled(a.nodeActionBusy()).
+				OnClick(viewAction(func() { a.openRunReview(stale, locales.NodeRunStaleCount(len(stale))) }))
 			_ = btn
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 		// OpenTV Canvas <-> Storyboard view switcher
-		segmentedFill(c, &p.nodeViewMode, locales.NodeViewCanvas(), locales.NodeViewStoryboard()).Width(em(c, 188)).Label(locales.StudioNodes())
+		segmentedFill(&p.nodeViewMode, locales.NodeViewCanvas(), locales.NodeViewStoryboard()).Style(s.Width(em(188))).Label(locales.StudioNodes())
 	})
 
 	if p.nodeViewMode == 1 {
-		a.storyboardView(c, look)
+		a.storyboardView(look)
 		return
 	}
 
-	p.canvas.Width = em(c, 232)
+	p.canvas.Width = em(232)
 	g := p.canvasGraph()
 	if !p.fitted && len(g.Nodes) > 0 {
 		x, y, x2, y2 := g.Nodes[0].X, g.Nodes[0].Y, g.Nodes[0].X, g.Nodes[0].Y
@@ -344,19 +363,19 @@ func (a *NativeApp) graphViewEnhanced(c *ui.Context, w, h float32) {
 
 	types := strings.Split(locales.StudioFrames(), "|")
 	textLabel := locales.NodePortText()
-	p.canvas.Card, p.canvas.Line, p.canvas.Grid = look.panel, t.Border, t.Text.Alpha(0.07)
+	p.canvas.Card, p.canvas.Line, p.canvas.Grid = look.panel, s.Palette.Border, s.Palette.Text.Alpha(0.07)
 	p.canvas.Minimap = p.nodeMinimap
 	p.canvas.ExternalDelete = true
-	p.canvas.PortColor = func(name string) ui.Color {
+	p.canvas.PortColor = func(name string) s.Color {
 		if strings.HasPrefix(name, textLabel) {
 			return look.trackRose.Mix(t.Text, 0.25)
 		}
-		for k, color := range []ui.Color{look.trackSteel, look.trackTeal, look.trackAmber, look.trackViolet} {
+		for k, color := range []s.Color{look.trackSteel, look.trackTeal, look.trackAmber, look.trackViolet} {
 			if k < len(types) && strings.HasPrefix(name, types[k]) {
 				return color.Mix(t.Text, 0.2)
 			}
 		}
-		return t.TextMuted
+		return s.Palette.TextMuted
 	}
 	p.canvas.CanConnect = func(from, out, to, in int) bool {
 		if from < 0 || from >= len(p.graph.Nodes) || to < 0 || to >= len(p.graph.Nodes) {
@@ -364,53 +383,53 @@ func (a *NativeApp) graphViewEnhanced(c *ui.Context, w, h float32) {
 		}
 		return canConnectNodes(p.graph.Nodes[from], p.graph.Nodes[to], in)
 	}
-	p.canvas.NodeBorder = func(i int) ui.Color {
+	p.canvas.NodeBorder = func(i int) s.Color {
 		if i < 0 || i >= len(p.graph.Nodes) {
-			return ui.Color{}
+			return s.Color{}
 		}
 		n := p.graph.Nodes[i]
 		switch {
 		case a.nodeRunningIDs[n.ID]:
-			return t.Accent
+			return s.Palette.Accent
 		case a.nodeErrors[n.ID] != "":
-			return t.Danger
+			return s.Palette.Danger
 		case n.Stale:
-			return t.Warning
+			return s.Palette.Warning
 		}
-		return ui.Color{}
+		return s.Color{}
 	}
-	p.canvas.NodeMinimapColor = func(i int) ui.Color {
+	p.canvas.NodeMinimapColor = func(i int) s.Color {
 		if i < 0 || i >= len(p.graph.Nodes) {
-			return ui.Color{}
+			return s.Color{}
 		}
 		_, tint := kindGlyph(p.graph.Nodes[i].Kind, look)
 		return tint
 	}
-	p.canvas.TitleLead = func(c *ui.Context, i int) {
+	p.canvas.TitleLead = func(i int) {
 		if i >= len(p.graph.Nodes) {
 			return
 		}
 		glyph, tint := kindGlyph(p.graph.Nodes[i].Kind, look)
-		ui.Box(c).Size(24, 24).Radius(6).Center().Background(tint.Alpha(0.22)).Shrink(0).Children(func() {
-			ui.Icon(c, icons[glyph]).Size(15, 15).TextColor(kindInk(tint, t))
+		ui.Box().Style(s.Width(24), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Background(tint.Alpha(0.22)), s.NoShrink(true)).Children(func() {
+			ui.Icon(icons[glyph]).Style(s.Width(15), s.Height(15), s.TextColor(kindInk(tint, t)))
 		})
 	}
-	p.canvas.TitleTrail = func(c *ui.Context, i int) {
+	p.canvas.TitleTrail = func(i int) {
 		if i >= len(p.graph.Nodes) {
 			return
 		}
 		n := p.graph.Nodes[i]
 		switch {
 		case a.nodeRunningIDs[n.ID]:
-			metaPill(c, locales.NodeStatusRunning(), pillAccent)
+			metaPill(locales.NodeStatusRunning(), pillAccent)
 		case a.nodeErrors[n.ID] != "":
-			metaPill(c, locales.NodeStatusError(), pillDanger).Tooltip(a.nodeErrors[n.ID])
+			metaPill(locales.NodeStatusError(), pillDanger).Tooltip(a.nodeErrors[n.ID])
 		case n.Stale:
-			metaPill(c, locales.NodeStatusStale(), pillWarning).Tooltip(n.StaleReason)
+			metaPill(locales.NodeStatusStale(), pillWarning).Tooltip(n.StaleReason)
 		case len(n.Takes) > 0:
-			metaPill(c, fmt.Sprintf("v%d", n.ActiveTake+1), pillSuccess)
+			metaPill(fmt.Sprintf("v%d", n.ActiveTake+1), pillSuccess)
 		case slices.Contains(p.graph.Targets, n.ID):
-			metaPill(c, locales.StudioOutput(), pillViolet)
+			metaPill(locales.StudioOutput(), pillViolet)
 		}
 	}
 	p.canvas.OnNodeDragStart = func() { p.pushGraphUndo(locales.NodeMove()) }
@@ -468,103 +487,103 @@ func (a *NativeApp) graphViewEnhanced(c *ui.Context, w, h float32) {
 
 	prev := slices.Clone(g.Links)
 	var canvas ui.Element
-	ui.Box(c).Grow(1).MinHeight(0).Clip().Children(func() {
-		canvas = nodegraph.View(c, &p.canvas, &g, func(v *nodegraph.Node[string]) {
+	ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
+		canvas = nodegraph.View(&p.canvas, &g, func(v *nodegraph.Node[string]) {
 			node := p.node(v.Data)
 			if node == nil {
 				return
 			}
 			label := a.nodeSummary(*node)
-			elidedText(c, label).FontSize(em(c, captionSize)).TextColor(t.TextMuted).Tooltip(label)
+			elidedText(label).Style(s.FontSize(em(captionSize)), s.TextColor(s.Palette.TextMuted)).Tooltip(label)
 			if node.Kind == "director" || node.Kind == "script" {
 				if len(node.Shots) > 0 {
-					muted(c, locales.NodeStoryboardShots(len(node.Shots))).FontSize(em(c, 11))
+					muted(locales.NodeStoryboardShots(len(node.Shots))).Style(s.FontSize(em(11)))
 				}
 			}
 			if errMsg := a.nodeErrors[node.ID]; errMsg != "" {
-				elidedText(c, errMsg).FontSize(em(c, 11)).TextColor(t.Danger).Tooltip(errMsg)
+				elidedText(errMsg).Style(s.FontSize(em(11)), s.TextColor(s.Palette.Danger)).Tooltip(errMsg)
 			}
-		}).Fill()
+		}).Style(s.Width(s.Fill), s.Height(s.Fill))
 
-		// OpenTV-style MultiSelectBar floating near top center when 2+ nodes are selected.
 		selIDs := p.selectedNodeIDs()
 		if len(selIDs) > 1 {
-			floatingBar(c).Absolute().LeftPercent(50).TranslatePercent(-50, 0).Top(em(c, 12)).Children(func() {
-				metaPill(c, locales.NodeSelectedCount(len(selIDs)), pillAccent)
-				ui.Box(c).Width(1).Height(em(c, 16)).Background(look.hairline).Margin(0, em(c, 2))
-				svgToolIcon(c, locales.NodeAlignLeft(), lucide.AlignStartVertical(), em(c, 26)).OnClick(func() { p.alignSelectedNodes("left") })
-				svgToolIcon(c, locales.NodeAlignTop(), lucide.AlignStartHorizontal(), em(c, 26)).OnClick(func() { p.alignSelectedNodes("top") })
-				svgToolIcon(c, locales.NodeAlignCenterY(), lucide.AlignCenterHorizontal(), em(c, 26)).OnClick(func() { p.alignSelectedNodes("center-y") })
-				svgToolIcon(c, locales.NodeDistributeX(), lucide.AlignHorizontalSpaceAround(), em(c, 26)).OnClick(func() { p.alignSelectedNodes("distribute-x") })
-				ui.Box(c).Width(1).Height(em(c, 16)).Background(look.hairline).Margin(0, em(c, 2))
-				primaryIconButton(c, locales.NodeRunSelected(), "play").MinHeight(em(c, 26)).Height(em(c, 26)).Padding(0, em(c, 10)).Disabled(a.nodeActionBusy()).OnClick(func() {
+			floatingBar().Style(s.Position(s.Absolute), s.Left(s.Percent(50)), s.Top(em(12))).Style(s.TranslatePercent(-50, 0)).Children(func() {
+				metaPill(locales.NodeSelectedCount(len(selIDs)), pillAccent)
+				ui.Box().Style(s.Width(1), s.Height(em(16)), s.Background(look.hairline), s.Margin(0, em(2)))
+				svgToolIcon(locales.NodeAlignLeft(), lucide.AlignStartVertical(), em(26)).OnClick(viewAction(func() { p.alignSelectedNodes("left") }))
+				svgToolIcon(locales.NodeAlignTop(), lucide.AlignStartHorizontal(), em(26)).OnClick(viewAction(func() { p.alignSelectedNodes("top") }))
+				svgToolIcon(locales.NodeAlignCenterY(), lucide.AlignCenterHorizontal(), em(26)).OnClick(viewAction(func() { p.alignSelectedNodes("center-y") }))
+				svgToolIcon(locales.NodeDistributeX(), lucide.AlignHorizontalSpaceAround(), em(26)).OnClick(viewAction(func() { p.alignSelectedNodes("distribute-x") }))
+				ui.Box().Style(s.Width(1), s.Height(em(16)), s.Background(look.hairline), s.Margin(0, em(2)))
+				primaryIconButton(locales.NodeRunSelected(), "play").Style(s.MinHeight(em(26)), s.Height(em(26)), s.Padding(0, em(10))).Disabled(a.nodeActionBusy()).OnClick(viewAction(func() {
 					a.openRunReview(selIDs, locales.NodeRunSelected())
-				})
-				svgToolIcon(c, locales.NodeDuplicate(), lucide.Copy(), em(c, 26)).Tooltip(tooltipWithShortcut(locales.NodeDuplicate(), "Ctrl+D")).OnClick(func() { p.duplicateNodes(selIDs) })
-				svgToolIcon(c, locales.StudioRemove(), lucide.Trash2(), em(c, 26)).Tooltip(tooltipWithShortcut(locales.StudioRemove(), "Del")).OnClick(func() { p.deleteNodes(selIDs) })
-				svgToolIcon(c, locales.ActionClose(), lucide.X(), em(c, 26)).OnClick(func() { p.canvas.Select(-1) })
+				}))
+				svgToolIcon(locales.NodeDuplicate(), lucide.Copy(), em(26)).Tooltip(tooltipWithShortcut(locales.NodeDuplicate(), "Ctrl+D")).OnClick(viewAction(func() { p.duplicateNodes(selIDs) }))
+				svgToolIcon(locales.StudioRemove(), lucide.Trash2(), em(26)).Tooltip(tooltipWithShortcut(locales.StudioRemove(), "Del")).OnClick(viewAction(func() { p.deleteNodes(selIDs) }))
+				svgToolIcon(locales.ActionClose(), lucide.X(), em(26)).OnClick(viewAction(func() { p.canvas.Select(-1) }))
 			})
 		}
 
-		// OpenTV-style unified floating bottom bar: Select/Pan | Auto-Layout | Minimap | Zoom | Fit | Run All
-		floatingBar(c).Absolute().LeftPercent(50).TranslatePercent(-50, 0).Bottom(em(c, 14)).Children(func() {
+		floatingBar().Style(s.Position(s.Absolute), s.Left(s.Percent(50)), s.Bottom(em(14))).Style(s.TranslatePercent(-50, 0)).Children(func() {
 			for _, tool := range []struct {
 				tool         nodegraph.Tool
 				label, glyph string
 				key          string
 			}{{nodegraph.Select, locales.StudioToolSelect(), "cursor", "V"}, {nodegraph.Pan, locales.StudioToolPan(), "hand", "H"}} {
-				b := toolIcon(c.Key(tool.glyph), tool.label, tool.glyph).Size(em(c, 28), em(c, 28)).
-					Tooltip(tooltipWithShortcut(tool.label, tool.key)).OnClick(func() { p.canvas.Tool = tool.tool })
+				b := toolIcon(tool.label, tool.glyph).Style(s.Width(em(28)), s.Height(em(28))).
+					Tooltip(tooltipWithShortcut(tool.label, tool.key)).OnClick(viewAction(func() { p.canvas.Tool = tool.tool }))
 				if p.canvas.Tool == tool.tool {
-					b.Background(look.selected).TextColor(navigationInk(t))
+					b.Style(s.Background(look.selected)).Style(s.TextColor(navigationInk(t)))
 				}
 			}
-			ui.Box(c).Width(1).Height(em(c, 16)).Background(look.hairline).Margin(0, em(c, 2))
-			svgToolIcon(c, locales.NodeAutoLayout(), lucide.LayoutGrid(), em(c, 28)).
+			ui.Box().Style(s.Width(1), s.Height(em(16)), s.Background(look.hairline), s.Margin(0, em(2)))
+			svgToolIcon(locales.NodeAutoLayout(), lucide.LayoutGrid(), em(28)).
 				Tooltip(tooltipWithShortcut(locales.NodeAutoLayout(), "Shift+L")).
-				OnClick(p.autoLayoutGraph)
-			mapBtn := svgToolIcon(c, locales.NodeMinimap(), lucide.Map(), em(c, 28)).OnClick(func() { p.nodeMinimap = !p.nodeMinimap })
+				OnClick(viewAction(p.autoLayoutGraph))
+			mapBtn := svgToolIcon(locales.NodeMinimap(), lucide.Map(), em(28)).OnClick(viewAction(func() { p.nodeMinimap = !p.nodeMinimap }))
 			if p.nodeMinimap {
-				mapBtn.Background(look.selected).TextColor(navigationInk(t))
+				mapBtn.Style(s.Background(look.selected)).Style(s.TextColor(navigationInk(t)))
 			}
-			ui.Box(c).Width(1).Height(em(c, 16)).Background(look.hairline).Margin(0, em(c, 2))
-			toolIcon(c, locales.StudioZoomOut(), "zoom-out").Size(em(c, 26), em(c, 26)).Tooltip(tooltipWithShortcut(locales.StudioZoomOut(), "Ctrl+−")).OnClick(func() { p.canvas.ZoomBy(1 / 1.25) })
-			ui.Text(c, fmt.Sprintf("%.0f%%", 100*p.canvas.Zoom())).Font(monoFont).FontFeatures("tnum").FontSize(em(c, captionSize)).TextColor(t.TextMuted).Width(em(c, 42)).TextAlign(ui.Center)
-			toolIcon(c, locales.StudioZoomIn(), "zoom-in").Size(em(c, 26), em(c, 26)).Tooltip(tooltipWithShortcut(locales.StudioZoomIn(), "Ctrl+=")).OnClick(func() { p.canvas.ZoomBy(1.25) })
-			toolIcon(c, locales.StudioFit(), "maximize").Size(em(c, 26), em(c, 26)).OnClick(func() { p.fitted = false })
-			ui.Box(c).Width(1).Height(em(c, 16)).Background(look.hairline).Margin(0, em(c, 2))
+			ui.Box().Style(s.Width(1), s.Height(em(16)), s.Background(look.hairline), s.Margin(0, em(2)))
+			toolIcon(locales.StudioZoomOut(), "zoom-out").Style(s.Width(em(26)), s.Height(em(26))).Tooltip(tooltipWithShortcut(locales.StudioZoomOut(), "Ctrl+−")).OnClick(viewAction(func() { p.canvas.ZoomBy(1 / 1.25) }))
+			ui.Textf("%.0f%%", 100*p.canvas.Zoom()).Style(s.Font(monoFont), s.FontFeatures("tnum"), s.FontSize(em(captionSize)), s.TextColor(s.Palette.TextMuted), s.Width(em(42)), s.TextAlign(s.Center))
+			toolIcon(locales.StudioZoomIn(), "zoom-in").Style(s.Width(em(26)), s.Height(em(26))).Tooltip(tooltipWithShortcut(locales.StudioZoomIn(), "Ctrl+=")).OnClick(viewAction(func() { p.canvas.ZoomBy(1.25) }))
+			toolIcon(locales.StudioFit(), "maximize").Style(s.Width(em(26)), s.Height(em(26))).OnClick(viewAction(func() { p.fitted = false }))
+			ui.Box().Style(s.Width(1), s.Height(em(16)), s.Background(look.hairline), s.Margin(0, em(2)))
 			if a.nodeActionBusy() && a.nodeTaskCancel != nil {
-				lobeButton(c, locales.ActionCancelTask()).MinHeight(em(c, 26)).Height(em(c, 26)).Padding(0, em(c, 10)).OnClick(func() { a.nodeTaskCancel() })
+				lobeButton(locales.ActionCancelTask()).Style(s.MinHeight(em(26)), s.Height(em(26)), s.Padding(0, em(10))).OnClick(viewAction(func() { a.nodeTaskCancel() }))
 			} else {
-				primaryIconButton(c, locales.NodeRunAll(), "play").MinHeight(em(c, 26)).Height(em(c, 26)).Padding(0, em(c, 10)).
-					Disabled(len(p.graph.Targets) == 0).OnClick(func() { a.openRunReview(p.graph.Targets, locales.NodeRunAll()) })
+				primaryIconButton(locales.NodeRunAll(), "play").Style(s.MinHeight(em(26)), s.Height(em(26)), s.Padding(0, em(10))).
+					Disabled(len(p.graph.Targets) == 0).OnClick(viewAction(func() { a.openRunReview(p.graph.Targets, locales.NodeRunAll()) }))
 			}
 		})
 
-		// Quick-connect floating menu (port click or blank drop)
 		if p.quickConnect.open {
-			a.quickConnectOverlay(c, look, w, h)
+			a.quickConnectOverlay(look, w, h)
 		}
-		// Canvas / Node / Link context menu
-		if p.canvasCtx.open {
-			a.canvasContextOverlay(c, look, w, h)
-		}
-	}).Grow(1).MinHeight(0)
 
-	rewired := canvas.Changed() || !slices.Equal(prev, g.Links)
-	if rewired {
-		// Mark downstream stale when wiring changes.
-		p.applyCanvas(g, true)
-		if p.selected != "" {
-			p.markDownstreamStale([]string{p.selected}, locales.NodeStaleUpstreamChanged())
+		if p.canvasCtx.open {
+			a.canvasContextOverlay(look, w, h)
 		}
-	} else {
-		p.applyCanvas(g, false)
-	}
-	a.runReviewDialog(c)
+	})
+
+	canvas.OnChange(viewAction(func() {
+		rewired := !slices.Equal(prev, g.Links)
+		if rewired {
+			// Mark downstream stale when wiring changes.
+			p.applyCanvas(g, true)
+			if p.selected != "" {
+				p.markDownstreamStale([]string{p.selected}, locales.NodeStaleUpstreamChanged())
+			}
+		} else {
+			p.applyCanvas(g, false)
+		}
+	}))
+	a.runReviewDialog()
 }
 
-func (a *NativeApp) quickConnectOverlay(c *ui.Context, look studio, w, h float32) {
+func (a *NativeApp) quickConnectOverlay(look studio, w, h float32) {
+	c := ui.Current()
 	p := &a.production
 	qc := p.quickConnect
 	anchor := p.node(qc.nodeID)
@@ -577,58 +596,64 @@ func (a *NativeApp) quickConnectOverlay(c *ui.Context, look studio, w, h float32
 	if !qc.output {
 		header = locales.NodeQuickConnectUpstream()
 	}
-	headerW, _ := c.MeasureText(0, ui.Span{Text: header, Size: em(c, 11), Weight: 600})
-	menuW := headerW + em(c, 52)
+	headerW, _ := textExtent(0, ui.Span{Text: header, Style: s.Of(s.FontSize(em(11)), s.FontWeight(600))})
+	menuW := headerW + em(52)
 	for _, opt := range opts {
-		lw, _ := c.MeasureText(0, ui.Span{Text: opt.Label, Size: em(c, captionSize)})
-		menuW = max(menuW, lw+em(c, 64)+scrollbarLane(c))
+		lw, _ := textExtent(0, ui.Span{Text: opt.Label, Style: s.FontSize(em(captionSize))})
+		menuW = max(menuW, lw+em(64)+scrollbarLane())
 	}
-	menuW = clampF32(menuW, em(c, 160), min(em(c, 260), max(em(c, 160), w-em(c, 16))))
-	menuH := min(em(c, 340), max(em(c, 120), h-em(c, 16)), em(c, float32(len(opts)*32+48)))
-	left := clampF32(qc.screenX+10, em(c, 8), max(em(c, 8), w-menuW-em(c, 8)))
-	top := clampF32(qc.screenY-16, em(c, 8), max(em(c, 8), h-menuH-em(c, 8)))
+	menuW = clampF32(menuW, em(160), min(em(260), max(em(160), w-em(16))))
+	menuH := min(em(340), max(em(120), h-em(16)), em(float32(len(opts)*32+48)))
+	left := clampF32(qc.screenX+10, em(8), max(em(8), w-menuW-em(8)))
+	top := clampF32(qc.screenY-16, em(8), max(em(8), h-menuH-em(8)))
 	t := c.Theme()
-	menu := ui.Column(c.Key(fmt.Sprintf("qc-menu-%d", qc.seq))).Absolute().Left(left).Top(top).Width(menuW).MaxHeight(min(em(c, 340), max(em(c, 120), h-em(c, 16)))).
-		Radius(em(c, 10)).Background(look.panel).Border(1, t.Border).Padding(em(c, 6)).Gap(em(c, 4)).
-		Role(ui.RoleMenu).Label(locales.NodeQuickConnectTitle()).OnClick(func() {})
+	menu := ui.Column().Key(fmt.Sprintf("qc-menu-%d", qc.seq)).Style(s.Position(s.Absolute), s.Left(left), s.Top(top), s.Width(menuW), s.MaxHeight(min(em(340), max(em(120), h-em(16)))), s.Radius(em(10)), s.Background(look.panel), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border), s.Padding(em(6)), s.Gap(em(4))).
+		Role(ui.RoleMenu).Label(locales.NodeQuickConnectTitle()).OnClick(viewAction(func() {}))
 	menu.Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Padding(em(c, 2), em(c, 8)).Children(func() {
-			ui.Text(c, header).FontSize(em(c, 11)).FontWeight(600).TextColor(t.TextMuted).Grow(1).SingleLine()
-			svgToolIcon(c, locales.ActionClose(), lucide.X(), em(c, 20)).OnClick(func() { p.quickConnect.open = false })
+		ui.Row().Style(s.Align(s.Center), s.Padding(em(2), em(8))).Children(func() {
+			ui.Text(header).Style(s.FontSize(em(11)), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.SingleLine(true))
+			svgToolIcon(locales.ActionClose(), lucide.X(), em(20)).OnClick(viewAction(func() { p.quickConnect.open = false }))
 		})
-		ui.Scroll(c).MaxHeight(em(c, 280)).Children(func() {
-			ui.Column(c).Gap(em(c, 2)).PaddingRight(scrollbarLane(c)).Children(func() {
+		ui.ScrollView().Style(s.MaxHeight(em(280))).Children(func() {
+			ui.Column().Style(s.Gap(em(2)), s.Padding(0, scrollbarLane(), 0, 0)).Children(func() {
 				for _, opt := range opts {
 					o := opt
 					glyph, tint := kindGlyph(o.Kind, look)
-					btn := ui.ButtonBase(c.Key("qc-"+o.Kind)).FillWidth().Row().Gap(em(c, 8)).Padding(em(c, 5), em(c, 8)).Radius(em(c, 6)).
-						AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer).Role(ui.RoleMenuItem).Label(o.Label)
-					if btn.Hovered() {
-						btn.Background(t.SurfaceHover)
+					btn := ui.ButtonBase().Key("qc-"+o.Kind).Style(s.Width(s.Fill), s.Direction(s.Horizontal), s.Gap(em(8)), s.Padding(em(5), em(8)), s.Radius(em(6)), s.Align(s.Center), s.Justify(s.Start), s.Cursor(s.CursorPointer)).Role(ui.RoleMenuItem).Label(o.Label)
+					{
+						btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 					}
-					btn.OnClick(func() {
+					btn.OnClick(viewAction(func() {
 						p.quickSpawnNode(qc.nodeID, qc.output, qc.portIndex, o, qc.graphX, qc.graphY, a.speechModels.preferred)
 						p.quickConnect.open = false
-					})
+					}))
 					btn.Children(func() {
-						ui.Box(c).Size(em(c, 20), em(c, 20)).Radius(em(c, 5)).Center().Background(tint.Alpha(0.22)).Shrink(0).Children(func() {
-							icon(c, glyph).Size(em(c, 12), em(c, 12)).TextColor(kindInk(tint, t))
+						ui.Box().Style(s.Width(em(20)), s.Height(em(20)), s.Radius(em(5)), s.Align(s.Center), s.Justify(s.Center), s.Background(tint.Alpha(0.22)), s.NoShrink(true)).Children(func() {
+							icon(glyph).Style(s.Width(em(12)), s.Height(em(12)), s.TextColor(kindInk(tint, t)))
 						})
-						ui.Text(c, o.Label).FontSize(em(c, captionSize)).SingleLine().Grow(1).MinWidth(0)
+						ui.Text(o.Label).Style(s.FontSize(em(captionSize)), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 					})
 				}
 			})
 		})
 	})
-	if menu.PressedOutside() || menu.OverlayShortcut(0, ui.KeyEscape) {
-		p.quickConnect.open = false
+	dismiss := func() { p.quickConnect.open = false; refreshView() }
+	menuSize := menu.Size()
+	dismissOutside := func() {
+		if menuSize.Peek().Width <= 0 {
+			return
+		}
+		dismiss()
 	}
+	menu.OnPressOutside(dismissOutside).OverlayShortcut(0, ui.KeyEscape, dismiss)
 }
 
-func (a *NativeApp) canvasContextOverlay(c *ui.Context, look studio, w, h float32) {
+func (a *NativeApp) canvasContextOverlay(look studio, w, h float32) {
+
 	p := &a.production
 	ctx := p.canvasCtx
-	t := c.Theme()
+
 	type ctxEntry struct {
 		key, label string
 		svg        *ui.SVG
@@ -695,94 +720,105 @@ func (a *NativeApp) canvasContextOverlay(c *ui.Context, look studio, w, h float3
 		}
 	}
 
-	titleW, _ := c.MeasureText(0, ui.Span{Text: title, Size: em(c, 11), Weight: 600})
-	menuW := titleW + em(c, 52)
-	estH := em(c, 42)
+	titleW, _ := textExtent(0, ui.Span{Text: title, Style: s.Of(s.FontSize(em(11)), s.FontWeight(600))})
+	menuW := titleW + em(52)
+	estH := em(42)
 	for _, entry := range entries {
 		if entry.divider {
-			estH += em(c, 9)
+			estH += em(9)
 			continue
 		}
-		lw, _ := c.MeasureText(0, ui.Span{Text: entry.label, Size: em(c, captionSize)})
-		menuW = max(menuW, lw+em(c, 54))
-		estH += em(c, 30)
+		lw, _ := textExtent(0, ui.Span{Text: entry.label, Style: s.FontSize(em(captionSize))})
+		menuW = max(menuW, lw+em(54))
+		estH += em(30)
 	}
-	maxMenuH := max(em(c, 120), h-em(c, 16))
+	maxMenuH := max(em(120), h-em(16))
 	scrollable := estH > maxMenuH
 	if scrollable {
-		menuW += scrollbarLane(c)
+		menuW += scrollbarLane()
 	}
-	menuW = clampF32(menuW, em(c, 152), min(em(c, 260), max(em(c, 152), w-em(c, 16))))
+	menuW = clampF32(menuW, em(152), min(em(260), max(em(152), w-em(16))))
 	menuH := min(estH, maxMenuH)
-	left := clampF32(ctx.screenX, em(c, 8), max(em(c, 8), w-menuW-em(c, 8)))
-	top := clampF32(ctx.screenY, em(c, 8), max(em(c, 8), h-menuH-em(c, 8)))
+	left := clampF32(ctx.screenX, em(8), max(em(8), w-menuW-em(8)))
+	top := clampF32(ctx.screenY, em(8), max(em(8), h-menuH-em(8)))
 
 	renderItems := func() {
 		for idx, entry := range entries {
 			if entry.divider {
-				ui.Divider(c.Key(fmt.Sprintf("div-%d", idx))).Background(look.hairline)
+				ui.Divider().Key(fmt.Sprintf("div-%d", idx)).Style(s.Background(look.hairline))
 				continue
 			}
 			e := entry
-			btn := ui.ButtonBase(c.Key(e.key)).FillWidth().Row().Gap(em(c, 8)).Padding(em(c, 6), em(c, 8)).Radius(em(c, 6)).
-				AlignItems(ui.Center).Justify(ui.Start).Cursor(ui.CursorPointer).Role(ui.RoleMenuItem).Label(e.label).Disabled(e.disabled)
-			if btn.Hovered() && !e.disabled {
-				btn.Background(t.SurfaceHover)
+			btn := ui.ButtonBase().Key(e.key).Style(s.Width(s.Fill), s.Direction(s.Horizontal), s.Gap(em(8)), s.Padding(em(6), em(8)), s.Radius(em(6)), s.Align(s.Center), s.Justify(s.Start), s.Cursor(s.CursorPointer)).Role(ui.RoleMenuItem).Label(e.label).Disabled(e.disabled)
+			if !e.disabled {
+				btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 			}
-			btn.OnClick(func() {
+			btn.OnClick(viewAction(func() {
 				p.canvasCtx.open = false
 				e.click()
-			})
+			}))
 			btn.Children(func() {
-				ink := t.TextMuted
+				ink := s.Palette.TextMuted
 				if e.danger {
-					ink = t.Danger
+					ink = s.Palette.Danger
 				}
-				ui.Icon(c, e.svg).Size(em(c, 13), em(c, 13)).TextColor(ink).Shrink(0)
-				txtInk := t.Text
+				ui.Icon(e.svg).Style(s.Width(em(13)), s.Height(em(13)), s.TextColor(ink), s.NoShrink(true))
+				txtInk := s.Palette.Text
 				if e.danger {
-					txtInk = t.Danger
+					txtInk = s.Palette.Danger
 				} else if e.disabled {
-					txtInk = t.TextMuted
+					txtInk = s.Palette.TextMuted
 				}
-				ui.Text(c, e.label).FontSize(em(c, captionSize)).TextColor(txtInk).SingleLine().Grow(1).MinWidth(0)
+				ui.Text(e.label).Style(s.FontSize(em(captionSize)), s.TextColor(txtInk), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 			})
 		}
 	}
 
-	menu := ui.Column(c.Key(fmt.Sprintf("ctx-menu-%d", ctx.seq))).Absolute().Left(left).Top(top).Width(menuW).MaxHeight(maxMenuH).
-		Radius(em(c, 10)).Background(look.panel).Border(1, t.Border).Padding(em(c, 6)).Gap(em(c, 2)).
-		Role(ui.RoleMenu).Label(locales.NodeContextMenu()).OnClick(func() {})
+	menu := ui.Column().Key(fmt.Sprintf("ctx-menu-%d", ctx.seq)).Style(s.Position(s.Absolute), s.Left(left), s.Top(top), s.Width(menuW), s.MaxHeight(maxMenuH), s.Radius(em(10)), s.Background(look.panel), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border), s.Padding(em(6)), s.Gap(em(2))).
+		Role(ui.RoleMenu).Label(locales.NodeContextMenu()).OnClick(viewAction(func() {}))
 	menu.Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Padding(em(c, 2), em(c, 8)).Shrink(0).Children(func() {
-			ui.Text(c, title).FontSize(em(c, 11)).FontWeight(600).TextColor(t.TextMuted).Grow(1).SingleLine()
-			svgToolIcon(c, locales.ActionClose(), lucide.X(), em(c, 20)).OnClick(func() { p.canvasCtx.open = false })
+		ui.Row().Style(s.Align(s.Center), s.Padding(em(2), em(8)), s.NoShrink(true)).Children(func() {
+			ui.Text(title).Style(s.FontSize(em(11)), s.FontWeight(600), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.SingleLine(true))
+			svgToolIcon(locales.ActionClose(), lucide.X(), em(20)).OnClick(viewAction(func() { p.canvasCtx.open = false }))
 		})
 		if scrollable {
-			ui.Scroll(c).MaxHeight(max(em(c, 80), maxMenuH-em(c, 38))).Children(func() {
-				ui.Column(c).Gap(em(c, 2)).PaddingRight(scrollbarLane(c)).Children(renderItems)
+			ui.ScrollView().Style(s.MaxHeight(max(em(80), maxMenuH-em(38)))).Children(func() {
+				ui.Column().Style(s.Gap(em(2)), s.Padding(0, scrollbarLane(), 0, 0)).Children(renderItems)
 			})
 		} else {
 			renderItems()
 		}
 	})
-	if menu.PressedOutside() || menu.OverlayShortcut(0, ui.KeyEscape) {
-		p.canvasCtx.open = false
+	dismiss := func() {
+		if p.canvasCtx.seq == ctx.seq {
+			p.canvasCtx.open = false
+			refreshView()
+		}
 	}
+	menuSize := menu.Size()
+	dismissOutside := func() {
+		if menuSize.Peek().Width <= 0 {
+			return
+		}
+		dismiss()
+	}
+	menu.OnPressOutside(dismissOutside).OverlayShortcut(0, ui.KeyEscape, dismiss)
 }
 
 // storyboardView mirrors OpenTV's Storyboard mode: linear shot cards & node
 // outputs with inline prompt/dialogue editing, take switching, and one-click run.
-func (a *NativeApp) storyboardView(c *ui.Context, look studio) {
+func (a *NativeApp) storyboardView(look studio) {
+	c := ui.Current()
 	p := &a.production
 	t := c.Theme()
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(em(c, 16), em(c, 18)+scrollbarLane(c), em(c, 24), em(c, 18)).Gap(em(c, 14)).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Padding(em(16), em(18)+scrollbarLane(), em(24), em(18)), s.Gap(em(14))).Children(func() {
 			if len(p.graph.Entities) > 0 {
-				ui.Row(c).Wrap().Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
-					muted(c, locales.NodeRailEntities()+":").FontSize(em(c, captionSize))
+				ui.Row().Style(s.Wrap(true), s.Gap(em(6)), s.Align(s.Center)).Children(func() {
+					muted(locales.NodeRailEntities() + ":").Style(s.FontSize(em(captionSize)))
 					for _, ent := range p.graph.Entities {
-						metaPill(c, ent.Name+" · "+entityKindLabel(ent.Kind), pillViolet).Tooltip(ent.VisualPrompt)
+						metaPill(ent.Name+" · "+entityKindLabel(ent.Kind), pillViolet).Tooltip(ent.VisualPrompt)
 					}
 				})
 			}
@@ -794,63 +830,63 @@ func (a *NativeApp) storyboardView(c *ui.Context, look studio) {
 					continue
 				}
 				hasShots = true
-				ui.Column(c.Key("sb-dir-"+n.ID)).Gap(em(c, 8)).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
-						designHeading(c, kindLabel(n.Kind)+" · "+a.nodeSummary(*n), headingSize, 3).Grow(1).MinWidth(0)
-						lobeButton(c, locales.NodeExpandShots()).MinHeight(em(c, 26)).Height(em(c, 26)).Disabled(a.nodeActionBusy()).OnClick(func() {
+				ui.Column().Key("sb-dir-" + n.ID).Style(s.Gap(em(8))).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(em(8))).Children(func() {
+						designHeading(kindLabel(n.Kind)+" · "+a.nodeSummary(*n), headingSize, 3).Style(s.Grow(1), s.MinWidth(0))
+						lobeButton(locales.NodeExpandShots()).Style(s.MinHeight(em(26)), s.Height(em(26))).Disabled(a.nodeActionBusy()).OnClick(viewAction(func() {
 							p.expandDirectorShots(n.ID, a.speechModels.preferred)
-						})
+						}))
 					})
 					for si := range n.Shots {
 						sh := &n.Shots[si]
-						ui.Column(c.Key(fmt.Sprintf("shot-%s-%d", n.ID, si))).Padding(em(c, 12)).Gap(em(c, 8)).Radius(em(c, 8)).Background(look.well).Children(func() {
-							ui.Row(c).AlignItems(ui.Center).Gap(em(c, 8)).Children(func() {
-								metaPill(c, fmt.Sprintf("#%02d", si+1), pillAccent)
-								lobeTextInput(c, &sh.Title).Grow(1).MinWidth(0).Label(locales.NodeShotTitle())
-								metaPill(c, fmt.Sprintf("%ds", max(1, sh.DurationSec)), pillNeutral)
+						ui.Column().Key(fmt.Sprintf("shot-%s-%d", n.ID, si)).Style(s.Padding(em(12)), s.Gap(em(8)), s.Radius(em(8)), s.Background(look.well)).Children(func() {
+							ui.Row().Style(s.Align(s.Center), s.Gap(em(8))).Children(func() {
+								metaPill(fmt.Sprintf("#%02d", si+1), pillAccent)
+								lobeTextInput(&sh.Title).Style(s.Grow(1), s.MinWidth(0)).Label(locales.NodeShotTitle())
+								metaPill(fmt.Sprintf("%ds", max(1, sh.DurationSec)), pillNeutral)
 							})
-							designField(c, locales.NodeShotVisual(), func() ui.Element {
-								return lobeTextArea(c, &sh.VisualPrompt).Height(em(c, 52)).Label(locales.NodeShotVisual())
+							designField(locales.NodeShotVisual(), func() ui.Element {
+								return lobeTextArea(&sh.VisualPrompt).Style(s.Height(em(52))).Label(locales.NodeShotVisual())
 							})
-							designField(c, locales.NodeShotDialogue(), func() ui.Element {
-								return lobeTextInput(c, &sh.Dialogue).Label(locales.NodeShotDialogue())
+							designField(locales.NodeShotDialogue(), func() ui.Element {
+								return lobeTextInput(&sh.Dialogue).Label(locales.NodeShotDialogue())
 							})
 						})
 					}
 				})
 			}
 			if !hasShots {
-				muted(c, locales.NodeStoryboardEmptyHint()).FontSize(em(c, captionSize)).Wrap()
+				muted(locales.NodeStoryboardEmptyHint()).Style(s.FontSize(em(captionSize)), s.Wrap(true))
 			}
 			// Pipeline cards list
 			for i := range p.graph.Nodes {
 				n := &p.graph.Nodes[i]
 				nodeID := n.ID
 				glyph, tint := kindGlyph(n.Kind, look)
-				ui.Row(c.Key("sb-node-"+nodeID)).Padding(em(c, 10), em(c, 12)).Gap(em(c, 10)).Radius(em(c, 8)).Background(look.well).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(em(c, 28), em(c, 28)).Radius(em(c, 7)).Center().Background(tint.Alpha(0.22)).Shrink(0).Children(func() {
-						icon(c, glyph).Size(em(c, 15), em(c, 15)).TextColor(kindInk(tint, t))
+				ui.Row().Key("sb-node-"+nodeID).Style(s.Padding(em(10), em(12)), s.Gap(em(10)), s.Radius(em(8)), s.Background(look.well), s.Align(s.Center)).Children(func() {
+					ui.Box().Style(s.Width(em(28)), s.Height(em(28)), s.Radius(em(7)), s.Align(s.Center), s.Justify(s.Center), s.Background(tint.Alpha(0.22)), s.NoShrink(true)).Children(func() {
+						icon(glyph).Style(s.Width(em(15)), s.Height(em(15)), s.TextColor(kindInk(tint, t)))
 					})
-					ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 2)).Children(func() {
-						ui.Row(c).AlignItems(ui.Center).Gap(em(c, 6)).Children(func() {
-							ui.Text(c, kindLabel(n.Kind)).FontWeight(600).SingleLine()
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(em(2))).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(em(6))).Children(func() {
+							ui.Text(kindLabel(n.Kind)).Style(s.FontWeight(600), s.SingleLine(true))
 							if len(n.Takes) > 0 {
-								metaPill(c, fmt.Sprintf("v%d", n.ActiveTake+1), pillSuccess)
+								metaPill(fmt.Sprintf("v%d", n.ActiveTake+1), pillSuccess)
 							}
 							if n.Stale {
-								metaPill(c, locales.NodeStatusStale(), pillWarning)
+								metaPill(locales.NodeStatusStale(), pillWarning)
 							}
 						})
-						elidedText(c, a.nodeSummary(*n)).FontSize(em(c, captionSize)).TextColor(t.TextMuted).MinWidth(0)
+						elidedText(a.nodeSummary(*n)).Style(s.FontSize(em(captionSize)), s.TextColor(s.Palette.TextMuted), s.MinWidth(0))
 					})
-					lobeQuietButton(c, locales.NodeLocate()).MinHeight(em(c, 26)).Height(em(c, 26)).OnClick(func() {
+					lobeQuietButton(locales.NodeLocate()).Style(s.MinHeight(em(26)), s.Height(em(26))).OnClick(viewAction(func() {
 						p.nodeViewMode = 0
 						p.selectNode(nodeID)
-					})
+					}))
 					if n.Kind != "media" && n.Kind != "subtitles" {
-						iconButton(c, locales.NodeRunSingle(), "play").MinHeight(em(c, 26)).Height(em(c, 26)).Disabled(a.nodeActionBusy()).OnClick(func() {
+						iconButton(locales.NodeRunSingle(), "play").Style(s.MinHeight(em(26)), s.Height(em(26))).Disabled(a.nodeActionBusy()).OnClick(viewAction(func() {
 							a.openRunReview([]string{nodeID}, locales.NodeRunSingle())
-						})
+						}))
 					}
 				})
 			}
@@ -860,13 +896,13 @@ func (a *NativeApp) storyboardView(c *ui.Context, look studio) {
 
 // runReviewDialog mirrors OpenTV's RunReviewDialog: preflight every node in
 // topological order before starting execution, showing Run / Reuse / Blocked.
-func (a *NativeApp) runReviewDialog(c *ui.Context) {
+func (a *NativeApp) runReviewDialog() {
 	r := &a.production.runReview
 	if !r.open {
 		return
 	}
-	look := studioColors(c)
-	t := c.Theme()
+	look := studioColors()
+
 	blockedCount := 0
 	runCount := 0
 	for _, row := range r.rows {
@@ -877,46 +913,46 @@ func (a *NativeApp) runReviewDialog(c *ui.Context) {
 			runCount++
 		}
 	}
-	fixedDialog(c, &r.open, locales.NodeRunReviewTitle(), 560, 0, func() {
-		muted(c, locales.NodeRunReviewDesc()).FontSize(em(c, captionSize)).Wrap()
-		ui.Scroll(c).MaxHeight(em(c, 280)).Children(func() {
-			ui.Column(c).Gap(em(c, 6)).PaddingRight(scrollbarLane(c)).Children(func() {
+	fixedDialog(&r.open, locales.NodeRunReviewTitle(), 560, 0, func() {
+		muted(locales.NodeRunReviewDesc()).Style(s.FontSize(em(captionSize)), s.Wrap(true))
+		ui.ScrollView().Style(s.MaxHeight(em(280))).Children(func() {
+			ui.Column().Style(s.Gap(em(6)), s.Padding(0, scrollbarLane(), 0, 0)).Children(func() {
 				for _, row := range r.rows {
-					ui.Row(c.Key("rr-"+row.NodeID)).Padding(em(c, 8), em(c, 10)).Gap(em(c, 8)).Radius(em(c, 8)).Background(look.well).AlignItems(ui.Center).Children(func() {
-						ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 2)).Children(func() {
-							elidedText(c, row.Label).FontWeight(500).MinWidth(0)
+					ui.Row().Key("rr-"+row.NodeID).Style(s.Padding(em(8), em(10)), s.Gap(em(8)), s.Radius(em(8)), s.Background(look.well), s.Align(s.Center)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(em(2))).Children(func() {
+							elidedText(row.Label).Style(s.FontWeight(500), s.MinWidth(0))
 							if row.Reason != "" {
-								ui.Text(c, row.Reason).FontSize(em(c, captionSize)).TextColor(t.Danger).Wrap()
+								ui.Text(row.Reason).Style(s.FontSize(em(captionSize)), s.TextColor(s.Palette.Danger))
 							}
 						})
 						switch row.State {
 						case "blocked":
-							metaPill(c, locales.NodeRunStateBlocked(), pillDanger)
+							metaPill(locales.NodeRunStateBlocked(), pillDanger)
 						case "reuse":
-							metaPill(c, locales.NodeRunStateReuse(), pillSuccess)
+							metaPill(locales.NodeRunStateReuse(), pillSuccess)
 						default:
-							metaPill(c, locales.NodeRunStateRun(), pillAccent)
+							metaPill(locales.NodeRunStateRun(), pillAccent)
 						}
 					})
 				}
 			})
 		})
 		if r.needsPaid {
-			inlineSwitch(c, &a.production.paid, locales.StudioPaid())
+			inlineSwitch(&a.production.paid, locales.StudioPaid())
 		}
 	}, func() {
-		lobeButton(c, locales.ActionCancel()).OnClick(func() { r.open = false })
+		lobeButton(locales.ActionCancel()).OnClick(viewAction(func() { r.open = false }))
 		disabled := blockedCount > 0 || (r.needsPaid && !a.production.paid)
 		label := locales.NodeRunReviewStart(max(1, runCount))
 		if blockedCount > 0 {
 			label = locales.NodeRunReviewBlocked(blockedCount)
 		}
-		stylePrimaryDisabled(c, lobePrimaryButton(c, label), disabled).OnClick(func() {
+		stylePrimaryDisabled(lobePrimaryButton(label), disabled).OnClick(viewAction(func() {
 			targets := slices.Clone(r.targets)
 			paid := a.production.paid
 			a.production.paid = false
 			r.open = false
 			a.executeProductionTargets(targets, true, paid)
-		})
+		}))
 	})
 }

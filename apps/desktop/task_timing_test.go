@@ -19,17 +19,19 @@ import (
 func TestStatusBarShowsUsedModuleTimes(t *testing.T) {
 	a := nativeForTest(t)
 	a.errorText, a.status = "An unrelated error", "Previous result"
-	tt := settled(a.view, 1280, 800)
+	tt := settled(t, a.view, 1280, 800)
 	for _, label := range []string{"语音识别 —", "字幕翻译 —", "音视频处理 —", "视频合成 —", "字幕处理 —", "字幕导出 —"} {
 		if tt.HasText(label) {
 			t.Fatal("unused module has a status-bar placeholder", label)
 		}
 	}
 	a.taskTimes[timingTranslation] = &taskTiming{elapsed: 9*time.Minute + 21*time.Second, finished: true}
+	publishTestEdit(tt)
 	tt.Frame()
 	labels := []string{"字幕翻译 9 分 21 秒"}
 	a.busy, a.translationRunning = true, true
 	a.translationLive = newTranslationLive()
+	publishTestEdit(tt)
 	tt.Frame()
 	tt.Advance(time.Minute)
 	for _, label := range labels {
@@ -114,7 +116,7 @@ func TestModuleTimesFitBothLanguagesAtEveryScale(t *testing.T) {
 						for module := timingRecognition; module < timingCount; module++ {
 							a.taskTimes[module] = &taskTiming{elapsed: 123*time.Hour + 456780*time.Millisecond, finished: true}
 						}
-						tt := settled(func(c *ui.Context) { a.statusBar(c, applyStudioTheme(c)) }, int(float32(width)*scale), int(260*scale))
+						tt := settled(t, func() { a.statusBar(applyStudioTheme()) }, int(float32(width)*scale), int(260*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						tt.Frame()
 						bar, _ := tt.Find(locales.A11yStatusBar())
@@ -164,7 +166,7 @@ func TestUsedModuleTimesAndCountsFlankWorkspaceTabs(t *testing.T) {
 			for module := timingRecognition; module < timingCount; module++ {
 				a.taskTimes[module] = &taskTiming{elapsed: 9*time.Minute + 21*time.Second, finished: true}
 			}
-			tt := settled(a.view, minimumWindowWidth, 800)
+			tt := settled(t, a.view, minimumWindowWidth, 800)
 			bar, _ := tt.Find(locales.A11yStatusBar())
 			tabs, _ := tt.Find(locales.StudioWorkspace())
 			labels := []string{locales.StatusOriginalCount(20000), locales.StatusOptimizedCount(12345), locales.StatusOwnerOutput() + locales.ResultOpenFolder()}
@@ -205,7 +207,7 @@ func TestFooterKeepsMessagesAndTimesOnOneLineWhenTheyFit(t *testing.T) {
 				a.taskTimes[module] = &taskTiming{elapsed: 9*time.Minute + 21*time.Second, finished: true}
 			}
 			center := func(r ui.Rect) float32 { return r.Y + r.H/2 }
-			tt := settled(func(c *ui.Context) { a.statusBar(c, applyStudioTheme(c)) }, 1600, int(statusBarSize))
+			tt := settled(t, func() { a.statusBar(applyStudioTheme()) }, 1600, int(statusBarSize))
 			message, _ := tt.Find(locales.StatusOwnerStatus() + a.status)
 			recognition, _ := tt.Find(moduleLabel(timingRecognition) + " " + elapsedLabel(a.taskTimes[timingRecognition].elapsed))
 			count, _ := tt.Find(locales.StatusOriginalCount(20))
@@ -218,7 +220,7 @@ func TestFooterKeepsMessagesAndTimesOnOneLineWhenTheyFit(t *testing.T) {
 			}
 
 			a.status = strings.Repeat("A long status that needs the full width ", 3)
-			narrow := settled(func(c *ui.Context) { a.statusBar(c, applyStudioTheme(c)) }, 900, int(statusBarSize))
+			narrow := settled(t, func() { a.statusBar(applyStudioTheme()) }, 900, int(statusBarSize))
 			bar, _ := narrow.Find(locales.A11yStatusBar())
 			message, _ = narrow.Find(locales.StatusOwnerStatus() + a.status)
 			recognition, _ = narrow.Find(moduleLabel(timingRecognition) + " " + elapsedLabel(a.taskTimes[timingRecognition].elapsed))

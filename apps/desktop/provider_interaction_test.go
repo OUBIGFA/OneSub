@@ -23,7 +23,7 @@ func TestProviderStatusWidthsAndScrollbarGutter(t *testing.T) {
 			for i := 0; i < 80; i++ {
 				p.Catalog = append(p.Catalog, translator.ModelInfo{ID: fmt.Sprintf("z-model-%03d", i)})
 			}
-			tt := settled(func(c *ui.Context) { a.providerModelsView(c) }, 650, 300)
+			tt := settled(t, func() { a.providerModelsView() }, 650, 300)
 			used, ok := tt.Find(locales.TranslationUseModelNamed("b-kept"))
 			unused, found := tt.Find(locales.TranslationUseModelNamed("c-unused"))
 			current, currentFound := tt.Find(locales.TranslationUseModelNamed("a-current"))
@@ -41,7 +41,7 @@ func TestPunctuationControlsAreSharedByRecognitionAndTranslation(t *testing.T) {
 		inLocale(t, language, func() {
 			cleanup := []string{locales.WorkflowStripPunctuation(), locales.WorkflowKeepPunctuation(), locales.WorkflowReplacePeriods(), locales.WorkflowUnifyWidth(), locales.TextAutoSpace()}
 			a := nativeForTest(t)
-			tt := settled(a.workflowPanel, 600, 3000)
+			tt := settled(t, a.workflowPanel, 600, 3000)
 			for _, label := range append([]string{locales.WorkflowTextCleanup()}, cleanup...) {
 				if _, ok := tt.Find(label); !ok {
 					t.Fatal("recognition lacks the shared text option", label)
@@ -65,6 +65,7 @@ func TestPunctuationControlsAreSharedByRecognitionAndTranslation(t *testing.T) {
 				t.Fatal("recognized text does not follow the shared options", text, err)
 			}
 			a.workflowTab = 1
+			publishTestEdit(tt)
 			tt.Frame()
 			for _, label := range append([]string{locales.WorkflowTranslationAdvanced(), locales.TranslationBatchSize()}, cleanup...) {
 				if _, ok := tt.Find(label); !ok {
@@ -73,12 +74,12 @@ func TestPunctuationControlsAreSharedByRecognitionAndTranslation(t *testing.T) {
 			}
 			for _, width := range []int{320, 500, 900} {
 				for _, scale := range []float32{1, 1.5, 2} {
-					tt := settled(func(c *ui.Context) {
-						applyStudioTheme(c)
-						a.workflowPanel(c)
+					tt := settled(t, func() {
+						applyStudioTheme()
+						a.workflowPanel()
 					}, int(float32(width)*scale), int(850*scale))
 					tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
-					tt.Scroll(float32(width)*scale/2, 500*scale, 0, 3000)
+					tt.Scroll(ui.Point{X: float32(width) * scale / 2, Y: 500 * scale}, 0, 3000)
 					visibleRedesign(t, tt, cleanup...)
 					if scale == 1 {
 						captureRedesign(t, tt, fmt.Sprintf("translation-advanced-%s-%d", language, width))

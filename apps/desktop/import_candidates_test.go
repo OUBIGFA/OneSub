@@ -18,7 +18,7 @@ func TestImportCandidateScoresRemainVisible(t *testing.T) {
 				{Path: "Introduction to Blender Materials.srt", Score: 91, Reason: "similar"},
 				{Path: "Introduction for Blender Materials.vtt", Score: 88, Reason: "similar"},
 			}}}
-			tt := settled(a.candidatesView, 900, 640)
+			tt := settled(t, a.candidatesView, 900, 640)
 			for _, score := range []int{91, 88} {
 				label := locales.CandidatesScore(score)
 				rect, found := tt.Find(label)

@@ -33,13 +33,22 @@ func (a *NativeApp) clickSubtitle(index int, double bool, now time.Time) {
 		a.followHeld = true
 		return
 	}
+	cueID := a.activeDocument().Cues[index].ID
+	if !double && a.pendingClick != nil &&
+		a.pendingClick.cueID == cueID &&
+		a.pendingClick.projectID == a.snapshot.Manifest.ID &&
+		a.pendingClick.track == a.subtitleTab &&
+		a.pendingClick.index == index &&
+		now.Before(a.pendingClick.due) {
+		double = true
+	}
 	if double {
 		a.pendingClick = nil
 		a.selectSubtitle(index, a.settings.DoubleClickAction)
 		return
 	}
 	a.pendingClick = &subtitleClick{
-		cueID: a.activeDocument().Cues[index].ID, projectID: a.snapshot.Manifest.ID,
+		cueID: cueID, projectID: a.snapshot.Manifest.ID,
 		track: a.subtitleTab, index: index, action: a.settings.SingleClickAction,
 		due: now.Add(subtitleDoubleClickInterval()),
 	}

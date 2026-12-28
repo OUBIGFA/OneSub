@@ -38,12 +38,12 @@ func firstInkOffsetX(img *image.RGBA, r ui.Rect) (float32, bool) {
 }
 
 // TestNodeCanvasMenusLeftAlignedAndDismissOutside verifies that:
-// 1. Canvas context menus (pane/node/link) and quick-connect menus align every
-//    menu item's leading ink to a shared reading-start edge (left-aligned)
-//    regardless of label length, instead of inheriting ButtonBase centering.
-// 2. Clicking blank canvas or other outside regions dismisses both overlays,
-//    clicking inside the menu chrome keeps it open, and right-clicking another
-//    canvas spot repositions the menu without immediately closing it.
+//  1. Canvas context menus (pane/node/link) and quick-connect menus align every
+//     menu item's leading ink to a shared reading-start edge (left-aligned)
+//     regardless of label length, instead of inheriting ButtonBase centering.
+//  2. Clicking blank canvas or other outside regions dismisses both overlays,
+//     clicking inside the menu chrome keeps it open, and right-clicking another
+//     canvas spot repositions the menu without immediately closing it.
 func TestNodeCanvasMenusLeftAlignedAndDismissOutside(t *testing.T) {
 	for _, lang := range []string{"zh-Hans", "en"} {
 		inLocale(t, lang, func() {
@@ -52,7 +52,7 @@ func TestNodeCanvasMenusLeftAlignedAndDismissOutside(t *testing.T) {
 			a.studioPage = 3
 			a.initProduction()
 
-			tt := ui.NewTester(a.view, 1440, 920)
+			tt := newViewTester(t, a.view, 1440, 920)
 			tt.SetDark(true)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			for range 3 {
@@ -103,7 +103,7 @@ func TestNodeCanvasMenusLeftAlignedAndDismissOutside(t *testing.T) {
 
 			// 1. Right-click empty canvas area to open the pane context menu.
 			openX, openY := float32(340), float32(160)
-			tt.RightClickAt(openX, openY)
+			tt.RightClickAt(ui.Point{X: openX, Y: openY})
 			tt.Frame()
 			if !a.production.canvasCtx.open || a.production.canvasCtx.kind != "pane" {
 				t.Fatalf("lang=%s: right-click on blank canvas did not open pane context menu: %+v", lang, a.production.canvasCtx)
@@ -112,7 +112,7 @@ func TestNodeCanvasMenusLeftAlignedAndDismissOutside(t *testing.T) {
 			captureRedesign(t, tt, "node-canvas-pane-menu-"+lang)
 
 			// 2. Clicking the menu header chrome keeps the menu open.
-			tt.ClickAt(menuRect.X+24, menuRect.Y+14)
+			tt.ClickAt(ui.Point{X: menuRect.X + 24, Y: menuRect.Y + 14})
 			tt.Frame()
 			if !a.production.canvasCtx.open {
 				t.Fatalf("lang=%s: clicking menu header unexpectedly closed canvas context menu", lang)
@@ -120,7 +120,7 @@ func TestNodeCanvasMenusLeftAlignedAndDismissOutside(t *testing.T) {
 
 			// 3. Right-clicking another blank canvas location repositions the menu and keeps it open.
 			reopenX, reopenY := float32(620), float32(160)
-			tt.RightClickAt(reopenX, reopenY)
+			tt.RightClickAt(ui.Point{X: reopenX, Y: reopenY})
 			tt.Frame()
 			if !a.production.canvasCtx.open {
 				t.Fatalf("lang=%s: right-clicking another canvas point closed menu instead of repositioning it", lang)
@@ -132,7 +132,7 @@ func TestNodeCanvasMenusLeftAlignedAndDismissOutside(t *testing.T) {
 
 			// 4. Left-clicking blank canvas outside the menu dismisses it immediately.
 			blankX, blankY := float32(360), float32(720)
-			tt.ClickAt(blankX, blankY)
+			tt.ClickAt(ui.Point{X: blankX, Y: blankY})
 			tt.Frame()
 			if a.production.canvasCtx.open {
 				t.Fatalf("lang=%s: clicking blank canvas did not close canvas context menu", lang)
@@ -142,12 +142,12 @@ func TestNodeCanvasMenusLeftAlignedAndDismissOutside(t *testing.T) {
 			}
 
 			// 5. Re-open and verify clicking an unrelated panel (left rail) also dismisses it.
-			tt.RightClickAt(openX, openY)
+			tt.RightClickAt(ui.Point{X: openX, Y: openY})
 			tt.Frame()
 			if !a.production.canvasCtx.open {
 				t.Fatalf("lang=%s: failed to reopen canvas context menu", lang)
 			}
-			tt.ClickAt(120, 420)
+			tt.ClickAt(ui.Point{X: 120, Y: 420})
 			tt.Frame()
 			if a.production.canvasCtx.open {
 				t.Fatalf("lang=%s: clicking outside panel did not close canvas context menu", lang)
@@ -167,10 +167,11 @@ func TestNodeCanvasMenusLeftAlignedAndDismissOutside(t *testing.T) {
 				screenX: 460,
 				screenY: 220,
 			}
+			publishTestEdit(tt)
 			tt.Frame()
 			assertMenuLeftAligned(locales.NodeContextMenu())
 			captureRedesign(t, tt, "node-canvas-node-menu-"+lang)
-			tt.ClickAt(blankX, blankY)
+			tt.ClickAt(ui.Point{X: blankX, Y: blankY})
 			tt.Frame()
 			if a.production.canvasCtx.open {
 				t.Fatalf("lang=%s: clicking blank canvas did not close node context menu", lang)
@@ -187,10 +188,11 @@ func TestNodeCanvasMenusLeftAlignedAndDismissOutside(t *testing.T) {
 				screenX: 600,
 				screenY: 320,
 			}
+			publishTestEdit(tt)
 			tt.Frame()
 			assertMenuLeftAligned(locales.NodeQuickConnectTitle())
 			captureRedesign(t, tt, "node-canvas-quick-connect-"+lang)
-			tt.ClickAt(blankX, blankY)
+			tt.ClickAt(ui.Point{X: blankX, Y: blankY})
 			tt.Frame()
 			if a.production.quickConnect.open {
 				t.Fatalf("lang=%s: clicking blank canvas did not close quick-connect menu", lang)
@@ -199,10 +201,10 @@ func TestNodeCanvasMenusLeftAlignedAndDismissOutside(t *testing.T) {
 			// 8. Double-click blank canvas opens pane menu, and clicking another blank spot closes it.
 			tt.Advance(500 * time.Millisecond)
 			tt.Frame()
-			tt.ClickAt(openX, openY)
+			tt.ClickAt(ui.Point{X: openX, Y: openY})
 			tt.Advance(100 * time.Millisecond)
 			tt.Frame()
-			tt.ClickAt(openX, openY)
+			tt.ClickAt(ui.Point{X: openX, Y: openY})
 			tt.Frame()
 			if !a.production.canvasCtx.open || a.production.canvasCtx.kind != "pane" {
 				t.Fatalf("lang=%s: double-click blank canvas did not open pane menu", lang)
@@ -210,7 +212,7 @@ func TestNodeCanvasMenusLeftAlignedAndDismissOutside(t *testing.T) {
 			assertMenuLeftAligned(locales.NodeContextMenu())
 			tt.Advance(500 * time.Millisecond)
 			tt.Frame()
-			tt.ClickAt(blankX, blankY)
+			tt.ClickAt(ui.Point{X: blankX, Y: blankY})
 			tt.Frame()
 			if a.production.canvasCtx.open {
 				t.Fatalf("lang=%s: clicking blank canvas did not close double-clicked pane menu", lang)

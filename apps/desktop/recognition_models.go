@@ -5,8 +5,8 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	lobeField "github.com/lobehub/lobe-mygo/pkg/field"
 )
 
 // Refresh on startup and model-management changes, not on every UI frame.
@@ -37,22 +37,22 @@ func (a *NativeApp) selectedAsrDownloaded() bool { return a.asrDownloaded(a.sett
 
 // Keep the complete catalog in the Lobe selector, with missing models disabled.
 // Their separate download manager remains available without changing selection.
-func (a *NativeApp) settingsAsrSelect(c *ui.Context) ui.Element {
-	items := []lobeField.SelectOption{}
+func (a *NativeApp) settingsAsrSelect() ui.Element {
+	items := []pickerOption{}
 	for _, model := range models.Catalog() {
 		if model.Kind == "asr" {
-			items = append(items, lobeField.SelectOption{Value: model.ID, Label: model.Label, Disabled: !a.asrDownloaded(model.ID)})
+			items = append(items, pickerOption{Value: model.ID, Label: model.Label, Disabled: !a.asrDownloaded(model.ID)})
 		}
 	}
-	return lobeField.Select(c, &a.settings.AsrModel, lobeField.SelectProps{
+	return optionPicker(&a.settings.AsrModel, pickerOptions{
 		Options: items, Disabled: a.busy, Placeholder: a.settings.AsrModel,
-		RenderLabel: func(option lobeField.SelectOption) {
-			ui.Row(c).Grow(1).MinWidth(0).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-				lobeField.ChoiceLabel(c, option.Label).Grow(1)
-				if option.Disabled {
-					muted(c, locales.ModelNotDownloaded()).FontSize(em(c, captionSize)).NoWrap().Shrink(0)
+		RenderLabel: func(option pickerOption, inMenu bool) {
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(em(8)), s.Align(s.Center)).Children(func() {
+				elidedText(option.Label).Style(s.Grow(1))
+				if inMenu && option.Disabled {
+					muted(locales.ModelNotDownloaded()).Style(s.FontSize(em(captionSize)), s.NoWrap(true), s.NoShrink(true))
 				}
 			})
 		},
-	}).MinWidth(0).OnChange(a.asrModelChanged)
+	}).Style(s.MinWidth(0)).OnChange(viewAction(a.asrModelChanged))
 }

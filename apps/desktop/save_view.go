@@ -12,7 +12,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // Edits always reach the project; "saved" means written to a subtitle file.
@@ -407,23 +406,25 @@ func (a *NativeApp) unsavedText() string {
 // savePromptView asks before an action that would close unsaved subtitles.
 // Cancel and Escape close it and keep the work; afterSave is replaced by the
 // next prompt.
-func (a *NativeApp) savePromptView(c *ui.Context) {
+func (a *NativeApp) savePromptView() {
 	if !a.savePromptOpen {
 		return
 	}
-	a.saveChoiceDialog(c, &a.savePromptOpen, locales.SavePromptTitle(), a.unsavedText(), locales.SaveDiscard(), locales.SaveConfirm(),
+	a.saveChoiceDialog(&a.savePromptOpen, locales.SavePromptTitle(), a.unsavedText(), locales.SaveDiscard(), locales.SaveConfirm(),
 		func() { a.finishSavePrompt("discard") }, func() { a.finishSavePrompt("save") })
 }
 
 // Save, discard and cancel share the confirmation presentation and preserve
 // the existing save transaction; only the affirmative choice writes files.
-func (a *NativeApp) saveChoiceDialog(c *ui.Context, open *bool, title, message, discard, save string, onDiscard, onSave func()) {
-	switch confirmationDialog(c, open, title, message, locales.ActionCancel(), discard, save) {
-	case 1:
-		onDiscard()
-	case 2:
-		onSave()
-	}
+func (a *NativeApp) saveChoiceDialog(open *bool, title, message, discard, save string, onDiscard, onSave func()) {
+	confirmationDialog(func(choice int) {
+		switch choice {
+		case 1:
+			onDiscard()
+		case 2:
+			onSave()
+		}
+	}, open, title, message, locales.ActionCancel(), discard, save)
 }
 
 func (a *NativeApp) requestExport() {
@@ -460,17 +461,19 @@ func (a *NativeApp) requestClear() {
 
 // clearView is the second confirmation for clearing the workbench, with the
 // save choice included when a track has unsaved changes.
-func (a *NativeApp) clearView(c *ui.Context) {
+func (a *NativeApp) clearView() {
 	if !a.clearOpen {
 		return
 	}
 	if !a.unsaved[0] && !a.unsaved[1] && !a.unsaved[2] {
-		if confirmationDialog(c, &a.clearOpen, locales.ClearTitle(), locales.ClearBody(), locales.ActionCancel(), locales.ClearConfirm()) == 1 {
-			a.clearWorkbench()
-		}
+		confirmationDialog(func(choice int) {
+			if choice == 1 {
+				a.clearWorkbench()
+			}
+		}, &a.clearOpen, locales.ClearTitle(), locales.ClearBody(), locales.ActionCancel(), locales.ClearConfirm())
 		return
 	}
-	a.saveChoiceDialog(c, &a.clearOpen, locales.ClearTitle(), locales.ClearBody()+"\n"+a.unsavedText(), locales.ClearDiscard(), locales.ClearSave(),
+	a.saveChoiceDialog(&a.clearOpen, locales.ClearTitle(), locales.ClearBody()+"\n"+a.unsavedText(), locales.ClearDiscard(), locales.ClearSave(),
 		a.clearWorkbench, func() {
 			tracks := []int{}
 			for track, unsaved := range a.unsaved {

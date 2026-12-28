@@ -15,11 +15,10 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	lobeAction "github.com/lobehub/lobe-mygo/pkg/action"
-	lobeField "github.com/lobehub/lobe-mygo/pkg/field"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
-	lobeOverlay "github.com/lobehub/lobe-mygo/pkg/overlay"
+	lobeAction "github.com/lobehub/lobe-mygo/pkg/native/action"
 	lobeTheme "github.com/lobehub/lobe-mygo/pkg/theme"
 	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 )
@@ -28,11 +27,11 @@ func clampF32(v, lo, hi float32) float32 {
 	return min(hi, max(lo, v))
 }
 
-func svgToolIcon(c *ui.Context, label string, svg *ui.SVG, size float32) ui.Element {
-	return lobeAction.ActionIcon(c, svg, lobeAction.ActionIconProps{
+func svgToolIcon(label string, svg *ui.SVG, size float32) ui.Element {
+	return lobeAction.ActionIcon(svg, lobeAction.ActionIconProps{
 		Size:      lobeTheme.Middle,
 		IconLabel: locales.A11yIconOf(label),
-	}).Label(label).Tooltip(label).Size(size, size)
+	}).Label(label).Tooltip(label).Style(style.Width(size), style.Height(size))
 }
 
 // assetName returns a media node's user-chosen display name when set, falling
@@ -242,17 +241,17 @@ func (a *NativeApp) setBinZoom(z float64, now time.Time) {
 // dragging the zoom slider smoothly resizes thumbnails at 1 DIP granularity
 // without snapping to column count plateaus, while Large and Small views keep
 // clearly distinct scale ranges and metadata density.
-func binCardWidth(c *ui.Context, viewMode int, zoom float64, availW float32) float32 {
+func binCardWidth(viewMode int, zoom float64, availW float32) float32 {
 	z := float32(min(1.0, max(0.0, zoom)))
 	if viewMode == 1 {
 		// Small thumbnails: compact 62..126 DIP range, fitting 3-5 per row.
-		hi := min(em(c, 126), max(em(c, 74), (availW-em(c, 12))/2))
-		lo := min(hi, em(c, 62))
+		hi := min(em(126), max(em(74), (availW-em(12))/2))
+		lo := min(hi, em(62))
 		return lo + z*(hi-lo)
 	}
 	// Large thumbnails: spacious 136..max(availW, 136) DIP range with rich metadata.
-	hi := max(em(c, 160), min(availW, em(c, 320)))
-	lo := min(hi, em(c, 136))
+	hi := max(em(160), min(availW, em(320)))
+	lo := min(hi, em(136))
 	return lo + z*(hi-lo)
 }
 
@@ -335,39 +334,41 @@ func (a *NativeApp) setSourceMark(in bool, pos time.Duration) {
 	}
 }
 
-func (a *NativeApp) sourceSubclipTools(c *ui.Context, m *studioAsset, pos time.Duration, disabled bool) {
+func (a *NativeApp) sourceSubclipTools(m *studioAsset, pos time.Duration, disabled bool) {
+	c := ui.Current()
 	p := &a.production
 	id := a.activeSourceID()
-	inBtn := svgToolIcon(c, locales.StudioMarkSourceIn(), lucide.ArrowLeftToLine(), em(c, 26)).
+	inBtn := svgToolIcon(locales.StudioMarkSourceIn(), lucide.ArrowLeftToLine(), em(26)).
 		Tooltip(tooltipWithShortcut(locales.StudioMarkSourceIn(), "I")).Disabled(disabled).
-		OnClick(func() { a.setSourceMark(true, pos) })
-	outBtn := svgToolIcon(c, locales.StudioMarkSourceOut(), lucide.ArrowRightToLine(), em(c, 26)).
+		OnClick(viewAction(func() { a.setSourceMark(true, pos) }))
+	outBtn := svgToolIcon(locales.StudioMarkSourceOut(), lucide.ArrowRightToLine(), em(26)).
 		Tooltip(tooltipWithShortcut(locales.StudioMarkSourceOut(), "O")).Disabled(disabled).
-		OnClick(func() { a.setSourceMark(false, pos) })
+		OnClick(viewAction(func() { a.setSourceMark(false, pos) }))
 	if m.markIn > 0 {
-		inBtn.Background(studioColors(c).selected).TextColor(navigationInk(c.Theme()))
+		inBtn.Style(style.Background(studioColors().selected)).Style(style.TextColor(navigationInk(c.Theme())))
 	}
 	if m.markOut > 0 && m.markOut < m.length {
-		outBtn.Background(studioColors(c).selected).TextColor(navigationInk(c.Theme()))
+		outBtn.Style(style.Background(studioColors().selected)).Style(style.TextColor(navigationInk(c.Theme())))
 	}
 	if m.hasSubclip() {
-		svgToolIcon(c, locales.StudioClearSourceRange(), lucide.X(), em(c, 26)).
+		svgToolIcon(locales.StudioClearSourceRange(), lucide.X(), em(26)).
 			Tooltip(tooltipWithShortcut(locales.StudioClearSourceRange(), "Alt+X")).
-			OnClick(func() { m.markIn, m.markOut = 0, 0 })
+			OnClick(viewAction(func() { m.markIn, m.markOut = 0, 0 }))
 	}
 	if id != "" {
 		target := p.activeTargetFor(m, p.libraryTab == 1)
-		svgToolIcon(c, locales.StudioPlace(), lucide.Plus(), em(c, 26)).
+		svgToolIcon(locales.StudioPlace(), lucide.Plus(), em(26)).
 			Tooltip(tooltipWithShortcut(locales.StudioQuickPlace(targetShortName(target, m)), "E")).
 			Disabled(len(placeTracks(m, target)) == 0).
-			OnClick(func() {
+			OnClick(viewAction(func() {
 				p.assetID = id
 				p.place(id, target, p.playhead)
-			})
+			}))
 	}
 }
 
-func (a *NativeApp) sourceKeys(c *ui.Context) {
+func (a *NativeApp) sourceKeys() {
+	c := ui.Current()
 	p := &a.production
 	if a.studioPage != 1 || c.FocusTakesText() || c.ShortcutRepeated() || p.timelineHovered || p.monitorMode != 1 || p.splitMonitor {
 		return
@@ -380,14 +381,16 @@ func (a *NativeApp) sourceKeys(c *ui.Context) {
 	if !ok {
 		return
 	}
-	switch {
-	case c.Shortcut(0, ui.KeyI):
+	ui.Shortcut(0, ui.KeyI, viewAction(func() {
 		a.setSourceMark(true, pos)
-	case c.Shortcut(0, ui.KeyO):
+	}))
+	ui.Shortcut(0, ui.KeyO, viewAction(func() {
 		a.setSourceMark(false, pos)
-	case c.Shortcut(ui.Alt, ui.KeyX):
+	}))
+	ui.Shortcut(ui.Alt, ui.KeyX, viewAction(func() {
 		m.markIn, m.markOut = 0, 0
-	}
+	}))
+
 }
 
 func targetShortName(target int, m *studioAsset) string {
@@ -751,12 +754,12 @@ func (a *NativeApp) filterAndSortBinIDs(allIDs []string) []string {
 	return out
 }
 
-func (a *NativeApp) attachAssetContextMenu(c *ui.Context, target ui.Element, id string, m *studioAsset, sounds bool) {
+func (a *NativeApp) attachAssetContextMenu(target ui.Element, id string, m *studioAsset, sounds bool) {
 	p := &a.production
-	chosen := lobeOverlay.ContextMenu(c, target, lobeOverlay.DropdownMenuProps{
-		ItemsFunc: func() []lobeOverlay.MenuItem {
-			var items []lobeOverlay.MenuItem
-			items = append(items, lobeOverlay.MenuItem{
+	contextCommands(target, menuContent{
+		ItemsFunc: func() []commandItem {
+			var items []commandItem
+			items = append(items, commandItem{
 				Key:      "preview",
 				Label:    locales.StudioOpenInSource(),
 				Icon:     lucide.Play(),
@@ -765,76 +768,78 @@ func (a *NativeApp) attachAssetContextMenu(c *ui.Context, target ui.Element, id 
 			if m != nil && m.video {
 				vNames := strings.Split(locales.StudioVideoTargets(), "|")
 				items = append(items,
-					lobeOverlay.MenuItem{Key: "place-0", Label: locales.StudioQuickPlace(vNames[0]), Icon: lucide.Plus(), Extra: "E", Disabled: len(placeTracks(m, 0)) == 0},
-					lobeOverlay.MenuItem{Key: "place-1", Label: locales.StudioQuickPlace(vNames[1]), Icon: lucide.Plus(), Disabled: len(placeTracks(m, 1)) == 0},
+					commandItem{Key: "place-0", Label: locales.StudioQuickPlace(vNames[0]), Icon: lucide.Plus(), Extra: "E", Disabled: len(placeTracks(m, 0)) == 0},
+					commandItem{Key: "place-1", Label: locales.StudioQuickPlace(vNames[1]), Icon: lucide.Plus(), Disabled: len(placeTracks(m, 1)) == 0},
 				)
 				if m.audio && len(vNames) > 2 {
-					items = append(items, lobeOverlay.MenuItem{Key: "place-2", Label: locales.StudioQuickPlace(vNames[2]), Icon: lucide.Plus(), Disabled: len(placeTracks(m, 2)) == 0})
+					items = append(items, commandItem{Key: "place-2", Label: locales.StudioQuickPlace(vNames[2]), Icon: lucide.Plus(), Disabled: len(placeTracks(m, 2)) == 0})
 				}
 			} else if m != nil && m.audio {
 				aNames := strings.Split(locales.StudioAudioTargets(), "|")
 				items = append(items,
-					lobeOverlay.MenuItem{Key: "place-2", Label: locales.StudioQuickPlace(aNames[0]), Icon: lucide.Plus(), Extra: "E", Disabled: len(placeTracks(m, 2)) == 0},
-					lobeOverlay.MenuItem{Key: "place-3", Label: locales.StudioQuickPlace(aNames[1]), Icon: lucide.Plus(), Disabled: len(placeTracks(m, 3)) == 0},
+					commandItem{Key: "place-2", Label: locales.StudioQuickPlace(aNames[0]), Icon: lucide.Plus(), Extra: "E", Disabled: len(placeTracks(m, 2)) == 0},
+					commandItem{Key: "place-3", Label: locales.StudioQuickPlace(aNames[1]), Icon: lucide.Plus(), Disabled: len(placeTracks(m, 3)) == 0},
 				)
 			}
 			items = append(items,
-				lobeOverlay.MenuItem{Key: "append", Label: locales.StudioAppendEnd(), Icon: lucide.ListEnd(), Extra: "Shift+E", Disabled: m == nil || m.length <= 0},
-				lobeOverlay.MenuItem{Divider: true},
-				lobeOverlay.MenuItem{Key: "rename", Label: locales.StudioRenameAsset(), Icon: lucide.Pencil(), Extra: "F2"},
-				lobeOverlay.MenuItem{Key: "replace", Label: locales.StudioReplaceMedia(), Icon: lucide.RefreshCw(), Disabled: a.editActionBusy()},
-				lobeOverlay.MenuItem{Key: "reveal", Label: locales.StudioRevealInExplorer(), Icon: lucide.ExternalLink(), Disabled: m == nil || m.path == ""},
-				lobeOverlay.MenuItem{Divider: true},
-				lobeOverlay.MenuItem{Key: "remove", Label: locales.StudioRemoveFromBin(), Icon: lucide.Trash2(), Danger: true},
+				commandItem{Key: "append", Label: locales.StudioAppendEnd(), Icon: lucide.ListEnd(), Extra: "Shift+E", Disabled: m == nil || m.length <= 0},
+				commandItem{Divider: true},
+				commandItem{Key: "rename", Label: locales.StudioRenameAsset(), Icon: lucide.Pencil(), Extra: "F2"},
+				commandItem{Key: "replace", Label: locales.StudioReplaceMedia(), Icon: lucide.RefreshCw(), Disabled: a.editActionBusy()},
+				commandItem{Key: "reveal", Label: locales.StudioRevealInExplorer(), Icon: lucide.ExternalLink(), Disabled: m == nil || m.path == ""},
+				commandItem{Divider: true},
+				commandItem{Key: "remove", Label: locales.StudioRemoveFromBin(), Icon: lucide.Trash2(), Danger: true},
 			)
 			return items
 		},
+	}, func(chosen string) {
+		switch chosen {
+		case "preview":
+			p.assetID = id
+			if m != nil && m.length > 0 {
+				a.showSource(id, m.path, m.info)
+			}
+		case "place-0":
+			p.assetID, p.track = id, 0
+			p.place(id, 0, p.playhead)
+		case "place-1":
+			p.assetID, p.track = id, 1
+			p.place(id, 1, p.playhead)
+		case "place-2":
+			p.assetID = id
+			if sounds || (m != nil && !m.video) {
+				p.audioTrack = 0
+			} else {
+				p.track = 2
+			}
+			p.place(id, 2, p.playhead)
+		case "place-3":
+			p.assetID, p.audioTrack = id, 1
+			p.place(id, 3, p.playhead)
+		case "append":
+			p.assetID = id
+			p.place(id, p.activeTargetFor(m, sounds), -1)
+		case "rename":
+			p.assetID = id
+			a.beginRenameAsset(id)
+		case "replace":
+			p.assetID = id
+			a.replaceStudioAsset(id)
+		case "reveal":
+			if m != nil && m.path != "" {
+				mygo.Shell.ShowItemInFolder(m.path)
+			}
+		case "remove":
+			a.removeStudioAsset(id)
+		}
 	})
-	switch chosen {
-	case "preview":
-		p.assetID = id
-		if m != nil && m.length > 0 {
-			a.showSource(id, m.path, m.info)
-		}
-	case "place-0":
-		p.assetID, p.track = id, 0
-		p.place(id, 0, p.playhead)
-	case "place-1":
-		p.assetID, p.track = id, 1
-		p.place(id, 1, p.playhead)
-	case "place-2":
-		p.assetID = id
-		if sounds || (m != nil && !m.video) {
-			p.audioTrack = 0
-		} else {
-			p.track = 2
-		}
-		p.place(id, 2, p.playhead)
-	case "place-3":
-		p.assetID, p.audioTrack = id, 1
-		p.place(id, 3, p.playhead)
-	case "append":
-		p.assetID = id
-		p.place(id, p.activeTargetFor(m, sounds), -1)
-	case "rename":
-		p.assetID = id
-		a.beginRenameAsset(id)
-	case "replace":
-		p.assetID = id
-		a.replaceStudioAsset(id)
-	case "reveal":
-		if m != nil && m.path != "" {
-			mygo.Shell.ShowItemInFolder(m.path)
-		}
-	case "remove":
-		a.removeStudioAsset(id)
-	}
 }
 
 // mediaBin is the Edit workspace's media/audio pool, supporting free preview
 // scaling, Large/Small/List views, hover scrubbing, search/sort/filter, inline
 // rename, context actions and a self-explanatory track placement dock.
-func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW float32) {
+func (a *NativeApp) mediaBin(look studio, sounds bool, panelW float32) {
+	c := ui.Current()
 	p := &a.production
 	t := c.Theme()
 	var allIDs []string
@@ -849,9 +854,9 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW flo
 		}
 	}
 	if !c.FocusTakesText() && !c.ShortcutRepeated() && p.assetID != "" && slices.Contains(allIDs, p.assetID) {
-		if c.Shortcut(0, ui.KeyF2) {
+		ui.Shortcut(0, ui.KeyF2, viewAction(func() {
 			a.beginRenameAsset(p.assetID)
-		}
+		}))
 	}
 	importLabel, importAction := locales.StudioImportMedia(), a.importAssets
 	if sounds {
@@ -861,34 +866,34 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW flo
 	viewMode := min(2, max(0, a.settings.StudioBinView))
 	zoom := a.binZoom()
 
-	root := ui.Column(c).Grow(1).MinHeight(0).MinWidth(0)
-	if root.FileDragOver() && !a.editActionBusy() {
-		root.Border(2, t.Accent)
+	root := ui.Column().Style(style.Grow(1), style.MinHeight(0), style.MinWidth(0))
+	if !a.editActionBusy() {
+		over := ui.NewSignal(false)
+		root.OnFileDragOver(over.Set)
+		root.Style(style.When(over, style.BorderWidth(2), style.BorderColor(style.Palette.Accent)))
 	}
-	if dropped := root.DroppedFiles(); len(dropped) > 0 && !a.editActionBusy() {
-		a.importDroppedStudioMedia(dropped, sounds)
-	}
+	root.OnFileDrop(func(dropped []string) {
+		defer refreshView()
+		if len(dropped) > 0 && !a.editActionBusy() {
+			a.importDroppedStudioMedia(dropped, sounds)
+		}
+	})
 
 	root.Children(func() {
 		// Row 1: Search + Sort/Filter menu + Import folder + Import files.
-		ui.Row(c).Shrink(0).Padding(em(c, 10), em(c, 12), 0, em(c, 12)).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(style.NoShrink(true), style.Padding(em(10), em(12), 0, em(12)), style.Gap(em(6)), style.Align(style.Center)).Children(func() {
 			searchPlaceholder := locales.StudioSearchMedia()
-			if panelW < em(c, 296) {
+			if panelW < em(296) {
 				searchPlaceholder = locales.ListSearch()
 			}
-			lobeField.SearchBar(c, &p.binQuery, lobeField.SearchBarProps{
-				Variant:     lobeField.InputOutlined,
-				Placeholder: searchPlaceholder,
-				ClearLabel:  locales.StudioClearSearch(),
-				Frame:       func(r ui.Element) { r.Grow(1).MinWidth(0) },
-			})
+			lobeSearchField(&p.binQuery, nil).Placeholder(searchPlaceholder).Style(style.Grow(1), style.MinWidth(0))
 			sortKey := a.settings.StudioBinSort
 			if sortKey == "" {
 				sortKey = "order"
 			}
-			sortChosen := lobeOverlay.DropdownMenu(c, &p.binSortOpen, lobeOverlay.DropdownMenuProps{
-				ItemsFunc: func() []lobeOverlay.MenuItem {
-					return []lobeOverlay.MenuItem{
+			popupCommands(menuContent{
+				ItemsFunc: func() []commandItem {
+					return []commandItem{
 						{Key: "filter-0", Label: locales.StudioFilterAll(), Checkable: true, Checked: p.binFilter == 0},
 						{Key: "filter-1", Label: locales.StudioFilterUnused(), Checkable: true, Checked: p.binFilter == 1},
 						{Key: "filter-2", Label: locales.StudioFilterUsed(), Checkable: true, Checked: p.binFilter == 2},
@@ -904,45 +909,46 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW flo
 					}
 				},
 			}, func(tr ui.Element) {
-				btn := lobeAction.StyleActionIcon(c, tr, lucide.ArrowUpDown(), lobeAction.ActionIconProps{
+				btn := lobeAction.StyleActionIcon(tr, lucide.ArrowUpDown(), lobeAction.ActionIconProps{
 					Size:      lobeTheme.Middle,
 					IconLabel: locales.A11yIconOf(locales.StudioSortAndFilter()),
-				}).Label(locales.StudioSortAndFilter()).Tooltip(locales.StudioSortAndFilter()).Size(em(c, 32), em(c, 32)).Shrink(0)
+				}).Label(locales.StudioSortAndFilter()).Tooltip(locales.StudioSortAndFilter()).Style(style.Width(em(32)), style.Height(em(32))).Style(style.Shrink(0))
 				if p.binFilter != 0 || sortKey != "order" || a.settings.StudioBinDesc {
-					btn.Background(look.selected).TextColor(navigationInk(t))
+					btn.Style(style.Background(look.selected)).Style(style.TextColor(navigationInk(t)))
+				}
+			}, func(sortChosen string) {
+				switch sortChosen {
+				case "filter-0":
+					p.binFilter = 0
+				case "filter-1":
+					p.binFilter = 1
+				case "filter-2":
+					p.binFilter = 2
+				case "sort-order", "sort-name", "sort-duration", "sort-resolution", "sort-date":
+					a.settings.StudioBinSort = strings.TrimPrefix(sortChosen, "sort-")
+					if a.settings.StudioBinSort == "order" {
+						a.settings.StudioBinSort = ""
+					}
+					a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+				case "dir-asc":
+					a.settings.StudioBinDesc = false
+					a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+				case "dir-desc":
+					a.settings.StudioBinDesc = true
+					a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
 				}
 			})
-			switch sortChosen {
-			case "filter-0":
-				p.binFilter = 0
-			case "filter-1":
-				p.binFilter = 1
-			case "filter-2":
-				p.binFilter = 2
-			case "sort-order", "sort-name", "sort-duration", "sort-resolution", "sort-date":
-				a.settings.StudioBinSort = strings.TrimPrefix(sortChosen, "sort-")
-				if a.settings.StudioBinSort == "order" {
-					a.settings.StudioBinSort = ""
-				}
-				a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
-			case "dir-asc":
-				a.settings.StudioBinDesc = false
-				a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
-			case "dir-desc":
-				a.settings.StudioBinDesc = true
-				a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
-			}
-			svgToolIcon(c, locales.StudioImportFolder(), lucide.FolderInput(), em(c, 32)).Shrink(0).Disabled(a.editActionBusy()).OnClick(func() { a.importMediaFolder(sounds) })
-			if panelW >= em(c, 350) {
-				iconButton(c, importLabel, "folder-open").Shrink(0).Disabled(a.editActionBusy()).OnClick(importAction)
+			svgToolIcon(locales.StudioImportFolder(), lucide.FolderInput(), em(32)).Style(style.NoShrink(true)).Disabled(a.editActionBusy()).OnClick(viewAction(func() { a.importMediaFolder(sounds) }))
+			if panelW >= em(350) {
+				iconButton(importLabel, "folder-open").Style(style.NoShrink(true)).Disabled(a.editActionBusy()).OnClick(viewAction(importAction))
 			} else {
-				toolIcon(c, importLabel, "folder-open").Size(em(c, 32), em(c, 32)).Shrink(0).Disabled(a.editActionBusy()).OnClick(importAction)
+				toolIcon(importLabel, "folder-open").Style(style.Width(em(32)), style.Height(em(32)), style.NoShrink(true)).Disabled(a.editActionBusy()).OnClick(viewAction(importAction))
 			}
 		})
 
 		// Row 2: View modes (Large / Small / Details List) + Free Zoom Slider + Count.
-		ui.Row(c).Shrink(0).Padding(em(c, 6), em(c, 12), em(c, 8), em(c, 12)).Gap(em(c, 8)).AlignItems(ui.Center).InsetShadow(0, -1, 0, 0, look.hairline).Children(func() {
-			toolGroup(c, func() {
+		ui.Row().Style(style.NoShrink(true), style.Padding(em(6), em(12), em(8), em(12)), style.Gap(em(8)), style.Align(style.Center), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: look.hairline, Inset: true})).Children(func() {
+			toolGroup(func() {
 				views := []struct {
 					mode  int
 					label string
@@ -953,7 +959,7 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW flo
 					{2, locales.StudioViewList(), lucide.List()},
 				}
 				for _, v := range views {
-					b := svgToolIcon(c.Key(v.mode), v.label, v.svg, em(c, 24)).OnClick(func() {
+					b := svgToolIcon(v.label, v.svg, em(24)).OnClick(viewAction(func() {
 						if a.settings.StudioBinView != v.mode {
 							a.settings.StudioBinView = v.mode
 							switch v.mode {
@@ -964,199 +970,201 @@ func (a *NativeApp) mediaBin(c *ui.Context, look studio, sounds bool, panelW flo
 							}
 							a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
 						}
-					})
+					}))
 					if viewMode == v.mode {
-						b.Background(look.selected).TextColor(navigationInk(t))
+						b.Style(style.Background(look.selected)).Style(style.TextColor(navigationInk(t)))
 					}
 				}
 			})
 			z := zoom
-			if lobeSlider(c, &z, 0.02, 1.0).Grow(1).MinWidth(em(c, 44)).Label(locales.StudioBinZoom()).Tooltip(locales.StudioBinZoomHint()).Changed() {
+			lobeSlider(&z, 0.02, 1.0).Style(style.Grow(1), style.MinWidth(em(44))).Label(locales.StudioBinZoom()).Tooltip(locales.StudioBinZoomHint()).OnChange(viewAction(func() {
 				a.setBinZoom(z, c.Now())
 				zoom = z
-			}
+			}))
 			countLabel := locales.StudioItems(len(allIDs))
 			if len(filteredIDs) != len(allIDs) {
 				countLabel = locales.StudioFilteredItems(len(filteredIDs), len(allIDs))
 			}
-			muted(c, countLabel).FontSize(em(c, captionSize)).FontFeatures("tnum").SingleLine().Shrink(0)
+			muted(countLabel).Style(style.FontSize(em(captionSize)), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 		})
 
 		if len(allIDs) == 0 {
-			ui.Column(c).Grow(1).Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(em(12)), style.Padding(em(16))).Children(func() {
 				glyph, text := "file-video", locales.StudioEmpty()
 				if sounds {
 					glyph, text = "music", locales.StudioNoAudio()
 				}
-				icon(c, glyph).Size(em(c, 28), em(c, 28)).TextColor(t.TextMuted)
-				muted(c, text).TextAlign(ui.Center).Wrap()
-				iconButton(c, importLabel, "folder-open").Disabled(a.editActionBusy()).OnClick(importAction)
+				icon(glyph).Style(style.Width(em(28)), style.Height(em(28)), style.TextColor(style.Palette.TextMuted))
+				muted(text).Style(style.TextAlign(style.Center), style.Wrap(true))
+				iconButton(importLabel, "folder-open").Disabled(a.editActionBusy()).OnClick(viewAction(importAction))
 			})
 			return
 		}
 
 		if len(filteredIDs) == 0 {
-			ui.Column(c).Grow(1).Center().Gap(em(c, 10)).Padding(em(c, 16)).Children(func() {
-				icon(c, "text-search").Size(em(c, 26), em(c, 26)).TextColor(t.TextMuted)
-				muted(c, locales.StudioNoMatchingMedia()).TextAlign(ui.Center).Wrap()
-				lobeButton(c, locales.StudioResetFilter()).OnClick(func() {
+			ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(em(10)), style.Padding(em(16))).Children(func() {
+				icon("text-search").Style(style.Width(em(26)), style.Height(em(26)), style.TextColor(style.Palette.TextMuted))
+				muted(locales.StudioNoMatchingMedia()).Style(style.TextAlign(style.Center), style.Wrap(true))
+				lobeButton(locales.StudioResetFilter()).OnClick(viewAction(func() {
 					p.binQuery = ""
 					p.binFilter = 0
-				})
+				}))
 			})
 		} else {
-			sc := ui.Scroll(c).Grow(1).MinHeight(0)
-			sc.HandleInput(func(ev ui.InputEvent) bool {
-				if ev.Kind == ui.InputScroll && ev.Mods&(ui.Cmd|ui.Alt) != 0 {
+			sc := ui.ScrollView().Style(style.Grow(1), style.MinHeight(0))
+			sc.OnScroll(func(ev ui.ScrollEvent) bool {
+				if ev.Mods&(ui.Cmd|ui.Alt) != 0 {
 					a.setBinZoom(zoom-float64(ev.DY)/600, c.Now())
 					return true
 				}
 				return false
 			})
-			availW := max(em(c, 120), panelW-em(c, 24)-scrollbarLane(c))
+			availW := max(em(120), panelW-em(24)-scrollbarLane())
 			sc.Children(func() {
 				if viewMode == 2 {
-					thumbW := em(c, 42+float32(zoom)*40)
-					ui.Column(c).Padding(em(c, 8), em(c, 8)+scrollbarLane(c), em(c, 10), em(c, 8)).Gap(em(c, 3)).Children(func() {
+					thumbW := em(42 + float32(zoom)*40)
+					ui.Column().Style(style.Padding(em(8), em(8)+scrollbarLane(), em(10), em(8)), style.Gap(em(3))).Children(func() {
 						for _, id := range filteredIDs {
-							a.binListRow(c.Key(id), look, id, p.assets[id], sounds, thumbW)
+							a.binListRow(look, id, p.assets[id], sounds, thumbW)
 						}
 					})
 					return
 				}
-				gap := em(c, 8)
+				gap := em(8)
 				if viewMode == 1 {
-					gap = em(c, 6)
+					gap = em(6)
 				}
-				cardW := min(availW, binCardWidth(c, viewMode, zoom, availW))
-				ui.Row(c).Wrap().Gap(gap).AlignItems(ui.Start).Padding(em(c, 8), em(c, 10)+scrollbarLane(c), em(c, 10), em(c, 10)).Children(func() {
+				cardW := min(availW, binCardWidth(viewMode, zoom, availW))
+				ui.Row().Style(style.Wrap(true), style.Gap(gap), style.Align(style.Start), style.Padding(em(8), em(10)+scrollbarLane(), em(10), em(10))).Children(func() {
 					for _, id := range filteredIDs {
-						a.binGridCard(c.Key(id), look, id, p.assets[id], sounds, viewMode == 0, cardW)
+						a.binGridCard(look, id, p.assets[id], sounds, viewMode == 0, cardW)
 					}
 				})
 			})
 		}
 
-		a.binPlacementDock(c, look, sounds)
+		a.binPlacementDock(look, sounds)
 	})
 }
 
-func (a *NativeApp) renderAssetThumbnail(c *ui.Context, owner ui.Element, id string, m *studioAsset, sounds, showOverlayBadges, showDetailBadges, showQuickAdd bool, thumbW float32) {
+func (a *NativeApp) renderAssetThumbnail(owner ui.Element, id string, m *studioAsset, sounds, showOverlayBadges, showDetailBadges bool, showQuickAdd func() bool, thumbW float32) {
 	p := &a.production
-	t := c.Theme()
-	face := ui.Box(c).Fill().Clip()
-	scrubIdx := 0
-	scrubFrac := float32(-1)
-	if len(m.frames) > 1 && thumbW > 4 && face.Hovered() && !owner.Dragging() {
-		pointerX, pointerY, _ := owner.PointerPosition()
-		if localX, _, ok := face.WindowToLocal(owner.LocalToWindow(pointerX, pointerY)); ok {
-			scrubFrac = clampF32(localX/thumbW, 0, 1)
-			scrubIdx = min(len(m.frames)-1, int(scrubFrac*float32(len(m.frames))))
-		}
+
+	face := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip))
+	scrub := ui.NewSignal(float32(-1))
+	if len(m.frames) > 1 && thumbW > 4 {
+		owner.OnPointerMove(func(x, y float32) {
+			if localX, _, ok := face.WindowToLocal(owner.LocalToWindow(x, y)); ok {
+				scrub.Set(clampF32(localX/thumbW, 0, 1))
+				face.Repaint()
+			}
+		})
+		owner.OnHover(func(over bool) {
+			if !over {
+				scrub.Set(-1)
+				face.Repaint()
+			}
+		})
+		owner.OnDragging(func(active bool) {
+			if active {
+				scrub.Set(-1)
+				face.Repaint()
+			}
+		})
 	}
 	used := p.assetUsageCount(id)
 	face.Children(func() {
 		switch {
 		case len(m.frames) > 0:
-			ui.Image(c, m.frames[scrubIdx]).Fill().Fit(ui.Cover)
+			ui.DynamicOn(func() int { return min(len(m.frames)-1, max(0, int(scrub.Get()*float32(len(m.frames))))) }, func(i int) {
+				ui.Image(m.frames[i]).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+			})
 		case m.wave != nil:
-			ui.Image(c, m.wave).Fill().Fit(ui.FillBox)
+			ui.Image(m.wave).Fit(ui.FillBox).Style(style.Width(style.Fill), style.Height(style.Fill))
 		default:
 			glyph := "file-video"
 			if sounds {
 				glyph = "music"
 			}
-			ui.Column(c).Fill().Center().Children(func() { icon(c, glyph).TextColor(ui.RGB(160, 164, 176)) })
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { icon(glyph).Style(style.TextColor(style.RGB(160, 164, 176))) })
 		}
-		if showOverlayBadges && used > 0 && thumbW >= em(c, 64) {
+		if showOverlayBadges && used > 0 && thumbW >= em(64) {
 			badge := locales.StudioUsedBadge()
 			if used > 1 && showDetailBadges {
 				badge = locales.StudioUsedCount(used)
 			}
-			ui.Text(c, badge).FontSize(em(c, 10)).FontWeight(600).FontFeatures("tnum").TextColor(ui.Hex("#2FD1B0")).
-				Background(ui.Hex("#0B0D12").Alpha(0.84)).Padding(em(c, 1.5), em(c, 5)).Radius(em(c, 4)).
-				Absolute().Left(em(c, 5)).Top(em(c, 5)).SingleLine().IgnoreInput(true)
+			ui.Text(badge).Style(style.FontSize(em(10)), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(style.Hex("#2FD1B0")), style.Background(style.Hex("#0B0D12").Alpha(0.84)), style.Padding(em(1.5), em(5)), style.Radius(em(4)), style.Position(style.Absolute), style.Left(em(5)), style.Top(em(5)), style.SingleLine(true)).IgnoreInput(true)
 		}
-		if showOverlayBadges && showDetailBadges && thumbW >= em(c, 124) {
+		if showOverlayBadges && showDetailBadges && thumbW >= em(124) {
 			if w, h := assetResolutionPixels(m); w > 0 && h > 0 {
 				resTag := fmt.Sprintf("%dp", min(w, h))
 				if max(w, h) >= 3840 {
 					resTag = "4K"
 				}
-				ui.Text(c, resTag).Font(monoFont).FontSize(em(c, 10)).FontFeatures("tnum").TextColor(ui.Hex("#D8DCE6")).
-					Background(ui.Hex("#0B0D12").Alpha(0.76)).Padding(em(c, 1.5), em(c, 5)).Radius(em(c, 4)).
-					Absolute().Left(em(c, 5)).Bottom(em(c, 5)).SingleLine().IgnoreInput(true)
+				ui.Text(resTag).Style(style.Font(monoFont), style.FontSize(em(10)), style.FontFeatures("tnum"), style.TextColor(style.Hex("#D8DCE6")), style.Background(style.Hex("#0B0D12").Alpha(0.76)), style.Padding(em(1.5), em(5)), style.Radius(em(4)), style.Position(style.Absolute), style.Left(em(5)), style.Bottom(em(5)), style.SingleLine(true)).IgnoreInput(true)
 			}
 		}
-		if showOverlayBadges && m.length > 0 && thumbW >= em(c, 56) {
+		if showOverlayBadges && m.length > 0 && thumbW >= em(56) {
 			dur := m.length
 			if m.hasSubclip() {
 				dur = m.effectiveOut() - m.markIn
 			}
-			ui.Text(c, timeline.Clock(time.Duration(dur)*time.Millisecond)).Font(monoFont).FontSize(em(c, 10.5)).FontFeatures("tnum").TextColor(ui.Hex("#F0F2F5")).
-				Background(ui.Hex("#0B0D12").Alpha(0.82)).Padding(em(c, 1.5), em(c, 5)).Radius(em(c, 4)).
-				Absolute().Right(em(c, 5)).Bottom(em(c, 5)).SingleLine().IgnoreInput(true)
+			ui.Text(timeline.Clock(time.Duration(dur)*time.Millisecond)).Style(style.Font(monoFont), style.FontSize(em(10.5)), style.FontFeatures("tnum"), style.TextColor(style.Hex("#F0F2F5")), style.Background(style.Hex("#0B0D12").Alpha(0.82)), style.Padding(em(1.5), em(5)), style.Radius(em(4)), style.Position(style.Absolute), style.Right(em(5)), style.Bottom(em(5)), style.SingleLine(true)).IgnoreInput(true)
 		}
-		if showQuickAdd && m.length > 0 && thumbW >= em(c, 72) {
+		if showQuickAdd != nil && m.length > 0 && thumbW >= em(72) {
 			target := p.activeTargetFor(m, sounds)
 			if len(placeTracks(m, target)) > 0 {
 				tip := locales.StudioQuickPlace(targetShortName(target, m))
-				addBtn := ui.ButtonBase(c.Key("qa-"+id)).Absolute().Right(em(c, 5)).Top(em(c, 5)).Size(em(c, 24), em(c, 24)).
-					Radius(em(c, 6)).Center().Cursor(ui.CursorPointer).Label(tip).Tooltip(tip).
-					Background(ui.Hex("#0B0D12").Alpha(0.84)).Border(1, ui.Hex("#FFFFFF").Alpha(0.22)).
-					OnClick(func() {
+				addBtn := ui.ButtonBase().Key("qa-"+id).Style(style.Position(style.Absolute), style.Right(em(5)), style.Top(em(5)), style.Width(em(24)), style.Height(em(24)), style.Radius(em(6)), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer), style.Background(style.Hex("#0B0D12").Alpha(0.84)), style.BorderWidth(1), style.BorderColor(style.Hex("#FFFFFF").Alpha(0.22))).Label(tip).Tooltip(tip).
+					OnClick(viewAction(func() {
 						p.assetID = id
 						p.place(id, target, p.playhead)
-					})
-				ink := ui.Hex("#FFFFFF")
-				if addBtn.Hovered() {
-					addBtn.Background(t.Accent).Border(1, t.Accent)
-					ink = t.AccentText
-				}
+					}))
+				addBtn.Hidden(func() bool { return !showQuickAdd() }).Style(style.TextColor(style.Hex("#FFFFFF")), style.Hover(style.Background(style.Palette.Accent), style.BorderColor(style.Palette.Accent), style.TextColor(style.Palette.AccentText)))
 				addBtn.Children(func() {
-					ui.Icon(c, lucide.Plus()).Size(em(c, 14), em(c, 14)).TextColor(ink).Label(locales.A11yIconOf(tip))
+					ui.Icon(lucide.Plus()).Style(style.Width(em(14)), style.Height(em(14))).Label(locales.A11yIconOf(tip))
 				})
 			}
 		}
 	})
-	if scrubFrac >= 0 || m.hasSubclip() {
+	if len(m.frames) > 1 || m.hasSubclip() {
 		hasSub := m.hasSubclip() && m.length > 0
 		inF, outF := float32(0), float32(0)
 		if hasSub {
 			inF = float32(m.markIn) / float32(m.length)
 			outF = float32(m.effectiveOut()) / float32(m.length)
 		}
-		accent := t.Accent
+		accent := style.Palette.Accent
 		face.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 			if hasSub && outF > inF {
 				pt.Fill(ui.Rect{X: r.X + inF*r.W, Y: r.Y, W: max(3, (outF-inF)*r.W), H: 3}, accent, 0)
 			}
-			if scrubFrac >= 0 {
-				pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 2.5, W: r.W, H: 2.5}, ui.RGB(0, 0, 0).Alpha(0.55), 0)
-				pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 2.5, W: scrubFrac * r.W, H: 2.5}, accent, 0)
+			if scrub.Peek() >= 0 {
+				pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 2.5, W: r.W, H: 2.5}, style.RGB(0, 0, 0).Alpha(0.55), 0)
+				pt.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 2.5, W: scrub.Peek() * r.W, H: 2.5}, accent, 0)
 			}
 		})
 	}
 }
 
-func (a *NativeApp) renderInlineRenameRow(c *ui.Context) {
+func (a *NativeApp) renderInlineRenameRow() {
 	p := &a.production
-	ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).MinWidth(0).Children(func() {
-		inp := lobeTextInput(c, &p.renameDraft).Grow(1).MinWidth(0).Label(locales.StudioRenameAsset())
+	ui.Row().Style(style.Gap(em(4)), style.Align(style.Center), style.MinWidth(0)).Children(func() {
+		inp := lobeTextInput(&p.renameDraft).Style(style.Grow(1), style.MinWidth(0)).Label(locales.StudioRenameAsset())
 		if p.renameFocus {
 			inp.Focus()
 			p.renameFocus = false
 		}
-		if inp.Shortcut(0, ui.KeyEnter) {
+		inp.OnShortcut(0, ui.KeyEnter, viewAction(func() {
 			a.commitRenameAsset()
 			return
-		}
-		if inp.Shortcut(0, ui.KeyEscape) {
+		}))
+		inp.OnShortcut(0, ui.KeyEscape, viewAction(func() {
 			a.cancelRenameAsset()
 			return
-		}
-		svgToolIcon(c, locales.StudioConfirmRename(), lucide.Check(), em(c, 26)).Shrink(0).OnClick(a.commitRenameAsset)
-		svgToolIcon(c, locales.StudioCancelRename(), lucide.X(), em(c, 26)).Shrink(0).OnClick(a.cancelRenameAsset)
+		}))
+		svgToolIcon(locales.StudioConfirmRename(), lucide.Check(), em(26)).Style(style.NoShrink(true)).OnClick(viewAction(a.commitRenameAsset))
+		svgToolIcon(locales.StudioCancelRename(), lucide.X(), em(26)).Style(style.NoShrink(true)).OnClick(viewAction(a.cancelRenameAsset))
 	})
 }
 
@@ -1189,169 +1197,175 @@ func (a *NativeApp) assetHoverDetail(id string, m *studioAsset) string {
 	return strings.Join(lines, " · ")
 }
 
-func (a *NativeApp) binGridCard(c *ui.Context, look studio, id string, m *studioAsset, sounds, large bool, cardW float32) {
+func (a *NativeApp) binGridCard(look studio, id string, m *studioAsset, sounds, large bool, cardW float32) {
 	p := &a.production
-	t := c.Theme()
+
 	name := p.assetName(id)
 	chosen := id == p.assetID
 	renaming := p.renamingAsset == id
-	pad := em(c, 4)
-	gap := em(c, 4)
+	pad := em(4)
+	gap := em(4)
 	if !large {
-		pad = em(c, 2.5)
-		gap = em(c, 3)
+		pad = em(2.5)
+		gap = em(3)
 	}
-	card := ui.Column(c).Width(cardW).Shrink(0).Gap(gap).Padding(pad).Radius(em(c, 7)).MinWidth(0)
+	card := ui.Column().Style(style.Width(cardW), style.NoShrink(true), style.Gap(gap), style.Padding(pad), style.Radius(em(7)), style.MinWidth(0))
 	if !renaming {
-		card.Role(ui.RoleButton).Label(name).Focusable().Cursor(ui.CursorPointer).Drag(binItem{id})
+		card.Role(ui.RoleButton).Label(name).Focusable().Style(style.Cursor(style.CursorPointer)).Drag(binItem{id})
 	}
-	hovered := card.Hovered()
-	switch {
-	case chosen:
-		card.Background(look.rowSelected).Border(1.5, t.Accent)
-	case hovered:
-		card.Background(t.SurfaceHover).Border(1.5, ui.Transparent)
-	default:
-		card.Border(1.5, ui.Transparent)
+	hovered := ui.NewSignal(false)
+	card.OnHover(hovered.Set)
+	if chosen {
+		card.Style(style.Background(look.rowSelected), style.BorderWidth(1.5), style.BorderColor(style.Palette.Accent))
+	} else {
+		card.Style(style.BorderWidth(1.5), style.BorderColor(style.Transparent), style.Hover(style.Background(style.Palette.SurfaceHover)))
 	}
-	thumbW := max(em(c, 48), cardW-2*pad)
-	thumbH := max(em(c, 28), thumbW*9/16)
+	thumbW := max(em(48), cardW-2*pad)
+	thumbH := max(em(28), thumbW*9/16)
 	card.Children(func() {
-		ui.Box(c).Width(thumbW).Height(thumbH).Radius(em(c, 5)).Clip().Background(ui.RGB(0, 0, 0)).Children(func() {
-			a.renderAssetThumbnail(c, card, id, m, sounds, true, large, hovered || chosen, thumbW)
+		ui.Box().Style(style.Width(thumbW), style.Height(thumbH), style.Radius(em(5)), style.Overflow(style.Clip), style.Background(style.RGB(0, 0, 0))).Children(func() {
+			a.renderAssetThumbnail(card, id, m, sounds, true, large, func() bool { return hovered.Get() || chosen }, thumbW)
 		})
 		if renaming {
-			a.renderInlineRenameRow(c)
+			a.renderInlineRenameRow()
 		} else {
-			titleSize := em(c, captionSize)
+			titleSize := em(captionSize)
 			if !large {
-				titleSize = em(c, 11)
+				titleSize = em(11)
 			}
-			elidedText(c, name).FontSize(titleSize).FontWeight(500).MinWidth(0)
+			elidedText(name).Style(style.FontSize(titleSize), style.FontWeight(500), style.MinWidth(0))
 			if large {
 				if meta := assetSummaryMeta(m); meta != "" {
-					elidedText(c, meta).Font(monoFont).FontSize(em(c, 10.5)).FontFeatures("tnum").TextColor(t.TextMuted).MinWidth(0)
+					elidedText(meta).Style(style.Font(monoFont), style.FontSize(em(10.5)), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.MinWidth(0))
 				}
 			}
 		}
 	})
 	if !renaming {
 		target := p.activeTargetFor(m, sounds)
-		if card.DoubleClicked() {
+		card.OnPointer(func(e ui.PointerEvent) {
+			if e.Kind != ui.PointerPress || e.Clicks != 2 {
+				return
+			}
 			p.assetID = id
 			p.place(id, target, p.playhead)
-		} else if card.Clicked() {
+		})
+		card.OnClick(viewAction(func() {
 			a.selectAndPreviewAsset(id, m, sounds)
-		}
+		}))
 		if tip := a.assetHoverDetail(id, m); tip != "" {
 			card.Tooltip(tip)
 		}
-		a.attachAssetContextMenu(c, card, id, m, sounds)
+		a.attachAssetContextMenu(card, id, m, sounds)
 	}
 }
 
-func (a *NativeApp) binListRow(c *ui.Context, look studio, id string, m *studioAsset, sounds bool, thumbW float32) {
+func (a *NativeApp) binListRow(look studio, id string, m *studioAsset, sounds bool, thumbW float32) {
 	p := &a.production
-	t := c.Theme()
+
 	name := p.assetName(id)
 	chosen := id == p.assetID
 	renaming := p.renamingAsset == id
-	row := ui.Row(c).Gap(em(c, 10)).Padding(em(c, 6), em(c, 8)).Radius(em(c, 8)).AlignItems(ui.Center).MinWidth(0)
+	row := ui.Row().Style(style.Gap(em(10)), style.Padding(em(6), em(8)), style.Radius(em(8)), style.Align(style.Center), style.MinWidth(0))
 	if !renaming {
-		row.Role(ui.RoleButton).Label(name).Focusable().Cursor(ui.CursorPointer).Drag(binItem{id})
+		row.Role(ui.RoleButton).Label(name).Focusable().Style(style.Cursor(style.CursorPointer)).Drag(binItem{id})
 	}
-	hovered := row.Hovered()
-	switch {
-	case chosen:
-		row.Background(look.rowSelected)
-	case hovered:
-		row.Background(t.SurfaceHover)
+	hovered := ui.NewSignal(false)
+	row.OnHover(hovered.Set)
+	if chosen {
+		row.Style(style.Background(look.rowSelected))
+	} else {
+		row.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 	}
-	thumbH := max(em(c, 28), thumbW*9/16)
+	thumbH := max(em(28), thumbW*9/16)
 	used := p.assetUsageCount(id)
 	row.Children(func() {
-		ui.Box(c).Size(thumbW, thumbH).Radius(em(c, 6)).Clip().Background(ui.RGB(0, 0, 0)).Shrink(0).Children(func() {
-			a.renderAssetThumbnail(c, row, id, m, sounds, false, false, false, thumbW)
+		ui.Box().Style(style.Width(thumbW), style.Height(thumbH), style.Radius(em(6)), style.Overflow(style.Clip), style.Background(style.RGB(0, 0, 0)), style.NoShrink(true)).Children(func() {
+			a.renderAssetThumbnail(row, id, m, sounds, false, false, nil, thumbW)
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 2)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(em(2))).Children(func() {
 			if renaming {
-				a.renderInlineRenameRow(c)
+				a.renderInlineRenameRow()
 			} else {
-				ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).MinWidth(0).Children(func() {
-					elidedText(c, name).FontWeight(500).Grow(1).MinWidth(0)
+				ui.Row().Style(style.Gap(em(6)), style.Align(style.Center), style.MinWidth(0)).Children(func() {
+					elidedText(name).Style(style.FontWeight(500), style.Grow(1), style.MinWidth(0))
 					if used > 0 {
 						badge := locales.StudioUsedBadge()
 						if used > 1 {
 							badge = locales.StudioUsedCount(used)
 						}
-						metaPill(c, badge, pillSuccess)
+						metaPill(badge, pillSuccess)
 					}
 				})
 				if meta := assetDetailMeta(m); meta != "" {
-					elidedText(c, meta).FontSize(em(c, captionSize)).FontFeatures("tnum").TextColor(t.TextMuted).MinWidth(0)
+					elidedText(meta).Style(style.FontSize(em(captionSize)), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.MinWidth(0))
 				}
 			}
 		})
-		if !renaming && (hovered || chosen) {
+		if !renaming {
 			target := p.activeTargetFor(m, sounds)
 			if len(placeTracks(m, target)) > 0 {
 				tip := locales.StudioQuickPlace(targetShortName(target, m))
-				svgToolIcon(c.Key("add-"+id), tip, lucide.Plus(), em(c, 24)).Shrink(0).
-					OnClick(func() {
+				svgToolIcon(tip, lucide.Plus(), em(24)).Hidden(func() bool { return !hovered.Get() && !chosen }).Style(style.NoShrink(true)).
+					OnClick(viewAction(func() {
 						p.assetID = id
 						p.place(id, target, p.playhead)
-					})
+					}))
 			}
 		}
 	})
 	if !renaming {
 		target := p.activeTargetFor(m, sounds)
-		if row.DoubleClicked() {
+		row.OnPointer(func(e ui.PointerEvent) {
+			if e.Kind != ui.PointerPress || e.Clicks != 2 {
+				return
+			}
 			p.assetID = id
 			p.place(id, target, p.playhead)
-		} else if row.Clicked() {
+		})
+		row.OnClick(viewAction(func() {
 			a.selectAndPreviewAsset(id, m, sounds)
-		}
+		}))
 		if m != nil && m.err != "" {
 			row.Tooltip(m.err)
 		}
-		a.attachAssetContextMenu(c, row, id, m, sounds)
+		a.attachAssetContextMenu(row, id, m, sounds)
 	}
 }
 
-func (a *NativeApp) binPlacementDock(c *ui.Context, look studio, sounds bool) {
+func (a *NativeApp) binPlacementDock(look studio, sounds bool) {
 	p := &a.production
-	t := c.Theme()
+
 	m := p.assets[p.assetID]
 	if m == nil {
 		return
 	}
 	isAudioOnly := sounds || (m.audio && !m.video)
-	ui.Column(c).Shrink(0).Padding(em(c, 10), em(c, 12)).Gap(em(c, 6)).InsetShadow(0, 1, 0, 0, look.hairline).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(em(c, 6)).MinWidth(0).Children(func() {
-			elidedText(c, p.assetName(p.assetID)).FontSize(em(c, captionSize)).FontWeight(600).Grow(1).MinWidth(0)
+	ui.Column().Style(style.NoShrink(true), style.Padding(em(10), em(12)), style.Gap(em(6)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: look.hairline, Inset: true})).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(em(6)), style.MinWidth(0)).Children(func() {
+			elidedText(p.assetName(p.assetID)).Style(style.FontSize(em(captionSize)), style.FontWeight(600), style.Grow(1), style.MinWidth(0))
 			if m.hasSubclip() {
 				span := timeline.Clock(time.Duration(m.markIn)*time.Millisecond) + "–" + timeline.Clock(time.Duration(m.effectiveOut())*time.Millisecond)
-				metaPill(c, locales.StudioSubclipRange(span), pillAccent)
+				metaPill(locales.StudioSubclipRange(span), pillAccent)
 			}
 			if p.renamingAsset != p.assetID {
-				svgToolIcon(c, locales.StudioRenameAsset(), lucide.Pencil(), em(c, 22)).Shrink(0).
+				svgToolIcon(locales.StudioRenameAsset(), lucide.Pencil(), em(22)).Style(style.NoShrink(true)).
 					Tooltip(tooltipWithShortcut(locales.StudioRenameAsset(), "F2")).
-					OnClick(func() { a.beginRenameAsset(p.assetID) })
+					OnClick(viewAction(func() { a.beginRenameAsset(p.assetID) }))
 			}
-			infoHint(c, locales.StudioPlaceGuide())
+			infoHint(locales.StudioPlaceGuide())
 		})
 
 		var activeTarget int
 		var roleText string
-		var roleColor ui.Color
+		var roleColor style.Color
 		if isAudioOnly {
 			labels := strings.Split(locales.StudioAudioTargets(), "|")
-			dots := []ui.Color{look.trackAmber, look.trackTeal}
+			dots := []style.Color{look.trackAmber, look.trackTeal}
 			if p.audioTrack < 0 || p.audioTrack >= len(labels) {
 				p.audioTrack = 0
 			}
-			trackTargetPicker(c, &p.audioTrack, dots, labels...).Label(locales.StudioPlaceOn())
+			trackTargetPicker(&p.audioTrack, dots, labels...).Label(locales.StudioPlaceOn())
 			if p.audioTrack == 1 {
 				activeTarget, roleText, roleColor = 3, locales.StudioRoleVoiceTrack(), look.trackTeal
 			} else {
@@ -1360,7 +1374,7 @@ func (a *NativeApp) binPlacementDock(c *ui.Context, look studio, sounds bool) {
 		} else {
 			allLabels := strings.Split(locales.StudioVideoTargets(), "|")
 			labels := allLabels
-			dots := []ui.Color{look.trackSteel, look.trackViolet, look.trackAmber}
+			dots := []style.Color{look.trackSteel, look.trackViolet, look.trackAmber}
 			if !m.audio && len(labels) > 2 {
 				labels = labels[:2]
 				dots = dots[:2]
@@ -1371,7 +1385,7 @@ func (a *NativeApp) binPlacementDock(c *ui.Context, look studio, sounds bool) {
 			if p.track < 0 || p.track >= len(labels) {
 				p.track = 0
 			}
-			trackTargetPicker(c, &p.track, dots, labels...).Label(locales.StudioPlaceOn())
+			trackTargetPicker(&p.track, dots, labels...).Label(locales.StudioPlaceOn())
 			activeTarget = p.track
 			switch p.track {
 			case 1:
@@ -1383,9 +1397,9 @@ func (a *NativeApp) binPlacementDock(c *ui.Context, look studio, sounds bool) {
 			}
 		}
 
-		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).MinHeight(em(c, 18)).MinWidth(0).Children(func() {
-			ui.Box(c).Size(em(c, 6), em(c, 6)).Radius(em(c, 3)).Background(roleColor).Shrink(0)
-			elidedText(c, roleText).FontSize(em(c, captionSize)).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+		ui.Row().Style(style.Gap(em(6)), style.Align(style.Center), style.MinHeight(em(18)), style.MinWidth(0)).Children(func() {
+			ui.Box().Style(style.Width(em(6)), style.Height(em(6)), style.Radius(em(3)), style.Background(roleColor), style.NoShrink(true))
+			elidedText(roleText).Style(style.FontSize(em(captionSize)), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0))
 		})
 
 		dest, appended, canPlace := p.placementPreview(m, activeTarget, p.playhead)
@@ -1399,19 +1413,19 @@ func (a *NativeApp) binPlacementDock(c *ui.Context, look studio, sounds bool) {
 				btnLabel = locales.StudioPlaceAt(tName, stampText)
 			}
 		}
-		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).MinWidth(0).Children(func() {
-			lobeAction.Button(c, "", lobeAction.ButtonProps{Variant: lobeAction.Default}).
+		ui.Row().Style(style.Gap(em(6)), style.Align(style.Center), style.MinWidth(0)).Children(func() {
+			lobeAction.Button("", lobeAction.ButtonProps{Variant: lobeAction.Default}).
 				Label(locales.StudioPlace()).Tooltip(tooltipWithShortcut(btnLabel, "E")).
-				Grow(1).MinWidth(0).Disabled(!canPlace).
-				OnClick(func() { p.place(p.assetID, activeTarget, p.playhead) }).
+				Style(style.Grow(1)).Style(style.MinWidth(0)).Disabled(!canPlace).
+				OnClick(viewAction(func() { p.place(p.assetID, activeTarget, p.playhead) })).
 				Children(func() {
-					ui.Icon(c, lucide.Plus()).Size(em(c, 15), em(c, 15)).Shrink(0).Label(locales.A11yIconOf(locales.StudioPlace()))
-					elidedText(c, btnLabel).FontWeight(500).MinWidth(0)
+					ui.Icon(lucide.Plus()).Style(style.Width(em(15)), style.Height(em(15)), style.NoShrink(true)).Label(locales.A11yIconOf(locales.StudioPlace()))
+					elidedText(btnLabel).Style(style.FontWeight(500), style.MinWidth(0))
 				})
-			svgToolIcon(c, locales.StudioAppendEnd(), lucide.ListEnd(), em(c, 28)).Shrink(0).
+			svgToolIcon(locales.StudioAppendEnd(), lucide.ListEnd(), em(28)).Style(style.NoShrink(true)).
 				Tooltip(tooltipWithShortcut(locales.StudioAppendEnd(), "Shift+E")).
 				Disabled(!canPlace).
-				OnClick(func() { p.place(p.assetID, activeTarget, -1) })
+				OnClick(viewAction(func() { p.place(p.assetID, activeTarget, -1) }))
 		})
 	})
 }

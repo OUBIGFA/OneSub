@@ -1,16 +1,19 @@
 diff --git a/ui/nodegraph/nodegraph.go b/ui/nodegraph/nodegraph.go
-index 5260be5..9e16110 100644
 --- a/ui/nodegraph/nodegraph.go
 +++ b/ui/nodegraph/nodegraph.go
-@@ -1,4 +1,4 @@
+@@ -1,26 +1,33 @@
 -// Package nodegraph is a node editor, as Blender's shader editor and
 +// Package nodegraph is a node editor, as Blender's shader editor, OpenTV and
  // ComfyUI are: nodes on a canvas, each a title, its inputs down its left
  // and its outputs down its right, and what the app builds in it, and
  // links from outputs to inputs, drawn as curves.
-@@ -7,14 +7,19 @@
- //		ui.Slider(c, &n.Data.Amount, 0, 1)
- //	}).Grow(1)
+ //
+-//	nodegraph.View(c, &app.canvas, &app.graph, func(n *nodegraph.Node[Op]) {
+-//		ui.Slider(c, &n.Data.Amount, 0, 1)
+-//	}).Grow(1)
++//	nodegraph.View(&app.canvas, &app.graph, func(n *nodegraph.Node[Op]) {
++//	    ui.Text(n.Title)
++//	}).Style(style.Grow(1))
  //
 -// Dragging a node moves it; a click chooses it, and Delete or
 -// Backspace removes it with its links. Dragging from an output to an
@@ -36,7 +39,15 @@ index 5260be5..9e16110 100644
  package nodegraph
  
  import (
-@@ -30,6 +35,7 @@ import (
+ 	"math"
+ 	"slices"
++	"time"
+ 
++	"github.com/egoist/mygo/style"
+ 	"github.com/egoist/mygo/ui"
+ )
+ 
+@@ -30,6 +37,7 @@ import (
  type Node[T any] struct {
  	Title   string
  	X, Y    float32
@@ -44,7 +55,7 @@ index 5260be5..9e16110 100644
  	Inputs  []string
  	Outputs []string
  	Data    T
-@@ -95,17 +101,114 @@ func (g *Graph[T]) reaches(from, to int) bool {
+@@ -95,17 +103,104 @@ func (g *Graph[T]) reaches(from, to int) bool {
  	return walk(from)
  }
  
@@ -93,19 +104,19 @@ index 5260be5..9e16110 100644
 +	Tool Tool
 +	// PortColor colors a port's dot and the links from it by the port's
 +	// name; nil uses the accent.
-+	PortColor func(name string) ui.Color
++	PortColor func(name string) style.Color
 +	// CanConnect validates whether output out of node from can connect to
 +	// input in of node to; nil allows any non-cyclic connection.
 +	CanConnect func(from, out, to, in int) bool
 +	// TitleLead builds what leads node i's title, as an icon of its kind.
-+	TitleLead func(c *ui.Context, i int)
++	TitleLead func(i int)
 +	// TitleTrail builds status pills or actions at the trailing edge of node i's title.
-+	TitleTrail func(c *ui.Context, i int)
++	TitleTrail func(i int)
 +	// NodeBorder optionally overrides a non-selected node's border color
 +	// (e.g. running, error, stale). Zero falls back to Line.
-+	NodeBorder func(i int) ui.Color
++	NodeBorder func(i int) style.Color
 +	// NodeFill optionally tints a node's minimap dot; zero falls back to Accent.
-+	NodeMinimapColor func(i int) ui.Color
++	NodeMinimapColor func(i int) style.Color
 +	// OnPortDrop fires when a user clicks a port or releases a dragged wire
 +	// on empty canvas space, enabling OpenTV-style quick-spawn menus.
 +	OnPortDrop func(PortDrop)
@@ -125,7 +136,7 @@ index 5260be5..9e16110 100644
 +	ExternalDelete bool
 +	// Card, Line and Grid color the nodes' cards, their edges and the
 +	// canvas's dots; zero colors take the theme's.
-+	Card, Line, Grid ui.Color
++	Card, Line, Grid style.Color
 +
  	zoom, panX, panY float32
  	w, h             float32
@@ -136,29 +147,19 @@ index 5260be5..9e16110 100644
 -	widths []float32
 +	// chosen is the index of the node chosen last, plus 1, so that the
 +	// zero State chooses none; picked are all the nodes chosen.
-+	chosen       int
-+	picked       []int
-+	hoveredNode  int // index + 1
-+	wire         *wire
-+	widths       []float32
-+	heights      []float32
++	chosen      int
++	picked      []int
++	hoveredNode int // index + 1
++	wire        *wire
++	widths      []float32
++	heights     []float32
 +	// box is the selection box being drawn, in the view, from its start
-+	// to the pointer; panning is a pan with the pointer pressed; mods are
-+	// the modifiers of the last press.
-+	box          *box
-+	panning      bool
-+	movingNodes  bool
-+	lastX        float32
-+	lastY        float32
-+	mods         ui.Modifiers
-+	// fresh is the node a press just chose, plus 1: a click on a node
-+	// that was already chosen narrows or toggles the selection instead.
-+	fresh int
-+	// focus asks the next build to give the canvas the keyboard focus.
-+	focus bool
-+	// paneClick tracks last empty-canvas press for double-click detection.
++	// to the pointer.
++	box *box
++	// lastPaneX/Y/At detect double-clicks on empty canvas space even if a
++	// parent view rebuilds the canvas element between the two clicks.
 +	lastPaneX, lastPaneY float32
-+	lastPaneTick         int64
++	lastPaneAt           time.Time
 +}
 +
 +type box struct {
@@ -167,7 +168,7 @@ index 5260be5..9e16110 100644
  }
  
  // wire is a link being dragged from output out of node from, its end at
-@@ -113,11 +216,94 @@ type State struct {
+@@ -113,11 +208,94 @@ type State struct {
  type wire struct {
  	from, out int
  	x, y      float32
@@ -263,7 +264,7 @@ index 5260be5..9e16110 100644
  // Center returns the point of the graph in the middle of the view, as
  // where to put a node the user adds.
  func (s *State) Center() (x, y float32) {
-@@ -132,6 +318,19 @@ func (s *State) scale() float32 {
+@@ -132,6 +310,19 @@ func (s *State) scale() float32 {
  	return s.zoom
  }
  
@@ -283,7 +284,7 @@ index 5260be5..9e16110 100644
  // zoomAt zooms to z keeping the point of the graph at x, y in the view
  // where it is.
  func (s *State) zoomAt(z, x, y float32) {
-@@ -145,7 +344,7 @@ func (s *State) zoomAt(z, x, y float32) {
+@@ -145,102 +336,389 @@ func (s *State) zoomAt(z, x, y float32) {
  // The sizes of a node's parts, in DIPs of the graph: its title, a row of
  // its ports, and a port's dot.
  const (
@@ -292,219 +293,258 @@ index 5260be5..9e16110 100644
  	rowH   = 24
  	dot    = 10
  )
-@@ -156,25 +355,46 @@ const (
- // nodes.
- func View[T any](c *ui.Context, s *State, g *Graph[T], body func(n *Node[T])) ui.Element {
- 	t := c.Theme()
--	canvas := ui.Box(c).Clip().Focusable().Role(ui.RoleGroup).Label("Node graph").Background(t.Surface)
-+	canvas := ui.Box(c).Clip().Focusable().Role(ui.RoleGroup).Label("Node graph").Background(t.Background)
-+	if s.Tool == Pan || s.panning {
-+		canvas.Cursor(ui.CursorGrab)
-+	}
-+	if s.focus {
-+		canvas.Focus()
-+		s.focus = false
-+	}
- 	b := canvas.LayoutBounds()
- 	s.w, s.h = b.W, b.H
- 	before := len(g.Links)
- 	z := s.scale()
-+	s.picked = slices.DeleteFunc(s.picked, func(i int) bool { return i >= len(g.Nodes) })
-+	if s.chosen > len(g.Nodes) {
-+		s.chosen = 0
-+	}
-+	s.hoveredNode = 0
  
- 	// graph returns the point of the graph at x, y in the view.
- 	graph := func(x, y float32) (float32, float32) { return (x - s.panX) / z, (y - s.panY) / z }
+-// View creates the editor of g, building what body builds in each node,
+-// below its ports, for the node's data; nil builds nothing. Give it a
+-// size, or Grow. Changed reports the user linking, unlinking or removing
+-// nodes.
+-func View[T any](c *ui.Context, s *State, g *Graph[T], body func(n *Node[T])) ui.Element {
+-	t := c.Theme()
+-	canvas := ui.Box(c).Clip().Focusable().Role(ui.RoleGroup).Label("Node graph").Background(t.Surface)
+-	b := canvas.LayoutBounds()
+-	s.w, s.h = b.W, b.H
+-	before := len(g.Links)
+-	z := s.scale()
+-
+-	// graph returns the point of the graph at x, y in the view.
+-	graph := func(x, y float32) (float32, float32) { return (x - s.panX) / z, (y - s.panY) / z }
 -	if dx, dy, ok := canvas.Dragged(); ok && s.wire == nil {
 -		s.panX, s.panY = s.panX+dx, s.panY+dy
-+	if !s.ExternalDelete && len(s.picked) > 0 && (canvas.Shortcut(0, ui.KeyDelete) || canvas.Shortcut(0, ui.KeyBackspace)) {
-+		gone := slices.Clone(s.picked)
-+		slices.Sort(gone)
-+		for _, i := range slices.Backward(gone) {
-+			g.remove(i)
-+		}
-+		s.Select(-1)
-+		canvas.SetChanged()
++// View builds g. OnChange reports completed gestures, including changes to
++// selection and the viewport. Continuous drags keep their native capture.
++func View[T any](s *State, g *Graph[T], body func(n *Node[T])) ui.Element {
++	t := ui.Current().Theme()
++	canvas := ui.Box().Style(style.Overflow(style.Clip), style.Background(style.Palette.Background)).Focusable().Role(ui.RoleGroup).Label("Node graph")
++	if s.Tool == Pan {
++		canvas.Style(style.Cursor(style.CursorGrab), style.Pressed(style.Cursor(style.CursorGrabbing)))
  	}
 -	if canvas.Pressed() {
--		s.chosen = 0
-+	if canvas.Shortcut(ui.Cmd, ui.KeyA) {
-+		s.picked = s.picked[:0]
-+		for i := range g.Nodes {
-+			s.picked = append(s.picked, i)
-+		}
-+		if len(s.picked) > 0 {
-+			s.chosen = s.picked[len(s.picked)-1] + 1
-+		}
++	s.picked = slices.DeleteFunc(s.picked, func(i int) bool { return i >= len(g.Nodes) })
++	if s.chosen > len(g.Nodes) {
+ 		s.chosen = 0
  	}
 -	if i, ok := s.Chosen(); ok && i < len(g.Nodes) &&
 -		(canvas.Shortcut(0, ui.KeyDelete) || canvas.Shortcut(0, ui.KeyBackspace)) {
 -		g.remove(i)
 -		s.chosen = 0
 -		canvas.SetChanged()
-+	if canvas.Shortcut(0, ui.KeyEscape) {
-+		s.Select(-1)
- 	}
- 	for _, k := range []struct {
- 		key ui.Key
-@@ -184,24 +404,123 @@ func View[T any](c *ui.Context, s *State, g *Graph[T], body func(n *Node[T])) ui
- 			s.zoomAt(k.z, s.w/2, s.h/2)
+-	}
+-	for _, k := range []struct {
+-		key ui.Key
+-		z   float32
+-	}{{ui.KeyEqual, z * 1.25}, {ui.KeyMinus, z / 1.25}, {ui.Key0, 1}} {
+-		if canvas.Shortcut(ui.Cmd, k.key) {
+-			s.zoomAt(k.z, s.w/2, s.h/2)
++	s.hoveredNode = 0
++	size := canvas.Size()
++	ui.Watch(size.Get, func(sz, _ ui.Size) {
++		if sz.Width > 0 && sz.Height > 0 {
++			s.w, s.h = sz.Width, sz.Height
++		}
++	})
++	view := &graphView[T]{s, g, canvas, ui.NewSignal(0)}
++	revision := ui.NewSignal(0)
++	if !s.ExternalDelete {
++		remove := func() {
++			if len(s.picked) == 0 {
++				return
++			}
++			gone := slices.Clone(s.picked)
++			slices.Sort(gone)
++			for _, i := range slices.Backward(gone) {
++				g.remove(i)
++			}
++			s.Select(-1)
++			revision.Set(revision.Peek() + 1)
++			canvas.Repaint()
++			canvas.SetChanged()
  		}
++		canvas.OnShortcut(0, ui.KeyDelete, remove).OnShortcut(0, ui.KeyBackspace, remove)
  	}
 -	canvas.HandleInput(func(ev ui.InputEvent) bool {
 -		if ev.Kind != ui.InputScroll {
 -			return false
-+	// Presses on nodes and ports come to the canvas first, for their
-+	// modifiers; presses on the canvas itself draw a box or pan.
-+	canvas.ObserveInput(func(ev ui.InputEvent) {
-+		if ev.Kind == ui.InputPointerDown {
-+			s.mods = ev.Mods
++	canvas.OnShortcut(ui.Cmd, ui.KeyA, func() {
++		s.Select(-1)
++		for i := range g.Nodes {
++			s.picked = append(s.picked, i)
++			s.chosen = i + 1
  		}
--		if ev.Mods&ui.Cmd != 0 {
++		view.finish()
++	}).OnShortcut(0, ui.KeyEscape, func() { s.Select(-1); view.finish() })
++	for _, k := range []struct {
++		key   ui.Key
++		scale float32
++	}{{ui.KeyEqual, 1.25}, {ui.KeyMinus, 0.8}, {ui.Key0, 0}} {
++		canvas.OnShortcut(ui.Cmd, k.key, func() {
++			z := s.scale() * k.scale
++			if k.scale == 0 {
++				z = 1
++			}
++			s.SetZoom(z)
++			view.finish()
++		})
++	}
++	canvas.OnScroll(func(ev ui.ScrollEvent) bool {
+ 		if ev.Mods&ui.Cmd != 0 {
 -			// Scrolling 300 DIPs zooms by 2, as zoomview does.
--			s.zoomAt(s.scale()*float32(math.Exp2(float64(-ev.DY)/300)), ev.X, ev.Y)
+ 			s.zoomAt(s.scale()*float32(math.Exp2(float64(-ev.DY)/300)), ev.X, ev.Y)
+-			return true
++		} else {
++			s.panX -= ev.DX
++			s.panY -= ev.DY
+ 		}
+-		s.panX, s.panY = s.panX-ev.DX, s.panY-ev.DY
++		view.finish()
+ 		return true
++	}).OnPinch(func(ev ui.Pinch) {
++		s.zoomAt(s.scale()*ev.Scale, ev.X, ev.Y)
++		view.finish()
+ 	})
+-	if s.wire != nil {
+-		px, py, _ := canvas.PointerPosition()
+-		s.wire.x, s.wire.y = graph(px, py)
+-	}
+-
+-	s.widths = slices.Grow(s.widths[:0], len(g.Nodes))[:len(g.Nodes)]
+-	canvas.Children(func() {
+-		for i := range g.Nodes {
+-			node(c.Key(i), s, g, i, body)
++	canvas.ObserveInput(func(ev ui.InputEvent) {
++		if ev.Kind != ui.InputPointerDown || ev.Button != 1 || s.OnContext == nil {
++			return
++		}
++		gx, gy := s.GraphPos(ev.X, ev.Y)
++		hit := ContextHit{Kind: "pane", Index: -1, GraphX: gx, GraphY: gy, ScreenX: ev.X, ScreenY: ev.Y}
++		rects := g.boxes(s.widths, s.heights)
++		for i := len(rects) - 1; i >= 0; i-- {
++			r := rects[i]
++			if gx >= r.X-dot && gx <= r.X+r.W+dot && gy >= r.Y && gy <= r.Y+r.H {
++				hit.Kind, hit.Index = "node", i
++				if !s.isPicked(i) {
++					s.Select(i)
++				}
++				break
++			}
++		}
++		if hit.Index < 0 {
++			if li := hitLink(g, s.widths, s.panX, s.panY, s.scale(), ev.X, ev.Y); li >= 0 {
++				hit.Kind, hit.Index = "link", li
++			}
++		}
++		s.OnContext(hit)
++		view.finish()
 +	})
-+	// Where the nodes were laid out last, for the selection box & hit tests.
-+	rects := Graph[T]{Nodes: g.Nodes}.boxes(s.widths, s.heights)
-+	nowMs := c.Now().UnixMilli()
-+	canvas.HandleInput(func(ev ui.InputEvent) bool {
++	var last ui.Point
++	var panning, mapDrag, space bool
++	canvas.OnKey(func(ev ui.KeyEvent) bool {
++		if ev.Key == ui.KeySpace && ev.Mods == 0 {
++			space = true
++			return true
+ 		}
++		return false
++	}).OnKeyUp(func(ev ui.KeyEvent) bool {
++		if ev.Key == ui.KeySpace {
++			space = false
++			return true
++		}
++		return false
++	})
++	canvas.OnFocusLeave(func() { space = false })
++	canvas.OnPointer(func(ev ui.PointerEvent) {
++		if ev.Button == 1 && s.OnContext != nil {
++			return
++		}
++		pt := ui.Point{X: ev.X, Y: ev.Y}
 +		switch ev.Kind {
-+		case ui.InputScroll:
-+			if ev.Mods&ui.Cmd != 0 {
-+				// Scrolling 300 DIPs zooms by 2, as zoomview does.
-+				s.zoomAt(s.scale()*float32(math.Exp2(float64(-ev.DY)/300)), ev.X, ev.Y)
-+				return true
-+			}
-+			s.panX, s.panY = s.panX-ev.DX, s.panY-ev.DY
- 			return true
-+		case ui.InputPointerDown:
++		case ui.PointerPress:
++			canvas.Focus()
 +			if s.Minimap && len(g.Nodes) > 0 {
-+				if mr, ok := minimapRect(s.w, s.h); ok &&
-+					ev.X >= mr.X && ev.X <= mr.X+mr.W && ev.Y >= mr.Y && ev.Y <= mr.Y+mr.H {
-+					gx, gy := minimapPointToGraph(ev.X, ev.Y, mr, rects)
-+					s.CenterOn(gx, gy)
-+					return true
++				if mr, ok := minimapRect(s.w, s.h); ok && ev.X >= mr.X && ev.X <= mr.X+mr.W && ev.Y >= mr.Y && ev.Y <= mr.Y+mr.H {
++					mapDrag = true
++					s.CenterOn(minimapPointToGraph(ev.X, ev.Y, mr, g.boxes(s.widths, s.heights)))
++					view.update()
++					return
 +				}
 +			}
-+			gx, gy := graph(ev.X, ev.Y)
-+			hitNode := -1
-+			for i := len(rects) - 1; i >= 0; i-- {
-+				r := rects[i]
-+				if gx >= r.X-dot && gx <= r.X+r.W+dot && gy >= r.Y && gy <= r.Y+r.H {
-+					hitNode = i
-+					break
-+				}
++			last = pt
++			if ev.Button != 0 || s.Tool == Pan || space {
++				panning = true
++				return
 +			}
-+			if ev.Button == 1 {
-+				if s.OnContext != nil {
-+					if hitNode >= 0 {
-+						if !s.isPicked(hitNode) {
-+							s.Select(hitNode)
-+						}
-+						s.OnContext(ContextHit{Kind: "node", Index: hitNode, GraphX: gx, GraphY: gy, ScreenX: ev.X, ScreenY: ev.Y})
-+						return true
-+					}
-+					if li := hitLink(g, s.widths, s.panX, s.panY, z, ev.X, ev.Y); li >= 0 {
-+						s.OnContext(ContextHit{Kind: "link", Index: li, GraphX: gx, GraphY: gy, ScreenX: ev.X, ScreenY: ev.Y})
-+						return true
-+					}
-+					s.OnContext(ContextHit{Kind: "pane", Index: -1, GraphX: gx, GraphY: gy, ScreenX: ev.X, ScreenY: ev.Y})
-+					return true
-+				}
-+				if hitNode >= 0 {
-+					return false
-+				}
-+				s.focus = true
-+				s.lastX, s.lastY = ev.X, ev.Y
-+				s.panning = true
-+				return true
-+			}
-+			// Presses on a node or its ports are the node's.
-+			if hitNode >= 0 {
-+				return false
-+			}
-+			s.focus = true
-+			s.lastX, s.lastY = ev.X, ev.Y
-+			if ev.Button != 0 || s.Tool == Pan {
-+				s.panning = true
-+				return true
-+			}
-+			if s.OnDoubleClickPane != nil && nowMs-s.lastPaneTick < 380 &&
-+				abs(ev.X-s.lastPaneX) < 8 && abs(ev.Y-s.lastPaneY) < 8 {
-+				s.lastPaneTick = 0
++			now := ui.Current().Now()
++			dbl := ev.Clicks == 2 || (!s.lastPaneAt.IsZero() && now.Sub(s.lastPaneAt) < 380*time.Millisecond && abs(ev.X-s.lastPaneX) < 8 && abs(ev.Y-s.lastPaneY) < 8)
++			if dbl && s.OnDoubleClickPane != nil {
++				s.lastPaneAt = time.Time{}
++				gx, gy := s.GraphPos(ev.X, ev.Y)
 +				s.OnDoubleClickPane(gx, gy, ev.X, ev.Y)
-+				return true
++				view.finish()
++				return
 +			}
-+			s.lastPaneX, s.lastPaneY, s.lastPaneTick = ev.X, ev.Y, nowMs
-+			base := []int(nil)
++			s.lastPaneX, s.lastPaneY, s.lastPaneAt = ev.X, ev.Y, now
++			var base []int
 +			if ev.Mods&(ui.Shift|ui.Cmd) != 0 {
 +				base = slices.Clone(s.picked)
 +			} else {
 +				s.Select(-1)
 +			}
 +			s.box = &box{x0: ev.X, y0: ev.Y, x1: ev.X, y1: ev.Y, base: base}
-+			return true
-+		case ui.InputPointerMove:
++		case ui.PointerMove:
 +			switch {
-+			case s.panning:
-+				s.panX, s.panY = s.panX+ev.X-s.lastX, s.panY+ev.Y-s.lastY
-+				s.lastX, s.lastY = ev.X, ev.Y
-+				return true
++			case mapDrag:
++				if mr, ok := minimapRect(s.w, s.h); ok {
++					s.CenterOn(minimapPointToGraph(ev.X, ev.Y, mr, g.boxes(s.widths, s.heights)))
++				}
++			case panning:
++				s.panX += ev.X - last.X
++				s.panY += ev.Y - last.Y
++				last = pt
 +			case s.box != nil:
 +				s.box.x1, s.box.y1 = ev.X, ev.Y
-+				s.boxSelect(rects, z)
-+				return true
++				s.boxSelect(g.boxes(s.widths, s.heights), s.scale())
++			default:
++				return
 +			}
-+		case ui.InputPointerUp:
-+			if s.panning || s.box != nil {
-+				s.panning, s.box = false, nil
-+				return true
++		case ui.PointerRelease, ui.PointerCancel:
++			if !panning && !mapDrag && s.box == nil {
++				return
 +			}
- 		}
--		s.panX, s.panY = s.panX-ev.DX, s.panY-ev.DY
--		return true
-+		return false
- 	})
- 	if s.wire != nil {
- 		px, py, _ := canvas.PointerPosition()
--		s.wire.x, s.wire.y = graph(px, py)
-+		gx, gy := graph(px, py)
-+		if abs(gx-s.wire.x) > 2 || abs(gy-s.wire.y) > 2 {
-+			s.wire.moved = true
++			panning, mapDrag, s.box = false, false, nil
++			view.finish()
++			return
 +		}
-+		s.wire.x, s.wire.y = gx, gy
- 	}
- 
- 	s.widths = slices.Grow(s.widths[:0], len(g.Nodes))[:len(g.Nodes)]
-+	s.heights = slices.Grow(s.heights[:0], len(g.Nodes))[:len(g.Nodes)]
- 	canvas.Children(func() {
- 		for i := range g.Nodes {
- 			node(c.Key(i), s, g, i, body)
-@@ -214,33 +533,202 @@ func View[T any](c *ui.Context, s *State, g *Graph[T], body func(n *Node[T])) ui
- 	nodes := g.Nodes
- 	links := slices.Clone(g.Links)
- 	widths := slices.Clone(s.widths)
-+	heights := slices.Clone(s.heights)
- 	wire := s.wire
--	chosen := s.chosen - 1
-+	picked := slices.Clone(s.picked)
- 	panX, panY := s.panX, s.panY
-+	var sel *box
-+	if s.box != nil {
-+		b := *s.box
-+		sel = &b
-+	}
++		view.update()
+ 	})
+-	if len(g.Links) != before {
+-		canvas.SetChanged()
++	canvas.Children(func() {
++		ui.Dynamic(func() {
++			revision.Get()
++			s.widths = slices.Grow(s.widths[:0], len(g.Nodes))[:len(g.Nodes)]
++			s.heights = slices.Grow(s.heights[:0], len(g.Nodes))[:len(g.Nodes)]
++			for i := range g.Nodes {
++				view.node(i, body)
++			}
++		})
++	})
 +	gridColor := s.Grid
-+	if gridColor == (ui.Color{}) {
-+		gridColor = t.Text.Alpha(0.08)
-+	}
++	if gridColor == (style.Color{}) {
++		gridColor = style.Palette.Text.Alpha(0.08)
+ 	}
+-
+-	nodes := g.Nodes
+-	links := slices.Clone(g.Links)
+-	widths := slices.Clone(s.widths)
+-	wire := s.wire
+-	chosen := s.chosen - 1
+-	panX, panY := s.panX, s.panY
 +	portColor := s.portColor(t)
 +	canConnect := s.CanConnect
-+	showMinimap := s.Minimap && len(nodes) > 0
++	showMinimap := s.Minimap
 +	minimapColor := s.NodeMinimapColor
  	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
++		nodes, links, widths, wire, picked := g.Nodes, g.Links, s.widths, s.wire, s.picked
++		panX, panY, z := s.panX, s.panY, s.scale()
  		at := func(x, y float32) (float32, float32) { return r.X + panX + x*z, r.Y + panY + y*z }
 -		grid(p, r, panX, panY, z, t.Text.Alpha(0.12))
 +		grid(p, r, panX, panY, z, gridColor)
@@ -517,10 +557,11 @@ index 5260be5..9e16110 100644
  			x1, y1 := at(port(nodes[l.To], 0, l.In, false))
 -			color := t.TextMuted
 -			if l.From == chosen || l.To == chosen {
+-				color = t.Accent
 +			color := portColor(nodes[l.From].Outputs[l.Out]).Alpha(0.6)
 +			stroke := 2 * z
 +			if slices.Contains(picked, l.From) || slices.Contains(picked, l.To) {
- 				color = t.Accent
++				color = style.Palette.Accent
 +				stroke = 2.5 * z
  			}
 -			curve(p, x0, y0, x1, y1, 2*z, color)
@@ -544,15 +585,17 @@ index 5260be5..9e16110 100644
 +		}
 +	})
 +	canvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
++		nodes, widths, heights, picked, sel := g.Nodes, s.widths, s.heights, s.picked, s.box
++		panX, panY, z := s.panX, s.panY, s.scale()
 +		if sel != nil {
 +			x, y := r.X+min(sel.x0, sel.x1), r.Y+min(sel.y0, sel.y1)
 +			w, h := abs(sel.x1-sel.x0), abs(sel.y1-sel.y0)
-+			p.Fill(ui.Rect{X: x, Y: y, W: w, H: h}, t.Accent.Alpha(0.10), 4)
++			p.Fill(ui.Rect{X: x, Y: y, W: w, H: h}, style.Palette.Accent.Alpha(0.10), 4)
 +			var edge ui.Path
 +			edge.MoveTo(x+0.5, y+0.5).LineTo(x+w-0.5, y+0.5).LineTo(x+w-0.5, y+h-0.5).LineTo(x+0.5, y+h-0.5).Close()
-+			p.StrokePath(&edge, 1, t.Accent.Alpha(0.8))
++			p.StrokePath(&edge, 1, style.Palette.Accent.Alpha(0.8))
 +		}
-+		if showMinimap {
++		if showMinimap && len(nodes) > 0 {
 +			if mr, ok := minimapRect(r.W, r.H); ok {
 +				mr.X += r.X
 +				mr.Y += r.Y
@@ -596,13 +639,13 @@ index 5260be5..9e16110 100644
 +	return x0 + (sx-ox)/scale, y0 + (sy-oy)/scale
 +}
 +
-+func drawMinimap(p *ui.Painter, mr, canvasRect ui.Rect, boxes []ui.Rect, picked []int, panX, panY, z float32, t *ui.Theme, colorOf func(int) ui.Color) {
++func drawMinimap(p *ui.Painter, mr, canvasRect ui.Rect, boxes []ui.Rect, picked []int, panX, panY, z float32, t *ui.Theme, colorOf func(int) style.Color) {
 +	bg := t.Surface.Alpha(0.92)
 +	if t.Dark {
-+		bg = ui.Hex("#161618").Alpha(0.92)
++		bg = style.Hex("#161618").Alpha(0.92)
 +	}
 +	p.Fill(mr, bg, 8)
-+	p.Stroke(mr, t.Border, 8, 1)
++	p.Border(mr, t.Border, 1, 8)
 +	x0, y0, x1, y1 := minimapBounds(boxes)
 +	spanW, spanH := max(1, x1-x0), max(1, y1-y0)
 +	scale := min((mr.W-12)/spanW, (mr.H-12)/spanH)
@@ -615,7 +658,7 @@ index 5260be5..9e16110 100644
 +		nh := max(3, b.H*scale)
 +		col := t.TextMuted.Alpha(0.55)
 +		if colorOf != nil {
-+			if c := colorOf(i); c != (ui.Color{}) {
++			if c := colorOf(i); c != (style.Color{}) {
 +				col = c.Alpha(0.78)
 +			}
 +		}
@@ -634,7 +677,7 @@ index 5260be5..9e16110 100644
 +	if rx2 > rx+2 && ry2 > ry+2 {
 +		vr := ui.Rect{X: rx, Y: ry, W: rx2 - rx, H: ry2 - ry}
 +		p.Fill(vr, t.Accent.Alpha(0.10), 2)
-+		p.Stroke(vr, t.Accent.Alpha(0.75), 2, 1)
++		p.Border(vr, t.Accent.Alpha(0.75), 1, 2)
 +	}
 +}
 +
@@ -681,8 +724,8 @@ index 5260be5..9e16110 100644
 +	}
 +}
 +
-+func (s *State) portColor(t *ui.Theme) func(string) ui.Color {
-+	return func(name string) ui.Color {
++func (s *State) portColor(t *ui.Theme) func(string) style.Color {
++	return func(name string) style.Color {
 +		if s.PortColor != nil {
 +			return s.PortColor(name)
 +		}
@@ -693,144 +736,196 @@ index 5260be5..9e16110 100644
  // port returns where port k of n, an output or an input, is in the graph,
  // w the width of n.
  func port[T any](n Node[T], w float32, k int, output bool) (float32, float32) {
-@@ -252,36 +740,112 @@ func port[T any](n Node[T], w float32, k int, output bool) (float32, float32) {
+@@ -252,138 +730,327 @@ func port[T any](n Node[T], w float32, k int, output bool) (float32, float32) {
  	return x, n.Y + 1 + titleH + float32(k)*rowH + rowH/2
  }
  
 -// node builds node i of g: dragging it moves it, and its ports start
 -// and end links.
-+// node builds node i of g: dragging it moves it with the other nodes
-+// chosen, and its ports start and end links.
- func node[T any](c *ui.Context, s *State, g *Graph[T], i int, body func(n *Node[T])) {
- 	t := c.Theme()
+-func node[T any](c *ui.Context, s *State, g *Graph[T], i int, body func(n *Node[T])) {
+-	t := c.Theme()
++// Motion updates attributes in place. The nodes remain mounted, so their
++// controls keep focus and their ports continue receiving pointer events.
++type graphView[T any] struct {
++	*State
++	g      *Graph[T]
++	canvas ui.Element
++	motion *ui.Signal[int]
++}
++
++func (v *graphView[T]) update() {
++	v.motion.Set(v.motion.Peek() + 1)
++	v.canvas.Repaint()
++}
++func (v *graphView[T]) finish() { v.update(); v.canvas.SetChanged() }
++
++func (v *graphView[T]) node(i int, body func(n *Node[T])) {
++	s, g := v.State, v.g
++	t := ui.Current().Theme()
  	n := &g.Nodes[i]
- 	z := s.scale()
+-	z := s.scale()
 -	r := t.Space(2)
 -	border := t.Border
 -	if s.chosen == i+1 {
 -		border = t.Accent
 +	r := float32(10)
 +	card, line := s.Card, s.Line
-+	if card == (ui.Color{}) {
-+		card = t.Surface
-+	}
-+	if line == (ui.Color{}) {
-+		line = t.Border
-+	}
-+	if s.NodeBorder != nil {
-+		if custom := s.NodeBorder(i); custom != (ui.Color{}) {
-+			line = custom
-+		}
++	if card == (style.Color{}) {
++		card = style.Palette.Surface
  	}
- 	el := ui.Column(c).Absolute().Left(s.panX+n.X*z).Top(s.panY+n.Y*z).TransformOrigin(0, 0).Scale(z, z).
+-	el := ui.Column(c).Absolute().Left(s.panX+n.X*z).Top(s.panY+n.Y*z).TransformOrigin(0, 0).Scale(z, z).
 -		MinWidth(t.Space(40)).Radius(r).Background(t.Background).Border(1, border).
 -		Shadow(0, 2, 8, 0, ui.RGB(0, 0, 0).Alpha(0.12)).Role(ui.RoleGroup).Label(n.Title)
 -	s.widths[i] = el.LayoutBounds().W
-+		MinWidth(t.Space(40)).Radius(r).Background(card).Border(1, line).Role(ui.RoleGroup).Label(n.Title)
-+	if s.isPicked(i) {
-+		// A ring around the edge, not a drop shadow, marks the selection.
-+		el.Border(1.5, t.Accent).Shadow(0, 0, 0, 3, t.Accent.Alpha(0.22))
-+	}
+-	pressed := el.Pressed()
+-	if pressed {
+-		s.chosen = i + 1
++	if line == (style.Color{}) {
++		line = style.Palette.Border
+ 	}
+-	if dx, dy, ok := el.Dragged(); ok {
+-		n.X, n.Y = n.X+dx, n.Y+dy
++	if s.NodeBorder != nil {
++		if custom := s.NodeBorder(i); custom != (style.Color{}) {
++			line = custom
++		}
+ 	}
+-	el.Children(func() {
+-		title := ui.Row(c).Height(titleH).Padding(0, t.Space(3)).AlignItems(ui.Center).
+-			Radius(r-1, r-1, 0, 0).Background(t.Text.Alpha(0.05)).Cursor(ui.CursorGrab)
+-		if pressed {
+-			title.Cursor(ui.CursorGrabbing)
++	el := ui.Column().Key(i).Style(style.Position(style.Absolute), style.MinWidth(t.Space(40)), style.Radius(r), style.Background(card), style.Origin(0, 0),
++		style.Dynamic(func() style.Attr {
++			v.motion.Get()
++			x, y := s.ScreenPos(n.X, n.Y)
++			border, width := line, float32(1)
++			if s.isPicked(i) {
++				border, width = style.Palette.Accent, 1.5
++			}
++			return style.Of(style.Left(x), style.Top(y), style.Scale(s.scale()), style.BorderWidth(width), style.BorderColor(border))
++		})).Role(ui.RoleGroup).Label(n.Title)
 +	nodeW := n.Width
 +	if nodeW <= 0 {
 +		nodeW = s.Width
 +	}
 +	if nodeW > 0 {
-+		el.Width(nodeW)
++		el.Style(style.Width(nodeW))
 +		s.widths[i] = nodeW
-+	} else {
-+		s.widths[i] = el.LayoutBounds().W
 +	}
-+	if lb := el.LayoutBounds(); lb.H > 0 {
-+		s.heights[i] = lb.H
-+	} else {
-+		rows := max(len(n.Inputs), len(n.Outputs))
-+		s.heights[i] = titleH + float32(rows)*rowH + 36
-+	}
-+	if el.Hovered() {
-+		s.hoveredNode = i + 1
-+	}
-+	// A press chooses an unchosen node, alone or, with Shift or Cmd, with
-+	// the others; a press on a chosen node keeps the selection, so that
-+	// dragging it moves them all, and its click then narrows the
-+	// selection to it or, with Shift or Cmd, takes it out.
- 	pressed := el.Pressed()
--	if pressed {
-+	modified := s.mods&(ui.Shift|ui.Cmd) != 0
-+	if pressed && !s.isPicked(i) {
-+		if !modified {
-+			s.picked = s.picked[:0]
++	size := el.Size()
++	ui.Watch(size.Get, func(sz, _ ui.Size) {
++		if sz.Width > 0 && sz.Height > 0 && i < len(s.widths) {
++			s.widths[i], s.heights[i] = sz.Width, sz.Height
++			v.canvas.Repaint()
 +		}
-+		s.picked = append(s.picked, i)
-+		s.fresh = i + 1
-+	}
-+	if pressed && s.isPicked(i) {
- 		s.chosen = i + 1
- 	}
--	if dx, dy, ok := el.Dragged(); ok {
--		n.X, n.Y = n.X+dx, n.Y+dy
-+	if el.Clicked() {
-+		switch {
-+		case s.fresh == i+1:
-+		case modified:
-+			s.unpick(i)
-+		default:
-+			s.Select(i)
++	})
++	el.OnHover(func(in bool) {
++		if in {
++			s.hoveredNode = i + 1
++		} else if s.hoveredNode == i+1 {
++			s.hoveredNode = 0
 +		}
-+		s.fresh = 0
-+	}
-+	if dx, dy, ok := el.Dragged(); ok && (dx != 0 || dy != 0) {
-+		if !s.movingNodes {
-+			s.movingNodes = true
-+			if s.OnNodeDragStart != nil {
-+				s.OnNodeDragStart()
-+			}
-+		}
-+		for _, k := range s.picked {
-+			if k < len(g.Nodes) {
-+				g.Nodes[k].X += dx
-+				g.Nodes[k].Y += dy
-+			}
-+		}
-+	}
-+	if _, _, ok := el.DragEnded(); ok {
-+		s.fresh = 0
-+		if s.movingNodes {
-+			s.movingNodes = false
-+			if s.OnNodeDragEnd != nil {
-+				s.OnNodeDragEnd()
-+			}
-+		}
- 	}
- 	el.Children(func() {
--		title := ui.Row(c).Height(titleH).Padding(0, t.Space(3)).AlignItems(ui.Center).
--			Radius(r-1, r-1, 0, 0).Background(t.Text.Alpha(0.05)).Cursor(ui.CursorGrab)
-+		title := ui.Row(c).Height(titleH).Padding(0, t.Space(3)).Gap(t.Space(2)).AlignItems(ui.Center).Cursor(ui.CursorGrab)
- 		if pressed {
- 			title.Cursor(ui.CursorGrabbing)
++	})
++	var last ui.Point
++	var fresh, modified, moving bool
++	el.OnPointer(func(ev ui.PointerEvent) {
++		if ev.Button != 0 {
++			return
  		}
++		switch ev.Kind {
++		case ui.PointerPress:
++			v.canvas.Focus()
++			last = ev.Window
++			fresh, modified = !s.isPicked(i), ev.Mods&(ui.Shift|ui.Cmd) != 0
++			if fresh {
++				if !modified {
++					s.picked = s.picked[:0]
++				}
++				s.picked = append(s.picked, i)
++			}
++			s.chosen = i + 1
++		case ui.PointerMove:
++			dx, dy := (ev.Window.X-last.X)/s.scale(), (ev.Window.Y-last.Y)/s.scale()
++			if dx == 0 && dy == 0 {
++				return
++			}
++			last = ev.Window
++			if !moving {
++				moving = true
++				if s.OnNodeDragStart != nil {
++					s.OnNodeDragStart()
++				}
++			}
++			for _, k := range s.picked {
++				if k < len(g.Nodes) {
++					g.Nodes[k].X += dx
++					g.Nodes[k].Y += dy
++				}
++			}
++		case ui.PointerRelease, ui.PointerCancel:
++			if moving {
++				moving = false
++				if s.OnNodeDragEnd != nil {
++					s.OnNodeDragEnd()
++				}
++			} else if ev.Kind == ui.PointerRelease && !fresh {
++				if modified {
++					s.unpick(i)
++				} else {
++					s.Select(i)
++				}
++			}
++			v.finish()
++			return
++		}
++		v.update()
++	})
++	el.Children(func() {
++		title := ui.Row().Style(style.Height(titleH), style.Padding(0, t.Space(3)), style.Gap(t.Space(2)), style.Align(style.Center), style.Cursor(style.CursorGrab), style.Pressed(style.Cursor(style.CursorGrabbing)))
  		title.Children(func() {
 -			ui.Text(c, n.Title).Bold().FontSize(t.FontSize - 1).SingleLine()
 +			if s.TitleLead != nil {
-+				s.TitleLead(c, i)
++				s.TitleLead(i)
 +			}
-+			ui.Text(c, n.Title).FontWeight(600).FontSize(t.FontSize - 1).SingleLine().Grow(1).MinWidth(0)
++			ui.Text(n.Title).Style(style.FontWeight(600), style.FontSize(t.FontSize-1), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 +			if s.TitleTrail != nil {
-+				s.TitleTrail(c, i)
++				s.TitleTrail(i)
 +			}
  		})
  		for k := range max(len(n.Inputs), len(n.Outputs)) {
- 			ui.Row(c.Key(k)).Height(rowH).Gap(t.Space(4)).AlignItems(ui.Center).Children(func() {
-@@ -295,38 +859,71 @@ func node[T any](c *ui.Context, s *State, g *Graph[T], i int, body func(n *Node[
+-			ui.Row(c.Key(k)).Height(rowH).Gap(t.Space(4)).AlignItems(ui.Center).Children(func() {
++			ui.Row().Key(k).Style(style.Height(rowH), style.Gap(t.Space(4)), style.Align(style.Center)).Children(func() {
+ 				if k < len(n.Inputs) {
+-					input(c, s, g, i, k)
++					v.port(i, k, false)
+ 				}
+-				ui.Box(c).Grow(1)
++				ui.Box().Style(style.Grow(1))
+ 				if k < len(n.Outputs) {
+-					output(c, s, g, i, k)
++					v.port(i, k, true)
+ 				}
  			})
  		}
  		if body != nil {
 -			ui.Column(c).Gap(t.Space(2)).Padding(t.Space(1), t.Space(3), t.Space(3)).Children(func() { body(n) })
-+			ui.Column(c).Gap(t.Space(2)).Padding(t.Space(1.5), t.Space(3), t.Space(3)).Children(func() { body(n) })
++			ui.Column().Style(style.Gap(t.Space(2)), style.Padding(t.Space(1.5), t.Space(3), t.Space(3))).Children(func() { body(n) })
  		}
  	})
  }
  
+-// input shows input k of node i: its dot, on the node's edge, and its
+-// name. Dragging the dot of a linked input takes its link out.
+-func input[T any](c *ui.Context, s *State, g *Graph[T], i, k int) {
+-	t := c.Theme()
+-	link, linked := g.Input(i, k)
+-	ui.Row(c).Gap(t.Space(1.5)).AlignItems(ui.Center).Children(func() {
+-		d := portDot(c, linked).MarginStart(-dot/2 - 1).Label("Input " + g.Nodes[i].Inputs[k])
+-		if _, _, ok := d.Dragged(); ok && linked && s.wire == nil {
+-			g.Links = slices.DeleteFunc(g.Links, func(l Link) bool { return l == link })
+-			x, y := port(g.Nodes[i], 0, k, false)
+-			s.wire = &wire{from: link.From, out: link.Out, x: x, y: y}
 +// boxes are where g's nodes are in the graph, widths and heights their dimensions.
 +func (g Graph[T]) boxes(widths, heights []float32) []ui.Rect {
 +	out := make([]ui.Rect, len(g.Nodes))
@@ -841,95 +936,149 @@ index 5260be5..9e16110 100644
 +			if i < len(widths) && widths[i] > 0 {
 +				w = widths[i]
 +			}
-+		}
+ 		}
+-		if _, _, ok := d.DragEnded(); ok {
+-			drop(s, g)
 +		rows := max(len(n.Inputs), len(n.Outputs))
 +		h := titleH + float32(rows)*rowH + 36
 +		if i < len(heights) && heights[i] > h {
 +			h = heights[i]
-+		}
+ 		}
+-		ui.Text(c, g.Nodes[i].Inputs[k]).FontSize(t.FontSize - 2).TextColor(t.TextMuted).SingleLine()
+-	})
 +		out[i] = ui.Rect{X: n.X, Y: n.Y, W: w, H: h}
 +	}
 +	return out
-+}
-+
- // input shows input k of node i: its dot, on the node's edge, and its
--// name. Dragging the dot of a linked input takes its link out.
-+// name. Dragging the dot of a linked input takes its link out; clicking an
-+// unlinked input offers quick upstream spawn via OnPortDrop.
- func input[T any](c *ui.Context, s *State, g *Graph[T], i, k int) {
- 	t := c.Theme()
- 	link, linked := g.Input(i, k)
-+	name := g.Nodes[i].Inputs[k]
-+	col := s.portColor(t)(name)
-+	if s.wire != nil && s.CanConnect != nil && !s.CanConnect(s.wire.from, s.wire.out, i, k) {
-+		col = col.Alpha(0.28)
-+	}
- 	ui.Row(c).Gap(t.Space(1.5)).AlignItems(ui.Center).Children(func() {
--		d := portDot(c, linked).MarginStart(-dot/2 - 1).Label("Input " + g.Nodes[i].Inputs[k])
-+		d := portDot(c, linked, col).MarginStart(-dot/2 - 1).Label("Input " + name)
- 		if _, _, ok := d.Dragged(); ok && linked && s.wire == nil {
- 			g.Links = slices.DeleteFunc(g.Links, func(l Link) bool { return l == link })
- 			x, y := port(g.Nodes[i], 0, k, false)
--			s.wire = &wire{from: link.From, out: link.Out, x: x, y: y}
-+			s.wire = &wire{from: link.From, out: link.Out, x: x, y: y, moved: true}
- 		}
- 		if _, _, ok := d.DragEnded(); ok {
- 			drop(s, g)
- 		}
--		ui.Text(c, g.Nodes[i].Inputs[k]).FontSize(t.FontSize - 2).TextColor(t.TextMuted).SingleLine()
-+		if d.Clicked() && s.OnPortDrop != nil {
-+			gx, gy := port(g.Nodes[i], 0, k, false)
-+			sx, sy := s.ScreenPos(gx, gy)
-+			s.OnPortDrop(PortDrop{NodeIndex: i, PortIndex: k, Output: false, GraphX: gx, GraphY: gy, ScreenX: sx, ScreenY: sy, FromClick: true})
-+		}
-+		ui.Text(c, name).FontSize(t.FontSize - 2).TextColor(t.TextMuted).SingleLine()
- 	})
  }
  
- // output shows output k of node i: its name and its dot, on the node's
+-// output shows output k of node i: its name and its dot, on the node's
 -// edge, which dragging starts a link from.
-+// edge, which dragging starts a link from and clicking offers quick downstream spawn.
- func output[T any](c *ui.Context, s *State, g *Graph[T], i, k int) {
- 	t := c.Theme()
- 	linked := slices.ContainsFunc(g.Links, func(l Link) bool { return l.From == i && l.Out == k })
-+	name := g.Nodes[i].Outputs[k]
- 	ui.Row(c).Gap(t.Space(1.5)).AlignItems(ui.Center).Children(func() {
+-func output[T any](c *ui.Context, s *State, g *Graph[T], i, k int) {
+-	t := c.Theme()
+-	linked := slices.ContainsFunc(g.Links, func(l Link) bool { return l.From == i && l.Out == k })
+-	ui.Row(c).Gap(t.Space(1.5)).AlignItems(ui.Center).Children(func() {
 -		ui.Text(c, g.Nodes[i].Outputs[k]).FontSize(t.FontSize - 2).TextColor(t.TextMuted).SingleLine()
 -		d := portDot(c, linked).MarginEnd(-dot/2 - 1).Label("Output " + g.Nodes[i].Outputs[k])
-+		ui.Text(c, name).FontSize(t.FontSize - 2).TextColor(t.TextMuted).SingleLine()
-+		d := portDot(c, linked, s.portColor(t)(name)).MarginEnd(-dot/2 - 1).Label("Output " + name)
- 		if _, _, ok := d.Dragged(); ok && s.wire == nil {
- 			x, y := port(g.Nodes[i], s.widths[i], k, true)
- 			s.wire = &wire{from: i, out: k, x: x, y: y}
-@@ -334,11 +931,16 @@ func output[T any](c *ui.Context, s *State, g *Graph[T], i, k int) {
- 		if _, _, ok := d.DragEnded(); ok {
- 			drop(s, g)
+-		if _, _, ok := d.Dragged(); ok && s.wire == nil {
+-			x, y := port(g.Nodes[i], s.widths[i], k, true)
+-			s.wire = &wire{from: i, out: k, x: x, y: y}
+-		}
+-		if _, _, ok := d.DragEnded(); ok {
+-			drop(s, g)
++// port handles both ends of a wire. A press still counts as a click until
++// the pointer actually moves; cancellation restores an unplugged input.
++func (v *graphView[T]) port(i, k int, output bool) {
++	s, g, t := v.State, v.g, ui.Current().Theme()
++	name, label, margin := "", "Input ", style.MarginStart(-dot/2-1)
++	if output {
++		name, label, margin = g.Nodes[i].Outputs[k], "Output ", style.MarginEnd(-dot/2-1)
++	} else {
++		name = g.Nodes[i].Inputs[k]
++	}
++	color := s.portColor(t)(name)
++	text := func() {
++		ui.Text(name).Style(style.FontSize(t.FontSize-2), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
++	}
++	ui.Row().Style(style.Gap(t.Space(1.5)), style.Align(style.Center)).Children(func() {
++		if output {
++			text()
  		}
-+		if d.Clicked() && s.OnPortDrop != nil {
-+			gx, gy := port(g.Nodes[i], s.widths[i], k, true)
-+			sx, sy := s.ScreenPos(gx, gy)
-+			s.OnPortDrop(PortDrop{NodeIndex: i, PortIndex: k, Output: true, GraphX: gx, GraphY: gy, ScreenX: sx, ScreenY: sy, FromClick: true})
-+		}
- 	})
- }
- 
+-	})
+-}
+-
 -// portDot creates the dot of a port, filled when linked.
 -func portDot(c *ui.Context, linked bool) ui.Element {
-+// portDot creates the dot of a port in its color, filled when linked.
-+func portDot(c *ui.Context, linked bool, color ui.Color) ui.Element {
- 	t := c.Theme()
- 	d := ui.Box(c).Size(dot, dot).Cursor(ui.CursorCrosshair).Role(ui.RoleButton)
- 	return d.Draw(func(p *ui.Painter, r ui.Rect) {
-@@ -346,39 +948,60 @@ func portDot(c *ui.Context, linked bool) ui.Element {
- 		circle.Circle(r.X+r.W/2, r.Y+r.H/2, r.W/2-0.75)
- 		fill := t.Background
- 		if linked || d.Hovered() {
+-	t := c.Theme()
+-	d := ui.Box(c).Size(dot, dot).Cursor(ui.CursorCrosshair).Role(ui.RoleButton)
+-	return d.Draw(func(p *ui.Painter, r ui.Rect) {
+-		var circle ui.Path
+-		circle.Circle(r.X+r.W/2, r.Y+r.H/2, r.W/2-0.75)
+-		fill := t.Background
+-		if linked || d.Hovered() {
 -			fill = t.Accent
-+			fill = color
++		d := ui.Box().Style(style.Width(dot), style.Height(dot), style.Cursor(style.CursorCrosshair), margin).Role(ui.RoleButton).Label(label + name)
++		if !output {
++			text()
  		}
- 		p.FillPath(&circle, fill)
+-		p.FillPath(&circle, fill)
 -		p.StrokePath(&circle, 1.5, t.Accent)
-+		p.StrokePath(&circle, 1.5, color)
++		var origin ui.Point
++		var before []Link
++		var dragged bool
++		d.OnPointer(func(ev ui.PointerEvent) {
++			if ev.Button != 0 {
++				return
++			}
++			x, y, ok := v.canvas.WindowToLocal(ev.Window.X, ev.Window.Y)
++			gx, gy := s.GraphPos(x, y)
++			switch ev.Kind {
++			case ui.PointerPress:
++				origin = ev.Window
++				dragged = false
++			case ui.PointerMove:
++				if !ok {
++					return
++				}
++				if !dragged {
++					if abs(ev.Window.X-origin.X)+abs(ev.Window.Y-origin.Y) < 3 {
++						return
++					}
++					dragged = true
++					before = slices.Clone(g.Links)
++					if output {
++						s.wire = &wire{from: i, out: k, moved: true}
++					} else if link, linked := g.Input(i, k); linked {
++						g.Links = slices.DeleteFunc(g.Links, func(l Link) bool { return l == link })
++						s.wire = &wire{from: link.From, out: link.Out, moved: true}
++					}
++				}
++				if s.wire != nil {
++					s.wire.x, s.wire.y = gx, gy
++					v.update()
++				}
++			case ui.PointerCancel:
++				if dragged && s.wire != nil {
++					g.Links = before
++					s.wire = nil
++					v.update()
++				}
++				before = nil
++			case ui.PointerRelease:
++				if dragged && s.wire != nil {
++					if ok {
++						s.wire.x, s.wire.y = gx, gy
++					}
++					drop(s, g)
++				} else if !dragged && s.OnPortDrop != nil {
++					gx, gy := port(g.Nodes[i], s.widths[i], k, output)
++					sx, sy := s.ScreenPos(gx, gy)
++					s.OnPortDrop(PortDrop{NodeIndex: i, PortIndex: k, Output: output, GraphX: gx, GraphY: gy, ScreenX: sx, ScreenY: sy, FromClick: true})
++				}
++				before = nil
++				v.finish()
++			}
++		})
++		ui.Watch(v.motion.Get, func(_, _ int) { d.Repaint() })
++		d.Draw(func(p *ui.Painter, r ui.Rect) {
++			col := color
++			linked := false
++			if output {
++				linked = slices.ContainsFunc(g.Links, func(l Link) bool { return l.From == i && l.Out == k })
++			} else {
++				_, linked = g.Input(i, k)
++				if s.wire != nil && s.CanConnect != nil && !s.CanConnect(s.wire.from, s.wire.out, i, k) {
++					col = col.Alpha(0.28)
++				}
++			}
++			var circle ui.Path
++			circle.Circle(r.X+r.W/2, r.Y+r.H/2, r.W/2-0.75)
++			fill := style.Palette.Background
++			if linked || p.Hovered() {
++				fill = col
++			}
++			p.FillPath(&circle, fill)
++			p.StrokePath(&circle, 1.5, col)
++		})
  	})
  }
  
@@ -977,16 +1126,16 @@ index 5260be5..9e16110 100644
 +	w := s.wire
 +	s.wire = nil
 +	if w == nil {
- 		return
- 	}
--	g.Links = slices.DeleteFunc(g.Links, func(l Link) bool { return l.To == to && l.In == in })
--	g.Links = append(g.Links, Link{From: w.from, Out: w.out, To: to, In: in})
++		return
++	}
 +	to, in := nearestPort(g, w, s.CanConnect)
 +	if to >= 0 {
 +		g.Links = slices.DeleteFunc(g.Links, func(l Link) bool { return l.To == to && l.In == in })
 +		g.Links = append(g.Links, Link{From: w.from, Out: w.out, To: to, In: in})
-+		return
-+	}
+ 		return
+ 	}
+-	g.Links = slices.DeleteFunc(g.Links, func(l Link) bool { return l.To == to && l.In == in })
+-	g.Links = append(g.Links, Link{From: w.from, Out: w.out, To: to, In: in})
 +	if w.moved && s.OnPortDrop != nil {
 +		sx, sy := s.ScreenPos(w.x, w.y)
 +		s.OnPortDrop(PortDrop{NodeIndex: w.from, PortIndex: w.out, Output: true, GraphX: w.x, GraphY: w.y, ScreenX: sx, ScreenY: sy})
@@ -994,19 +1143,36 @@ index 5260be5..9e16110 100644
  }
  
  // grid draws the dots of the canvas r, a dot every 24 DIPs of the graph,
+ // panned and zoomed as it is.
+-func grid(p *ui.Painter, r ui.Rect, panX, panY, z float32, color ui.Color) {
++func grid(p *ui.Painter, r ui.Rect, panX, panY, z float32, color style.Color) {
+ 	step := 24 * z
+ 	if step < 8 {
+ 		return
+@@ -398,7 +1065,7 @@ func grid(p *ui.Painter, r ui.Rect, panX, panY, z float32, color ui.Color) {
+ 
+ // curve draws a link from an output at x0, y0 to an input at x1, y1,
+ // leaving and coming in level.
+-func curve(p *ui.Painter, x0, y0, x1, y1, width float32, color ui.Color) {
++func curve(p *ui.Painter, x0, y0, x1, y1, width float32, color style.Color) {
+ 	dx := max(40, abs(x1-x0)/2)
+ 	var path ui.Path
+ 	path.MoveTo(x0, y0).CubeTo(x0+dx, y0, x1-dx, y1, x1, y1)
 diff --git a/ui/timeline/timeline.go b/ui/timeline/timeline.go
-index 84de838..86a1323 100644
 --- a/ui/timeline/timeline.go
 +++ b/ui/timeline/timeline.go
-@@ -14,6 +14,7 @@ import (
+@@ -14,8 +14,10 @@ import (
  	"fmt"
  	"math"
  	"slices"
 +	"strings"
  	"time"
  
++	"github.com/egoist/mygo/style"
  	"github.com/egoist/mygo/ui"
-@@ -23,28 +24,135 @@ import (
+ )
+ 
+@@ -23,32 +25,159 @@ import (
  // and how long it plays, where in its source it starts, and how long the
  // source is, 0 for a source with no end, as a title.
  type Clip struct {
@@ -1051,7 +1217,7 @@ index 84de838..86a1323 100644
 +type Marker struct {
 +	At    time.Duration
 +	Label string
-+	Color ui.Color
++	Color style.Color
  }
  
  // End returns where the clip ends.
@@ -1069,39 +1235,42 @@ index 84de838..86a1323 100644
  // State is what a timeline keeps: its zoom, the clip chosen and the drag
  // going on. Keep it in the app's state, one for each timeline.
  type State struct {
-+	LaneHeight       float32
-+	LaneHeights      []float32
-+	MinLaneHeight    float32
-+	MaxLaneHeight    float32
-+	OnLaneResize     func(track int, height float32, done bool)
-+	TrackHeaderWidth float32
-+	ResolveOverlap   func([]Clip, int, Clip, bool)
-+	LinkedClip       func(int) int
++	root              ui.Element
++	bodyHeight        float32
++	rulerAt           time.Duration
++	LaneHeight        float32
++	LaneHeights       []float32
++	MinLaneHeight     float32
++	MaxLaneHeight     float32
++	OnLaneResize      func(track int, height float32, done bool)
++	TrackHeaderWidth  float32
++	ResolveOverlap    func([]Clip, int, Clip, bool)
++	LinkedClip        func(int) int
 +	ExternalShortcuts bool
-+	TargetTrack      func(int, int) int
-+	ZoomLabel        string
-+	ZoomHint         string
-+	Viewport         float32
-+	Tool             ToolMode
-+	Content          func(*ui.Context, Clip, float32, float32)
-+	Tools            func(*ui.Context)
-+	RightTools       func(*ui.Context)
-+	TrackControls    func(*ui.Context, int)
-+	OnTrackHeader    func(*ui.Context, int, ui.Element)
-+	OnClipContext    func(*ui.Context, ui.Element, int)
-+	OnRulerContext   func(*ui.Context, ui.Element, time.Duration)
-+	OnRazorSplit     func(clip int, at time.Duration) bool
-+	OnScrub          func(time.Duration)
-+	FormatPlayhead   func(time.Duration) string
-+	MaxPlayhead      time.Duration
-+	ClampPlayhead    bool
-+	TrackDim         func(int) bool
-+	TrackLocked      func(int) bool
-+	Palette          []ui.Color
++	TargetTrack       func(int, int) int
++	ZoomLabel         string
++	ZoomHint          string
++	Viewport          float32
++	Tool              ToolMode
++	Content           func(Clip, float32, float32)
++	Tools             func()
++	RightTools        func()
++	TrackControls     func(int)
++	OnTrackHeader     func(int, ui.Element)
++	OnClipContext     func(ui.Element, int)
++	OnRulerContext    func(ui.Element, time.Duration)
++	OnRazorSplit      func(clip int, at time.Duration) bool
++	OnScrub           func(time.Duration)
++	FormatPlayhead    func(time.Duration) string
++	MaxPlayhead       time.Duration
++	ClampPlayhead     bool
++	TrackDim          func(int) bool
++	TrackLocked       func(int) bool
++	Palette           []style.Color
 +	// Base fills the toolbar, ruler, track names and the empty room below
 +	// the lanes; Lane fills each track's row and Line divides them. Zero
 +	// colors take the theme's.
-+	Base, Lane, Line ui.Color
++	Base, Lane, Line style.Color
 +	// ZoomOutIcon and ZoomInIcon replace the minus and plus of the zoom.
 +	ZoomOutIcon, ZoomInIcon *ui.SVG
 +	// Locked reports a clip shown for reference only, as a subtitle track
@@ -1135,7 +1304,7 @@ index 84de838..86a1323 100644
 +	scrubbing    bool
 +	scrubPan     float32
 +	scrubSnap    time.Duration
-+	scroll       ui.ScrollState
++	scroll       *ui.ScrollState
 +	scrollY      float32
 +	lastHeaderW  float32
 +	lastTopY     float32
@@ -1145,6 +1314,8 @@ index 84de838..86a1323 100644
 +	resizingLane int
 +	resizeStartH float32
 +	resizeDY     float32
++	lastGripLane int
++	lastGripAt   time.Time
 +	razorHover   bool
 +	razorAt      time.Duration
 +	razorTrack   int
@@ -1152,7 +1323,26 @@ index 84de838..86a1323 100644
  }
  
  type part uint8
-@@ -69,6 +177,9 @@ type drag struct {
+ 
++func (s *State) scroller() *ui.ScrollState {
++	if s.scroll == nil {
++		s.scroll = ui.NewScrollState()
++	}
++	return s.scroll
++}
++
++func (s *State) scrollX() float32 {
++	sc := s.scroller()
++	if tx, _, pending := sc.Target(); pending {
++		return tx
++	}
++	return sc.X()
++}
++
+ const (
+ 	body part = iota
+ 	head
+@@ -69,6 +198,9 @@ type drag struct {
  // Chosen returns the index of the clip chosen.
  func (s *State) Chosen() (int, bool) { return s.chosen - 1, s.chosen > 0 }
  
@@ -1162,7 +1352,7 @@ index 84de838..86a1323 100644
  const minLength = 100 * time.Millisecond
  
  // Clock writes d as minutes, seconds and hundredths: 1:04.25.
-@@ -78,14 +189,28 @@ func Clock(d time.Duration) string {
+@@ -78,14 +210,28 @@ func Clock(d time.Duration) string {
  }
  
  // split splits clip i at t, when t is inside it.
@@ -1193,10 +1383,11 @@ index 84de838..86a1323 100644
  	(*clips)[i] = left
  	*clips = slices.Insert(*clips, i+1, right)
  	return true
-@@ -103,24 +228,314 @@ func overlaps(clips []Clip, i int) bool {
+@@ -103,147 +249,927 @@ func overlaps(clips []Clip, i int) bool {
  
  // View creates the timeline of *clips on tracks, the playhead at
  // *playhead.
+-func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *time.Duration) ui.Element {
 +func (s *State) Select(index int) {
 +	s.chosen = index + 1
 +	s.multiSel = nil
@@ -1269,7 +1460,7 @@ index 84de838..86a1323 100644
 +	if zoom <= 0 {
 +		zoom = 40
 +	}
-+	contentX := px - s.lastHeaderW - 1 + s.scroll.X
++	contentX := px - s.lastHeaderW - 1 + s.scrollX()
 +	if contentX <= 0 {
 +		return 0
 +	}
@@ -1354,7 +1545,7 @@ index 84de838..86a1323 100644
 +func (s *State) Resizing() bool  { return s.resizingLane > 0 }
 +func (s *State) Scrubbing() bool { return s.scrubbing }
 +func (s *State) Fit(width float32, end time.Duration) {
-+	s.scroll.X = 0
++	s.scroller().ScrollTo(0, 0)
 +	s.zoom = min(512, max(0.0001, float64(width)/max(5, end.Seconds()*1.1)))
 +}
 +
@@ -1364,67 +1555,68 @@ index 84de838..86a1323 100644
 +		return
 +	}
 +	z = min(2000, max(0.0001, z))
-+	at := s.scroll.X + x
-+	s.scroll.X = max(0, float32(float64(at)*z/s.zoom)-x)
++	at := s.scrollX() + x
++	s.scroller().ScrollTo(max(0, float32(float64(at)*z/s.zoom)-x), 0)
 +	s.zoom = z
 +}
 +
 +func (s *State) ZoomBy(factor float64, at time.Duration) {
-+	x := float32(at.Seconds()*s.zoom) - s.scroll.X
++	x := float32(at.Seconds()*s.zoom) - s.scrollX()
 +	if x <= 0 || x >= s.Viewport {
 +		x = s.Viewport / 2
 +	}
 +	s.zoomAt(s.zoom*factor, x)
 +}
++
 +// Reveal scrolls a page on when t leaves the view, as the playhead plays.
 +func (s *State) Reveal(t time.Duration) {
 +	if s.drag.on || s.zoom <= 0 || s.Viewport <= 0 {
 +		return
 +	}
-+	if x := float32(t.Seconds() * s.zoom); x < s.scroll.X || x > s.scroll.X+s.Viewport*0.95 {
-+		s.scroll.X = max(0, x-s.Viewport*0.05)
++	if curX, x := s.scrollX(), float32(t.Seconds()*s.zoom); x < curX || x > curX+s.Viewport*0.95 {
++		s.scroller().ScrollTo(max(0, x-s.Viewport*0.05), 0)
 +	}
 +}
-+func (s *State) hue(i int) ui.Color {
++func (s *State) hue(i int) style.Color {
 +	if i < len(s.Palette) {
 +		return s.Palette[i]
 +	}
 +	return hue(i)
 +}
-+func (s *State) colors(t *ui.Theme) (base, lane, line ui.Color) {
++func (s *State) colors(t *ui.Theme) (base, lane, line style.Color) {
 +	base, lane, line = s.Base, s.Lane, s.Line
-+	if base == (ui.Color{}) {
++	if base == (style.Color{}) {
 +		base = t.Background
 +	}
-+	if lane == (ui.Color{}) {
++	if lane == (style.Color{}) {
 +		lane = t.Surface
 +	}
-+	if line == (ui.Color{}) {
++	if line == (style.Color{}) {
 +		line = t.Border
 +	}
 +	return
 +}
 +
 +// zoomButton is a square button showing glyph, or text without one.
-+func zoomButton(c *ui.Context, glyph *ui.SVG, text, hint string, click func()) {
-+	t := c.Theme()
-+	b := ui.ButtonBase(c).Size(24, 24).Radius(5).Center().Cursor(ui.CursorPointer).Label(text).Tooltip(hint).OnClick(click)
-+	ink := t.TextMuted
-+	if b.Hovered() {
-+		b.Background(t.SurfaceHover)
-+		ink = t.Text
-+	}
++func zoomButton(glyph *ui.SVG, text, hint string, click func()) {
++	c := ui.Current()
+ 	t := c.Theme()
++	b := ui.ButtonBase().Style(style.Width(24), style.Height(24), style.Radius(5), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer)).Label(text).Tooltip(hint).OnClick(click)
++	b.Style(style.TextColor(style.Palette.TextMuted), style.Hover(style.Background(style.Palette.SurfaceHover), style.TextColor(style.Palette.Text)))
 +	b.Children(func() {
++
 +		if glyph != nil {
-+			ui.Icon(c, glyph).Size(14, 14).TextColor(ink)
++			ui.Icon(glyph).Style(style.Width(14), style.Height(14))
 +		} else {
-+			ui.Text(c, text).FontSize(t.FontSize).TextColor(ink).Translate(0, -1)
++
++			ui.Text(text).Style(style.FontSize(t.FontSize), style.Translate(0, -1))
 +		}
 +	})
 +}
 +
- func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *time.Duration) ui.Element {
- 	t := c.Theme()
++func View(s *State, tracks []string, clips *[]Clip, playhead *time.Duration) ui.Element {
++	c := ui.Current()
++	t := c.Theme()
 +	base, laneBg, line := s.colors(t)
  	cs := *clips
  	var end time.Duration
@@ -1440,10 +1632,18 @@ index 84de838..86a1323 100644
  	end = max(end, *playhead) + 20*time.Second
 -	laneH, ruler, nameW := t.Space(14), t.Space(9), t.Space(30)
 -	root := ui.Column(c).Gap(t.Space(2))
+-	if s.changed {
+-		root.SetChanged()
+-		s.changed = false
 +	laneH, ruler, nameW := t.Space(13), t.Space(7), max(t.Space(28), t.FontSize*7.5)
 +	if s.LaneHeight > 0 {
 +		laneH = s.LaneHeight
-+	}
+ 	}
+-	if i, ok := s.Chosen(); ok && i < len(cs) {
+-		switch {
+-		case root.Shortcut(0, ui.KeyS):
+-			if split(clips, i, *playhead) {
+-				s.changed = true
 +	if s.TrackHeaderWidth > 0 {
 +		nameW = s.TrackHeaderWidth
 +	}
@@ -1497,47 +1697,78 @@ index 84de838..86a1323 100644
 +		}
 +	}
 +	s.razorHover = false
-+	root := ui.Column(c).Background(base)
- 	if s.changed {
- 		root.SetChanged()
- 		s.changed = false
- 	}
--	if i, ok := s.Chosen(); ok && i < len(cs) {
-+	if i, ok := s.Chosen(); !s.ExternalShortcuts && ok && i < len(cs) && !c.FocusTakesText() &&
-+		(s.Locked == nil || !s.Locked(cs[i])) && (s.TrackLocked == nil || !s.TrackLocked(cs[i].Track)) {
- 		switch {
- 		case root.Shortcut(0, ui.KeyS):
--			if split(clips, i, *playhead) {
-+			if Split(clips, i, *playhead) {
- 				s.changed = true
++
++	root := ui.Column().Style(style.Background(base))
++	s.root = root
++	s.changed = false
++	if !s.ExternalShortcuts {
++		root.OnShortcut(0, ui.KeyS, func() {
++			if i, ok := s.Chosen(); ok && i < len(*clips) && Split(clips, i, *playhead) {
++				root.SetChanged()
++			}
++		})
++		remove := func() {
++			if i, ok := s.Chosen(); ok && i < len(*clips) {
++				cl := (*clips)[i]
++				if s.Locked != nil && s.Locked(cl) || s.TrackLocked != nil && s.TrackLocked(cl.Track) {
++					return
++				}
++				*clips = slices.Delete(*clips, i, i+1)
++				s.Select(-1)
++				root.SetChanged()
  			}
- 		case root.Shortcut(0, ui.KeyBackspace), root.Shortcut(0, ui.KeyDelete):
-@@ -130,27 +545,135 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
- 		cs = *clips
+-		case root.Shortcut(0, ui.KeyBackspace), root.Shortcut(0, ui.KeyDelete):
+-			*clips = slices.Delete(*clips, i, i+1)
+-			s.chosen, s.changed = 0, true
+ 		}
+-		cs = *clips
++		root.OnShortcut(0, ui.KeyBackspace, remove).OnShortcut(0, ui.KeyDelete, remove)
++
  	}
  	root.Children(func() {
 -		ui.Row(c).Gap(t.Space(3)).AlignItems(ui.Center).Children(func() {
 -			ui.Text(c, Clock(*playhead)).Font("monospace").FontSize(t.FontSize + 2)
-+		ui.Row(c).Height(toolbarH).Padding(0, t.Space(2.5)).Gap(t.Space(1.5)).AlignItems(ui.Center).InsetShadow(0, -1, 0, 0, line).Children(func() {
-+			if s.Tools != nil {
-+				s.Tools(c)
-+				cs = *clips
-+			}
- 			ui.Box(c).Grow(1)
+-			ui.Box(c).Grow(1)
 -			ui.Text(c, "Zoom").FontSize(t.FontSize - 1).TextColor(t.TextMuted)
 -			z := math.Log2(max(s.zoom, 1))
 -			if ui.Slider(c, &z, 2, 9).Width(t.Space(40)).Label("Zoom").Changed() {
 -				s.zoom = math.Exp2(z)
-+			if s.RightTools != nil {
-+				s.RightTools(c)
++
++		ui.Row().Style(style.Height(toolbarH), style.Padding(0, t.Space(2.5)), style.Gap(t.Space(1.5)), style.Align(style.Center), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: line, Inset: true})).Children(func() {
++			if s.Tools != nil {
++				s.Tools()
 +				cs = *clips
- 			}
-+			zoomButton(c, s.ZoomOutIcon, "−", s.ZoomHint, func() { s.ZoomBy(1/1.35, *playhead) })
-+			z := math.Log2(max(s.zoom, 0.0001))
-+			if timelineZoomSlider(c, &z, -13, math.Log2(2000), s.ZoomLabel, s.ZoomHint).Width(t.Space(24)).Changed() {
-+				s.ZoomBy(math.Exp2(z)/s.zoom, *playhead)
 +			}
-+			zoomButton(c, s.ZoomInIcon, "+", s.ZoomHint, func() { s.ZoomBy(1.35, *playhead) })
++			ui.Box().Style(style.Grow(1))
++			if s.RightTools != nil {
++				s.RightTools()
++				cs = *clips
++			}
++			zoomButton(s.ZoomOutIcon, "−", s.ZoomHint, func() { s.ZoomBy(1/1.35, *playhead); root.SetChanged() })
++			z := ui.NewSignal(math.Log2(max(s.zoom, 0.0001)))
++			timelineZoomSlider(z, -13, math.Log2(2000), s.ZoomLabel, s.ZoomHint).Style(style.Width(t.Space(24))).OnChange(func() { s.ZoomBy(math.Exp2(z.Peek())/s.zoom, *playhead); root.SetChanged() })
++			zoomButton(s.ZoomInIcon, "+", s.ZoomHint, func() { s.ZoomBy(1.35, *playhead); root.SetChanged() })
++		})
++		bodyRow := ui.Row().Style(style.Grow(1), style.MinHeight(0), style.AlignSelf(style.Stretch), style.Align(style.Stretch), style.Overflow(style.Clip))
++		availLanesH := max(float32(0), s.bodyHeight-ruler)
++		height := bodyRow.Size()
++		ui.Watch(height.Get, func(sz, _ ui.Size) {
++			if sz.Height > 0 && sz.Height != s.bodyHeight {
++				s.bodyHeight = sz.Height
++				root.SetChanged()
++			}
++		})
++		maxScrollY := max(float32(0), totalLanesH-availLanesH)
++		s.scrollY = min(maxScrollY, max(0, s.scrollY))
++
++		bodyRow.OnScroll(func(ev ui.ScrollEvent) bool {
++
++			if ev.Mods&(ui.Cmd|ui.Alt|ui.Shift) == 0 && maxScrollY > 0 && math.Abs(float64(ev.DY)) > math.Abs(float64(ev.DX)) {
++				s.scrollY = min(maxScrollY, max(0, s.scrollY+ev.DY))
++				root.SetChanged()
++				return true
+ 			}
++			return false
  		})
 -		ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Start).Border(1, t.Border).Radius(t.Space(1.5)).Clip().Children(func() {
 -			ui.Column(c).Width(nameW).Shrink(0).Background(t.Surface).Children(func() {
@@ -1546,39 +1777,45 @@ index 84de838..86a1323 100644
 -					ui.Row(c.Key(i)).Height(laneH).PaddingX(t.Space(3)).AlignItems(ui.Center).Children(func() {
 -						ui.Box(c).Size(t.Space(2), t.Space(2)).Radius(t.Space(1)).Background(hue(i))
 -						ui.Text(c, name).FontSize(t.FontSize - 1).PaddingStart(t.Space(2)).SingleLine().Shrink(1)
-+		bodyRow := ui.Row(c).Grow(1).MinHeight(0).AlignSelf(ui.Stretch).AlignItems(ui.Stretch).Clip()
-+		availLanesH := max(float32(0), bodyRow.LayoutBounds().H-ruler)
-+		maxScrollY := max(float32(0), totalLanesH-availLanesH)
-+		if availLanesH > 0 {
-+			s.scrollY = min(maxScrollY, max(0, s.scrollY))
-+		} else if maxScrollY == 0 {
-+			s.scrollY = 0
-+		}
-+		bodyRow.HandleInput(func(ev ui.InputEvent) bool {
-+			if ev.Kind == ui.InputScroll && ev.Mods&(ui.Cmd|ui.Alt|ui.Shift) == 0 && maxScrollY > 0 && math.Abs(float64(ev.DY)) > math.Abs(float64(ev.DX)) {
-+				s.scrollY = min(maxScrollY, max(0, s.scrollY+ev.DY))
-+				return true
-+			}
-+			return false
-+		})
 +		var activeZoom float32 = 40
 +		var scrubHeld bool
++		fontSize := max(float32(10.5), t.FontSize-2.5)
++		shapePlayhead := func(at time.Duration) (*ui.TextLayout, float32) {
++			layout := ui.ShapeText(s.playheadText(at), style.Of(style.Font("monospace"), style.FontSize(fontSize), style.FontWeight(700), style.FontFeatures("tnum")), 0)
++			return layout, layout.Width + 14
++		}
++		panForPlayhead := func(at time.Duration, holding bool) {
++			_, pillW := shapePlayhead(at)
++			headX := float32(at.Seconds()) * activeZoom
++			curX := s.scrollX()
++			if pos := headX - curX; s.Viewport > 0 && pos <= s.Viewport+1 && pos+pillW/2 > s.Viewport {
++				shift := pos + pillW/2 - s.Viewport
++				s.scroller().ScrollTo(curX+shift, 0)
++				if holding {
++					s.scrubPan += shift
++				}
++			}
++		}
 +		bodyRow.Children(func() {
-+			ui.Column(c).Width(nameW).Shrink(0).Background(base).Clip().Children(func() {
-+				ui.Box(c).Height(ruler).Shrink(0).InsetShadow(0, -1, 0, 0, line)
-+				ui.Box(c).Grow(1).MinHeight(0).Clip().Children(func() {
-+					ui.Column(c).Absolute().Left(0).Right(0).Top(-s.scrollY).Children(func() {
++
++			ui.Column().Style(style.Width(nameW), style.NoShrink(true), style.Background(base), style.Overflow(style.Clip)).Children(func() {
++
++				ui.Box().Style(style.Height(ruler), style.NoShrink(true), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: line, Inset: true}))
++				ui.Box().Style(style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
++
++					ui.Column().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(-s.scrollY)).Children(func() {
 +						for i, name := range tracks {
 +							th := s.lastHeights[i]
-+							row := ui.Row(c.Key(i)).Height(th).Padding(0, t.Space(1.5), 0, t.Space(2)).Gap(t.Space(1)).AlignItems(ui.Center).InsetShadow(0, -1, 0, 0, line)
-+							row.HandleInput(func(ev ui.InputEvent) bool {
-+								if ev.Kind == ui.InputScroll && ev.Mods == ui.Shift && ev.DY != 0 {
++
++							row := ui.Row().Key(i).Style(style.Height(th), style.Padding(0, t.Space(1.5), 0, t.Space(2)), style.Gap(t.Space(1)), style.Align(style.Center), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: line, Inset: true}))
++							row.OnScroll(func(ev ui.ScrollEvent) bool {
++								if ev.Mods == ui.Shift && ev.DY != 0 {
 +									step := float32(-8)
 +									if ev.DY < 0 {
 +										step = 8
 +									}
 +									setLaneHeight(i, th+step, true)
-+									s.changed = true
++									root.SetChanged()
 +									return true
 +								}
 +								return false
@@ -1589,81 +1826,108 @@ index 84de838..86a1323 100644
 +									code, rest = name, ""
 +								}
 +								ink := s.hue(i).Mix(t.Text, 0.35)
-+								ui.Text(c, code).Font("monospace").FontSize(max(10.5, t.FontSize-1.5)).FontWeight(700).TextColor(ink).SingleLine().Shrink(0)
++
++								ui.Text(code).Style(style.Font("monospace"), style.FontSize(max(10.5, t.FontSize-1.5)), style.FontWeight(700), style.TextColor(ink), style.SingleLine(true), style.NoShrink(true))
 +								if rest = strings.TrimSpace(rest); rest != "" {
-+									ui.Text(c, rest).FontSize(max(10, t.FontSize-2)).TextColor(t.TextMuted).SingleLine().Shrink(1)
++									ui.Text(rest).Style(style.FontSize(max(10, t.FontSize-2)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Shrink(1))
 +								}
-+								ui.Box(c).Grow(1).MinWidth(0)
++								ui.Box().Style(style.Grow(1), style.MinWidth(0))
 +								if s.TrackControls != nil {
-+									s.TrackControls(c, i)
++									s.TrackControls(i)
 +								}
 +							})
 +							if s.OnTrackHeader != nil {
-+								s.OnTrackHeader(c, i, row)
++								s.OnTrackHeader(i, row)
 +							}
 +						}
  					})
--				}
 +					var curTop float32
 +					for i := range tracks {
 +						th := s.lastHeights[i]
 +						borderY := -s.scrollY + curTop + th
 +						curTop += th
-+						grip := ui.Box(c.Key(fmt.Sprintf("rz-%d", i))).Absolute().Left(0).Right(0).Top(borderY - 4).Height(8).Cursor(ui.CursorResizeNS)
-+						if grip.Hovered() || s.resizingLane == i+1 {
-+							accent := t.Accent
-+							grip.Draw(func(pt *ui.Painter, r ui.Rect) {
-+								cy := r.Y + r.H/2
-+								pt.Fill(ui.Rect{X: r.X, Y: cy - 1, W: r.W, H: 2}, accent, 0)
-+							})
-+						}
-+						if grip.DoubleClicked() {
-+							s.resizingLane = 0
-+							setLaneHeight(i, 0, true)
-+							s.changed = true
-+							continue
-+						}
-+						if _, dy, ok := grip.Dragged(); ok {
-+							if s.resizingLane != i+1 {
++
++						grip := ui.Box().Key(fmt.Sprintf("rz-%d", i)).Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(borderY-4), style.Height(8), style.Cursor(style.CursorResizeNS))
++
++						grip.Style(style.Hover(style.Shadow(style.BoxShadow{Inset: true, Y: -2, Color: style.Palette.Accent})))
++						var startY float32
++						var moved bool
++						grip.OnPointer(func(ev ui.PointerEvent) {
++							if ev.Button != 0 {
++								return
++							}
++							switch ev.Kind {
++							case ui.PointerPress:
++								now := ui.Current().Now()
++								dbl := ev.Clicks == 2 || (s.lastGripLane == i+1 && !s.lastGripAt.IsZero() && now.Sub(s.lastGripAt) < 400*time.Millisecond)
++								if dbl {
++									s.lastGripLane = 0
++									s.lastGripAt = time.Time{}
++									s.resizingLane = 0
++									moved = false
++									setLaneHeight(i, 0, true)
++									root.SetChanged()
++									return
++								}
++								s.lastGripLane = i + 1
++								s.lastGripAt = now
++								startY = ev.Window.Y
++								moved = false
 +								s.resizingLane = i + 1
 +								s.resizeStartH = th
-+								s.resizeDY = 0
++							case ui.PointerMove:
++								if s.resizingLane == i+1 {
++									dy := ev.Window.Y - startY
++									if dy != 0 {
++										moved = true
++										setLaneHeight(i, s.resizeStartH+dy, false)
++										grip.Style(style.Top(borderY - 4 + dy))
++									}
++								}
++							case ui.PointerRelease, ui.PointerCancel:
++								if s.resizingLane == i+1 {
++									s.resizingLane = 0
++									if moved {
++										moved = false
++										setLaneHeight(i, s.lastHeights[i], true)
++										root.SetChanged()
++									}
++								}
 +							}
-+							s.resizeDY += dy
-+							setLaneHeight(i, s.resizeStartH+s.resizeDY, false)
-+						}
-+						if _, _, ended := grip.DragEnded(); ended && s.resizingLane == i+1 {
-+							finalH := s.lastHeights[i]
-+							if i < len(s.LaneHeights) && s.LaneHeights[i] > 0 {
-+								finalH = s.LaneHeights[i]
-+							}
-+							s.resizingLane = 0
-+							setLaneHeight(i, finalH, true)
-+							s.changed = true
-+						}
++						})
 +					}
 +				})
- 			})
--			ui.Divider(c).Vertical().AlignSelf(ui.Stretch)
-+			ui.Box(c).Width(1).AlignSelf(ui.Stretch).Background(line)
- 			sc := ui.ScrollHorizontal(c).Grow(1).Shrink(1).TrackScroll(&s.scroll)
-+			sc.HandleInput(func(ev ui.InputEvent) bool {
++			})
++
++			ui.Box().Style(style.Width(1), style.AlignSelf(style.Stretch), style.Background(line))
++			sc := ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.Shrink(1)).TrackScroll(s.scroller())
++			sc.OnPinch(func(ev ui.Pinch) { s.zoomAt(s.zoom*float64(ev.Scale), ev.X); root.SetChanged() })
++			sc.OnScroll(func(ev ui.ScrollEvent) bool {
 +				switch {
-+				case ev.Kind == ui.InputZoom:
-+					s.zoomAt(s.zoom*float64(ev.Scale), ev.X)
-+				case ev.Kind == ui.InputScroll && ev.Mods&(ui.Cmd|ui.Alt) != 0:
++				case ev.Mods&(ui.Cmd|ui.Alt) != 0:
 +					s.zoomAt(s.zoom*math.Exp2(-float64(ev.DY)/300), ev.X)
-+				case ev.Kind == ui.InputScroll && ev.Mods == 0 && maxScrollY > 0 && math.Abs(float64(ev.DY)) > math.Abs(float64(ev.DX)):
++				case ev.Mods == 0 && maxScrollY > 0 && math.Abs(float64(ev.DY)) > math.Abs(float64(ev.DX)):
 +					s.scrollY = min(maxScrollY, max(0, s.scrollY+ev.DY))
 +				default:
 +					return false
 +				}
++				root.SetChanged()
 +				return true
 +			})
- 			if w := sc.LayoutBounds().W; s.zoom == 0 && w > 0 {
- 				s.zoom = float64(w) / end.Seconds()
- 			}
-@@ -159,75 +682,354 @@ func View(c *ui.Context, s *State, tracks []string, clips *[]Clip, playhead *tim
++			viewport := sc.Size()
++			ui.Watch(viewport.Get, func(sz, _ ui.Size) {
++				if sz.Width > 0 && s.zoom == 0 {
++					s.zoom = float64(sz.Width) / end.Seconds()
++					root.SetChanged()
+ 				}
+ 			})
+-			ui.Divider(c).Vertical().AlignSelf(ui.Stretch)
+-			sc := ui.ScrollHorizontal(c).Grow(1).Shrink(1).TrackScroll(&s.scroll)
+-			if w := sc.LayoutBounds().W; s.zoom == 0 && w > 0 {
+-				s.zoom = float64(w) / end.Seconds()
+-			}
+ 			zoom := float32(s.zoom)
+ 			if zoom == 0 {
  				// Before the first layout there is no width to fit the cut to.
  				zoom = 40
  			}
@@ -1674,8 +1938,8 @@ index 84de838..86a1323 100644
 +				vp = lb
 +			}
 +			canvasW := max(vp, x(end), x(end-20*time.Second)+nameW/2)
-+			if maxScroll := max(float32(0), canvasW-vp); s.scroll.X > maxScroll {
-+				s.scroll.X = maxScroll
++			if maxScroll := max(float32(0), canvasW-vp); s.scrollX() > maxScroll {
++				s.scroller().ScrollTo(maxScroll, 0)
 +			}
 +			drawnEnd := end
 +			if zoom > 0 && float64(canvasW)/float64(zoom) > end.Seconds() {
@@ -1684,7 +1948,8 @@ index 84de838..86a1323 100644
  			sc.Children(func() {
 -				box := ui.Box(c).Size(x(end), ruler+float32(len(tracks))*laneH)
 +				visibleH := max(ruler+totalLanesH-s.scrollY, availLanesH+ruler)
-+				box := ui.Box(c).MinWidthPercent(100).Size(canvasW, visibleH).Clip()
++
++				box := ui.Box().Style(style.MinWidth(style.Percent(100)), style.Width(canvasW), style.Height(visibleH), style.Overflow(style.Clip))
  				box.Draw(func(p *ui.Painter, r ui.Rect) {
 +					p.Fill(r, base, 0)
 +					var laneY float32
@@ -1697,8 +1962,7 @@ index 84de838..86a1323 100644
 +						laneY += th
 +						if y+th < r.Y+ruler || y > r.Y+r.H {
 +							continue
- 						}
--						p.Line(r.X, y, r.X+r.W, y, 1, t.Border)
++						}
 +						p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: th - 1}, laneBg, 0)
 +						p.Line(r.X, y+th-0.5, r.X+r.W, y+th-0.5, 1, line)
 +					}
@@ -1707,69 +1971,87 @@ index 84de838..86a1323 100644
 +						need := time.Duration(min(float64(r.W+160)/float64(zoom), 365*24*3600) * float64(time.Second))
 +						if need > fullEnd {
 +							fullEnd = need
-+						}
-+					}
-+					grid(p, t, r, fullEnd, zoom, ruler, s.scroll.X, max(vp, r.W), base, line)
+ 						}
+-						p.Line(r.X, y, r.X+r.W, y, 1, t.Border)
+ 					}
+-					grid(p, t, r, end, zoom, ruler)
++					grid(p, t, r, fullEnd, zoom, ruler, s.scrollX(), max(vp, r.W), base, line)
 +					if s.RangeOut > s.RangeIn {
 +						x0 := r.X + x(s.RangeIn)
 +						x1 := r.X + x(s.RangeOut)
-+						p.Fill(ui.Rect{X: x0, Y: r.Y, W: max(2, x1-x0), H: ruler}, t.Accent.Alpha(0.18), 0)
-+						p.Fill(ui.Rect{X: x0, Y: r.Y + ruler, W: max(2, x1-x0), H: r.H - ruler}, t.Accent.Alpha(0.07), 0)
-+						p.Fill(ui.Rect{X: x0, Y: r.Y, W: 2, H: r.H}, t.Accent.Alpha(0.72), 0)
-+						p.Fill(ui.Rect{X: x1 - 2, Y: r.Y, W: 2, H: r.H}, t.Accent.Alpha(0.72), 0)
- 					}
--					grid(p, t, r, end, zoom, ruler)
++						p.Fill(ui.Rect{X: x0, Y: r.Y, W: max(2, x1-x0), H: ruler}, style.Palette.Accent.Alpha(0.18), 0)
++						p.Fill(ui.Rect{X: x0, Y: r.Y + ruler, W: max(2, x1-x0), H: r.H - ruler}, style.Palette.Accent.Alpha(0.07), 0)
++						p.Fill(ui.Rect{X: x0, Y: r.Y, W: 2, H: r.H}, style.Palette.Accent.Alpha(0.72), 0)
++						p.Fill(ui.Rect{X: x1 - 2, Y: r.Y, W: 2, H: r.H}, style.Palette.Accent.Alpha(0.72), 0)
++					}
  				})
  				box.DrawOver(func(p *ui.Painter, r ui.Rect) {
  					if s.drag.on && s.drag.snap >= 0 {
  						sx := r.X + x(s.drag.snap)
- 						p.Line(sx, r.Y+ruler, sx, r.Y+r.H, 1.5, t.Warning)
+-						p.Line(sx, r.Y+ruler, sx, r.Y+r.H, 1.5, t.Warning)
++						p.Line(sx, r.Y+ruler, sx, r.Y+r.H, 1.5, style.Palette.Warning)
++					}
++					if s.scrubbing && s.scrubSnap >= 0 {
++						sx := r.X + x(s.scrubSnap)
++						p.Line(sx, r.Y+ruler, sx, r.Y+r.H, 1.5, style.Palette.Warning)
++					}
++					if s.Tool == ToolRazor && s.razorHover {
++						rx := r.X + x(s.razorAt)
++						ly := r.Y + ruler + s.LaneTop(s.razorTrack) - s.scrollY
++						lh := s.TrackHeight(s.razorTrack)
++						p.Line(rx, max(r.Y+ruler, ly), rx, min(r.Y+r.H, ly+lh), 1.5, style.Palette.Danger)
++					}
++					for k, m := range s.Markers {
++						mx := r.X + x(m.At)
++						col := m.Color
++						if col == (style.Color{}) {
++							col = style.Palette.Warning
++						}
++						p.Line(mx+0.5, r.Y+ruler, mx+0.5, r.Y+r.H, 1, col.Alpha(0.55))
++						flagW, flagH := float32(10), float32(10)
++						flagX, flagY := mx-flagW/2, r.Y+ruler-flagH-1
++						if s.chosenMarker == k+1 {
++							p.Fill(ui.Rect{X: flagX - 1.5, Y: flagY - 1.5, W: flagW + 3, H: flagH + 3}, style.Hex("#FFFFFF"), 3)
++						}
++						p.Fill(ui.Rect{X: flagX, Y: flagY, W: flagW, H: flagH}, col, 2)
  					}
 -					px := r.X + x(*playhead)
 -					p.Line(px, r.Y, px, r.Y+r.H, 2, t.Danger)
 -					var knob ui.Path
 -					knob.MoveTo(px-6, r.Y).LineTo(px+6, r.Y).LineTo(px+6, r.Y+ruler-8).LineTo(px, r.Y+ruler-2).LineTo(px-6, r.Y+ruler-8).Close()
 -					p.FillPath(&knob, t.Danger)
-+					if s.scrubbing && s.scrubSnap >= 0 {
-+						sx := r.X + x(s.scrubSnap)
-+						p.Line(sx, r.Y+ruler, sx, r.Y+r.H, 1.5, t.Warning)
-+					}
-+					if s.Tool == ToolRazor && s.razorHover {
-+						rx := r.X + x(s.razorAt)
-+						ly := r.Y + ruler + s.LaneTop(s.razorTrack) - s.scrollY
-+						lh := s.TrackHeight(s.razorTrack)
-+						p.Line(rx, max(r.Y+ruler, ly), rx, min(r.Y+r.H, ly+lh), 1.5, t.Danger)
-+					}
-+					for k, m := range s.Markers {
-+						mx := r.X + x(m.At)
-+						col := m.Color
-+						if col == (ui.Color{}) {
-+							col = t.Warning
-+						}
-+						p.Line(mx+0.5, r.Y+ruler, mx+0.5, r.Y+r.H, 1, col.Alpha(0.55))
-+						flagW, flagH := float32(10), float32(10)
-+						flagX, flagY := mx-flagW/2, r.Y+ruler-flagH-1
-+						if s.chosenMarker == k+1 {
-+							p.Fill(ui.Rect{X: flagX - 1.5, Y: flagY - 1.5, W: flagW + 3, H: flagH + 3}, ui.Hex("#FFFFFF"), 3)
-+						}
-+						p.Fill(ui.Rect{X: flagX, Y: flagY, W: flagW, H: flagH}, col, 2)
-+					}
  				})
  				box.Children(func() {
 -					scrub := ui.Box(c).Absolute().Left(0).Top(0).Size(x(end), ruler).Label("Playhead").Focusable()
 -					if scrub.Pressed() {
 -						if px, _, ok := scrub.PointerPosition(); ok {
 -							*playhead = max(0, time.Duration(float64(px/zoom)*float64(time.Second)).Round(time.Millisecond))
-+					scrub := ui.Box(c).Absolute().Left(0).Top(0).Size(canvasW, ruler).Cursor(ui.CursorPointer).Label("Playhead").Focusable()
-+					dx, _, dragging := scrub.Dragged()
-+					scrubHeld = scrub.Pressed() || dragging
-+					if scrubHeld {
-+						px, _, _ := bodyRow.PointerPosition()
-+						s.scroll.X = max(0, s.scroll.X-s.scrubPan)
-+						s.scrubPan = 0
++
++					scrub := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(canvasW), style.Height(ruler), style.Cursor(style.CursorPointer)).Label("Playhead").Focusable()
++					scrub.OnPointer(func(ev ui.PointerEvent) {
++						if ev.Button != 0 {
++							return
++						}
++						if ev.Kind == ui.PointerRelease || ev.Kind == ui.PointerCancel {
++							s.scrubbing = false
++							s.scrubPan = 0
++							s.scrubSnap = -1
++							scrubHeld = false
++							root.SetChanged()
++							return
++						}
++						if ev.Kind != ui.PointerPress && ev.Kind != ui.PointerMove {
++							return
+ 						}
++						scrubHeld = true
++						px, _, _ := bodyRow.WindowToLocal(ev.Window.X, ev.Window.Y)
++						if s.scrubPan != 0 {
++							s.scroller().ScrollTo(max(0, s.scrollX()-s.scrubPan), 0)
++							s.scrubPan = 0
++						}
 +						next := s.TimeAt(px)
 +						s.scrubSnap = -1
-+						if dragging && dx != 0 {
++						if ev.Kind == ui.PointerMove {
 +							s.scrubbing = true
 +						}
 +						if s.scrubbing && !s.SnapDisabled {
@@ -1790,32 +2072,33 @@ index 84de838..86a1323 100644
 +							if s.scrubSnap > next {
 +								s.scrubSnap = next
 +							}
- 						}
++						}
 +						*playhead = next
 +						if s.OnScrub != nil {
 +							s.OnScrub(next)
 +						}
-+					}
-+					if _, _, ended := scrub.DragEnded(); ended || !scrubHeld {
-+						s.scrubbing = false
-+						s.scrubPan = 0
-+						s.scrubSnap = -1
-+					}
++						panForPlayhead(next, true)
++						bodyRow.Repaint()
++					})
 +					if s.OnRulerContext != nil {
-+						rpx, _, _ := scrub.PointerPosition()
-+						rat := max(0, time.Duration(float64(rpx/zoom)*float64(time.Second)).Round(time.Millisecond))
-+						s.OnRulerContext(c, scrub, rat)
++						scrub.OnMenuPress(func(at ui.Point) {
++							s.rulerAt = max(0, time.Duration(float64(at.X/zoom)*float64(time.Second)).Round(time.Millisecond))
++						})
++						s.OnRulerContext(scrub, s.rulerAt)
  					}
 -					for i := range cs {
 -						s.clip(c.Key(i), clips, i, len(tracks), zoom, ruler, laneH, *playhead)
++
 +					for k, m := range s.Markers {
 +						mx := x(m.At)
 +						label := m.Label
 +						if label == "" {
 +							label = s.playheadText(m.At)
 +						}
-+						pin := ui.Box(c.Key(fmt.Sprintf("mk-%d", k))).Absolute().Left(mx - 7).Top(ruler - 14).Size(14, 14).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label).Tooltip(label + " · " + s.playheadText(m.At))
-+						if pin.Clicked() {
++
++						pin := ui.Box().Key(fmt.Sprintf("mk-%d", k)).Style(style.Position(style.Absolute), style.Left(mx-7), style.Top(ruler-14), style.Width(14), style.Height(14), style.Cursor(style.CursorPointer)).Role(ui.RoleButton).Label(label).Tooltip(label + " · " + s.playheadText(m.At))
++
++						pin.OnClick(func() {
 +							target := m.At
 +							if s.ClampPlayhead {
 +								target = min(target, max(0, s.MaxPlayhead))
@@ -1828,79 +2111,94 @@ index 84de838..86a1323 100644
 +							if s.OnMarkerClick != nil {
 +								s.OnMarkerClick(k)
 +							}
-+						}
++						})
  					}
-+					lanesLayer := ui.Box(c).Absolute().Left(0).Top(ruler).Right(0).Bottom(0).Clip()
++
++					lanesLayer := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(ruler), style.Right(0), style.Bottom(0), style.Overflow(style.Clip))
 +					lanesLayer.Children(func() {
-+						empty := ui.Box(c).Absolute().Left(0).Top(0).Size(canvasW, max(totalLanesH, availLanesH))
-+						var selection ui.Rect
++
++						empty := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(canvasW), style.Height(max(totalLanesH, availLanesH)))
++						selection := ui.Rect{}
 +						if s.Tool == ToolHand {
-+							empty.Cursor(ui.CursorGrab)
-+							if dx, dy, ok := empty.Dragged(); ok {
-+								s.scroll.X = max(0, min(max(float32(0), canvasW-vp), s.scroll.X-dx))
-+								if maxScrollY > 0 {
++							empty.Style(style.Cursor(style.CursorGrab))
++						}
++						var last ui.Point
++						empty.OnPointer(func(ev ui.PointerEvent) {
++							if ev.Button != 0 {
++								return
++							}
++							switch ev.Kind {
++							case ui.PointerPress:
++								last = ev.Window
++								s.boxStart = ui.Point{X: ev.X, Y: ev.Y}
++							case ui.PointerMove:
++								dx, dy := ev.Window.X-last.X, ev.Window.Y-last.Y
++								last = ev.Window
++								if s.Tool == ToolHand {
++									s.scroller().ScrollTo(max(0, min(max(float32(0), canvasW-vp), s.scrollX()-dx)), 0)
 +									s.scrollY = max(0, min(maxScrollY, s.scrollY-dy))
++									return
 +								}
-+							}
-+						} else if dx, dy, held := empty.Dragged(); held && s.Tool == ToolSelect {
-+							pointerX, pointerY, _ := empty.PointerPosition()
-+							if !s.selecting {
-+								s.boxStart, s.selecting = ui.Point{X: pointerX-dx, Y: pointerY-dy}, true
-+							}
-+							left, right := min(s.boxStart.X, pointerX), max(s.boxStart.X, pointerX)
-+							top, bottom := min(s.boxStart.Y, pointerY), max(s.boxStart.Y, pointerY)
-+							selection = ui.Rect{X: left, Y: top, W: right-left, H: bottom-top}
-+							s.chosen, s.chosenMarker, s.multiSel = 0, 0, nil
-+							if selection.W >= 3 || selection.H >= 3 {
-+								for index, clip := range cs {
-+									laneY := s.LaneTop(clip.Track) - s.scrollY
-+									if x(clip.Start) <= right && x(clip.End()) >= left && laneY <= bottom && laneY+s.TrackHeight(clip.Track) >= top && (s.Locked == nil || !s.Locked(clip)) && (s.TrackLocked == nil || !s.TrackLocked(clip.Track)) {
-+										s.ToggleSelect(index)
++								if s.Tool != ToolSelect {
++									return
++								}
++								pointerX, pointerY := ev.X, ev.Y
++								s.selecting = true
++								left, right := min(s.boxStart.X, pointerX), max(s.boxStart.X, pointerX)
++								top, bottom := min(s.boxStart.Y, pointerY), max(s.boxStart.Y, pointerY)
++								selection = ui.Rect{X: left, Y: top, W: right - left, H: bottom - top}
++								s.chosen, s.chosenMarker, s.multiSel = 0, 0, nil
++								if selection.W >= 3 || selection.H >= 3 {
++									for index, clip := range cs {
++										laneY := s.LaneTop(clip.Track) - s.scrollY
++										if x(clip.Start) <= right && x(clip.End()) >= left && laneY <= bottom && laneY+s.TrackHeight(clip.Track) >= top && (s.Locked == nil || !s.Locked(clip)) && (s.TrackLocked == nil || !s.TrackLocked(clip.Track)) {
++											s.ToggleSelect(index)
++										}
 +									}
 +								}
++								empty.Repaint()
++							case ui.PointerRelease, ui.PointerCancel:
++								if !s.selecting && ev.Kind == ui.PointerRelease {
++									s.Select(-1)
++								}
++								s.selecting = false
++								selection = ui.Rect{}
++								root.SetChanged()
 +							}
-+						} else if s.Tool != ToolSelect && empty.Clicked() {
-+							s.chosen, s.chosenMarker, s.multiSel = 0, 0, nil
-+						}
-+						if !empty.Pressed() {
-+							s.selecting = false
-+						}
++						})
++						empty.DrawOver(func(pt *ui.Painter, r ui.Rect) {
++							if selection.W >= 3 && selection.H >= 3 {
++								v := selection
++								v.X += r.X
++								v.Y += r.Y
++								pt.Fill(v, style.Palette.Accent.Alpha(.12), 0)
++							}
++						})
 +						for i := range cs {
-+							s.clip(c.Key(i), clips, i, len(tracks), zoom, -s.scrollY, laneH, *playhead)
++
++							s.clip(clips, i, len(tracks), zoom, -s.scrollY, laneH, *playhead)
 +						}
-+						if selection.W >= 3 && selection.H >= 3 {
-+							ui.Box(c).Absolute().Left(selection.X).Top(selection.Y).Size(selection.W, selection.H).Border(1, t.Accent).Background(t.Accent.Alpha(0.12)).IgnoreInput(true)
-+						}
++
 +					})
  				})
  			})
  		})
-+		label := s.playheadText(*playhead)
-+		fontSize := max(float32(10.5), t.FontSize-2.5)
-+		layout := ui.ShapeText(label, ui.Font{Family: "monospace", Size: fontSize, Weight: 700, Features: "tnum"}, 0)
-+		labelW, labelH := layout.Size()
-+		pillW := labelW + 14
-+		headX := float32((*playhead).Seconds()) * activeZoom
-+		if pos := headX - s.scroll.X; s.Viewport > 0 && pos <= s.Viewport+1 && pos+pillW/2 > s.Viewport {
-+			shift := pos + pillW/2 - s.Viewport
-+			s.scroll.X += shift
-+			if scrubHeld {
-+				s.scrubPan += shift
-+			}
-+		}
++		panForPlayhead(*playhead, scrubHeld)
 +		bodyRow.DrawOver(func(p *ui.Painter, br ui.Rect) {
++			layout, pillW := shapePlayhead(*playhead)
++			labelH := layout.Height
 +			trackLeft := br.X + nameW + 1
-+			px := trackLeft + headX - s.scroll.X
++			px := trackLeft + float32(playhead.Seconds())*activeZoom - s.scrollX()
 +			if px < trackLeft-1 || px > br.X+br.W+1 {
 +				return
 +			}
-+			headColor := t.Accent
++			headColor := style.Palette.Accent
 +			p.Fill(ui.Rect{X: px - 1, Y: br.Y + ruler/2, W: 2, H: br.H - ruler/2}, headColor, 0)
 +			pillH := min(ruler-4, float32(20))
 +			pillX := px - pillW/2
 +			pillY := br.Y + (ruler-pillH)/2
 +			p.Fill(ui.Rect{X: pillX, Y: pillY, W: pillW, H: pillH}, headColor, 5)
-+			p.TextLayout(layout, pillX+7, pillY+(pillH-labelH)/2, t.AccentText)
++			p.Text(layout, pillX+7, pillY+(pillH-labelH)/2, style.Palette.AccentText)
 +		})
  	})
  	return root
@@ -1927,7 +2225,9 @@ index 84de838..86a1323 100644
 +}
 +
  // clip shows clip i: its body moves it, its ends trim it.
- func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, laneH float32, playhead time.Duration) {
+-func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, laneH float32, playhead time.Duration) {
++func (s *State) clip(clips *[]Clip, i, tracks int, zoom, ruler, laneH float32, playhead time.Duration) {
++	c := ui.Current()
  	t := c.Theme()
  	cl := (*clips)[i]
 +	trackH := s.TrackHeight(cl.Track)
@@ -1944,7 +2244,7 @@ index 84de838..86a1323 100644
 +	color := s.hue(cl.Track)
 +	clipFill := color.Alpha(0.82)
 +	if t.Dark {
-+		clipFill = color.Mix(ui.Hex("#101012"), 0.42)
++		clipFill = color.Mix(style.Hex("#101012"), 0.42)
  	}
 -	if el.Pressed() {
 -		s.chosen = i + 1
@@ -1955,40 +2255,52 @@ index 84de838..86a1323 100644
 -	if dx, dy, ok := el.Dragged(); ok {
 -		s.move(clips, i, body, dx, dy, zoom, laneH, tracks, playhead)
 +	locked := (s.Locked != nil && s.Locked(cl)) || (s.TrackLocked != nil && s.TrackLocked(cl.Track))
++
 +	if locked {
-+		box := ui.Box(c).Absolute().Left(x).Top(clipTop).Size(w, clipH).
-+			Radius(6).Background(clipFill).Border(1, color.Mix(ui.RGB(255, 255, 255), 0.3).Alpha(0.5)).Clip().Label(cl.Name).Children(func() {
++
++		box := ui.Box().Style(style.Position(style.Absolute), style.Left(x), style.Top(clipTop), style.Width(w), style.Height(clipH), style.Radius(6), style.Background(clipFill), style.BorderWidth(1), style.BorderColor(color.Mix(style.RGB(255, 255, 255), 0.3).Alpha(0.5)), style.Overflow(style.Clip)).Label(cl.Name).Children(func() {
 +			if s.Content != nil {
-+				s.Content(c, cl, w, clipH)
++				s.Content(cl, w, clipH)
 +			}
 +		})
 +		if dim {
-+			box.Opacity(0.4)
++
++			box.Style(ui.LiveOpacity(0.4))
 +		}
 +		return
-+	}
-+	cursor := ui.CursorGrab
+ 	}
+-	s.end(clips, el)
+-	el.Children(func() {
+-		ui.Column(c).Padding(t.Space(1.5), t.Space(2.5)).Gap(t.Space(0.5)).Children(func() {
+-			white := ui.RGB(255, 255, 255)
+-			ui.Text(c, cl.Name).FontSize(t.FontSize - 1).Bold().TextColor(white).SingleLine()
+-			ui.Text(c, Clock(cl.Length)).FontSize(t.FontSize - 3).FontFeatures("tnum").TextColor(white.Alpha(0.8)).SingleLine()
++	cursor := style.CursorGrab
 +	switch s.Tool {
 +	case ToolRazor:
-+		cursor = ui.CursorCrosshair
++		cursor = style.CursorCrosshair
 +	case ToolHand:
-+		cursor = ui.CursorGrab
++		cursor = style.CursorGrab
 +	}
-+	el := ui.Box(c).Absolute().Left(x).Top(clipTop).Size(w, clipH).
-+		Radius(6).Background(clipFill).Border(1, color.Mix(ui.RGB(255, 255, 255), 0.3).Alpha(0.7)).Clip().Cursor(cursor).Role(ui.RoleButton).Label(cl.Name).Focusable()
++
++	el := ui.Box().Style(style.Position(style.Absolute), style.Left(x), style.Top(clipTop), style.Width(w), style.Height(clipH), style.Radius(6), style.Background(clipFill), style.BorderWidth(1), style.BorderColor(color.Mix(style.RGB(255, 255, 255), 0.3).Alpha(0.7)), style.Overflow(style.Clip), style.Cursor(cursor)).Role(ui.RoleButton).Label(cl.Name).Focusable()
 +	if dim {
-+		el.Opacity(0.42)
++
++		el.Style(ui.LiveOpacity(0.42))
 +	}
 +	if s.IsSelected(i) {
-+		ring := ui.Hex("#FFFFFF")
++		ring := style.Hex("#FFFFFF")
 +		if !t.Dark {
-+			ring = t.Accent
++			ring = style.Palette.Accent
 +		}
-+		el.Border(2, ring)
++
++		el.Style(style.BorderWidth(2), style.BorderColor(ring))
 +	}
 +	if s.Tool == ToolRazor {
-+		if px, _, over := el.PointerPosition(); over {
-+			at := cl.Start + time.Duration(float64(px/zoom)*float64(time.Second)).Round(time.Millisecond)
++
++		var at time.Duration
++		el.OnPointerMove(func(px, _ float32) {
++			at = cl.Start + time.Duration(float64(px/zoom)*float64(time.Second)).Round(time.Millisecond)
 +			if !s.SnapDisabled {
 +				reach := time.Duration(8 / float64(zoom) * float64(time.Second))
 +				if abs(playhead-at) <= reach {
@@ -1996,71 +2308,92 @@ index 84de838..86a1323 100644
 +				}
 +			}
 +			s.razorHover, s.razorAt, s.razorTrack = true, at, cl.Track
-+			if el.Clicked() {
-+				did := false
-+				if s.OnRazorSplit != nil {
-+					did = s.OnRazorSplit(i, at)
-+				} else {
-+					did = Split(clips, i, at)
-+				}
-+				if did {
-+					s.changed = true
-+				}
+ 		})
+-		grip := min(t.Space(2.5), w/3)
+-		for k, pt := range []part{head, tail} {
+-			e := ui.Box(c.Key(k)).Absolute().Top(0).Size(grip, laneH-t.Space(3)).Cursor(ui.CursorResizeEW)
+-			if pt == head {
+-				e.Left(0).Label("Start of " + cl.Name)
++		el.OnClick(func() {
++			did := false
++			if s.OnRazorSplit != nil {
++				did = s.OnRazorSplit(i, at)
+ 			} else {
+-				e.Left(w - grip).Label("End of " + cl.Name)
++				did = Split(clips, i, at)
 +			}
-+		}
++			if did {
++				s.changed = true
++				s.root.SetChanged()
+ 			}
+-			if e.Hovered() || s.drag.on && s.drag.clip == i && s.drag.part == pt {
+-				e.Background(ui.RGB(255, 255, 255).Alpha(0.35))
++		})
++
 +	} else if s.Tool == ToolHand {
-+		if dx, dy, ok := el.Dragged(); ok {
-+			s.scroll.X = max(0, s.scroll.X-dx)
-+			s.scrollY = max(0, s.scrollY-dy)
-+		}
++
++		var last ui.Point
++		el.OnPointer(func(ev ui.PointerEvent) {
++			if ev.Kind == ui.PointerPress {
++				last = ev.Window
+ 			}
+-			if e.Pressed() {
+-				s.chosen = i + 1
+-				el.Focus()
++			if ev.Kind == ui.PointerMove {
++				dx, dy := ev.Window.X-last.X, ev.Window.Y-last.Y
++				last = ev.Window
++				s.scroller().ScrollTo(max(0, s.scrollX()-dx), 0)
++				s.scrollY = max(0, s.scrollY-dy)
+ 			}
+-			if dx, dy, ok := e.Dragged(); ok {
+-				s.move(clips, i, pt, dx, dy, zoom, laneH, tracks, playhead)
++			if ev.Kind == ui.PointerRelease {
++				s.root.SetChanged()
+ 			}
+-			s.end(clips, e)
++		})
 +	} else {
-+		if el.Pressed() {
-+			s.Select(i)
-+		}
-+		if dx, dy, ok := el.Dragged(); ok {
-+			s.move(clips, i, body, dx, dy, zoom, laneH, tracks, playhead)
-+		}
-+		s.end(clips, el)
++		s.editPart(el, el, clips, i, body, zoom, laneH, tracks, playhead)
++
 +	}
 +	if s.OnClipContext != nil {
-+		s.OnClipContext(c, el, i)
- 	}
--	s.end(clips, el)
- 	el.Children(func() {
--		ui.Column(c).Padding(t.Space(1.5), t.Space(2.5)).Gap(t.Space(0.5)).Children(func() {
--			white := ui.RGB(255, 255, 255)
--			ui.Text(c, cl.Name).FontSize(t.FontSize - 1).Bold().TextColor(white).SingleLine()
--			ui.Text(c, Clock(cl.Length)).FontSize(t.FontSize - 3).FontFeatures("tnum").TextColor(white.Alpha(0.8)).SingleLine()
--		})
++		s.OnClipContext(el, i)
++	}
++	el.Children(func() {
++
 +		if s.Content != nil {
-+			s.Content(c, cl, w, clipH)
++			s.Content(cl, w, clipH)
 +		} else {
-+			ui.Column(c).Padding(t.Space(1.5), t.Space(2.5)).Gap(t.Space(0.5)).Children(func() {
-+				white := ui.RGB(255, 255, 255)
-+				ui.Text(c, cl.Name).FontSize(t.FontSize - 1).Bold().TextColor(white).SingleLine()
-+				ui.Text(c, Clock(cl.Length)).FontSize(t.FontSize - 3).FontFeatures("tnum").TextColor(white.Alpha(0.8)).SingleLine()
++
++			ui.Column().Style(style.Padding(t.Space(1.5), t.Space(2.5)), style.Gap(t.Space(0.5))).Children(func() {
++				white := style.RGB(255, 255, 255)
++				ui.Text(cl.Name).Style(style.FontSize(t.FontSize-1), style.FontWeight(style.Bold), style.TextColor(white), style.SingleLine(true))
++
++				ui.Text(Clock(cl.Length)).Style(style.FontSize(t.FontSize-3), style.FontFeatures("tnum"), style.TextColor(white.Alpha(0.8)), style.SingleLine(true))
 +			})
 +		}
- 		grip := min(t.Space(2.5), w/3)
++		grip := min(t.Space(2.5), w/3)
 +		if s.Tool != ToolSelect {
 +			return
 +		}
- 		for k, pt := range []part{head, tail} {
--			e := ui.Box(c.Key(k)).Absolute().Top(0).Size(grip, laneH-t.Space(3)).Cursor(ui.CursorResizeEW)
-+			e := ui.Box(c.Key(k)).Absolute().Top(0).Size(grip, clipH).Cursor(ui.CursorResizeEW)
- 			if pt == head {
- 				e.Left(0).Label("Start of " + cl.Name)
- 			} else {
-@@ -237,7 +1039,7 @@ func (s *State) clip(c *ui.Context, clips *[]Clip, i, tracks int, zoom, ruler, l
- 				e.Background(ui.RGB(255, 255, 255).Alpha(0.35))
- 			}
- 			if e.Pressed() {
--				s.chosen = i + 1
-+				s.Select(i)
- 				el.Focus()
- 			}
- 			if dx, dy, ok := e.Dragged(); ok {
-@@ -258,16 +1060,20 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
++		for k, pt := range []part{head, tail} {
++
++			e := ui.Box().Key(k).Style(style.Position(style.Absolute), style.Top(0), style.Width(grip), style.Height(clipH), style.Cursor(style.CursorResizeEW))
++			if pt == head {
++
++				e.Style(style.Left(0)).Label("Start of " + cl.Name)
++			} else {
++
++				e.Style(style.Left(w - grip)).Label("End of " + cl.Name)
++			}
++
++			e.Style(style.Hover(style.Background(style.RGB(255, 255, 255).Alpha(.35))))
++			s.editPart(e, el, clips, i, pt, zoom, laneH, tracks, playhead)
+ 		}
+ 	})
+ }
+@@ -258,16 +1184,20 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  	cs := *clips
  	if !s.drag.on || s.drag.clip != i || s.drag.part != pt {
  		s.drag = drag{on: true, clip: i, part: pt, from: cs[i]}
@@ -2086,7 +2419,7 @@ index 84de838..86a1323 100644
  	}
  	reach := time.Duration(8 / float64(zoom) * float64(time.Second))
  	// nudge returns how far to move d to the edge nearest it within reach.
-@@ -282,6 +1088,7 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -282,6 +1212,7 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  	}
  	s.drag.snap = -1
  	cl := &cs[i]
@@ -2094,7 +2427,7 @@ index 84de838..86a1323 100644
  	switch pt {
  	case body:
  		start := max(0, from.Start+delta)
-@@ -296,16 +1103,50 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -296,16 +1227,50 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  			s.drag.snap = start + from.Length
  		}
  		cl.Start = max(0, start)
@@ -2148,7 +2481,7 @@ index 84de838..86a1323 100644
  	case tail:
  		e := from.End() + delta
  		if d, ok := nudge(e); ok {
-@@ -313,8 +1154,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -313,8 +1278,11 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
  			s.drag.snap = e
  		}
  		length := max(minLength, e-from.Start)
@@ -2162,12 +2495,43 @@ index 84de838..86a1323 100644
  		}
  		cl.Length = length
  	}
-@@ -325,9 +1169,28 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+@@ -323,11 +1291,57 @@ func (s *State) move(clips *[]Clip, i int, pt part, dx, dy, zoom, laneH float32,
+ 
+ // end ends the drag as e lets go, putting the clip back where it was when
  // it overlaps another.
- func (s *State) end(clips *[]Clip, e ui.Element) {
- 	if _, _, ok := e.DragEnded(); ok && s.drag.on {
+-func (s *State) end(clips *[]Clip, e ui.Element) {
+-	if _, _, ok := e.DragEnded(); ok && s.drag.on {
 -		if s.drag.clip < len(*clips) && overlaps(*clips, s.drag.clip) {
 -			(*clips)[s.drag.clip] = s.drag.from
++func (s *State) editPart(control, el ui.Element, clips *[]Clip, i int, pt part, zoom, laneH float32, tracks int, playhead time.Duration) {
++	var last ui.Point
++	control.OnPointer(func(ev ui.PointerEvent) {
++		if ev.Button != 0 || i >= len(*clips) {
++			return
++		}
++		switch ev.Kind {
++		case ui.PointerPress:
++			last = ev.Window
++			el.Focus()
++			if ev.Mods&(ui.Cmd|ui.Shift) != 0 {
++				s.ToggleSelect(i)
++			} else {
++				s.Select(i)
++			}
++		case ui.PointerMove:
++			dx, dy := ev.Window.X-last.X, ev.Window.Y-last.Y
++			last = ev.Window
++			s.move(clips, i, pt, dx, dy, zoom, laneH, tracks, playhead)
++			cl := (*clips)[i]
++			el.Style(style.Left(float32(cl.Start.Seconds())*zoom), style.Width(max(4, float32(cl.Length.Seconds())*zoom)))
++		case ui.PointerRelease, ui.PointerCancel:
++			s.end(clips)
++			s.root.SetChanged()
+ 		}
++	})
++}
++func (s *State) end(clips *[]Clip) {
++	if s.drag.on {
 +		cs, index, peer := *clips, s.drag.clip, s.linked-1
 +		resolve := func(idx int, from Clip) {
 +			if overlaps(cs, idx) {
@@ -2188,23 +2552,23 @@ index 84de838..86a1323 100644
 +			}
 +		} else if index < len(cs) {
 +			resolve(index, s.drag.from)
- 		}
++		}
 +		s.linked, s.linkedFrom = 0, Clip{}
  		s.drag = drag{}
  	}
  }
-@@ -341,8 +1204,8 @@ func abs(d time.Duration) time.Duration {
+@@ -341,8 +1355,8 @@ func abs(d time.Duration) time.Duration {
  
  // grid draws the ruler of times above the lanes of r, at zoom DIPs a
  // second, a label at least 80 DIPs from the next.
 -func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler float32) {
 -	steps := []float64{0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600}
-+func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler, offset, width float32, base, line ui.Color) {
++func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler, offset, width float32, base, line style.Color) {
 +	steps := []float64{0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200, 14400, 28800, 86400}
  	step := steps[len(steps)-1]
  	for _, st := range steps {
  		if float32(st)*zoom >= 80 {
-@@ -351,23 +1214,62 @@ func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler
+@@ -351,26 +1365,66 @@ func grid(p *ui.Painter, t *ui.Theme, r ui.Rect, end time.Duration, zoom, ruler
  		}
  	}
  	minor := step / 5
@@ -2230,7 +2594,7 @@ index 84de838..86a1323 100644
  				label = label[:len(label)-3]
  			}
 -			p.Text(x+3, r.Y+2, label, t.FontSize-3, t.TextMuted)
-+			p.TextLayout(ui.ShapeText(label, ui.Font{Family: "monospace", Size: max(10, t.FontSize-3), Features: "tnum"}, 0), x+4, r.Y+4, t.TextMuted)
++			p.Text(ui.ShapeText(label, style.Of(style.Font("monospace"), style.FontSize(max(10, t.FontSize-3)), style.FontFeatures("tnum")), 0), x+4, r.Y+4, t.TextMuted)
  		} else {
 -			p.Line(x, r.Y+ruler*0.75, x, r.Y+ruler, 1, t.TextMuted.Alpha(0.6))
 +			p.Line(x+0.5, r.Y+ruler*0.80, x+0.5, r.Y+ruler, 1, t.TextMuted.Alpha(0.35))
@@ -2240,10 +2604,11 @@ index 84de838..86a1323 100644
 +	p.Line(r.X, r.Y+ruler-0.5, r.X+r.W, r.Y+ruler-0.5, 1, line)
 +}
 +
-+func timelineZoomSlider(c *ui.Context, value *float64, lo, hi float64, label, hint string) ui.Element {
++func timelineZoomSlider(value *ui.Signal[float64], lo, hi float64, label, hint string) ui.Element {
++	c := ui.Current()
 +	t := c.Theme()
 +	const knobD = float32(12)
-+	s := ui.SliderBase(c, value, lo, hi).Height(18).PaddingX(knobD / 2).Cursor(ui.CursorPointer)
++	s := ui.SliderBase(value, lo, hi).Style(style.Height(18), style.Padding(0, knobD/2, 0, knobD/2), style.Cursor(style.CursorPointer))
 +	if label != "" {
 +		s.Label(label)
 +	}
@@ -2252,14 +2617,14 @@ index 84de838..86a1323 100644
 +	}
 +	frac := float32(0)
 +	if hi > lo {
-+		frac = float32(math.Min(math.Max((*value-lo)/(hi-lo), 0), 1))
++		frac = float32(math.Min(math.Max((value.Peek()-lo)/(hi-lo), 0), 1))
 +	}
-+	track := t.SurfaceHover
-+	fill := t.Accent
-+	knob := ui.Hex("#FFFFFF")
-+	outline := ui.RGB(0, 0, 0).Alpha(0.28)
++	track := style.Palette.SurfaceHover
++	fill := style.Palette.Accent
++	knob := style.Hex("#FFFFFF")
++	outline := style.RGB(0, 0, 0).Alpha(0.28)
 +	if !t.Dark {
-+		outline = t.Border
++		outline = style.Palette.Border
 +	}
 +	s.Draw(func(pt *ui.Painter, r ui.Rect) {
 +		x0, w := r.X+knobD/2, r.W-knobD
@@ -2274,3 +2639,214 @@ index 84de838..86a1323 100644
  }
  
  // hue returns track k's color.
+-func hue(k int) ui.Color {
+-	return ui.Oklch(0.6, 0.13, float32((260+k*55)%360))
++func hue(k int) style.Color {
++	return style.Oklch(0.6, 0.13, float32((260+k*55)%360))
+ }
+diff --git a/ui/waveform/waveform.go b/ui/waveform/waveform.go
+--- a/ui/waveform/waveform.go
++++ b/ui/waveform/waveform.go
+@@ -4,9 +4,9 @@
+ //
+ //	peaks := waveform.Peaks(samples, 1<<14) // once, not every frame
+ //	...
+-//	if waveform.View(c, &app.wave, peaks).Height(120).Changed() {
++//	waveform.View(&app.wave, peaks).Style(style.Height(120)).OnChange(func() {
+ //		app.player.Seek(app.wave.Playhead * app.duration)
+-//	}
++//	})
+ //
+ // Positions are fractions of the clip, from 0 at its start to 1 at its
+ // end.
+@@ -16,6 +16,7 @@ import (
+ 	"math"
+ 	"strconv"
+ 
++	"github.com/egoist/mygo/style"
+ 	"github.com/egoist/mygo/ui"
+ )
+ 
+@@ -54,6 +55,8 @@ type State struct {
+ 	// anchor is where a drag selecting began, and played the playhead the
+ 	// view showed last, to tell the app moving it from the user.
+ 	anchor, played float64
++	position       *ui.Signal[float64]
++	view           ui.Element
+ }
+ 
+ // Selection returns the stretch selected, from from to to, empty with
+@@ -78,8 +81,24 @@ func (s *State) clamp() {
+ 	s.offset = max(0, min(1-1/s.Zoom(), s.offset))
+ }
+ 
++// Refresh follows a playhead moved programmatically, for example while playing.
++func (s *State) Refresh() {
++	if s.position == nil {
++		return
++	}
++	if s.Playhead != s.played {
++		if s.Playhead < s.offset || s.Playhead > s.offset+1/s.Zoom() {
++			s.offset = s.Playhead
++			s.clamp()
++		}
++		s.played = s.Playhead
++		s.position.Set(s.Playhead)
++		s.view.Repaint()
++	}
++}
++
+ // View creates a view of peaks, from Peaks, of which s says what shows.
+-// Give it a size, or grow it in its parent. Changed reports the user
++// Give it a size, or grow it in its parent. OnChange reports the user
+ // moving the playhead.
+ //
+ // A click moves the playhead, and dragging selects a stretch, with the
+@@ -88,62 +107,51 @@ func (s *State) clamp() {
+ // has the keyboard focus, Cmd+= and Cmd+- zoom around the playhead and
+ // Cmd+0 shows the whole clip. Zoomed in, the view follows the playhead
+ // as the app moves it.
+-func View(c *ui.Context, s *State, peaks []Peak) ui.Element {
+-	t := c.Theme()
++func View(s *State, peaks []Peak) ui.Element {
+ 	n := len(peaks)
+-	view := ui.Box(c).Clip().Focusable().Role(ui.RoleSlider).Range(0, 1, s.Playhead)
+-	w := view.LayoutBounds().W
+-	// at returns the fraction of the clip at x DIPs from the left of a
+-	// view w wide.
++	pos := ui.NewSignal(s.Playhead)
++	view := ui.Box().Style(style.Overflow(style.Clip)).Focusable().Role(ui.RoleSlider).Range(0, 1, pos)
++	s.position, s.view = pos, view
++	ui.OnCleanup(func() {
++		if s.position == pos {
++			s.position, s.view = nil, ui.Element{}
++		}
++	})
++	view.Value(func() string { return strconv.Itoa(int(math.Round(pos.Get()*100))) + "%" })
++	s.Refresh()
+ 	at := func(x, w float32) float64 {
+ 		return max(0, min(1, s.offset+float64(x/max(1, w))/s.Zoom()))
+ 	}
+-
+-	pressed := ui.Local(view, "waveform.pressed", func() bool { return false })
+-	if _, _, ok := view.Dragged(); ok {
+-		px, _, _ := view.PointerPosition()
+-		f := at(px, w)
+-		if !*pressed {
++	view.OnPointer(func(ev ui.PointerEvent) {
++		if ev.Button != 0 || (ev.Kind != ui.PointerPress && ev.Kind != ui.PointerMove) {
++			return
++		}
++		f := at(ev.X, view.LayoutBounds().W)
++		if ev.Kind == ui.PointerPress {
+ 			s.anchor = f
+ 		}
+ 		s.from, s.to = min(s.anchor, f), max(s.anchor, f)
+-		if s.Playhead != s.from || !*pressed {
+-			s.Playhead = s.from
++		view.Repaint()
++		if s.Playhead != s.from || ev.Kind == ui.PointerPress {
++			s.Playhead, s.played = s.from, s.from
++			pos.Set(s.Playhead)
+ 			view.SetChanged()
+ 		}
+-		*pressed = true
+-	} else {
+-		*pressed = false
+-	}
+-	if s.Playhead != s.played && !*pressed {
+-		left, right := s.offset, s.offset+1/s.Zoom()
+-		if s.Playhead < left || s.Playhead > right {
+-			s.offset = s.Playhead
+-			s.clamp()
+-		}
+-	}
+-	s.played = s.Playhead
+-
++	})
+ 	for _, k := range []struct {
+-		key ui.Key
+-		z   float64
+-	}{{ui.KeyEqual, s.Zoom() * 2}, {ui.KeyMinus, s.Zoom() / 2}, {ui.Key0, 1}} {
+-		if view.Shortcut(ui.Cmd, k.key) {
+-			s.zoomAt(k.z, max(0, min(1, (s.Playhead-s.offset)*s.Zoom())), n, w)
+-		}
++		key   ui.Key
++		scale float64
++	}{{ui.KeyEqual, 2}, {ui.KeyMinus, 0.5}, {ui.Key0, 0}} {
++		view.OnShortcut(ui.Cmd, k.key, func() {
++			s.zoomAt(s.Zoom()*k.scale, max(0, min(1, (s.Playhead-s.offset)*s.Zoom())), n, view.LayoutBounds().W)
++			view.Repaint()
++		})
+ 	}
+-	// Scrolling comes between builds, at the box laid out since, which
+-	// only a handle reads then.
+-	ref := ui.Local(view, "waveform.handle", func() ui.Handle { return ui.Handle{} })
+-	view.Bind(ref)
+-	view.HandleInput(func(ev ui.InputEvent) bool {
+-		if ev.Kind != ui.InputScroll {
+-			return false
+-		}
+-		w := ref.Bounds(c).W
++	view.OnScroll(func(ev ui.ScrollEvent) bool {
++		w := view.LayoutBounds().W
+ 		if ev.Mods&ui.Cmd != 0 {
+-			// Scrolling 300 DIPs zooms by 2, as zoomview does.
+-			s.zoomAt(s.Zoom()*math.Exp2(float64(ev.DY)/300), float64(ev.X/max(1, w)), n, w)
++			s.zoomAt(s.Zoom()*math.Exp2(-float64(ev.DY)/300), float64(ev.X/max(1, w)), n, w)
++			view.Repaint()
+ 			return true
+ 		}
+ 		d := ev.DX
+@@ -151,22 +159,29 @@ func View(c *ui.Context, s *State, peaks []Peak) ui.Element {
+ 			d = ev.DY
+ 		}
+ 		before := s.offset
+-		s.offset -= float64(d/max(1, w)) / s.Zoom()
++		s.offset += float64(d/max(1, w)) / s.Zoom()
+ 		s.clamp()
+-		return s.offset != before
++		if s.offset == before {
++			return false
++		}
++		view.Repaint()
++		return true
++	})
++	view.OnPinch(func(ev ui.Pinch) {
++		w := view.LayoutBounds().W
++		s.zoomAt(s.Zoom()*float64(ev.Scale), float64(ev.X/max(1, w)), n, w)
++		view.Repaint()
+ 	})
+-	view.Value(strconv.Itoa(int(math.Round(s.Playhead*100))) + "%")
+-
+ 	view.Draw(func(p *ui.Painter, r ui.Rect) {
+ 		if n == 0 {
+ 			return
+ 		}
+ 		x := func(f float64) float32 { return r.X + float32((f-s.offset)*s.Zoom())*r.W }
+ 		if x0, x1 := max(r.X, x(s.from)), min(r.X+r.W, x(s.to)); s.to > s.from && x1 > x0 {
+-			p.Fill(ui.Rect{X: x0, Y: r.Y, W: max(1, x1-x0), H: r.H}, t.Accent.Alpha(0.18), 0)
++			p.Fill(ui.Rect{X: x0, Y: r.Y, W: max(1, x1-x0), H: r.H}, style.Palette.Accent.Alpha(0.18), 0)
+ 		}
+ 		mid, half := r.Y+r.H/2, r.H/2
+-		rest := t.TextMuted.Alpha(0.55)
++		rest := style.Palette.TextMuted.Alpha(0.55)
+ 		for col := float32(0); col < r.W; col++ {
+ 			f0, f1 := at(col, r.W), at(col+1, r.W)
+ 			b0 := min(n-1, int(f0*float64(n)))
+@@ -177,13 +192,13 @@ func View(c *ui.Context, s *State, peaks []Peak) ui.Element {
+ 			}
+ 			color := rest
+ 			if (f0+f1)/2 < s.Playhead {
+-				color = t.Accent
++				color = style.Palette.Accent
+ 			}
+ 			y0, y1 := mid-hi*half, mid-lo*half
+ 			p.Fill(ui.Rect{X: r.X + col, Y: y0, W: 1, H: max(1, y1-y0)}, color, 0)
+ 		}
+ 		if px := x(s.Playhead); px >= r.X && px <= r.X+r.W {
+-			p.Fill(ui.Rect{X: px - 1, Y: r.Y, W: 2, H: r.H}, t.Text, 1)
++			p.Fill(ui.Rect{X: px - 1, Y: r.Y, W: 2, H: r.H}, style.Palette.Text, 1)
+ 		}
+ 	})
+ 	return view

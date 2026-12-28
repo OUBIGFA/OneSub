@@ -1,1114 +1,367 @@
-diff --git a/pkg/action/actionicon.go b/pkg/action/actionicon.go
-index 5831ba5..9a8d9ea 100644
---- a/pkg/action/actionicon.go
-+++ b/pkg/action/actionicon.go
-@@ -32,6 +32,8 @@ type ActionIconProps struct {
- 	Danger bool
- 	// Title names the button for assistive technology and shows as its tooltip.
- 	Title string
+diff --git a/pkg/internal/l10n/l10n.go b/pkg/internal/l10n/l10n.go
+--- a/pkg/internal/l10n/l10n.go
++++ b/pkg/internal/l10n/l10n.go
+@@ -9,7 +9,6 @@
+ 	"io/fs"
+ 
+ 	"github.com/egoist/mygo/i18n"
+-	"github.com/egoist/mygo/ui"
+ )
+ 
+ const Namespace = "lobe"
+@@ -29,10 +28,10 @@
+ 	return c
+ }()
+ 
+-// Text says the message of key in the language of c's window.
+-func Text(c *ui.Context, key string) string { return catalog.Format(c.Locale(), key, nil) }
++// Text says the message of key in the language of the current window.
++func Text(key string) string { return catalog.Say(key, nil) }
+ 
+-// Format says the message of key with args in the language of c's window.
+-func Format(c *ui.Context, key string, args map[string]any) string {
+-	return catalog.Format(c.Locale(), key, args)
++// Format says the message of key with args in the language of the current window.
++func Format(key string, args map[string]any) string {
++	return catalog.Say(key, args)
+ }
+diff --git a/pkg/native/action/button.go b/pkg/native/action/button.go
+new file mode 100644
+--- /dev/null
++++ b/pkg/native/action/button.go
+@@ -0,0 +1,283 @@
++package action
++
++import (
++	"math"
++	"time"
++
++	s "github.com/egoist/mygo/style"
++	"github.com/egoist/mygo/ui"
++	"github.com/lobehub/lobe-mygo/pkg/internal/l10n"
++	"github.com/lobehub/lobe-mygo/pkg/lucide"
++	"github.com/lobehub/lobe-mygo/pkg/theme"
++)
++
++type ButtonVariant int
++
++const (
++	Default ButtonVariant = iota
++	Primary
++	Dashed
++	Filled
++	Text
++	Link
++)
++
++type ButtonProps struct {
++	// Variant picks the surface: Primary fills with the primary color, Default and Dashed sit on
++	// the container with a border, Filled uses a neutral fill, Text and Link have no surface.
++	Variant ButtonVariant
++	// Size sets the height (24, 32 or 40), padding, font size and corner radius.
++	Size theme.Size
++}
++
++type buttonMetrics struct {
++	height, paddingX, fontSize float32
++}
++
++var buttonTransition = ui.Animate(&ui.Transition{
++	Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.CubicBezier(0.32, 0.72, 0, 1)}, Colors: true,
++})
++
++func Button(label string, p ButtonProps) ui.Element {
++	return StyleButton(ui.ButtonBase(), label, p)
++}
++
++func StyleButton(b ui.Element, label string, p ButtonProps) ui.Element {
++	tk := theme.TokensOf()
++	m, radius := buttonSize(tk, p.Size)
++	scale := tk.FontSize / 13
++	font := m.fontSize * scale
++	b.Style(s.MinHeight(max(m.height*scale, font+8)), s.Padding(3, m.paddingX), s.Gap(5), s.Radius(radius), s.FontSize(font), s.FontWeight(500), s.Cursor(s.CursorPointer), buttonTransition)
++	if p.Variant == Primary {
++		b.Style(s.FontWeight(600))
++	}
++	if p.Variant == Dashed {
++		b.Style(s.BorderStyle(s.Dashed))
++	}
++	if p.Variant == Link {
++		b.Style(s.PaddingX(0))
++	}
++	look := func(state buttonState) s.Attr {
++		bg, line, fg := buttonColors(tk, p.Variant, state)
++		return s.Of(s.Background(bg), s.BorderColor(line), s.TextColor(fg))
++	}
++	b.Style(s.BorderWidth(1), look(buttonRest), s.Hover(look(buttonHover)), s.Pressed(look(buttonActive)))
++	if label != "" {
++		b.Label(label).Children(func() { ui.Text(label).Style(s.SingleLine(true)) })
++	}
++	return b
++}
++
++func buttonSize(tk *theme.Tokens, s theme.Size) (buttonMetrics, float32) {
++	switch s {
++	case theme.Small:
++		return buttonMetrics{22, 7, 11.5}, tk.BorderRadiusSM
++	case theme.Large:
++		return buttonMetrics{34, 14, 14}, tk.BorderRadius
++	default:
++		return buttonMetrics{28, 10, 13}, tk.BorderRadius
++	}
++}
++
++type buttonState int
++
++const (
++	buttonRest buttonState = iota
++	buttonHover
++	buttonActive
++)
++
++func buttonColors(tk *theme.Tokens, v ButtonVariant, state buttonState) (bg, border, fg s.Color) {
++	pick := func(rest, hover, active s.Color) s.Color {
++		switch state {
++		case buttonActive:
++			return active
++		case buttonHover:
++			return hover
++		}
++		return rest
++	}
++	switch v {
++	case Primary:
++		c := pick(tk.Primary, tk.PrimaryHover, tk.PrimaryActive)
++		return c, c, tk.PrimaryForeground
++	case Filled:
++		return pick(tk.FillTertiary, tk.FillSecondary, tk.Fill), s.Transparent, tk.Text
++	case Text:
++		return pick(s.Transparent, tk.FillSecondary, tk.FillSecondary), s.Transparent, tk.Text
++	case Link:
++		return s.Transparent, s.Transparent, pick(tk.Primary, tk.PrimaryHover, tk.PrimaryHover)
++	default:
++		bg = pick(tk.FillTertiary, tk.FillSecondary, tk.Fill)
++		border = tk.Border
++		if state != buttonRest {
++			border = theme.Mix(tk.Border, tk.Text, 0.14)
++		}
++		return bg, border, tk.Text
++	}
++}
++
++type ActionIconVariant int
++
++const (
++	ActionIconBorderless ActionIconVariant = iota
++	ActionIconFilled
++	ActionIconOutlined
++)
++
++type ActionIconProps struct {
++	// Variant picks the surface: Borderless shows a fill only on hover, Filled keeps a neutral
++	// fill, Outlined sits on the container with a border.
++	Variant ActionIconVariant
++	// Size sets the box (24, 36 or 44), corner radius and glyph size (14, 20 or 24).
++	Size theme.Size
++	// GlyphSize sets the glyph in DIPs, as Lobe UI's numeric size: the box is 1.8 times it, rounded
++	// by a sixth of the box, unless BlockSize sets the box.
++	GlyphSize float32
++	// BlockSize sets the box in DIPs, rounded by 6, as Lobe UI's size object.
++	BlockSize float32
++	// Active keeps the hover fill, for a toggled or open state.
++	Active bool
++	// Danger colors the glyph with the error color.
++	Danger bool
++	// Title names the button for assistive technology and shows as its tooltip.
++	Title string
 +	// IconLabel optionally gives the icon a localized accessible name.
 +	IconLabel string
- }
- 
- func ActionIcon(c *ui.Context, svg *ui.SVG, p ActionIconProps) ui.Element {
-@@ -66,18 +68,21 @@ func StyleActionIcon(c *ui.Context, b ui.Element, svg *ui.SVG, p ActionIconProps
- 	}
- 	b.Background(bg).Border(1, border).TextColor(actionIconGlyphColor(tk, p.Danger, state))
- 
--	b.Children(func() { ui.Icon(c, svg).FontSize(glyph) })
++}
++
++func ActionIcon(svg *ui.SVG, p ActionIconProps) ui.Element {
++	return StyleActionIcon(ui.ButtonBase(), svg, p)
++}
++
++func StyleActionIcon(b ui.Element, svg *ui.SVG, p ActionIconProps) ui.Element {
++	styleIcon(b, p)
++	if p.Title != "" {
++		b.Label(p.Title).Tooltip(p.Title)
++	}
 +	b.Children(func() {
-+		icon := ui.Icon(c, svg).FontSize(glyph)
-+		if p.IconLabel != "" { icon.Label(p.IconLabel) }
++		icon := ui.Icon(svg)
++		if p.IconLabel != "" {
++			icon.Label(p.IconLabel)
++		}
 +	})
- 	return b
- }
- 
- func actionIconSize(s theme.Size) (box, radius, glyph float32) {
- 	switch s {
- 	case theme.Small:
--		return 24, 4, 14
++	return b
++}
++
++func styleIcon(b ui.Element, p ActionIconProps) {
++	tk := theme.TokensOf()
++	box, radius, glyph := actionIconSize(p.Size)
++	if p.GlyphSize > 0 {
++		glyph = p.GlyphSize
++		box = p.GlyphSize * 1.8
++		radius = float32(math.Floor(float64(box / 6)))
++	}
++	if p.BlockSize > 0 {
++		box, radius = p.BlockSize, 6
++	}
++
++	look := func(state buttonState) s.Attr {
++		bg, line, _ := buttonColors(tk, actionIconSurface(p.Variant), state)
++		if p.Active {
++			bg = actionIconActiveFill(tk, p.Variant, state)
++		}
++		return s.Of(s.Background(bg), s.BorderColor(line), s.TextColor(actionIconGlyphColor(tk, p.Danger, state)))
++	}
++	b.Style(s.Size(box), s.FontSize(glyph), s.Radius(radius), s.Cursor(s.CursorPointer), s.BorderWidth(1), look(buttonRest), s.Hover(look(buttonHover)), s.Pressed(look(buttonActive)), buttonTransition)
++}
++func actionIconSize(s theme.Size) (box, radius, glyph float32) {
++	switch s {
++	case theme.Small:
 +		return 22, 5, 13
- 	case theme.Large:
--		return 44, 8, 24
++	case theme.Large:
 +		return 34, 7, 18
- 	}
--	return 36, 6, 20
++	}
 +	return 28, 6, 14
- }
- 
- func actionIconSurface(v ActionIconVariant) ButtonVariant {
-diff --git a/pkg/action/button.go b/pkg/action/button.go
-index 2fee192..40f2a43 100644
---- a/pkg/action/button.go
-+++ b/pkg/action/button.go
-@@ -45,12 +45,19 @@ func Button(c *ui.Context, label string, p ButtonProps) ui.Element {
- func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.Element {
- 	tk := theme.TokensOf(c)
- 	m, radius := buttonSize(tk, p.Size)
-+	scale := tk.FontSize / 13
-+	fontSize := m.fontSize * scale
-+	height := max(m.height*scale, fontSize+8)
- 
--	b.Height(m.height).PaddingX(m.paddingX).Gap(6).Radius(radius).
--		FontSize(m.fontSize).FontWeight(500).
-+	b.MinHeight(height).Padding(3, m.paddingX).Gap(5).Radius(radius).
-+		FontSize(fontSize).FontWeight(500).
- 		Cursor(ui.CursorPointer).Transition(buttonTransition)
- 
- 	bg, border, fg := buttonColors(tk, p.Variant, stateOf(b))
-+	if p.Variant == Primary {
-+		fg = c.Theme().AccentText
-+		b.FontWeight(600)
++}
++
++func actionIconSurface(v ActionIconVariant) ButtonVariant {
++	switch v {
++	case ActionIconFilled:
++		return Filled
++	case ActionIconOutlined:
++		return Default
 +	}
- 	b.Background(bg).Border(1, border).TextColor(fg)
- 	switch p.Variant {
- 	case Dashed:
-@@ -60,7 +67,7 @@ func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.El
- 	}
- 
- 	if label != "" {
--		b.Children(func() { ui.Text(c, label).SingleLine() })
-+		b.Label(label).Children(func() { ui.Text(c, label).SingleLine() })
- 	}
- 	return b
- }
-@@ -68,11 +75,11 @@ func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.El
- func buttonSize(tk *theme.Tokens, s theme.Size) (buttonMetrics, float32) {
- 	switch s {
- 	case theme.Small:
--		return buttonMetrics{24, 8, 12}, tk.BorderRadiusSM
-+		return buttonMetrics{22, 7, 11.5}, tk.BorderRadiusSM
- 	case theme.Large:
--		return buttonMetrics{40, 16, 14}, tk.BorderRadius
-+		return buttonMetrics{34, 14, 14}, tk.BorderRadius
- 	default:
--		return buttonMetrics{32, 14, 13}, tk.BorderRadiusSM
-+		return buttonMetrics{28, 10, 13}, tk.BorderRadius
- 	}
- }
- 
-@@ -115,10 +122,10 @@ func buttonColors(tk *theme.Tokens, v ButtonVariant, s buttonState) (bg, border,
- 	case Link:
- 		return ui.Transparent, ui.Transparent, pick(tk.Primary, tk.PrimaryHover, tk.PrimaryHover)
- 	default:
--		bg = pick(tk.BgContainer, layer(tk.BgContainer, tk.FillTertiary), layer(tk.BgContainer, tk.FillSecondary))
-+		bg = pick(tk.FillTertiary, tk.FillSecondary, tk.Fill)
- 		border = tk.Border
- 		if s != buttonRest {
--			border = theme.Mix(tk.Border, tk.Text, 0.08)
-+			border = theme.Mix(tk.Border, tk.Text, 0.14)
- 		}
- 		return bg, border, tk.Text
- 	}
-diff --git a/pkg/action/segmented.go b/pkg/action/segmented.go
-index cabeb73..27d78d7 100644
---- a/pkg/action/segmented.go
-+++ b/pkg/action/segmented.go
-@@ -23,6 +23,8 @@ type SegmentedProps struct {
- 	Size theme.Size
- 	// Block stretches the track across its parent and shares the width between the items.
- 	Block bool
-+	// Icons optionally precede their corresponding labels.
-+	Icons []*ui.SVG
- }
- 
- type segmentedMatch struct{ selected *int }
-@@ -31,17 +33,19 @@ var segmentPress = ui.Animation{Duration: 120 * time.Millisecond, Ease: motion.E
- 
- func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps) ui.Element {
- 	tk := theme.TokensOf(c)
--	height, padding, fontSize := float32(32), float32(12), float32(13)
-+	height, padding, fontSize := float32(28), float32(10), float32(12.5)
- 	switch p.Size {
- 	case theme.Small:
--		height, padding, fontSize = 26, 10, 12
-+		height, padding, fontSize = 26, 9, 12
- 	case theme.Large:
--		height, padding, fontSize = 36, 16, 14
-+		height, padding, fontSize = 32, 14, 13
- 	}
-+	fontSize *= tk.FontSize / 13
-+	height = max(height, fontSize+6)
- 
- 	indicator := tk.BgElevated
- 	parts := ui.SegmentedBase(c, selected, len(options))
--	track := parts.Track.Padding(3).Gap(4).Radius(tk.BorderRadiusLG)
-+	track := parts.Track.Padding(2).Gap(2).Radius(tk.BorderRadius)
- 	if p.Variant == SegmentedOutlined {
- 		track.Border(1, tk.BorderSecondary)
- 		indicator = tk.FillSecondary
-@@ -52,11 +56,13 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
- 		track.AlignSelf(ui.Stretch)
- 	}
- 
--	slide := ui.ElementTransition{Duration: 240 * time.Millisecond, Ease: motion.EaseOut, Match: segmentedMatch{selected}}
-+	// Only a change of selection slides. The selected surface follows its
-+	// native segment's current width and height during every resize frame.
-+	slide := ui.ElementTransition{Duration: 240 * time.Millisecond, Ease: motion.EaseOut, Position: true, Match: segmentedMatch{selected}}
- 
- 	track.Children(func() {
- 		for i, option := range options {
--			seg := parts.Segment(i).Height(height).PaddingX(padding).Radius(tk.BorderRadius).
-+			seg := parts.Segment(i).Label(option).MinHeight(height).Padding(2, padding).Radius(tk.BorderRadiusSM).
- 				FontSize(fontSize).FontWeight(500).Cursor(ui.CursorPointer)
- 			if p.Block {
- 				seg.Grow(1).Basis(0)
-@@ -72,8 +78,12 @@ func Segmented(c *ui.Context, selected *int, options []string, p SegmentedProps)
- 			seg.TextColor(text).AnimatePose(pose, segmentPress)
- 			seg.Children(func() {
- 				if i == *selected {
--					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).
--						Radius(tk.BorderRadius).Background(indicator).ZIndex(-1).Transition(slide)
-+					ui.Box(c).IgnoreInput(true).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-+						Radius(tk.BorderRadiusSM).Background(indicator).ZIndex(-1).Transition(slide)
-+				}
-+				if i < len(p.Icons) && p.Icons[i] != nil {
-+					seg.Gap(5)
-+					ui.Icon(c, p.Icons[i]).Size(fontSize+1.5, fontSize+1.5).Shrink(0)
- 				}
- 				ui.Text(c, option).SingleLine()
- 			})
-diff --git a/pkg/choice/checkbox.go b/pkg/choice/checkbox.go
-index 280956e..8503b7c 100644
---- a/pkg/choice/checkbox.go
-+++ b/pkg/choice/checkbox.go
-@@ -45,6 +45,9 @@ func Checkbox(c *ui.Context, checked *bool, label string, p CheckboxProps) ui.El
- 		state = ui.CheckOn
- 	}
- 	row := ui.CheckboxStateBase(c, &state).Gap(8).Cursor(ui.CursorPointer)
-+	if label != "" {
-+		row.Label(label)
++	return Text
++}
++
++func actionIconActiveFill(tk *theme.Tokens, v ActionIconVariant, s buttonState) s.Color {
++	switch {
++	case v == ActionIconFilled && s == buttonActive:
++		return tk.Fill
++	case v == ActionIconOutlined && s != buttonRest:
++		return tk.Fill
 +	}
- 	if row.Changed() {
- 		*checked = state == ui.CheckOn
- 	}
-@@ -66,7 +69,7 @@ func Checkbox(c *ui.Context, checked *bool, label string, p CheckboxProps) ui.El
- 
- 	row.Children(func() {
- 		box := ui.Box(c).Size(size, size).Radius(radius).Border(1, border).Background(bg).
--			TextColor(tk.PrimaryForeground).Center().Transition(checkboxTransition)
-+			TextColor(c.Theme().AccentText).Center().Transition(checkboxTransition)
- 		box.Children(func() {
- 			switch state {
- 			case ui.CheckOn:
-diff --git a/pkg/choice/slider.go b/pkg/choice/slider.go
-index 7d45395..419b481 100644
---- a/pkg/choice/slider.go
-+++ b/pkg/choice/slider.go
-@@ -18,10 +18,7 @@ type SliderProps struct {
- 	Disabled bool
- }
- 
--const (
--	thumbW = 8
--	thumbH = 16
--)
-+const thumbD = 12
- 
- var thumbRing = ui.Animation{Duration: 150 * time.Millisecond, Ease: motion.EaseOut}
- 
-@@ -33,7 +30,7 @@ func Slider(c *ui.Context, value *float64, p SliderProps) ui.Element {
- 	if lo == 0 && hi == 0 {
- 		hi = 100
- 	}
--	s := ui.SliderBase(c, value, lo, hi).Height(20).PaddingX(thumbW / 2).FillWidth().Cursor(ui.CursorPointer)
-+	s := ui.SliderBase(c, value, lo, hi).Height(18).PaddingX(thumbD / 2).FillWidth().Cursor(ui.CursorPointer)
- 	if p.Step > 0 {
- 		s.Step(p.Step)
- 	}
-@@ -53,21 +50,28 @@ func Slider(c *ui.Context, value *float64, p SliderProps) ui.Element {
- 	if hi > lo {
- 		frac = float32(math.Min(math.Max((*value-lo)/(hi-lo), 0), 1))
- 	}
--	track, ringColor, gap := tk.FillSecondary, tk.PrimaryBorder, tk.BgContainer
-+	track, ringColor := tk.FillSecondary, tk.PrimaryBorder
-+	knob := ui.Hex("#FFFFFF")
-+	knobOutline := ui.RGB(0, 0, 0).Alpha(0.28)
-+	if !tk.Dark {
-+		knobOutline = tk.Border
-+	}
-+	if p.Disabled {
-+		knob = tk.TextQuaternary
-+	}
- 	s.Draw(func(pt *ui.Painter, r ui.Rect) {
--		x0, w := r.X+thumbW/2, r.W-thumbW
-+		x0, w := r.X+thumbD/2, r.W-thumbD
- 		cy := r.Y + r.H/2
- 		x := x0 + w*frac
--		pt.Fill(ui.Rect{X: x0, Y: cy - 2, W: w, H: 4}, track, 2)
--		pt.Fill(ui.Rect{X: x0, Y: cy - 2, W: x - x0, H: 4}, fill, 2)
--		thumb := ui.Rect{X: x - thumbW/2, Y: cy - thumbH/2, W: thumbW, H: thumbH}
-+		pt.Fill(ui.Rect{X: x0, Y: cy - 1.5, W: w, H: 3}, track, 1.5)
-+		pt.Fill(ui.Rect{X: x0, Y: cy - 1.5, W: x - x0, H: 3}, fill, 1.5)
-+		thumb := ui.Rect{X: x - thumbD/2, Y: cy - thumbD/2, W: thumbD, H: thumbD}
- 		if ring > 0 {
--			o := 2 * ring
--			pt.Fill(ui.Rect{X: thumb.X - o, Y: thumb.Y - o, W: thumb.W + 2*o, H: thumb.H + 2*o}, ringColor, thumbW/2+o)
--		} else {
--			pt.Fill(ui.Rect{X: thumb.X - 1, Y: thumb.Y - 1, W: thumb.W + 2, H: thumb.H + 2}, gap, thumbW/2+1)
-+			o := 2.5 * ring
-+			pt.Fill(ui.Rect{X: thumb.X - o, Y: thumb.Y - o, W: thumb.W + 2*o, H: thumb.H + 2*o}, ringColor, thumbD/2+o)
- 		}
--		pt.Fill(thumb, fill, thumbW/2)
-+		pt.Fill(ui.Rect{X: thumb.X - 1, Y: thumb.Y - 1, W: thumb.W + 2, H: thumb.H + 2}, knobOutline, thumbD/2+1)
-+		pt.Fill(thumb, knob, thumbD/2)
- 	})
- 	return s
- }
-diff --git a/pkg/feedback/modal.go b/pkg/feedback/modal.go
-index 87c498f..0f3db95 100644
---- a/pkg/feedback/modal.go
-+++ b/pkg/feedback/modal.go
-@@ -22,6 +22,11 @@ type ModalProps struct {
- 	CancelText string
- 	// NoFooter hides both buttons.
- 	NoFooter bool
-+	// Panel builds a content-sized desktop form instead of the stock header,
-+	// scrolling body and footer. Lobe still owns backdrop, surface and focus.
-+	Panel func(panel ui.Element)
-+	// Instant opens and dismisses immediately without a retained exit panel.
-+	Instant bool
- }
- 
- var dialogCloseTransition = ui.ElementTransition{Duration: 160 * time.Millisecond, Ease: motion.SoftEase, Colors: true}
-@@ -33,7 +38,7 @@ func Modal(c *ui.Context, open *bool, p ModalProps, content func()) bool {
- 	tk := theme.TokensOf(c)
- 	m := motion.Modal()
- 	ok := false
--	present(c, open, motionOf(m), func(backdrop, panel ui.Element, shown, dim float32, closing bool) {
-+	draw := func(backdrop, panel ui.Element, shown, dim float32, closing bool) {
- 		backdrop.Padding(32, 16).Background(tk.BgContainer.Alpha(0.6 * dim))
- 		width := p.Width
- 		if width == 0 {
-@@ -44,10 +49,18 @@ func Modal(c *ui.Context, open *bool, p ModalProps, content func()) bool {
- 			from = m.Exit.Scale
- 		}
- 		scale := from + (1-from)*shown
--		panel.Width(width).MaxWidthPercent(100).MaxHeightPercent(100).Radius(12).Clip().
-+		panel.MaxWidthPercent(100).MaxHeightPercent(100).Radius(tk.BorderRadiusLG).Clip().
--			Background(tk.BgElevated).TextColor(tk.Text).FontSize(tk.FontSize).
--			Scale(scale, scale).Opacity(shown)
-+			Background(tk.BgElevated).TextColor(tk.Text).FontSize(tk.FontSize)
-+		if shown != 1 {
-+			panel.Scale(scale, scale).Opacity(shown)
++	return tk.FillSecondary
++}
++
++func actionIconGlyphColor(tk *theme.Tokens, danger bool, s buttonState) s.Color {
++	if danger {
++		switch s {
++		case buttonActive:
++			return tk.ErrorActive
++		case buttonHover:
++			return tk.Error
 +		}
- 		tk.Elevate(panel, theme.BoxShadow)
-+		if p.Panel != nil {
-+			panel.MinWidth(width)
-+			p.Panel(panel)
-+			return
++		return tk.Error.Alpha(0.66)
++	}
++	switch s {
++	case buttonActive:
++		return tk.Text
++	case buttonHover:
++		return tk.TextSecondary
++	}
++	return tk.TextTertiary
++}
++
++type CopyButtonProps struct {
++	Variant ActionIconVariant
++	Size    theme.Size
++	Icon    *ui.SVG
++}
++
++func CopyButton(content string, p CopyButtonProps) ui.Element {
++	c := ui.Current()
++	b := ui.ButtonBase()
++	styleIcon(b, ActionIconProps{Size: p.Size, Variant: p.Variant})
++	copied := ui.NewSignal(false)
++	label := func() string {
++		if copied.Get() {
++			return l10n.Text("copied")
 +		}
-+		panel.Width(width)
- 		panel.Children(func() {
- 			if p.Title != "" {
- 				ui.Row(c).MinHeight(48).Padding(8, 56, 8, 16).Children(func() {
-@@ -75,7 +88,12 @@ func Modal(c *ui.Context, open *bool, p ModalProps, content func()) bool {
- 				*open = false
- 			}
- 		})
--	})
++		return l10n.Text("copy")
 +	}
-+	if p.Instant {
-+		ui.DialogBase(c, open, func(backdrop, panel ui.Element) { draw(backdrop, panel, 1, 1, false) })
-+	} else {
-+		present(c, open, motionOf(m), draw)
++	var stop func()
++	cancel := func() {
++		if stop != nil {
++			stop()
++			stop = nil
++		}
 +	}
- 	return ok
- }
- 
-diff --git a/pkg/feedback/progress.go b/pkg/feedback/progress.go
-index 8cd2031..994c2a2 100644
---- a/pkg/feedback/progress.go
-+++ b/pkg/feedback/progress.go
-@@ -66,6 +66,11 @@ var (
- // over 300 ms.
- func Progress(c *ui.Context, percent float32, p ProgressProps) ui.Element {
- 	tk := theme.TokensOf(c)
-+	// Unknown-duration stages reuse MyGo's accessible indeterminate bar,
-+	// with the same Lobe track and fill rather than showing a false 0%.
-+	if percent < 0 {
-+		return ui.Progress(c, -1).Height(4).Background(tk.FillTertiary).TextColor(tk.Primary)
-+	}
- 	pct := min(max(percent, 0), 100)
- 	fill := p.Color
- 	if fill == (ui.Color{}) {
-diff --git a/pkg/feedback/toast.go b/pkg/feedback/toast.go
---- a/pkg/feedback/toast.go
-+++ b/pkg/feedback/toast.go
-@@ -149,17 +149,14 @@ type toastLayout struct {
--// The stack moves its toasts with transforms of their own; their Transition plays only their Enter
--// and Exit, as a layout move animated too would drag the front toast along while the stack resizes.
- func toast(c *ui.Context, tk *theme.Tokens, t ui.Toast, heights map[string]float32, l toastLayout) {
- 	parts := ui.ToastBase(c, t)
- 	root := parts.Root.Absolute().Left(0).Right(0).Radius(tk.BorderRadiusLG).Clip().
- 		Background(tk.BgElevated).TextColor(tk.Text).FontSize(14)
- 	tk.Elevate(root, theme.BoxShadowSecondary)
- 	enter := motion.Toast(motion.Bottom)
--	y := -l.y
-+	offset := root.AnimateTo("y", l.y, toastStack)
- 	if l.top {
- 		enter = motion.Toast(motion.Top)
--		root.Top(0).TransformOrigin(0.5, 0)
--		y = l.y
-+		root.Top(offset).TransformOrigin(0.5, 0)
- 	} else {
--		root.Bottom(0).TransformOrigin(0.5, 1)
-+		root.Bottom(offset).TransformOrigin(0.5, 1)
- 	}
- 	enter.Colors = true
-@@ -171,7 +168,6 @@ func toast(c *ui.Context, tk *theme.Tokens, t ui.Toast, heights map[string]float32, l toastLayout) {
- 	if height > 0 {
- 		root.Height(root.AnimateTo("height", height, toastSize))
- 	}
--	root.Translate(0, root.AnimateTo("y", y, toastStack))
- 	scale := root.AnimateTo("scale", l.scale, toastStack)
- 	root.Scale(scale, scale)
- 
-diff --git a/pkg/field/autocomplete.go b/pkg/field/autocomplete.go
-index 89538ff..919888b 100644
---- a/pkg/field/autocomplete.go
-+++ b/pkg/field/autocomplete.go
-@@ -4,6 +4,7 @@ import (
- 	"strings"
- 
- 	"github.com/egoist/mygo/ui"
-+	"github.com/lobehub/lobe-mygo/pkg/lucide"
- 	"github.com/lobehub/lobe-mygo/pkg/motion"
- 	"github.com/lobehub/lobe-mygo/pkg/theme"
- )
-@@ -30,19 +31,37 @@ type AutoCompleteProps struct {
- 	Variant InputVariant
- 	// Size sets the height (24, 32 or 40), padding and font size, as Input's.
- 	Size theme.Size
-+	// Frame configures the whole field rather than only its inner editor.
-+	Frame func(root ui.Element)
-+	// DropdownLabel enables a native arrow inside the same outlined field.
-+	DropdownLabel string
-+	// OnChoose commits a chosen suggestion without saving partial typed text.
-+	OnChoose func(string)
- }
- 
- // AutoComplete is an Input that suggests p.Options below it as the user types, matching what was
- // typed, and writes the one chosen into *value. It returns the text input.
- func AutoComplete(c *ui.Context, value *string, p AutoCompleteProps) ui.Element {
- 	tk := theme.TokensOf(c)
--	root := fieldRow(c, tk, p.Size).Gap(8)
-+	root := fieldRow(c, tk, p.Size).Gap(8).MinWidth(0)
-+	if p.Frame != nil { p.Frame(root) }
- 	var input ui.Element
- 	root.Children(func() {
- 		affix(c, tk, p.Prefix)
- 		cb := ui.ComboboxBase(c, value)
- 		input = cb.Input.Grow(1).MinWidth(0).FocusRing(false).
- 			Placeholder(p.Placeholder).PlaceholderColor(tk.TextPlaceholder)
-+		if p.DropdownLabel != "" {
-+			arrow := ui.ButtonBase(c).Label(p.DropdownLabel).Tooltip(p.DropdownLabel).
-+				Size(16, 24).Padding(0).Shrink(0).Cursor(ui.CursorPointer).Disabled(len(p.Options) == 0)
-+			arrow.Children(func() {
-+				ui.Icon(c, lucide.ChevronDown()).FontSize(16).TextColor(tk.TextSecondary)
-+			})
-+			if arrow.Clicked() {
-+				input.Focus()
-+				cb.SetOpen(!cb.Open())
++	ui.OnCleanup(cancel)
++	b.Label(label).Tooltip(label).Children(func() {
++		ui.Icon(func() *ui.SVG {
++			if copied.Get() {
++				return lucide.Check()
 +			}
-+		}
- 		q := strings.ToLower(strings.TrimSpace(*value))
- 		var shown []AutoCompleteOption
- 		for _, o := range p.Options {
-@@ -50,24 +69,29 @@ func AutoComplete(c *ui.Context, value *string, p AutoCompleteProps) ui.Element
- 				shown = append(shown, o)
- 			}
- 		}
--		if len(shown) > 0 || p.EmptyText != "" {
--			field, at := root.Bounds(), input.Bounds()
-+		// Always visit Popup, including zero matches: it clears the previous
-+		// option list so Enter cannot replace a custom value with a stale option.
-+		{
-+			field := root.Bounds()
- 			cb.Popup(func(panel ui.Element) {
--				panel.Margin(8, 0, 0, field.X-at.X).Padding(4).Radius(tk.BorderRadius).MinWidth(field.W).MaxHeight(256).
-+				panel.AttachTo(root, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(4, 0, 0, 0).Padding(4).Radius(tk.BorderRadiusLG).MinWidth(field.W).Border(1, tk.Border).
- 					Background(tk.BgElevated).Transition(motion.Popup()).AttachedOrigin()
- 				tk.Elevate(panel, theme.BoxShadowSecondary)
- 				panel.Children(func() {
-+					ui.Scroll(c).MaxHeight(248).Children(func() {
- 					if len(shown) == 0 {
- 						ui.Text(c, p.EmptyText).FontSize(14).TextColor(tk.TextTertiary).Padding(6, 12)
- 					}
- 					for _, o := range shown {
- 						completeOption(c.Key(o.Value), tk, cb, o)
- 					}
-+					})
- 				})
- 			})
- 		}
- 		if v, ok := cb.Chosen(); ok {
- 			*value = v
-+			if p.OnChoose != nil { p.OnChoose(v) }
- 		}
- 	})
- 	styleField(root, tk, p.Variant, false, input.Focused())
-@@ -75,8 +99,8 @@ func AutoComplete(c *ui.Context, value *string, p AutoCompleteProps) ui.Element
- }
- 
- func completeOption(c *ui.Context, tk *theme.Tokens, cb ui.ComboboxParts, o AutoCompleteOption) {
--	item := cb.Item(o.Value).Disabled(o.Disabled).Padding(6, 12).MinHeight(32).AlignItems(ui.Center).
--		Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).FontSize(14).TextColor(tk.Text).Transition(optionTransition)
-+	item := cb.Item(o.Value).Disabled(o.Disabled).Padding(4, 10).MinHeight(26).AlignItems(ui.Center).
-+		Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).FontSize(tk.FontSize).TextColor(tk.Text).Transition(optionTransition)
- 	switch {
- 	case o.Disabled:
- 		item.TextColor(tk.TextDisabled).Cursor(ui.CursorNotAllowed)
-@@ -89,5 +113,5 @@ func completeOption(c *ui.Context, tk *theme.Tokens, cb ui.ComboboxParts, o Auto
- 	if label == "" {
- 		label = o.Value
- 	}
--	item.Children(func() { ui.Text(c, label).Grow(1).SingleLine() })
-+	item.Label(label).Children(func() { ChoiceLabel(c, label).Grow(1) })
- }
-diff --git a/pkg/field/input.go b/pkg/field/input.go
-index c72f1da..69f1cd7 100644
---- a/pkg/field/input.go
-+++ b/pkg/field/input.go
-@@ -41,6 +41,8 @@ type TextAreaProps struct {
- 	MinRows int
- 	// MaxRows is how many lines it grows to before it scrolls; 0 is 8.
- 	MaxRows int
-+	// Fixed leaves height to the parent's layout instead of auto-growing rows.
-+	Fixed bool
- 	// Invalid draws the error border, and the error ring while focused.
- 	Invalid bool
- }
-@@ -49,6 +51,14 @@ var fieldTransition = ui.ElementTransition{Duration: 150 * time.Millisecond, Eas
- 
- func Input(c *ui.Context, value *string, p InputProps) ui.Element {
- 	tk := theme.TokensOf(c)
-+	// A plain field is its own layout root. Returning an inner editor from an
-+	// extra row would make Width/Grow/Disabled style only half the component.
-+	if p.Prefix == nil && p.Suffix == nil {
-+		input := styleFieldRow(ui.TextInputBase(c, value), tk, p.Size).MinWidth(0).FocusRing(false).
-+			Placeholder(p.Placeholder).PlaceholderColor(tk.TextPlaceholder)
-+		styleField(input, tk, p.Variant, p.Invalid, input.Focused())
-+		return input
-+	}
- 	root := fieldRow(c, tk, p.Size).Gap(8)
- 	var input ui.Element
- 	root.Children(func() {
-@@ -70,14 +80,13 @@ func TextArea(c *ui.Context, value *string, p TextAreaProps) ui.Element {
- 	if maxRows <= 0 {
- 		maxRows = 8
- 	}
--	root := ui.Column(c).PaddingX(12).PaddingY(8).Radius(tk.BorderRadius).
--		FontSize(14).TextColor(tk.Text).Cursor(ui.CursorText).Transition(fieldTransition)
--	var area ui.Element
--	root.Children(func() {
--		area = ui.TextAreaBase(c, value).Lines(minRows, maxRows).FocusRing(false).
--			Placeholder(p.Placeholder).PlaceholderColor(tk.TextPlaceholder)
--	})
--	styleField(root, tk, p.Variant, p.Invalid, area.Focused())
-+	area := ui.TextAreaBase(c, value).Padding(8, 12).Radius(tk.BorderRadius).
-+		FontSize(tk.FontSize).TextColor(tk.Text).Cursor(ui.CursorText).Transition(fieldTransition).
-+		FocusRing(false).Placeholder(p.Placeholder).PlaceholderColor(tk.TextPlaceholder)
-+	if !p.Fixed {
-+		area.Lines(minRows, maxRows)
-+	}
-+	styleField(area, tk, p.Variant, p.Invalid, area.Focused())
- 	return area
- }
- 
-@@ -130,13 +139,14 @@ func fieldRow(c *ui.Context, tk *theme.Tokens, size theme.Size) ui.Element {
- }
- 
- func styleFieldRow(e ui.Element, tk *theme.Tokens, size theme.Size) ui.Element {
--	minHeight, fontSize, radius, padding := float32(32), float32(14), tk.BorderRadius, float32(12)
-+	minHeight, fontSize, radius, padding := float32(28), float32(13), tk.BorderRadius, float32(9)
- 	switch size {
- 	case theme.Small:
--		minHeight, fontSize, radius, padding = 24, 12, tk.BorderRadiusSM, 8
-+		minHeight, fontSize, radius, padding = 22, 11.5, tk.BorderRadiusSM, 7
- 	case theme.Large:
--		minHeight, fontSize, radius = 40, 16, tk.BorderRadiusLG
-+		minHeight, fontSize, radius, padding = 34, 14, tk.BorderRadiusLG, 11
- 	}
--	return e.MinHeight(minHeight).PaddingX(padding).Radius(radius).AlignItems(ui.Center).
--		FontSize(fontSize).TextColor(tk.Text).Cursor(ui.CursorText).Transition(fieldTransition)
-+	scale := tk.FontSize / 13
-+	return e.MinHeight(minHeight * scale).PaddingX(padding * scale).Radius(radius).AlignItems(ui.Center).
-+		FontSize(fontSize * scale).TextColor(tk.Text).Cursor(ui.CursorText).Transition(fieldTransition)
- }
-diff --git a/pkg/field/number.go b/pkg/field/number.go
-index b27efa4..f520a3a 100644
---- a/pkg/field/number.go
-+++ b/pkg/field/number.go
-@@ -26,6 +26,12 @@ type InputNumberProps struct {
- 	Variant InputVariant
- 	// Size sets the height (24, 32 or 40), padding and font size, as Input's.
- 	Size theme.Size
-+	// Disabled disables the editor and both step controls together.
-+	Disabled bool
-+	// OnChange observes the committed number, never a partial text draft.
-+	OnChange func(value float64)
-+	// IncreaseLabel and DecreaseLabel localize the step controls.
-+	IncreaseLabel, DecreaseLabel string
- }
- 
- type numberDraft struct {
-@@ -58,9 +64,16 @@ func InputNumber(c *ui.Context, value *float64, p InputNumberProps) ui.Element {
- 		}
- 		return v
- 	}
--	set := func(v float64) { *value = clamp(v) }
-+	set := func(v float64) {
-+		if p.Disabled || math.IsNaN(v) || math.IsInf(v, 0) { return }
-+		next := clamp(v)
-+		if next != *value {
-+			*value = next
-+			if p.OnChange != nil { p.OnChange(next) }
-+		}
-+	}
- 
--	root := fieldRow(c, tk, p.Size).Gap(8)
-+	root := fieldRow(c, tk, p.Size).Gap(8).MinWidth(0).Disabled(p.Disabled)
- 	draft := ui.Local(root, "draft", func() numberDraft { return numberDraft{text: format(*value)} })
- 	commit := func() {
- 		if f, err := strconv.ParseFloat(strings.TrimSpace(draft.text), 64); err == nil {
-@@ -73,9 +86,16 @@ func InputNumber(c *ui.Context, value *float64, p InputNumberProps) ui.Element {
- 	root.Children(func() {
- 		input = ui.TextInputBase(c, &draft.text).Grow(1).MinWidth(0).FocusRing(false).
- 			Placeholder(p.Placeholder).PlaceholderColor(tk.TextPlaceholder).FontFeatures("tnum")
-+		// A modal can defer input until its whole subtree is constructed.
-+		// Callbacks see the final draft in that same pass, including local bindings.
-+		input.OnSubmit(commit).OnChange(func() {
-+			if v, err := strconv.ParseFloat(strings.TrimSpace(draft.text), 64); err == nil && (p.Min == p.Max || v >= p.Min && v <= p.Max) {
-+				set(v)
++			if p.Icon != nil {
++				return p.Icon
 +			}
++			return lucide.Copy()
 +		})
- 		focused := input.Focused()
- 		switch {
--		case input.Submitted(), draft.focused && !focused:
-+		case draft.focused && !focused:
- 			commit()
- 		case input.Shortcut(0, ui.KeyUp):
- 			commit()
-@@ -90,12 +110,15 @@ func InputNumber(c *ui.Context, value *float64, p InputNumberProps) ui.Element {
- 		}
- 		draft.focused = focused
- 		if !p.NoControls {
-+			increase, decrease := p.IncreaseLabel, p.DecreaseLabel
-+			if increase == "" { increase = l10n.Text(c, "numberIncrease") }
-+			if decrease == "" { decrease = l10n.Text(c, "numberDecrease") }
- 			ui.Column(c).Shrink(0).Margin(0, -6, 0, 0).Children(func() {
--				if numberControl(c, tk, p.Size, lucide.ChevronUp(), l10n.Text(c, "numberIncrease")) {
-+				if numberControl(c, tk, p.Size, lucide.ChevronUp(), increase) {
- 					set(*value + step)
- 					draft.text = format(*value)
- 				}
--				if numberControl(c, tk, p.Size, lucide.ChevronDown(), l10n.Text(c, "numberDecrease")) {
-+				if numberControl(c, tk, p.Size, lucide.ChevronDown(), decrease) {
- 					set(*value - step)
- 					draft.text = format(*value)
- 				}
-diff --git a/pkg/field/searchbar.go b/pkg/field/searchbar.go
-index 8ae55f3..ffe07a7 100644
---- a/pkg/field/searchbar.go
-+++ b/pkg/field/searchbar.go
-@@ -26,6 +26,12 @@ type SearchBarProps struct {
- 	Size theme.Size
- 	// OnSearch runs with the query when Enter is pressed.
- 	OnSearch func(query string)
-+	// Frame lays out the complete field, including both icons.
-+	Frame func(root ui.Element)
-+	// OnClear observes the clear button as the same edit as typing.
-+	OnClear func()
-+	// ClearLabel localizes the clear button's accessible name.
-+	ClearLabel string
- }
- 
- // SearchBar is an Input for a search query: a search icon before it, a button clearing the query,
-@@ -43,7 +49,8 @@ func SearchBar(c *ui.Context, query *string, p SearchBarProps) ui.Element {
- 		placeholder = l10n.Text(c, "searchPlaceholder")
- 	}
- 
--	root := fieldRow(c, tk, p.Size).Gap(4)
-+	root := fieldRow(c, tk, p.Size).Gap(4).MinWidth(0)
-+	if p.Frame != nil { p.Frame(root) }
- 	var input ui.Element
- 	root.Children(func() {
- 		icon := ui.Icon(c, lucide.Search()).TextColor(tk.TextPlaceholder).Shrink(0)
-@@ -67,7 +74,9 @@ func SearchBar(c *ui.Context, query *string, p SearchBarProps) ui.Element {
- 		}
- 		switch {
- 		case *query != "":
--			clear := ui.ButtonBase(c).Label(l10n.Text(c, "clear")).Size(16, 16).Radius(8).Center().Shrink(0).
-+			clearLabel := p.ClearLabel
-+			if clearLabel == "" { clearLabel = l10n.Text(c, "clear") }
-+			clear := ui.ButtonBase(c).Label(clearLabel).Size(16, 16).Radius(8).Center().Shrink(0).
- 				Cursor(ui.CursorPointer).TextColor(tk.TextTertiary)
- 			if clear.Hovered() {
- 				clear.TextColor(tk.TextSecondary)
-@@ -75,6 +84,7 @@ func SearchBar(c *ui.Context, query *string, p SearchBarProps) ui.Element {
- 			if clear.Clicked() {
- 				*query = ""
- 				input.Focus()
-+				if p.OnClear != nil { p.OnClear() }
- 			}
- 			clear.Children(func() { ui.Icon(c, lucide.CircleX()).FontSize(14) })
- 		case p.ShortKey != "" && !input.Focused():
-diff --git a/pkg/field/select.go b/pkg/field/select.go
-index 491f68f..c1506f1 100644
---- a/pkg/field/select.go
-+++ b/pkg/field/select.go
-@@ -31,6 +31,10 @@ type SelectProps struct {
- 	Size theme.Size
- 	// Disabled keeps the select from opening.
- 	Disabled bool
-+	// RenderLabel preserves richer native labels, such as language flags.
-+	RenderLabel func(option SelectOption)
-+	// ShowAll lets finite catalogs use their full natural height without scrolling.
-+	ShowAll bool
- }
- 
- var (
-@@ -43,17 +47,20 @@ var (
- // trigger.
- func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
- 	tk := theme.TokensOf(c)
--	minHeight, fontSize, radius, padX, padY := float32(32), float32(14), tk.BorderRadius, float32(11), float32(4)
-+	minHeight, fontSize, radius, padX, padY, arrowSize := float32(28), float32(13), tk.BorderRadius, float32(9), float32(3), float32(13)
- 	switch p.Size {
- 	case theme.Small:
--		minHeight, fontSize, radius, padX, padY = 24, 12, tk.BorderRadiusSM, 8, 0
-+		minHeight, fontSize, radius, padX, padY, arrowSize = 22, 11.5, tk.BorderRadiusSM, 7, 0, 12
- 	case theme.Large:
--		minHeight, fontSize, radius, padX, padY = 40, 16, tk.BorderRadiusLG, 12, 6
-+		minHeight, fontSize, radius, padX, padY, arrowSize = 34, 14, tk.BorderRadiusLG, 11, 5, 15
- 	}
-+	scale := tk.FontSize / 13
-+	fontSize *= scale
-+	minHeight = max(minHeight*scale, fontSize+2*padY+2)
- 	sel := ui.SelectBase(c, selected)
--	tr := sel.Trigger.MinHeight(minHeight).Padding(padY, padX).Gap(8).Radius(radius).FontSize(fontSize).
-+	tr := sel.Trigger.MinHeight(minHeight).Padding(padY, padX).Gap(6).Radius(radius).FontSize(fontSize).
- 		AlignItems(ui.Center).TextColor(tk.Text).Cursor(ui.CursorPointer).Unselectable().Transition(fieldTransition)
- 	if p.Disabled {
--		tr.Disabled(true).Cursor(ui.CursorNotAllowed).TextColor(tk.TextDisabled)
-+		tr.Disabled(true).DimDisabled(false).Cursor(ui.CursorNotAllowed).TextColor(tk.TextDisabled)
- 	}
- 	styleField(tr, tk, p.Variant, false, sel.Open())
-@@ -64,14 +71,19 @@ func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
- 			current = &p.Options[i]
- 		}
- 	}
-+	if current != nil && current.Disabled { tr.TextColor(tk.TextDisabled) }
- 	tr.Children(func() {
- 		ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
- 			switch {
- 			case current != nil:
-+				if p.RenderLabel != nil {
-+					p.RenderLabel(*current)
-+					break
-+				}
- 				if current.Icon != nil {
- 					ui.Icon(c, current.Icon).TextColor(tk.TextSecondary)
- 				}
--				ui.Text(c, current.Label).SingleLine()
-+				ChoiceLabel(c, current.Label).Grow(1)
- 			default:
- 				ui.Text(c, p.Placeholder).TextColor(tk.TextPlaceholder).SingleLine()
- 			}
-@@ -80,31 +92,36 @@ func Select(c *ui.Context, selected *string, p SelectProps) ui.Element {
- 		if sel.Open() {
- 			turn = 180
- 		}
--		arrow := ui.Icon(c, lucide.ChevronDown()).FontSize(16).TextColor(tk.TextSecondary).Shrink(0)
-+		arrow := ui.Icon(c, lucide.ChevronDown()).FontSize(arrowSize).TextColor(tk.TextSecondary).Shrink(0)
- 		arrow.Rotate(arrow.AnimateTo("turn", turn, arrowTurn))
- 	})
- 
--	width := tr.Bounds().W
- 	sel.Popup(func(panel ui.Element) {
--		panel.Margin(4, 0, 0, 0).Padding(4).Radius(tk.BorderRadius).MinWidth(width).MaxHeight(256).
-+		panel.Margin(4, 0, 0, 0).Padding(4).Radius(tk.BorderRadiusLG).Border(1, tk.Border).
- 			Background(tk.BgElevated).Transition(motion.Popup()).AttachedOrigin()
- 		tk.Elevate(panel, theme.BoxShadowSecondary)
- 		panel.Children(func() {
--			ui.Scroll(c).Shrink(1).Children(func() {
-+			choices := func() {
- 				for _, o := range p.Options {
--					selectOption(c.Key(o.Value), tk, sel, o, o.Value == *selected)
-+					selectOption(c.Key(o.Value), tk, sel, o, o.Value == *selected, p.RenderLabel)
- 				}
--			})
++	})
++	return b.OnClick(func() {
++		c.WriteClipboardThen(content, func(err error) {
++			if !b.Valid() || err != nil {
++				return
 +			}
-+			if p.ShowAll {
-+				choices()
-+			} else {
-+				// The native scroll container clips and exposes every long-list item.
-+				ui.Scroll(c).Shrink(1).MaxHeight(248).Children(choices)
-+			}
- 		})
- 	})
- 	return tr
- }
- 
--func selectOption(c *ui.Context, tk *theme.Tokens, sel ui.SelectParts[string], o SelectOption, chosen bool) {
--	item := sel.Item(o.Value).Disabled(o.Disabled).Padding(6, 12).MinHeight(32).Gap(8).AlignItems(ui.Center).
--		Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).FontSize(14).TextColor(tk.Text).Transition(optionTransition)
-+func selectOption(c *ui.Context, tk *theme.Tokens, sel ui.SelectParts[string], o SelectOption, chosen bool, render func(SelectOption)) {
-+	item := sel.Item(o.Value).Label(o.Label).Disabled(o.Disabled).Padding(4, 10).MinHeight(26).Gap(6).AlignItems(ui.Center).
-+		Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).FontSize(tk.FontSize).TextColor(tk.Text).Transition(optionTransition)
- 	switch {
- 	case o.Disabled:
--		item.TextColor(tk.TextDisabled).Cursor(ui.CursorNotAllowed)
-+		item.DimDisabled(false).TextColor(tk.TextDisabled).Cursor(ui.CursorNotAllowed)
- 	case item.Highlighted():
- 		item.Background(tk.FillTertiary).Cursor(ui.CursorPointer)
-@@ -115,9 +132,22 @@ func selectOption(c *ui.Context, tk *theme.Tokens, sel ui.SelectParts[string], o
- 		if o.Icon != nil {
- 			ui.Icon(c, o.Icon).FontSize(14).TextColor(tk.TextSecondary)
- 		}
--		ui.Text(c, o.Label).Grow(1).SingleLine()
-+		if render != nil {
-+			ui.Row(c).Grow(1).MinWidth(0).Children(func() { render(o) })
-+		} else {
-+			ChoiceLabel(c, o.Label).Grow(1)
-+		}
- 		if chosen {
--			ui.Icon(c, lucide.Check()).FontSize(14).TextColor(tk.Primary).Margin(0, 0, 0, 8)
-+			ui.Icon(c, lucide.Check()).FontSize(13).TextColor(tk.Primary).Margin(0, 0, 0, 8)
- 		}
- 	})
- }
-+
-+// ChoiceLabel shows a full value on hover only when its text is truncated.
-+// Bounds only control hover help; they never change layout or schedule reflow.
-+func ChoiceLabel(c *ui.Context, value string) ui.Element {
-+    label := ui.Text(c, value).MinWidth(0).SingleLine()
-+    width, _ := c.MeasureText(0, ui.Span{Text: value})
-+    if available := label.Bounds().W; available > 0 && width > available+0.5 { label.Tooltip(value) }
-+    return label
++			cancel()
++			copied.Set(true)
++			stop = c.After(2*time.Second, func() { copied.Set(false) })
++		})
++	})
 +}
-diff --git a/pkg/form/group.go b/pkg/form/group.go
-index e2fceba..014550b 100644
---- a/pkg/form/group.go
-+++ b/pkg/form/group.go
-@@ -37,7 +37,7 @@ func Group(c *ui.Context, f Host, p GroupProps, content func()) ui.Element {
- 						p.Extra()
- 					}
- 				})
--				ui.Box(c).Height(1).Margin(16, 0, 0, 0).AlignSelf(ui.Stretch).Background(tk.BorderSecondary)
-+				ui.Box(c).Height(1).Margin(10, 0, 0, 0).AlignSelf(ui.Stretch).Background(tk.BorderSecondary)
- 			}
- 			ui.Column(c).AlignSelf(ui.Stretch).Children(content)
- 		})
-@@ -104,7 +104,7 @@ func groupTitle(c *ui.Context, tk *theme.Tokens, p GroupProps, size float32) {
- 			if p.Icon != nil {
- 				ui.Icon(c, p.Icon).FontSize(size).TextColor(tk.Text)
- 			}
--			ui.Text(c, p.Title).FontSize(size).FontWeight(700).TextColor(tk.Text)
-+			ui.Text(c, p.Title).FontSize(size * tk.FontSize / 13).FontWeight(500).TextColor(tk.Text)
- 		})
- 		if p.Desc != "" {
- 			ui.Text(c, p.Desc).FontSize(12).TextColor(tk.TextDescription)
-diff --git a/pkg/nav/tabs.go b/pkg/nav/tabs.go
-index e02bc1d..6abd2d5 100644
---- a/pkg/nav/tabs.go
-+++ b/pkg/nav/tabs.go
-@@ -49,37 +49,41 @@ var (
- // the content of tab i; nil shows the tabs alone.
- func Tabs(c *ui.Context, selected *int, p TabsProps, panel func(i int)) ui.Element {
- 	tk := theme.TokensOf(c)
--	height, padding, fontSize := float32(32), float32(12), float32(13)
-+	height, padding, fontSize := float32(32), float32(12), tk.FontSize
- 	switch p.Size {
- 	case theme.Small:
--		height, padding, fontSize = 26, 10, 12
-+		height, padding = 26, 10
- 	case theme.Large:
--		height, padding, fontSize = 36, 16, 14
-+		height, padding = 36, 16
- 	}
- 
--	var root ui.Element
-+	var root, control ui.Element
- 	if p.Vertical {
- 		root = ui.Row(c).AlignSelf(ui.Stretch).AlignItems(ui.Start)
- 	} else {
- 		root = ui.Column(c).AlignSelf(ui.Stretch)
- 	}
--	slide := ui.ElementTransition{Duration: tabSlide, Ease: motion.EaseOut, Match: tabsMatch{selected}}
-+	// Keep the active tab and its indicator the same size in the current
-+	// layout, including vertical settings tabs and underlined navigation.
-+	slide := ui.ElementTransition{Duration: tabSlide, Ease: motion.EaseOut, Position: true, Match: tabsMatch{selected}}
- 	root.Children(func() {
- 		tabs := ui.TabsBase(c, selected, len(p.Items))
- 		list := tabs.List.Gap(2)
-+		control = list
- 		if p.Vertical {
--			list.Column().AlignItems(ui.Stretch)
-+			list.Column().AlignItems(ui.Stretch).FocusGroup(ui.Vertical).Orientation(ui.Vertical)
- 		} else {
- 			list.Row().AlignItems(ui.Center).AlignSelf(ui.Start)
- 		}
- 		switch p.Variant {
- 		case TabsRounded:
--			list.Padding(3).Gap(4).Radius(tk.BorderRadiusLG).Background(tk.BgLayout)
- 			if p.Vertical {
--				list.AlignSelf(ui.Stretch)
-+				list.Padding(0).Gap(3).Background(ui.Transparent).AlignSelf(ui.Stretch)
-+			} else {
-+				list.Padding(3).Gap(4).Radius(tk.BorderRadiusLG).Background(tk.FillTertiary)
- 			}
- 		case TabsSquare:
--			list.Gap(16)
-+			list.Gap(18)
- 			if p.Vertical {
- 				list.InsetShadow(-1, 0, 0, 0, tk.BorderSecondary)
- 			} else {
-@@ -90,24 +94,38 @@ func Tabs(c *ui.Context, selected *int, p TabsProps, panel func(i int)) ui.Eleme
- 			for i, it := range p.Items {
- 				tab := tabs.Tab(i).Disabled(it.Disabled).Gap(6).AlignItems(ui.Center).Justify(ui.Center).
- 					FontSize(fontSize).FontWeight(500).Shrink(0).Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Ease: motion.EaseOut, Colors: true})
-+				if p.Vertical {
-+					tab.Justify(ui.Start)
-+				}
- 				switch p.Variant {
- 				case TabsSquare:
- 					tab.PaddingY(8)
- 				case TabsPoint:
- 					tab.Padding(8, padding, 14, padding).Radius(tk.BorderRadius)
- 				default:
--					tab.Height(height).PaddingX(padding).Radius(tk.BorderRadius)
-+					tab.MinHeight(height).Padding(4, padding).Radius(tk.BorderRadius)
- 				}
- 				fg := tk.TextSecondary
- 				switch {
- 				case it.Disabled:
- 					fg = tk.TextDisabled
- 					tab.Cursor(ui.CursorNotAllowed)
--				case tab.Hovered():
-+				case i == *selected:
- 					fg = tk.Text
-+					tab.FontWeight(600)
-+					if p.Variant == TabsRounded {
-+						if tk.Dark {
-+							fg = theme.Mix(tk.Primary, tk.Text, 0.48)
-+						} else {
-+							fg = tk.Primary
-+						}
-+					}
- 					tab.Cursor(ui.CursorPointer)
--				case i == *selected:
--					fg = tk.Primary
-+				case tab.Hovered():
-+					fg = tk.Text
-+					if p.Vertical && p.Variant == TabsRounded {
-+						tab.Background(tk.FillSecondary)
-+					}
- 					tab.Cursor(ui.CursorPointer)
- 				default:
- 					tab.Cursor(ui.CursorPointer)
-@@ -138,6 +156,11 @@ func Tabs(c *ui.Context, selected *int, p TabsProps, panel func(i int)) ui.Eleme
- 			body.Children(func() { panel(*selected) })
- 		}
- 	})
-+	// A tabs-only caller chains Changed/OnChange onto the tab list, not the
-+	// decorative layout wrapper. Keep panels returning their layout root.
-+	if panel == nil {
-+		return control
-+	}
- 	return root
- }
- 
-@@ -145,7 +168,11 @@ func tabIndicator(c *ui.Context, tk *theme.Tokens, v TabsVariant, vertical bool,
- 	ind := ui.Box(c).Absolute().ZIndex(-1).IgnoreInput(true).Transition(slide)
- 	switch v {
- 	case TabsSquare:
--		ind.Background(tk.Primary)
-+		bar := tk.Text
-+		if !tk.Dark {
-+			bar = tk.Primary
-+		}
-+		ind.Background(bar)
- 		if vertical {
- 			ind.Top(0).Bottom(0).Right(0).Width(2)
- 		} else {
-@@ -154,7 +181,6 @@ func tabIndicator(c *ui.Context, tk *theme.Tokens, v TabsVariant, vertical bool,
- 	case TabsPoint:
- 		ind.Size(5, 5).Radius(2.5).Background(tk.Primary).Bottom(6).LeftPercent(50).Margin(0, 0, 0, -2.5)
- 	default:
--		ind.Top(0).Left(0).Right(0).Bottom(0).Radius(tk.BorderRadius).Background(tk.BgElevated)
--		tk.Elevate(ind, theme.BoxShadowTertiary)
-+		ind.Top(0).Left(0).Right(0).Bottom(0).Radius(tk.BorderRadius).Background(tk.PrimaryBg)
- 	}
- }
-diff --git a/pkg/overlay/dropdown.go b/pkg/overlay/dropdown.go
-index f8ecad0..00a7ee7 100644
---- a/pkg/overlay/dropdown.go
-+++ b/pkg/overlay/dropdown.go
-@@ -5,6 +5,7 @@ import (
- 
- 	"github.com/egoist/mygo/ui"
- 	"github.com/lobehub/lobe-mygo/pkg/display"
-+	"github.com/lobehub/lobe-mygo/pkg/lucide"
- 	"github.com/lobehub/lobe-mygo/pkg/motion"
- 	"github.com/lobehub/lobe-mygo/pkg/theme"
- )
-@@ -27,11 +28,19 @@ type MenuItem struct {
- 	Disabled bool
- 	// Divider makes the item a line between groups; its other fields are ignored.
- 	Divider bool
-+	// Checkable exposes the item's checked state to assistive technology.
-+	Checkable, Checked bool
-+	// Tooltip keeps complete user-provided labels available when elided.
-+	Tooltip string
- }
- 
- type DropdownMenuProps struct {
- 	// Items are the menu's rows, in order.
- 	Items []MenuItem
-+	// ItemsFunc builds commands only while the popup is open.
-+	ItemsFunc func() []MenuItem
-+	// OnOpen prepares the command target once per opening.
-+	OnOpen func()
- }
- 
- var menuItemTransition = ui.ElementTransition{Duration: 150 * time.Millisecond, Ease: motion.EaseOut, Colors: true}
-@@ -44,20 +53,30 @@ func DropdownMenu(c *ui.Context, open *bool, p DropdownMenuProps, trigger func(t
- 	tk := theme.TokensOf(c)
- 	m := ui.MenuBase(c, open)
- 	trigger(m.Trigger)
-+	wasOpen := ui.Local(m.Trigger, "lobe-dropdown-open", func() bool { return false })
-+	if m.Open() && !*wasOpen && p.OnOpen != nil { p.OnOpen() }
-+	*wasOpen = m.Open()
- 	chosen := ""
- 	m.Popup(func(panel ui.Element) {
--		panel.Margin(6, 0, 0, 0).Padding(4).Radius(tk.BorderRadius).MinWidth(220).
-+		panel.Margin(4, 0, 0, 0).Padding(4).Radius(tk.BorderRadiusLG).Border(1, tk.Border).
- 			Background(tk.BgElevated).Transition(motion.Popup()).AttachedOrigin()
- 		tk.Elevate(panel, theme.BoxShadowSecondary)
--		panel.Children(func() { menuRows(c, tk, m, p.Items, &chosen) })
-+		panel.Children(func() { menuRows(c, tk, m, resolvedItems(p), &chosen) })
- 	})
-+	*wasOpen = m.Open()
- 	return chosen
- }
- 
- func menuItem(c *ui.Context, tk *theme.Tokens, m ui.MenuParts, it MenuItem) ui.Element {
--	item := m.Item().Disabled(it.Disabled).
--		PaddingY(6).PaddingX(12).MinHeight(32).Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).
--		FontSize(14).Transition(menuItemTransition)
-+	var item ui.Element
-+	if it.Checkable {
-+		item = m.CheckItem(it.Checked)
-+	} else {
-+		item = m.Item()
-+	}
-+	item.Disabled(it.Disabled).Label(it.Label).Tooltip(it.Tooltip).
-+		PaddingY(4).PaddingX(10).MinHeight(26).Radius(tk.BorderRadiusSM).AlignSelf(ui.Stretch).
-+		FontSize(tk.FontSize).Transition(menuItemTransition)
- 	fg, icon := tk.Text, tk.TextSecondary
- 	if it.Danger {
- 		fg, icon = tk.Error, tk.Error
-@@ -65,7 +84,7 @@ func menuItem(c *ui.Context, tk *theme.Tokens, m ui.MenuParts, it MenuItem) ui.E
- 	switch {
- 	case it.Disabled:
- 		fg, icon = tk.TextDisabled, tk.TextDisabled
--		item.Opacity(0.5)
-+		item.DimDisabled(false)
- 	case item.Pressed():
- 		item.Background(tk.FillSecondary)
- 	case item.Highlighted() && it.Danger:
-@@ -75,18 +94,19 @@ func menuItem(c *ui.Context, tk *theme.Tokens, m ui.MenuParts, it MenuItem) ui.E
- 	}
- 	item.TextColor(fg)
- 	item.Children(func() {
--		ui.Row(c).Grow(1).Children(func() {
-+		ui.Row(c).Grow(1).AlignItems(ui.Center).Children(func() {
- 			if it.Icon != nil {
--				ui.Icon(c, it.Icon).FontSize(14).TextColor(icon).Margin(0, 12, 0, 0)
-+				ui.Icon(c, it.Icon).FontSize(13).TextColor(icon).Margin(0, 8, 0, 0)
- 			}
- 			ui.Text(c, it.Label).Grow(1).SingleLine()
-+			if it.Checkable && it.Checked {
-+				ui.Icon(c, lucide.Check()).FontSize(13).TextColor(tk.Primary).Margin(0, 0, 0, 10).Shrink(0)
-+			}
- 			if it.Extra != "" {
--				ui.Text(c, it.Extra).Font("monospace").FontSize(12).TextColor(tk.TextTertiary).Padding(0, 0, 0, 16).SingleLine()
-+				ui.Text(c, it.Extra).Font("monospace").FontSize(11).TextColor(tk.TextTertiary).Padding(0, 0, 0, 12).SingleLine()
- 			}
- 			if it.Hotkey != "" {
--				// The cap sits 5 DIPs from the row's top, bottom and end alike, so its glyphs line up
--				// with the icon's 12 DIP inset; the negative margins keep it from growing the 32 DIP row.
--				display.Hotkey(c, it.Hotkey, display.HotkeyProps{Compact: true}).Margin(-2, -7, -2, 16)
-+				display.Hotkey(c, it.Hotkey, display.HotkeyProps{Compact: true}).Margin(-2, -4, -2, 12)
- 			}
- 		})
- 	})
-@@ -100,20 +120,29 @@ func ContextMenu(c *ui.Context, target ui.Element, p DropdownMenuProps) string {
- 	tk := theme.TokensOf(c)
- 	open := ui.Local(target, "contextMenu", func() bool { return false })
- 	m := ui.ContextMenuBase(c, target, open)
-+	wasOpen := ui.Local(target, "lobe-context-open", func() bool { return false })
-+	if m.Open() && !*wasOpen && p.OnOpen != nil { p.OnOpen() }
-+	*wasOpen = m.Open()
- 	chosen := ""
- 	m.Popup(func(panel ui.Element) {
--		panel.Padding(4).Radius(tk.BorderRadius).MinWidth(220).
-+		panel.Padding(4).Radius(tk.BorderRadiusLG).Border(1, tk.Border).
- 			Background(tk.BgElevated).Transition(motion.Popup()).AttachedOrigin()
- 		tk.Elevate(panel, theme.BoxShadowSecondary)
--		panel.Children(func() { menuRows(c, tk, m, p.Items, &chosen) })
-+		panel.Children(func() { menuRows(c, tk, m, resolvedItems(p), &chosen) })
- 	})
-+	*wasOpen = m.Open()
- 	return chosen
- }
- 
-+func resolvedItems(p DropdownMenuProps) []MenuItem {
-+	if p.ItemsFunc != nil { return p.ItemsFunc() }
-+	return p.Items
-+}
+diff --git a/pkg/native/motion/easing.go b/pkg/native/motion/easing.go
+new file mode 100644
+--- /dev/null
++++ b/pkg/native/motion/easing.go
+@@ -0,0 +1,6 @@
++package motion
 +
- func menuRows(c *ui.Context, tk *theme.Tokens, m ui.MenuParts, items []MenuItem, chosen *string) {
- 	for i, it := range items {
- 		if it.Divider {
--			ui.Box(c.Key(i)).Height(1).Margin(4, 0).AlignSelf(ui.Stretch).Background(tk.Border)
-+			ui.Box(c.Key(i)).Height(1).Margin(4, 0).AlignSelf(ui.Stretch).Background(tk.Border).Role(ui.RoleSeparator)
- 			continue
- 		}
- 		if menuItem(c, tk, m, it).Clicked() && !it.Disabled {
-diff --git a/pkg/overlay/tooltip.go b/pkg/overlay/tooltip.go
-index c847aea..87f3c20 100644
---- a/pkg/overlay/tooltip.go
-+++ b/pkg/overlay/tooltip.go
-@@ -39,7 +39,13 @@ func Tooltip(c *ui.Context, anchor ui.Element, text string, p TooltipProps) ui.E
- 		tip.Padding(4, 8).Radius(tk.BorderRadiusSM).MaxWidth(320).
- 			Background(tk.BgElevated).TextColor(tk.TextLabel).FontSize(tk.FontSizeSM).
- 			Transition(tipTransition(p.Placement))
--		tk.Elevate(tip, theme.BoxShadowTertiary)
-+		if tk.Dark {
-+			tip.Background(tk.FillTertiary).TextColor(tk.Text).Border(1, tk.Border)
-+			tk.Elevate(tip, theme.BoxShadowTertiary)
-+		} else {
-+			// Match native hints on the light workbench without an outer shadow.
-+			tip.Background(ui.Hex("#181A20")).TextColor(ui.Hex("#FFFFFF"))
-+		}
- 		tip.Children(func() {
- 			ui.Row(c.Key(text)).Gap(6).Transition(tipContentTransition).Children(func() {
- 				ui.Text(c, text)
++import "github.com/egoist/mygo/ui"
++
++// EaseOut is the Lobe curve shared by navigation and controls.
++var EaseOut = ui.CubicBezier(0.215, 0.61, 0.355, 1)
 diff --git a/pkg/theme/apply.go b/pkg/theme/apply.go
-index bb148ab..a9e3466 100644
 --- a/pkg/theme/apply.go
 +++ b/pkg/theme/apply.go
-@@ -70,10 +70,39 @@ func Apply(c *ui.Context) { defaults.Apply(c) }
+@@ -1,6 +1,7 @@
+ package theme
+ 
+ import (
++	s "github.com/egoist/mygo/style"
+ 	"sync"
+ 
+ 	"github.com/egoist/mygo/ui"
+@@ -38,7 +39,8 @@
+ 
+ // Apply makes the frame use the Config's light or dark theme, following the
+ // system's appearance.
+-func (cfg *Config) Apply(c *ui.Context) {
++func (cfg *Config) Apply() {
++	c := ui.Current()
+ 	c.SetTheme(cfg.Theme(c.Theme().Dark))
+ }
+ 
+@@ -64,16 +66,46 @@
+ 
+ // Apply makes the frame use Lobe UI's light or dark theme, following the
+ // system's appearance.
+-func Apply(c *ui.Context) { defaults.Apply(c) }
++func Apply() { defaults.Apply() }
+ 
+ // TokensOf returns a copy of the tokens of the theme the widgets being built
  // take: those of the Config that made it, or Lobe UI's light or dark tokens
  // for any other theme.
- func TokensOf(c *ui.Context) *Tokens {
+-func TokensOf(c *ui.Context) *Tokens {
 -	th := c.Theme()
 -	if tk, ok := configs.Load(th); ok {
 -		t := *tk.(*Tokens)
 -		return &t
++func TokensOf() *Tokens {
++	c := ui.Current()
 +	tk := defaults.Tokens(c.Theme().Dark)
 +	if configured, ok := configs.Load(c.Theme()); ok {
 +		copy := *configured.(*Tokens)
@@ -1120,13 +373,13 @@ index bb148ab..a9e3466 100644
 +	native := c.Theme()
 +	tk.BgLayout = native.Background
 +	if native.Dark {
-+		tk.BgContainer = ui.Hex("#17171B")
-+		tk.BgElevated = ui.Hex("#2C2C33")
-+		tk.BgSpotlight = ui.Hex("#232329")
++		tk.BgContainer = s.Hex("#17171B")
++		tk.BgElevated = s.Hex("#2C2C33")
++		tk.BgSpotlight = s.Hex("#232329")
 +	} else {
-+		tk.BgContainer = ui.Hex("#FFFFFF")
-+		tk.BgElevated = ui.Hex("#FFFFFF")
-+		tk.BgSpotlight = ui.Hex("#18181B")
++		tk.BgContainer = s.Hex("#FFFFFF")
++		tk.BgElevated = s.Hex("#FFFFFF")
++		tk.BgSpotlight = s.Hex("#18181B")
 +	}
 +	tk.FillTertiary, tk.FillSecondary, tk.Fill = native.Surface, native.SurfaceHover, native.SurfacePressed
 +	tk.Border, tk.BorderSecondary = native.Border, native.Border
@@ -1145,4 +398,1256 @@ index bb148ab..a9e3466 100644
 +	tk.BorderRadiusLG = native.Radius + 2
 +	tk.FontSize = native.FontSize
 +	return tk
+ }
+diff --git a/pkg/theme/shadow.go b/pkg/theme/shadow.go
+--- a/pkg/theme/shadow.go
++++ b/pkg/theme/shadow.go
+@@ -1,6 +1,9 @@
+ package theme
+ 
+-import "github.com/egoist/mygo/ui"
++import (
++	s "github.com/egoist/mygo/style"
++	"github.com/egoist/mygo/ui"
++)
+ 
+ // Elevation is one of Lobe UI's shadows: BoxShadow for dialogs, BoxShadowSecondary for popovers
+ // and menus, BoxShadowTertiary for tooltips.
+@@ -28,15 +31,18 @@
+ 
+ // Elevate gives e the shadow of level and Lobe UI's one-pixel ring around it.
+ func (t *Tokens) Elevate(e ui.Element, level Elevation) ui.Element {
++	shadows := make([]s.BoxShadow, 0, len(shadowLayers[level])+1)
+ 	for _, l := range shadowLayers[level] {
+ 		a := l.light
+ 		if t.Dark {
+ 			a = l.dark
+ 		}
+-		e.Shadow(0, l.y, l.blur, l.spread, ui.RGBA(0, 0, 0, a))
++		shadows = append(shadows, s.BoxShadow{Y: l.y, Blur: l.blur, Spread: l.spread, Color: s.RGBA(0, 0, 0, a)})
+ 	}
++	ring := s.RGBA(0, 0, 0, 0.05)
+ 	if t.Dark {
+-		return e.Shadow(0, 0, 0, 1, ui.RGBA(255, 255, 255, 0.18))
++		ring = s.RGBA(255, 255, 255, 0.18)
+ 	}
+-	return e.Shadow(0, 0, 0, 1, ui.RGBA(0, 0, 0, 0.05))
++	shadows = append(shadows, s.BoxShadow{Spread: 1, Color: ring})
++	return e.Style(s.Shadow(shadows[0], shadows[1:]...))
+ }
+diff --git a/pkg/theme/theme.go b/pkg/theme/theme.go
+--- a/pkg/theme/theme.go
++++ b/pkg/theme/theme.go
+@@ -1,33 +1,34 @@
+ package theme
+ 
+ import (
++	s "github.com/egoist/mygo/style"
+ 	"math"
+ 
+ 	"github.com/egoist/mygo/ui"
+ )
+ 
+-func Mix(c, o ui.Color, t float32) ui.Color {
++func Mix(c, o s.Color, t float32) s.Color {
+ 	t = max(0, min(t, 1))
+ 	ca, oa := float64(c.A)/255, float64(o.A)/255
+ 	a := ca*(1-float64(t)) + oa*float64(t)
+ 	if a == 0 {
+-		return ui.Transparent
++		return s.Transparent
+ 	}
+ 	ch := func(x, y uint8) uint8 {
+ 		v := (float64(x)*ca*(1-float64(t)) + float64(y)*oa*float64(t)) / a
+ 		return uint8(math.Round(v))
+ 	}
+-	return ui.Color{R: ch(c.R, o.R), G: ch(c.G, o.G), B: ch(c.B, o.B), A: uint8(math.Round(a * 255))}
++	return s.RGBA(ch(c.R, o.R), ch(c.G, o.G), ch(c.B, o.B), float32(a))
+ }
+ 
+-func (t *Tokens) FillBorder() ui.Color {
++func (t *Tokens) FillBorder() s.Color {
+ 	if t.Dark {
+ 		return t.FillSecondary
+ 	}
+ 	return t.Fill
+ }
+ 
+-func (t *Tokens) FillBorderStrong() ui.Color {
++func (t *Tokens) FillBorderStrong() s.Color {
+ 	if t.Dark {
+ 		return t.Fill
+ 	}
+diff --git a/pkg/theme/tokens_gen.go b/pkg/theme/tokens_gen.go
+--- a/pkg/theme/tokens_gen.go
++++ b/pkg/theme/tokens_gen.go
+@@ -2,198 +2,198 @@
+ 
+ package theme
+ 
+-import "github.com/egoist/mygo/ui"
++import s "github.com/egoist/mygo/style"
+ 
+ type Tokens struct {
+ 	Dark                   bool
+-	Blue                   ui.Color
+-	BlueActive             ui.Color
+-	BlueFillQuaternary     ui.Color
+-	BlueFillTertiary       ui.Color
+-	BgBase                 ui.Color
+-	BgBlur                 ui.Color
+-	BgContainer            ui.Color
+-	BgContainerDisabled    ui.Color
+-	BgContainerSecondary   ui.Color
+-	BgElevated             ui.Color
+-	BgLayout               ui.Color
+-	BgMask                 ui.Color
+-	BgSolid                ui.Color
+-	BgSolidActive          ui.Color
+-	BgSolidHover           ui.Color
+-	BgSpotlight            ui.Color
+-	BgTextActive           ui.Color
+-	BgTextHover            ui.Color
+-	Border                 ui.Color
+-	BorderBg               ui.Color
+-	BorderDisabled         ui.Color
+-	BorderSecondary        ui.Color
+-	Error                  ui.Color
+-	ErrorActive            ui.Color
+-	ErrorAffix             ui.Color
+-	ErrorBg                ui.Color
+-	ErrorBgActive          ui.Color
+-	ErrorBgFilledHover     ui.Color
+-	ErrorBgHover           ui.Color
+-	ErrorBorder            ui.Color
+-	ErrorBorderHover       ui.Color
+-	ErrorFill              ui.Color
+-	ErrorFillQuaternary    ui.Color
+-	ErrorFillSecondary     ui.Color
+-	ErrorFillTertiary      ui.Color
+-	ErrorHover             ui.Color
+-	ErrorOutline           ui.Color
+-	ErrorText              ui.Color
+-	ErrorTextActive        ui.Color
+-	ErrorTextHover         ui.Color
+-	Fill                   ui.Color
+-	FillAlter              ui.Color
+-	FillContent            ui.Color
+-	FillContentHover       ui.Color
+-	FillQuaternary         ui.Color
+-	FillSecondary          ui.Color
+-	FillTertiary           ui.Color
+-	Highlight              ui.Color
+-	Icon                   ui.Color
+-	IconHover              ui.Color
+-	Info                   ui.Color
+-	InfoActive             ui.Color
+-	InfoBg                 ui.Color
+-	InfoBgHover            ui.Color
+-	InfoBorder             ui.Color
+-	InfoBorderHover        ui.Color
+-	InfoFill               ui.Color
+-	InfoFillQuaternary     ui.Color
+-	InfoFillSecondary      ui.Color
+-	InfoFillTertiary       ui.Color
+-	InfoHover              ui.Color
+-	InfoText               ui.Color
+-	InfoTextActive         ui.Color
+-	InfoTextHover          ui.Color
+-	Link                   ui.Color
+-	LinkActive             ui.Color
+-	LinkHover              ui.Color
+-	Primary                ui.Color
+-	PrimaryActive          ui.Color
+-	PrimaryBg              ui.Color
+-	PrimaryBgHover         ui.Color
+-	PrimaryBorder          ui.Color
+-	PrimaryBorderHover     ui.Color
+-	PrimaryFill            ui.Color
+-	PrimaryFillQuaternary  ui.Color
+-	PrimaryFillSecondary   ui.Color
+-	PrimaryFillTertiary    ui.Color
+-	PrimaryHover           ui.Color
+-	PrimaryText            ui.Color
+-	PrimaryTextActive      ui.Color
+-	PrimaryTextHover       ui.Color
+-	Shadow                 ui.Color
+-	Split                  ui.Color
+-	Success                ui.Color
+-	SuccessActive          ui.Color
+-	SuccessBg              ui.Color
+-	SuccessBgHover         ui.Color
+-	SuccessBorder          ui.Color
+-	SuccessBorderHover     ui.Color
+-	SuccessFill            ui.Color
+-	SuccessFillQuaternary  ui.Color
+-	SuccessFillSecondary   ui.Color
+-	SuccessFillTertiary    ui.Color
+-	SuccessHover           ui.Color
+-	SuccessText            ui.Color
+-	SuccessTextActive      ui.Color
+-	SuccessTextHover       ui.Color
+-	Text                   ui.Color
+-	TextBase               ui.Color
+-	TextDescription        ui.Color
+-	TextDisabled           ui.Color
+-	TextHeading            ui.Color
+-	TextLabel              ui.Color
+-	TextLightSolid         ui.Color
+-	TextPlaceholder        ui.Color
+-	TextQuaternary         ui.Color
+-	TextSecondary          ui.Color
+-	TextTertiary           ui.Color
+-	Warning                ui.Color
+-	WarningActive          ui.Color
+-	WarningAffix           ui.Color
+-	WarningBg              ui.Color
+-	WarningBgHover         ui.Color
+-	WarningBorder          ui.Color
+-	WarningBorderHover     ui.Color
+-	WarningFill            ui.Color
+-	WarningFillQuaternary  ui.Color
+-	WarningFillSecondary   ui.Color
+-	WarningFillTertiary    ui.Color
+-	WarningHover           ui.Color
+-	WarningOutline         ui.Color
+-	WarningText            ui.Color
+-	WarningTextActive      ui.Color
+-	WarningTextHover       ui.Color
+-	White                  ui.Color
+-	Cyan                   ui.Color
+-	CyanActive             ui.Color
+-	CyanFillQuaternary     ui.Color
+-	CyanFillTertiary       ui.Color
+-	Geekblue               ui.Color
+-	Geekblue8              ui.Color
+-	Geekblue9              ui.Color
+-	GeekblueActive         ui.Color
+-	GeekblueFillQuaternary ui.Color
+-	GeekblueFillTertiary   ui.Color
+-	Gold                   ui.Color
+-	GoldActive             ui.Color
+-	GoldFillQuaternary     ui.Color
+-	GoldFillTertiary       ui.Color
+-	Gray                   ui.Color
+-	Gray10                 ui.Color
+-	Gray11                 ui.Color
+-	Gray7                  ui.Color
+-	Gray9                  ui.Color
+-	GrayActive             ui.Color
+-	GrayFillQuaternary     ui.Color
+-	GrayFillTertiary       ui.Color
+-	Green                  ui.Color
+-	GreenActive            ui.Color
+-	GreenFillQuaternary    ui.Color
+-	GreenFillTertiary      ui.Color
+-	Lime                   ui.Color
+-	LimeActive             ui.Color
+-	LimeFillQuaternary     ui.Color
+-	LimeFillTertiary       ui.Color
+-	Magenta                ui.Color
+-	Magenta8               ui.Color
+-	Magenta9               ui.Color
+-	MagentaActive          ui.Color
+-	MagentaFillQuaternary  ui.Color
+-	MagentaFillTertiary    ui.Color
+-	Orange                 ui.Color
+-	Orange9                ui.Color
+-	OrangeActive           ui.Color
+-	OrangeFillQuaternary   ui.Color
+-	OrangeFillTertiary     ui.Color
+-	PrimaryForeground      ui.Color
+-	Purple                 ui.Color
+-	Purple8                ui.Color
+-	Purple9                ui.Color
+-	PurpleActive           ui.Color
+-	PurpleFillQuaternary   ui.Color
+-	PurpleFillTertiary     ui.Color
+-	Red                    ui.Color
+-	RedActive              ui.Color
+-	RedFillQuaternary      ui.Color
+-	RedFillTertiary        ui.Color
+-	Volcano                ui.Color
+-	Volcano8               ui.Color
+-	Volcano9               ui.Color
+-	VolcanoActive          ui.Color
+-	VolcanoFillQuaternary  ui.Color
+-	VolcanoFillTertiary    ui.Color
+-	Yellow                 ui.Color
+-	Yellow9                ui.Color
+-	YellowActive           ui.Color
+-	YellowFillQuaternary   ui.Color
+-	YellowFillTertiary     ui.Color
++	Blue                   s.Color
++	BlueActive             s.Color
++	BlueFillQuaternary     s.Color
++	BlueFillTertiary       s.Color
++	BgBase                 s.Color
++	BgBlur                 s.Color
++	BgContainer            s.Color
++	BgContainerDisabled    s.Color
++	BgContainerSecondary   s.Color
++	BgElevated             s.Color
++	BgLayout               s.Color
++	BgMask                 s.Color
++	BgSolid                s.Color
++	BgSolidActive          s.Color
++	BgSolidHover           s.Color
++	BgSpotlight            s.Color
++	BgTextActive           s.Color
++	BgTextHover            s.Color
++	Border                 s.Color
++	BorderBg               s.Color
++	BorderDisabled         s.Color
++	BorderSecondary        s.Color
++	Error                  s.Color
++	ErrorActive            s.Color
++	ErrorAffix             s.Color
++	ErrorBg                s.Color
++	ErrorBgActive          s.Color
++	ErrorBgFilledHover     s.Color
++	ErrorBgHover           s.Color
++	ErrorBorder            s.Color
++	ErrorBorderHover       s.Color
++	ErrorFill              s.Color
++	ErrorFillQuaternary    s.Color
++	ErrorFillSecondary     s.Color
++	ErrorFillTertiary      s.Color
++	ErrorHover             s.Color
++	ErrorOutline           s.Color
++	ErrorText              s.Color
++	ErrorTextActive        s.Color
++	ErrorTextHover         s.Color
++	Fill                   s.Color
++	FillAlter              s.Color
++	FillContent            s.Color
++	FillContentHover       s.Color
++	FillQuaternary         s.Color
++	FillSecondary          s.Color
++	FillTertiary           s.Color
++	Highlight              s.Color
++	Icon                   s.Color
++	IconHover              s.Color
++	Info                   s.Color
++	InfoActive             s.Color
++	InfoBg                 s.Color
++	InfoBgHover            s.Color
++	InfoBorder             s.Color
++	InfoBorderHover        s.Color
++	InfoFill               s.Color
++	InfoFillQuaternary     s.Color
++	InfoFillSecondary      s.Color
++	InfoFillTertiary       s.Color
++	InfoHover              s.Color
++	InfoText               s.Color
++	InfoTextActive         s.Color
++	InfoTextHover          s.Color
++	Link                   s.Color
++	LinkActive             s.Color
++	LinkHover              s.Color
++	Primary                s.Color
++	PrimaryActive          s.Color
++	PrimaryBg              s.Color
++	PrimaryBgHover         s.Color
++	PrimaryBorder          s.Color
++	PrimaryBorderHover     s.Color
++	PrimaryFill            s.Color
++	PrimaryFillQuaternary  s.Color
++	PrimaryFillSecondary   s.Color
++	PrimaryFillTertiary    s.Color
++	PrimaryHover           s.Color
++	PrimaryText            s.Color
++	PrimaryTextActive      s.Color
++	PrimaryTextHover       s.Color
++	Shadow                 s.Color
++	Split                  s.Color
++	Success                s.Color
++	SuccessActive          s.Color
++	SuccessBg              s.Color
++	SuccessBgHover         s.Color
++	SuccessBorder          s.Color
++	SuccessBorderHover     s.Color
++	SuccessFill            s.Color
++	SuccessFillQuaternary  s.Color
++	SuccessFillSecondary   s.Color
++	SuccessFillTertiary    s.Color
++	SuccessHover           s.Color
++	SuccessText            s.Color
++	SuccessTextActive      s.Color
++	SuccessTextHover       s.Color
++	Text                   s.Color
++	TextBase               s.Color
++	TextDescription        s.Color
++	TextDisabled           s.Color
++	TextHeading            s.Color
++	TextLabel              s.Color
++	TextLightSolid         s.Color
++	TextPlaceholder        s.Color
++	TextQuaternary         s.Color
++	TextSecondary          s.Color
++	TextTertiary           s.Color
++	Warning                s.Color
++	WarningActive          s.Color
++	WarningAffix           s.Color
++	WarningBg              s.Color
++	WarningBgHover         s.Color
++	WarningBorder          s.Color
++	WarningBorderHover     s.Color
++	WarningFill            s.Color
++	WarningFillQuaternary  s.Color
++	WarningFillSecondary   s.Color
++	WarningFillTertiary    s.Color
++	WarningHover           s.Color
++	WarningOutline         s.Color
++	WarningText            s.Color
++	WarningTextActive      s.Color
++	WarningTextHover       s.Color
++	White                  s.Color
++	Cyan                   s.Color
++	CyanActive             s.Color
++	CyanFillQuaternary     s.Color
++	CyanFillTertiary       s.Color
++	Geekblue               s.Color
++	Geekblue8              s.Color
++	Geekblue9              s.Color
++	GeekblueActive         s.Color
++	GeekblueFillQuaternary s.Color
++	GeekblueFillTertiary   s.Color
++	Gold                   s.Color
++	GoldActive             s.Color
++	GoldFillQuaternary     s.Color
++	GoldFillTertiary       s.Color
++	Gray                   s.Color
++	Gray10                 s.Color
++	Gray11                 s.Color
++	Gray7                  s.Color
++	Gray9                  s.Color
++	GrayActive             s.Color
++	GrayFillQuaternary     s.Color
++	GrayFillTertiary       s.Color
++	Green                  s.Color
++	GreenActive            s.Color
++	GreenFillQuaternary    s.Color
++	GreenFillTertiary      s.Color
++	Lime                   s.Color
++	LimeActive             s.Color
++	LimeFillQuaternary     s.Color
++	LimeFillTertiary       s.Color
++	Magenta                s.Color
++	Magenta8               s.Color
++	Magenta9               s.Color
++	MagentaActive          s.Color
++	MagentaFillQuaternary  s.Color
++	MagentaFillTertiary    s.Color
++	Orange                 s.Color
++	Orange9                s.Color
++	OrangeActive           s.Color
++	OrangeFillQuaternary   s.Color
++	OrangeFillTertiary     s.Color
++	PrimaryForeground      s.Color
++	Purple                 s.Color
++	Purple8                s.Color
++	Purple9                s.Color
++	PurpleActive           s.Color
++	PurpleFillQuaternary   s.Color
++	PurpleFillTertiary     s.Color
++	Red                    s.Color
++	RedActive              s.Color
++	RedFillQuaternary      s.Color
++	RedFillTertiary        s.Color
++	Volcano                s.Color
++	Volcano8               s.Color
++	Volcano9               s.Color
++	VolcanoActive          s.Color
++	VolcanoFillQuaternary  s.Color
++	VolcanoFillTertiary    s.Color
++	Yellow                 s.Color
++	Yellow9                s.Color
++	YellowActive           s.Color
++	YellowFillQuaternary   s.Color
++	YellowFillTertiary     s.Color
+ 	BorderRadius           float32
+ 	BorderRadiusLG         float32
+ 	BorderRadiusSM         float32
+@@ -217,194 +217,194 @@
+ 
+ var lightTokens = Tokens{
+ 	Dark:                   false,
+-	Blue:                   ui.RGB(87, 171, 249),
+-	BlueActive:             ui.RGB(13, 120, 206),
+-	BlueFillQuaternary:     ui.RGBA(105, 105, 255, 0.02),
+-	BlueFillTertiary:       ui.RGBA(38, 138, 255, 0.06),
+-	BgBase:                 ui.RGB(255, 255, 255),
+-	BgBlur:                 ui.RGBA(0, 0, 0, 0),
+-	BgContainer:            ui.RGB(255, 255, 255),
+-	BgContainerDisabled:    ui.RGBA(0, 0, 0, 0.03),
+-	BgContainerSecondary:   ui.RGB(251, 251, 251),
+-	BgElevated:             ui.RGB(255, 255, 255),
+-	BgLayout:               ui.RGB(248, 248, 248),
+-	BgMask:                 ui.RGBA(0, 0, 0, 0.44),
+-	BgSolid:                ui.RGB(0, 0, 0),
+-	BgSolidActive:          ui.RGBA(0, 0, 0, 0.95),
+-	BgSolidHover:           ui.RGBA(0, 0, 0, 0.75),
+-	BgSpotlight:            ui.RGB(221, 221, 221),
+-	BgTextActive:           ui.RGBA(0, 0, 0, 0.12),
+-	BgTextHover:            ui.RGBA(0, 0, 0, 0.06),
+-	Border:                 ui.RGB(227, 227, 227),
+-	BorderBg:               ui.RGB(255, 255, 255),
+-	BorderDisabled:         ui.RGB(217, 217, 217),
+-	BorderSecondary:        ui.RGB(238, 238, 238),
+-	Error:                  ui.RGB(243, 88, 55),
+-	ErrorActive:            ui.RGB(206, 70, 30),
+-	ErrorAffix:             ui.RGB(243, 88, 55),
+-	ErrorBg:                ui.RGB(254, 248, 247),
+-	ErrorBgActive:          ui.RGB(255, 204, 199),
+-	ErrorBgFilledHover:     ui.RGB(255, 223, 220),
+-	ErrorBgHover:           ui.RGB(255, 240, 238),
+-	ErrorBorder:            ui.RGB(255, 222, 216),
+-	ErrorBorderHover:       ui.RGB(255, 231, 228),
+-	ErrorFill:              ui.RGBA(255, 49, 11, 0.16),
+-	ErrorFillQuaternary:    ui.RGBA(230, 80, 55, 0.04),
+-	ErrorFillSecondary:     ui.RGBA(255, 37, 10, 0.11),
+-	ErrorFillTertiary:      ui.RGBA(255, 41, 12, 0.07),
+-	ErrorHover:             ui.RGB(255, 119, 92),
+-	ErrorOutline:           ui.RGBA(230, 80, 55, 0.04),
+-	ErrorText:              ui.RGB(206, 70, 30),
+-	ErrorTextActive:        ui.RGB(206, 70, 30),
+-	ErrorTextHover:         ui.RGB(255, 119, 92),
+-	Fill:                   ui.RGBA(0, 0, 0, 0.12),
+-	FillAlter:              ui.RGBA(0, 0, 0, 0.015),
+-	FillContent:            ui.RGBA(0, 0, 0, 0.06),
+-	FillContentHover:       ui.RGBA(0, 0, 0, 0.12),
+-	FillQuaternary:         ui.RGBA(0, 0, 0, 0.015),
+-	FillSecondary:          ui.RGBA(0, 0, 0, 0.06),
+-	FillTertiary:           ui.RGBA(0, 0, 0, 0.03),
+-	Highlight:              ui.RGB(243, 88, 55),
+-	Icon:                   ui.RGB(138, 138, 138),
+-	IconHover:              ui.RGB(31, 31, 31),
+-	Info:                   ui.RGB(0, 118, 227),
+-	InfoActive:             ui.RGB(0, 96, 204),
+-	InfoBg:                 ui.RGB(248, 249, 255),
+-	InfoBgHover:            ui.RGB(237, 244, 255),
+-	InfoBorder:             ui.RGB(215, 230, 255),
+-	InfoBorderHover:        ui.RGB(227, 237, 255),
+-	InfoFill:               ui.RGBA(5, 99, 255, 0.16),
+-	InfoFillQuaternary:     ui.RGBA(22, 55, 255, 0.03),
+-	InfoFillSecondary:      ui.RGBA(0, 91, 255, 0.11),
+-	InfoFillTertiary:       ui.RGBA(30, 117, 255, 0.08),
+-	InfoHover:              ui.RGB(44, 145, 255),
+-	InfoText:               ui.RGB(0, 96, 204),
+-	InfoTextActive:         ui.RGB(0, 96, 204),
+-	InfoTextHover:          ui.RGB(44, 145, 255),
+-	Link:                   ui.RGB(0, 96, 204),
+-	LinkActive:             ui.RGB(0, 96, 204),
+-	LinkHover:              ui.RGB(44, 145, 255),
+-	Primary:                ui.RGB(34, 34, 34),
+-	PrimaryActive:          ui.RGB(17, 17, 17),
+-	PrimaryBg:              ui.RGB(245, 245, 245),
+-	PrimaryBgHover:         ui.RGB(238, 238, 238),
+-	PrimaryBorder:          ui.RGB(170, 170, 170),
+-	PrimaryBorderHover:     ui.RGB(204, 204, 204),
+-	PrimaryFill:            ui.RGBA(0, 0, 0, 0.36),
+-	PrimaryFillQuaternary:  ui.RGBA(0, 0, 0, 0.08),
+-	PrimaryFillSecondary:   ui.RGBA(0, 0, 0, 0.22),
+-	PrimaryFillTertiary:    ui.RGBA(0, 0, 0, 0.16),
+-	PrimaryHover:           ui.RGB(51, 51, 51),
+-	PrimaryText:            ui.RGB(34, 34, 34),
+-	PrimaryTextActive:      ui.RGB(17, 17, 17),
+-	PrimaryTextHover:       ui.RGB(51, 51, 51),
+-	Shadow:                 ui.RGB(0, 0, 0),
+-	Split:                  ui.RGBA(12, 12, 12, 0.07),
+-	Success:                ui.RGB(0, 160, 63),
+-	SuccessActive:          ui.RGB(0, 134, 78),
+-	SuccessBg:              ui.RGB(248, 251, 241),
+-	SuccessBgHover:         ui.RGB(238, 246, 230),
+-	SuccessBorder:          ui.RGB(212, 236, 204),
+-	SuccessBorderHover:     ui.RGB(225, 241, 217),
+-	SuccessFill:            ui.RGBA(40, 160, 0, 0.2),
+-	SuccessFillQuaternary:  ui.RGBA(138, 188, 22, 0.06),
+-	SuccessFillSecondary:   ui.RGBA(55, 162, 2, 0.15),
+-	SuccessFillTertiary:    ui.RGBA(85, 165, 5, 0.1),
+-	SuccessHover:           ui.RGB(48, 181, 86),
+-	SuccessText:            ui.RGB(0, 134, 78),
+-	SuccessTextActive:      ui.RGB(0, 134, 78),
+-	SuccessTextHover:       ui.RGB(48, 181, 86),
+-	Text:                   ui.RGB(31, 31, 31),
+-	TextBase:               ui.RGB(0, 0, 0),
+-	TextDescription:        ui.RGB(138, 138, 138),
+-	TextDisabled:           ui.RGB(176, 176, 176),
+-	TextHeading:            ui.RGB(31, 31, 31),
+-	TextLabel:              ui.RGB(102, 102, 102),
+-	TextLightSolid:         ui.RGB(255, 255, 255),
+-	TextPlaceholder:        ui.RGB(176, 176, 176),
+-	TextQuaternary:         ui.RGB(176, 176, 176),
+-	TextSecondary:          ui.RGB(102, 102, 102),
+-	TextTertiary:           ui.RGB(138, 138, 138),
+-	Warning:                ui.RGB(254, 180, 0),
+-	WarningActive:          ui.RGB(215, 143, 0),
+-	WarningAffix:           ui.RGB(254, 180, 0),
+-	WarningBg:              ui.RGB(255, 248, 243),
+-	WarningBgHover:         ui.RGB(255, 242, 226),
+-	WarningBorder:          ui.RGB(255, 225, 179),
+-	WarningBorderHover:     ui.RGB(255, 233, 204),
+-	WarningFill:            ui.RGBA(255, 155, 2, 0.3),
+-	WarningFillQuaternary:  ui.RGBA(255, 115, 15, 0.05),
+-	WarningFillSecondary:   ui.RGBA(255, 145, 0, 0.2),
+-	WarningFillTertiary:    ui.RGBA(255, 147, 13, 0.12),
+-	WarningHover:           ui.RGB(255, 190, 43),
+-	WarningOutline:         ui.RGBA(255, 115, 15, 0.05),
+-	WarningText:            ui.RGB(215, 143, 0),
+-	WarningTextActive:      ui.RGB(215, 143, 0),
+-	WarningTextHover:       ui.RGB(255, 190, 43),
+-	White:                  ui.RGB(255, 255, 255),
+-	Cyan:                   ui.RGB(149, 243, 217),
+-	CyanActive:             ui.RGB(47, 162, 138),
+-	CyanFillQuaternary:     ui.RGBA(55, 255, 122, 0.03),
+-	CyanFillTertiary:       ui.RGBA(26, 255, 155, 0.07),
+-	Geekblue:               ui.RGB(0, 114, 245),
+-	Geekblue8:              ui.RGB(76, 144, 255),
+-	Geekblue9:              ui.RGB(0, 114, 245),
+-	GeekblueActive:         ui.RGB(0, 90, 224),
+-	GeekblueFillQuaternary: ui.RGBA(105, 55, 255, 0.02),
+-	GeekblueFillTertiary:   ui.RGBA(22, 88, 255, 0.06),
+-	Gold:                   ui.RGB(238, 158, 11),
+-	GoldActive:             ui.RGB(213, 147, 0),
+-	GoldFillQuaternary:     ui.RGBA(255, 145, 55, 0.04),
+-	GoldFillTertiary:       ui.RGBA(255, 155, 55, 0.08),
+-	Gray:                   ui.RGB(136, 136, 136),
+-	Gray10:                 ui.RGB(102, 102, 102),
+-	Gray11:                 ui.RGB(51, 51, 51),
+-	Gray7:                  ui.RGB(170, 170, 170),
+-	Gray9:                  ui.RGB(136, 136, 136),
+-	GrayActive:             ui.RGB(102, 102, 102),
+-	GrayFillQuaternary:     ui.RGBA(0, 0, 0, 0.03),
+-	GrayFillTertiary:       ui.RGBA(0, 0, 0, 0.06),
+-	Green:                  ui.RGB(55, 157, 74),
+-	GreenActive:            ui.RGB(0, 121, 68),
+-	GreenFillQuaternary:    ui.RGBA(117, 230, 5, 0.06),
+-	GreenFillTertiary:      ui.RGBA(84, 205, 12, 0.1),
+-	Lime:                   ui.RGB(196, 240, 66),
+-	LimeActive:             ui.RGB(118, 157, 0),
+-	LimeFillQuaternary:     ui.RGBA(242, 255, 5, 0.08),
+-	LimeFillTertiary:       ui.RGBA(218, 255, 11, 0.16),
+-	Magenta:                ui.RGB(227, 75, 169),
+-	Magenta8:               ui.RGB(239, 103, 186),
+-	Magenta9:               ui.RGB(227, 75, 169),
+-	MagentaActive:          ui.RGB(163, 36, 102),
+-	MagentaFillQuaternary:  ui.RGBA(255, 55, 105, 0.04),
+-	MagentaFillTertiary:    ui.RGBA(255, 22, 133, 0.09),
+-	Orange:                 ui.RGB(248, 140, 19),
+-	Orange9:                ui.RGB(248, 140, 19),
+-	OrangeActive:           ui.RGB(209, 128, 0),
+-	OrangeFillQuaternary:   ui.RGBA(255, 105, 255, 0.03),
+-	OrangeFillTertiary:     ui.RGBA(255, 80, 30, 0.08),
+-	PrimaryForeground:      ui.RGB(248, 248, 248),
+-	Purple:                 ui.RGB(189, 84, 198),
+-	Purple8:                ui.RGB(203, 110, 210),
+-	Purple9:                ui.RGB(189, 84, 198),
+-	PurpleActive:           ui.RGB(137, 43, 138),
+-	PurpleFillQuaternary:   ui.RGBA(255, 30, 155, 0.04),
+-	PurpleFillTertiary:     ui.RGBA(255, 15, 235, 0.08),
+-	Red:                    ui.RGB(244, 65, 108),
+-	RedActive:              ui.RGB(214, 34, 93),
+-	RedFillQuaternary:      ui.RGBA(255, 55, 255, 0.02),
+-	RedFillTertiary:        ui.RGBA(255, 15, 15, 0.05),
+-	Volcano:                ui.RGB(236, 94, 65),
+-	Volcano8:               ui.RGB(251, 116, 90),
+-	Volcano9:               ui.RGB(236, 94, 65),
+-	VolcanoActive:          ui.RGB(165, 55, 22),
+-	VolcanoFillQuaternary:  ui.RGBA(255, 55, 30, 0.04),
+-	VolcanoFillTertiary:    ui.RGBA(255, 44, 11, 0.06),
+-	Yellow:                 ui.RGB(255, 239, 92),
+-	Yellow9:                ui.RGB(255, 239, 92),
+-	YellowActive:           ui.RGB(171, 152, 0),
+-	YellowFillQuaternary:   ui.RGBA(255, 155, 255, 0.01),
+-	YellowFillTertiary:     ui.RGBA(255, 105, 255, 0.02),
++	Blue:                   s.RGB(87, 171, 249),
++	BlueActive:             s.RGB(13, 120, 206),
++	BlueFillQuaternary:     s.RGBA(105, 105, 255, 0.02),
++	BlueFillTertiary:       s.RGBA(38, 138, 255, 0.06),
++	BgBase:                 s.RGB(255, 255, 255),
++	BgBlur:                 s.RGBA(0, 0, 0, 0),
++	BgContainer:            s.RGB(255, 255, 255),
++	BgContainerDisabled:    s.RGBA(0, 0, 0, 0.03),
++	BgContainerSecondary:   s.RGB(251, 251, 251),
++	BgElevated:             s.RGB(255, 255, 255),
++	BgLayout:               s.RGB(248, 248, 248),
++	BgMask:                 s.RGBA(0, 0, 0, 0.44),
++	BgSolid:                s.RGB(0, 0, 0),
++	BgSolidActive:          s.RGBA(0, 0, 0, 0.95),
++	BgSolidHover:           s.RGBA(0, 0, 0, 0.75),
++	BgSpotlight:            s.RGB(221, 221, 221),
++	BgTextActive:           s.RGBA(0, 0, 0, 0.12),
++	BgTextHover:            s.RGBA(0, 0, 0, 0.06),
++	Border:                 s.RGB(227, 227, 227),
++	BorderBg:               s.RGB(255, 255, 255),
++	BorderDisabled:         s.RGB(217, 217, 217),
++	BorderSecondary:        s.RGB(238, 238, 238),
++	Error:                  s.RGB(243, 88, 55),
++	ErrorActive:            s.RGB(206, 70, 30),
++	ErrorAffix:             s.RGB(243, 88, 55),
++	ErrorBg:                s.RGB(254, 248, 247),
++	ErrorBgActive:          s.RGB(255, 204, 199),
++	ErrorBgFilledHover:     s.RGB(255, 223, 220),
++	ErrorBgHover:           s.RGB(255, 240, 238),
++	ErrorBorder:            s.RGB(255, 222, 216),
++	ErrorBorderHover:       s.RGB(255, 231, 228),
++	ErrorFill:              s.RGBA(255, 49, 11, 0.16),
++	ErrorFillQuaternary:    s.RGBA(230, 80, 55, 0.04),
++	ErrorFillSecondary:     s.RGBA(255, 37, 10, 0.11),
++	ErrorFillTertiary:      s.RGBA(255, 41, 12, 0.07),
++	ErrorHover:             s.RGB(255, 119, 92),
++	ErrorOutline:           s.RGBA(230, 80, 55, 0.04),
++	ErrorText:              s.RGB(206, 70, 30),
++	ErrorTextActive:        s.RGB(206, 70, 30),
++	ErrorTextHover:         s.RGB(255, 119, 92),
++	Fill:                   s.RGBA(0, 0, 0, 0.12),
++	FillAlter:              s.RGBA(0, 0, 0, 0.015),
++	FillContent:            s.RGBA(0, 0, 0, 0.06),
++	FillContentHover:       s.RGBA(0, 0, 0, 0.12),
++	FillQuaternary:         s.RGBA(0, 0, 0, 0.015),
++	FillSecondary:          s.RGBA(0, 0, 0, 0.06),
++	FillTertiary:           s.RGBA(0, 0, 0, 0.03),
++	Highlight:              s.RGB(243, 88, 55),
++	Icon:                   s.RGB(138, 138, 138),
++	IconHover:              s.RGB(31, 31, 31),
++	Info:                   s.RGB(0, 118, 227),
++	InfoActive:             s.RGB(0, 96, 204),
++	InfoBg:                 s.RGB(248, 249, 255),
++	InfoBgHover:            s.RGB(237, 244, 255),
++	InfoBorder:             s.RGB(215, 230, 255),
++	InfoBorderHover:        s.RGB(227, 237, 255),
++	InfoFill:               s.RGBA(5, 99, 255, 0.16),
++	InfoFillQuaternary:     s.RGBA(22, 55, 255, 0.03),
++	InfoFillSecondary:      s.RGBA(0, 91, 255, 0.11),
++	InfoFillTertiary:       s.RGBA(30, 117, 255, 0.08),
++	InfoHover:              s.RGB(44, 145, 255),
++	InfoText:               s.RGB(0, 96, 204),
++	InfoTextActive:         s.RGB(0, 96, 204),
++	InfoTextHover:          s.RGB(44, 145, 255),
++	Link:                   s.RGB(0, 96, 204),
++	LinkActive:             s.RGB(0, 96, 204),
++	LinkHover:              s.RGB(44, 145, 255),
++	Primary:                s.RGB(34, 34, 34),
++	PrimaryActive:          s.RGB(17, 17, 17),
++	PrimaryBg:              s.RGB(245, 245, 245),
++	PrimaryBgHover:         s.RGB(238, 238, 238),
++	PrimaryBorder:          s.RGB(170, 170, 170),
++	PrimaryBorderHover:     s.RGB(204, 204, 204),
++	PrimaryFill:            s.RGBA(0, 0, 0, 0.36),
++	PrimaryFillQuaternary:  s.RGBA(0, 0, 0, 0.08),
++	PrimaryFillSecondary:   s.RGBA(0, 0, 0, 0.22),
++	PrimaryFillTertiary:    s.RGBA(0, 0, 0, 0.16),
++	PrimaryHover:           s.RGB(51, 51, 51),
++	PrimaryText:            s.RGB(34, 34, 34),
++	PrimaryTextActive:      s.RGB(17, 17, 17),
++	PrimaryTextHover:       s.RGB(51, 51, 51),
++	Shadow:                 s.RGB(0, 0, 0),
++	Split:                  s.RGBA(12, 12, 12, 0.07),
++	Success:                s.RGB(0, 160, 63),
++	SuccessActive:          s.RGB(0, 134, 78),
++	SuccessBg:              s.RGB(248, 251, 241),
++	SuccessBgHover:         s.RGB(238, 246, 230),
++	SuccessBorder:          s.RGB(212, 236, 204),
++	SuccessBorderHover:     s.RGB(225, 241, 217),
++	SuccessFill:            s.RGBA(40, 160, 0, 0.2),
++	SuccessFillQuaternary:  s.RGBA(138, 188, 22, 0.06),
++	SuccessFillSecondary:   s.RGBA(55, 162, 2, 0.15),
++	SuccessFillTertiary:    s.RGBA(85, 165, 5, 0.1),
++	SuccessHover:           s.RGB(48, 181, 86),
++	SuccessText:            s.RGB(0, 134, 78),
++	SuccessTextActive:      s.RGB(0, 134, 78),
++	SuccessTextHover:       s.RGB(48, 181, 86),
++	Text:                   s.RGB(31, 31, 31),
++	TextBase:               s.RGB(0, 0, 0),
++	TextDescription:        s.RGB(138, 138, 138),
++	TextDisabled:           s.RGB(176, 176, 176),
++	TextHeading:            s.RGB(31, 31, 31),
++	TextLabel:              s.RGB(102, 102, 102),
++	TextLightSolid:         s.RGB(255, 255, 255),
++	TextPlaceholder:        s.RGB(176, 176, 176),
++	TextQuaternary:         s.RGB(176, 176, 176),
++	TextSecondary:          s.RGB(102, 102, 102),
++	TextTertiary:           s.RGB(138, 138, 138),
++	Warning:                s.RGB(254, 180, 0),
++	WarningActive:          s.RGB(215, 143, 0),
++	WarningAffix:           s.RGB(254, 180, 0),
++	WarningBg:              s.RGB(255, 248, 243),
++	WarningBgHover:         s.RGB(255, 242, 226),
++	WarningBorder:          s.RGB(255, 225, 179),
++	WarningBorderHover:     s.RGB(255, 233, 204),
++	WarningFill:            s.RGBA(255, 155, 2, 0.3),
++	WarningFillQuaternary:  s.RGBA(255, 115, 15, 0.05),
++	WarningFillSecondary:   s.RGBA(255, 145, 0, 0.2),
++	WarningFillTertiary:    s.RGBA(255, 147, 13, 0.12),
++	WarningHover:           s.RGB(255, 190, 43),
++	WarningOutline:         s.RGBA(255, 115, 15, 0.05),
++	WarningText:            s.RGB(215, 143, 0),
++	WarningTextActive:      s.RGB(215, 143, 0),
++	WarningTextHover:       s.RGB(255, 190, 43),
++	White:                  s.RGB(255, 255, 255),
++	Cyan:                   s.RGB(149, 243, 217),
++	CyanActive:             s.RGB(47, 162, 138),
++	CyanFillQuaternary:     s.RGBA(55, 255, 122, 0.03),
++	CyanFillTertiary:       s.RGBA(26, 255, 155, 0.07),
++	Geekblue:               s.RGB(0, 114, 245),
++	Geekblue8:              s.RGB(76, 144, 255),
++	Geekblue9:              s.RGB(0, 114, 245),
++	GeekblueActive:         s.RGB(0, 90, 224),
++	GeekblueFillQuaternary: s.RGBA(105, 55, 255, 0.02),
++	GeekblueFillTertiary:   s.RGBA(22, 88, 255, 0.06),
++	Gold:                   s.RGB(238, 158, 11),
++	GoldActive:             s.RGB(213, 147, 0),
++	GoldFillQuaternary:     s.RGBA(255, 145, 55, 0.04),
++	GoldFillTertiary:       s.RGBA(255, 155, 55, 0.08),
++	Gray:                   s.RGB(136, 136, 136),
++	Gray10:                 s.RGB(102, 102, 102),
++	Gray11:                 s.RGB(51, 51, 51),
++	Gray7:                  s.RGB(170, 170, 170),
++	Gray9:                  s.RGB(136, 136, 136),
++	GrayActive:             s.RGB(102, 102, 102),
++	GrayFillQuaternary:     s.RGBA(0, 0, 0, 0.03),
++	GrayFillTertiary:       s.RGBA(0, 0, 0, 0.06),
++	Green:                  s.RGB(55, 157, 74),
++	GreenActive:            s.RGB(0, 121, 68),
++	GreenFillQuaternary:    s.RGBA(117, 230, 5, 0.06),
++	GreenFillTertiary:      s.RGBA(84, 205, 12, 0.1),
++	Lime:                   s.RGB(196, 240, 66),
++	LimeActive:             s.RGB(118, 157, 0),
++	LimeFillQuaternary:     s.RGBA(242, 255, 5, 0.08),
++	LimeFillTertiary:       s.RGBA(218, 255, 11, 0.16),
++	Magenta:                s.RGB(227, 75, 169),
++	Magenta8:               s.RGB(239, 103, 186),
++	Magenta9:               s.RGB(227, 75, 169),
++	MagentaActive:          s.RGB(163, 36, 102),
++	MagentaFillQuaternary:  s.RGBA(255, 55, 105, 0.04),
++	MagentaFillTertiary:    s.RGBA(255, 22, 133, 0.09),
++	Orange:                 s.RGB(248, 140, 19),
++	Orange9:                s.RGB(248, 140, 19),
++	OrangeActive:           s.RGB(209, 128, 0),
++	OrangeFillQuaternary:   s.RGBA(255, 105, 255, 0.03),
++	OrangeFillTertiary:     s.RGBA(255, 80, 30, 0.08),
++	PrimaryForeground:      s.RGB(248, 248, 248),
++	Purple:                 s.RGB(189, 84, 198),
++	Purple8:                s.RGB(203, 110, 210),
++	Purple9:                s.RGB(189, 84, 198),
++	PurpleActive:           s.RGB(137, 43, 138),
++	PurpleFillQuaternary:   s.RGBA(255, 30, 155, 0.04),
++	PurpleFillTertiary:     s.RGBA(255, 15, 235, 0.08),
++	Red:                    s.RGB(244, 65, 108),
++	RedActive:              s.RGB(214, 34, 93),
++	RedFillQuaternary:      s.RGBA(255, 55, 255, 0.02),
++	RedFillTertiary:        s.RGBA(255, 15, 15, 0.05),
++	Volcano:                s.RGB(236, 94, 65),
++	Volcano8:               s.RGB(251, 116, 90),
++	Volcano9:               s.RGB(236, 94, 65),
++	VolcanoActive:          s.RGB(165, 55, 22),
++	VolcanoFillQuaternary:  s.RGBA(255, 55, 30, 0.04),
++	VolcanoFillTertiary:    s.RGBA(255, 44, 11, 0.06),
++	Yellow:                 s.RGB(255, 239, 92),
++	Yellow9:                s.RGB(255, 239, 92),
++	YellowActive:           s.RGB(171, 152, 0),
++	YellowFillQuaternary:   s.RGBA(255, 155, 255, 0.01),
++	YellowFillTertiary:     s.RGBA(255, 105, 255, 0.02),
+ 	BorderRadius:           8,
+ 	BorderRadiusLG:         12,
+ 	BorderRadiusSM:         6,
+@@ -428,194 +428,194 @@
+ 
+ var darkTokens = Tokens{
+ 	Dark:                   true,
+-	Blue:                   ui.RGB(96, 177, 255),
+-	BlueActive:             ui.RGB(45, 138, 224),
+-	BlueFillQuaternary:     ui.RGBA(0, 44, 233, 0.09),
+-	BlueFillTertiary:       ui.RGBA(0, 88, 246, 0.26),
+-	BgBase:                 ui.RGB(0, 0, 0),
+-	BgBlur:                 ui.RGBA(255, 255, 255, 0.04),
+-	BgContainer:            ui.RGB(13, 13, 13),
+-	BgContainerDisabled:    ui.RGBA(255, 255, 255, 0.06),
+-	BgContainerSecondary:   ui.RGB(6, 6, 6),
+-	BgElevated:             ui.RGB(26, 26, 26),
+-	BgLayout:               ui.RGB(0, 0, 0),
+-	BgMask:                 ui.RGBA(0, 0, 0, 0.44),
+-	BgSolid:                ui.RGBA(255, 255, 255, 0.95),
+-	BgSolidActive:          ui.RGBA(255, 255, 255, 0.9),
+-	BgSolidHover:           ui.RGB(255, 255, 255),
+-	BgSpotlight:            ui.RGB(45, 45, 45),
+-	BgTextActive:           ui.RGBA(255, 255, 255, 0.16),
+-	BgTextHover:            ui.RGBA(255, 255, 255, 0.1),
+-	Border:                 ui.RGB(32, 32, 32),
+-	BorderBg:               ui.RGB(13, 13, 13),
+-	BorderDisabled:         ui.RGB(66, 66, 66),
+-	BorderSecondary:        ui.RGB(26, 26, 26),
+-	Error:                  ui.RGB(233, 83, 80),
+-	ErrorActive:            ui.RGB(190, 55, 56),
+-	ErrorAffix:             ui.RGB(233, 83, 80),
+-	ErrorBg:                ui.RGB(52, 11, 12),
+-	ErrorBgActive:          ui.RGB(91, 37, 38),
+-	ErrorBgFilledHover:     ui.RGB(68, 30, 31),
+-	ErrorBgHover:           ui.RGB(75, 20, 26),
+-	ErrorBorder:            ui.RGB(138, 51, 52),
+-	ErrorBorderHover:       ui.RGB(170, 63, 62),
+-	ErrorFill:              ui.RGBA(250, 78, 90, 0.4),
+-	ErrorFillQuaternary:    ui.RGBA(250, 100, 90, 0.1),
+-	ErrorFillSecondary:     ui.RGBA(250, 67, 87, 0.3),
+-	ErrorFillTertiary:      ui.RGBA(248, 52, 57, 0.21),
+-	ErrorHover:             ui.RGB(255, 168, 160),
+-	ErrorOutline:           ui.RGBA(242, 1, 7, 0.17),
+-	ErrorText:              ui.RGB(233, 83, 80),
+-	ErrorTextActive:        ui.RGB(190, 55, 56),
+-	ErrorTextHover:         ui.RGB(255, 168, 160),
+-	Fill:                   ui.RGBA(255, 255, 255, 0.16),
+-	FillAlter:              ui.RGBA(255, 255, 255, 0.02),
+-	FillContent:            ui.RGBA(255, 255, 255, 0.1),
+-	FillContentHover:       ui.RGBA(255, 255, 255, 0.16),
+-	FillQuaternary:         ui.RGBA(255, 255, 255, 0.02),
+-	FillSecondary:          ui.RGBA(255, 255, 255, 0.1),
+-	FillTertiary:           ui.RGBA(255, 255, 255, 0.06),
+-	Highlight:              ui.RGB(233, 83, 80),
+-	Icon:                   ui.RGB(143, 143, 143),
+-	IconHover:              ui.RGB(230, 230, 230),
+-	Info:                   ui.RGB(76, 179, 255),
+-	InfoActive:             ui.RGB(0, 145, 235),
+-	InfoBg:                 ui.RGB(0, 26, 53),
+-	InfoBgHover:            ui.RGB(0, 41, 73),
+-	InfoBorder:             ui.RGB(0, 83, 137),
+-	InfoBorderHover:        ui.RGB(0, 103, 169),
+-	InfoFill:               ui.RGBA(0, 150, 255, 0.38),
+-	InfoFillQuaternary:     ui.RGBA(60, 150, 240, 0.1),
+-	InfoFillSecondary:      ui.RGBA(0, 141, 252, 0.29),
+-	InfoFillTertiary:       ui.RGBA(0, 124, 252, 0.21),
+-	InfoHover:              ui.RGB(156, 218, 255),
+-	InfoText:               ui.RGB(76, 179, 255),
+-	InfoTextActive:         ui.RGB(0, 145, 235),
+-	InfoTextHover:          ui.RGB(156, 218, 255),
+-	Link:                   ui.RGB(76, 179, 255),
+-	LinkActive:             ui.RGB(0, 145, 235),
+-	LinkHover:              ui.RGB(156, 218, 255),
+-	Primary:                ui.RGB(238, 238, 238),
+-	PrimaryActive:          ui.RGB(204, 204, 204),
+-	PrimaryBg:              ui.RGB(17, 17, 17),
+-	PrimaryBgHover:         ui.RGB(51, 51, 51),
+-	PrimaryBorder:          ui.RGB(102, 102, 102),
+-	PrimaryBorderHover:     ui.RGB(136, 136, 136),
+-	PrimaryFill:            ui.RGBA(255, 255, 255, 0.22),
+-	PrimaryFillQuaternary:  ui.RGBA(255, 255, 255, 0.02),
+-	PrimaryFillSecondary:   ui.RGBA(255, 255, 255, 0.16),
+-	PrimaryFillTertiary:    ui.RGBA(255, 255, 255, 0.08),
+-	PrimaryHover:           ui.RGB(255, 255, 255),
+-	PrimaryText:            ui.RGB(238, 238, 238),
+-	PrimaryTextActive:      ui.RGB(204, 204, 204),
+-	PrimaryTextHover:       ui.RGB(255, 255, 255),
+-	Shadow:                 ui.RGB(0, 0, 0),
+-	Split:                  ui.RGBA(230, 230, 230, 0.06),
+-	Success:                ui.RGB(128, 201, 51),
+-	SuccessActive:          ui.RGB(103, 167, 10),
+-	SuccessBg:              ui.RGB(6, 31, 0),
+-	SuccessBgHover:         ui.RGB(16, 46, 0),
+-	SuccessBorder:          ui.RGB(49, 90, 9),
+-	SuccessBorderHover:     ui.RGB(62, 111, 6),
+-	SuccessFill:            ui.RGBA(112, 252, 0, 0.25),
+-	SuccessFillQuaternary:  ui.RGBA(143, 229, 57, 0.07),
+-	SuccessFillSecondary:   ui.RGBA(84, 242, 0, 0.19),
+-	SuccessFillTertiary:    ui.RGBA(46, 238, 0, 0.13),
+-	SuccessHover:           ui.RGB(186, 228, 140),
+-	SuccessText:            ui.RGB(128, 201, 51),
+-	SuccessTextActive:      ui.RGB(103, 167, 10),
+-	SuccessTextHover:       ui.RGB(186, 228, 140),
+-	Text:                   ui.RGB(230, 230, 230),
+-	TextBase:               ui.RGB(255, 255, 255),
+-	TextDescription:        ui.RGB(143, 143, 143),
+-	TextDisabled:           ui.RGB(107, 107, 107),
+-	TextHeading:            ui.RGB(230, 230, 230),
+-	TextLabel:              ui.RGB(180, 180, 180),
+-	TextLightSolid:         ui.RGB(255, 255, 255),
+-	TextPlaceholder:        ui.RGB(107, 107, 107),
+-	TextQuaternary:         ui.RGB(107, 107, 107),
+-	TextSecondary:          ui.RGB(180, 180, 180),
+-	TextTertiary:           ui.RGB(143, 143, 143),
+-	Warning:                ui.RGB(255, 190, 69),
+-	WarningActive:          ui.RGB(227, 154, 0),
+-	WarningAffix:           ui.RGB(255, 190, 69),
+-	WarningBg:              ui.RGB(37, 23, 0),
+-	WarningBgHover:         ui.RGB(60, 34, 0),
+-	WarningBorder:          ui.RGB(114, 70, 0),
+-	WarningBorderHover:     ui.RGB(141, 87, 0),
+-	WarningFill:            ui.RGBA(253, 147, 0, 0.32),
+-	WarningFillQuaternary:  ui.RGBA(233, 144, 22, 0.09),
+-	WarningFillSecondary:   ui.RGBA(250, 142, 0, 0.24),
+-	WarningFillTertiary:    ui.RGBA(247, 153, 0, 0.15),
+-	WarningHover:           ui.RGB(255, 221, 156),
+-	WarningOutline:         ui.RGBA(38, 23, 0, 0.97),
+-	WarningText:            ui.RGB(255, 190, 69),
+-	WarningTextActive:      ui.RGB(227, 154, 0),
+-	WarningTextHover:       ui.RGB(255, 221, 156),
+-	White:                  ui.RGB(255, 255, 255),
+-	Cyan:                   ui.RGB(149, 243, 217),
+-	CyanActive:             ui.RGB(85, 188, 164),
+-	CyanFillQuaternary:     ui.RGBA(0, 250, 150, 0.02),
+-	CyanFillTertiary:       ui.RGBA(0, 243, 200, 0.14),
+-	Geekblue:               ui.RGB(0, 114, 245),
+-	Geekblue8:              ui.RGB(0, 108, 243),
+-	Geekblue9:              ui.RGB(0, 114, 245),
+-	GeekblueActive:         ui.RGB(0, 101, 237),
+-	GeekblueFillQuaternary: ui.RGBA(0, 18, 245, 0.11),
+-	GeekblueFillTertiary:   ui.RGBA(0, 43, 253, 0.3),
+-	Gold:                   ui.RGB(255, 178, 36),
+-	GoldActive:             ui.RGB(234, 161, 0),
+-	GoldFillQuaternary:     ui.RGBA(233, 100, 0, 0.03),
+-	GoldFillTertiary:       ui.RGBA(247, 159, 0, 0.17),
+-	Gray:                   ui.RGB(119, 119, 119),
+-	Gray10:                 ui.RGB(170, 170, 170),
+-	Gray11:                 ui.RGB(221, 221, 221),
+-	Gray7:                  ui.RGB(102, 102, 102),
+-	Gray9:                  ui.RGB(119, 119, 119),
+-	GrayActive:             ui.RGB(102, 102, 102),
+-	GrayFillQuaternary:     ui.RGBA(255, 255, 255, 0.02),
+-	GrayFillTertiary:       ui.RGBA(255, 255, 255, 0.06),
+-	Green:                  ui.RGB(98, 196, 115),
+-	GreenActive:            ui.RGB(27, 141, 77),
+-	GreenFillQuaternary:    ui.RGBA(0, 250, 150, 0.02),
+-	GreenFillTertiary:      ui.RGBA(0, 242, 150, 0.12),
+-	Lime:                   ui.RGB(196, 240, 66),
+-	LimeActive:             ui.RGB(143, 184, 27),
+-	LimeFillQuaternary:     ui.RGBA(100, 200, 0, 0.02),
+-	LimeFillTertiary:       ui.RGBA(154, 254, 0, 0.13),
+-	Magenta:                ui.RGB(227, 75, 169),
+-	Magenta8:               ui.RGB(206, 62, 145),
+-	Magenta9:               ui.RGB(227, 75, 169),
+-	MagentaActive:          ui.RGB(184, 49, 123),
+-	MagentaFillQuaternary:  ui.RGBA(229, 0, 29, 0.07),
+-	MagentaFillTertiary:    ui.RGBA(252, 0, 81, 0.21),
+-	Orange:                 ui.RGB(255, 153, 39),
+-	Orange9:                ui.RGB(255, 153, 39),
+-	OrangeActive:           ui.RGB(232, 139, 0),
+-	OrangeFillQuaternary:   ui.RGBA(233, 100, 0, 0.03),
+-	OrangeFillTertiary:     ui.RGBA(241, 147, 0, 0.17),
+-	PrimaryForeground:      ui.RGB(0, 0, 0),
+-	Purple:                 ui.RGB(189, 84, 198),
+-	Purple8:                ui.RGB(171, 70, 178),
+-	Purple9:                ui.RGB(189, 84, 198),
+-	PurpleActive:           ui.RGB(154, 57, 158),
+-	PurpleFillQuaternary:   ui.RGBA(217, 0, 183, 0.06),
+-	PurpleFillTertiary:     ui.RGBA(242, 0, 221, 0.19),
+-	Red:                    ui.RGB(244, 65, 108),
+-	RedActive:              ui.RGB(228, 49, 101),
+-	RedFillQuaternary:      ui.RGBA(250, 0, 50, 0.06),
+-	RedFillTertiary:        ui.RGBA(255, 0, 95, 0.22),
+-	Volcano:                ui.RGB(236, 94, 65),
+-	Volcano8:               ui.RGB(212, 81, 50),
+-	Volcano9:               ui.RGB(236, 94, 65),
+-	VolcanoActive:          ui.RGB(188, 68, 36),
+-	VolcanoFillQuaternary:  ui.RGBA(240, 20, 0, 0.05),
+-	VolcanoFillTertiary:    ui.RGBA(247, 53, 0, 0.19),
+-	Yellow:                 ui.RGB(255, 239, 92),
+-	Yellow9:                ui.RGB(255, 239, 92),
+-	YellowActive:           ui.RGB(199, 180, 38),
+-	YellowFillQuaternary:   ui.RGBA(250, 200, 0, 0.02),
+-	YellowFillTertiary:     ui.RGBA(247, 193, 0, 0.15),
++	Blue:                   s.RGB(96, 177, 255),
++	BlueActive:             s.RGB(45, 138, 224),
++	BlueFillQuaternary:     s.RGBA(0, 44, 233, 0.09),
++	BlueFillTertiary:       s.RGBA(0, 88, 246, 0.26),
++	BgBase:                 s.RGB(0, 0, 0),
++	BgBlur:                 s.RGBA(255, 255, 255, 0.04),
++	BgContainer:            s.RGB(13, 13, 13),
++	BgContainerDisabled:    s.RGBA(255, 255, 255, 0.06),
++	BgContainerSecondary:   s.RGB(6, 6, 6),
++	BgElevated:             s.RGB(26, 26, 26),
++	BgLayout:               s.RGB(0, 0, 0),
++	BgMask:                 s.RGBA(0, 0, 0, 0.44),
++	BgSolid:                s.RGBA(255, 255, 255, 0.95),
++	BgSolidActive:          s.RGBA(255, 255, 255, 0.9),
++	BgSolidHover:           s.RGB(255, 255, 255),
++	BgSpotlight:            s.RGB(45, 45, 45),
++	BgTextActive:           s.RGBA(255, 255, 255, 0.16),
++	BgTextHover:            s.RGBA(255, 255, 255, 0.1),
++	Border:                 s.RGB(32, 32, 32),
++	BorderBg:               s.RGB(13, 13, 13),
++	BorderDisabled:         s.RGB(66, 66, 66),
++	BorderSecondary:        s.RGB(26, 26, 26),
++	Error:                  s.RGB(233, 83, 80),
++	ErrorActive:            s.RGB(190, 55, 56),
++	ErrorAffix:             s.RGB(233, 83, 80),
++	ErrorBg:                s.RGB(52, 11, 12),
++	ErrorBgActive:          s.RGB(91, 37, 38),
++	ErrorBgFilledHover:     s.RGB(68, 30, 31),
++	ErrorBgHover:           s.RGB(75, 20, 26),
++	ErrorBorder:            s.RGB(138, 51, 52),
++	ErrorBorderHover:       s.RGB(170, 63, 62),
++	ErrorFill:              s.RGBA(250, 78, 90, 0.4),
++	ErrorFillQuaternary:    s.RGBA(250, 100, 90, 0.1),
++	ErrorFillSecondary:     s.RGBA(250, 67, 87, 0.3),
++	ErrorFillTertiary:      s.RGBA(248, 52, 57, 0.21),
++	ErrorHover:             s.RGB(255, 168, 160),
++	ErrorOutline:           s.RGBA(242, 1, 7, 0.17),
++	ErrorText:              s.RGB(233, 83, 80),
++	ErrorTextActive:        s.RGB(190, 55, 56),
++	ErrorTextHover:         s.RGB(255, 168, 160),
++	Fill:                   s.RGBA(255, 255, 255, 0.16),
++	FillAlter:              s.RGBA(255, 255, 255, 0.02),
++	FillContent:            s.RGBA(255, 255, 255, 0.1),
++	FillContentHover:       s.RGBA(255, 255, 255, 0.16),
++	FillQuaternary:         s.RGBA(255, 255, 255, 0.02),
++	FillSecondary:          s.RGBA(255, 255, 255, 0.1),
++	FillTertiary:           s.RGBA(255, 255, 255, 0.06),
++	Highlight:              s.RGB(233, 83, 80),
++	Icon:                   s.RGB(143, 143, 143),
++	IconHover:              s.RGB(230, 230, 230),
++	Info:                   s.RGB(76, 179, 255),
++	InfoActive:             s.RGB(0, 145, 235),
++	InfoBg:                 s.RGB(0, 26, 53),
++	InfoBgHover:            s.RGB(0, 41, 73),
++	InfoBorder:             s.RGB(0, 83, 137),
++	InfoBorderHover:        s.RGB(0, 103, 169),
++	InfoFill:               s.RGBA(0, 150, 255, 0.38),
++	InfoFillQuaternary:     s.RGBA(60, 150, 240, 0.1),
++	InfoFillSecondary:      s.RGBA(0, 141, 252, 0.29),
++	InfoFillTertiary:       s.RGBA(0, 124, 252, 0.21),
++	InfoHover:              s.RGB(156, 218, 255),
++	InfoText:               s.RGB(76, 179, 255),
++	InfoTextActive:         s.RGB(0, 145, 235),
++	InfoTextHover:          s.RGB(156, 218, 255),
++	Link:                   s.RGB(76, 179, 255),
++	LinkActive:             s.RGB(0, 145, 235),
++	LinkHover:              s.RGB(156, 218, 255),
++	Primary:                s.RGB(238, 238, 238),
++	PrimaryActive:          s.RGB(204, 204, 204),
++	PrimaryBg:              s.RGB(17, 17, 17),
++	PrimaryBgHover:         s.RGB(51, 51, 51),
++	PrimaryBorder:          s.RGB(102, 102, 102),
++	PrimaryBorderHover:     s.RGB(136, 136, 136),
++	PrimaryFill:            s.RGBA(255, 255, 255, 0.22),
++	PrimaryFillQuaternary:  s.RGBA(255, 255, 255, 0.02),
++	PrimaryFillSecondary:   s.RGBA(255, 255, 255, 0.16),
++	PrimaryFillTertiary:    s.RGBA(255, 255, 255, 0.08),
++	PrimaryHover:           s.RGB(255, 255, 255),
++	PrimaryText:            s.RGB(238, 238, 238),
++	PrimaryTextActive:      s.RGB(204, 204, 204),
++	PrimaryTextHover:       s.RGB(255, 255, 255),
++	Shadow:                 s.RGB(0, 0, 0),
++	Split:                  s.RGBA(230, 230, 230, 0.06),
++	Success:                s.RGB(128, 201, 51),
++	SuccessActive:          s.RGB(103, 167, 10),
++	SuccessBg:              s.RGB(6, 31, 0),
++	SuccessBgHover:         s.RGB(16, 46, 0),
++	SuccessBorder:          s.RGB(49, 90, 9),
++	SuccessBorderHover:     s.RGB(62, 111, 6),
++	SuccessFill:            s.RGBA(112, 252, 0, 0.25),
++	SuccessFillQuaternary:  s.RGBA(143, 229, 57, 0.07),
++	SuccessFillSecondary:   s.RGBA(84, 242, 0, 0.19),
++	SuccessFillTertiary:    s.RGBA(46, 238, 0, 0.13),
++	SuccessHover:           s.RGB(186, 228, 140),
++	SuccessText:            s.RGB(128, 201, 51),
++	SuccessTextActive:      s.RGB(103, 167, 10),
++	SuccessTextHover:       s.RGB(186, 228, 140),
++	Text:                   s.RGB(230, 230, 230),
++	TextBase:               s.RGB(255, 255, 255),
++	TextDescription:        s.RGB(143, 143, 143),
++	TextDisabled:           s.RGB(107, 107, 107),
++	TextHeading:            s.RGB(230, 230, 230),
++	TextLabel:              s.RGB(180, 180, 180),
++	TextLightSolid:         s.RGB(255, 255, 255),
++	TextPlaceholder:        s.RGB(107, 107, 107),
++	TextQuaternary:         s.RGB(107, 107, 107),
++	TextSecondary:          s.RGB(180, 180, 180),
++	TextTertiary:           s.RGB(143, 143, 143),
++	Warning:                s.RGB(255, 190, 69),
++	WarningActive:          s.RGB(227, 154, 0),
++	WarningAffix:           s.RGB(255, 190, 69),
++	WarningBg:              s.RGB(37, 23, 0),
++	WarningBgHover:         s.RGB(60, 34, 0),
++	WarningBorder:          s.RGB(114, 70, 0),
++	WarningBorderHover:     s.RGB(141, 87, 0),
++	WarningFill:            s.RGBA(253, 147, 0, 0.32),
++	WarningFillQuaternary:  s.RGBA(233, 144, 22, 0.09),
++	WarningFillSecondary:   s.RGBA(250, 142, 0, 0.24),
++	WarningFillTertiary:    s.RGBA(247, 153, 0, 0.15),
++	WarningHover:           s.RGB(255, 221, 156),
++	WarningOutline:         s.RGBA(38, 23, 0, 0.97),
++	WarningText:            s.RGB(255, 190, 69),
++	WarningTextActive:      s.RGB(227, 154, 0),
++	WarningTextHover:       s.RGB(255, 221, 156),
++	White:                  s.RGB(255, 255, 255),
++	Cyan:                   s.RGB(149, 243, 217),
++	CyanActive:             s.RGB(85, 188, 164),
++	CyanFillQuaternary:     s.RGBA(0, 250, 150, 0.02),
++	CyanFillTertiary:       s.RGBA(0, 243, 200, 0.14),
++	Geekblue:               s.RGB(0, 114, 245),
++	Geekblue8:              s.RGB(0, 108, 243),
++	Geekblue9:              s.RGB(0, 114, 245),
++	GeekblueActive:         s.RGB(0, 101, 237),
++	GeekblueFillQuaternary: s.RGBA(0, 18, 245, 0.11),
++	GeekblueFillTertiary:   s.RGBA(0, 43, 253, 0.3),
++	Gold:                   s.RGB(255, 178, 36),
++	GoldActive:             s.RGB(234, 161, 0),
++	GoldFillQuaternary:     s.RGBA(233, 100, 0, 0.03),
++	GoldFillTertiary:       s.RGBA(247, 159, 0, 0.17),
++	Gray:                   s.RGB(119, 119, 119),
++	Gray10:                 s.RGB(170, 170, 170),
++	Gray11:                 s.RGB(221, 221, 221),
++	Gray7:                  s.RGB(102, 102, 102),
++	Gray9:                  s.RGB(119, 119, 119),
++	GrayActive:             s.RGB(102, 102, 102),
++	GrayFillQuaternary:     s.RGBA(255, 255, 255, 0.02),
++	GrayFillTertiary:       s.RGBA(255, 255, 255, 0.06),
++	Green:                  s.RGB(98, 196, 115),
++	GreenActive:            s.RGB(27, 141, 77),
++	GreenFillQuaternary:    s.RGBA(0, 250, 150, 0.02),
++	GreenFillTertiary:      s.RGBA(0, 242, 150, 0.12),
++	Lime:                   s.RGB(196, 240, 66),
++	LimeActive:             s.RGB(143, 184, 27),
++	LimeFillQuaternary:     s.RGBA(100, 200, 0, 0.02),
++	LimeFillTertiary:       s.RGBA(154, 254, 0, 0.13),
++	Magenta:                s.RGB(227, 75, 169),
++	Magenta8:               s.RGB(206, 62, 145),
++	Magenta9:               s.RGB(227, 75, 169),
++	MagentaActive:          s.RGB(184, 49, 123),
++	MagentaFillQuaternary:  s.RGBA(229, 0, 29, 0.07),
++	MagentaFillTertiary:    s.RGBA(252, 0, 81, 0.21),
++	Orange:                 s.RGB(255, 153, 39),
++	Orange9:                s.RGB(255, 153, 39),
++	OrangeActive:           s.RGB(232, 139, 0),
++	OrangeFillQuaternary:   s.RGBA(233, 100, 0, 0.03),
++	OrangeFillTertiary:     s.RGBA(241, 147, 0, 0.17),
++	PrimaryForeground:      s.RGB(0, 0, 0),
++	Purple:                 s.RGB(189, 84, 198),
++	Purple8:                s.RGB(171, 70, 178),
++	Purple9:                s.RGB(189, 84, 198),
++	PurpleActive:           s.RGB(154, 57, 158),
++	PurpleFillQuaternary:   s.RGBA(217, 0, 183, 0.06),
++	PurpleFillTertiary:     s.RGBA(242, 0, 221, 0.19),
++	Red:                    s.RGB(244, 65, 108),
++	RedActive:              s.RGB(228, 49, 101),
++	RedFillQuaternary:      s.RGBA(250, 0, 50, 0.06),
++	RedFillTertiary:        s.RGBA(255, 0, 95, 0.22),
++	Volcano:                s.RGB(236, 94, 65),
++	Volcano8:               s.RGB(212, 81, 50),
++	Volcano9:               s.RGB(236, 94, 65),
++	VolcanoActive:          s.RGB(188, 68, 36),
++	VolcanoFillQuaternary:  s.RGBA(240, 20, 0, 0.05),
++	VolcanoFillTertiary:    s.RGBA(247, 53, 0, 0.19),
++	Yellow:                 s.RGB(255, 239, 92),
++	Yellow9:                s.RGB(255, 239, 92),
++	YellowActive:           s.RGB(199, 180, 38),
++	YellowFillQuaternary:   s.RGBA(250, 200, 0, 0.02),
++	YellowFillTertiary:     s.RGBA(247, 193, 0, 0.15),
+ 	BorderRadius:           8,
+ 	BorderRadiusLG:         12,
+ 	BorderRadiusSM:         6,
+@@ -762,7 +762,7 @@
+ 	"PrimaryForeground",
+ }
+ 
+-func (t *Tokens) Color(name string) (ui.Color, bool) {
++func (t *Tokens) Color(name string) (s.Color, bool) {
+ 	switch name {
+ 	case "Blue":
+ 		return t.Blue, true
+@@ -1141,5 +1141,5 @@
+ 	case "YellowFillTertiary":
+ 		return t.YellowFillTertiary, true
+ 	}
+-	return ui.Color{}, false
++	return s.Color{}, false
  }

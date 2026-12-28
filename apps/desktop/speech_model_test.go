@@ -26,7 +26,7 @@ func TestStudioComfySettings(t *testing.T) {
 	a := nativeForTest(t)
 	a.dataRoot = t.TempDir()
 	a.settingsOpen = true
-	tt := settled(a.view, 1360, 640)
+	tt := settled(t, a.view, 1360, 640)
 	if err := tt.Click("ComfyUI"); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestVoiceTuning(t *testing.T) {
 		inLocale(t, lang, func() {
 			a := draftApp(t)
 			a.studioPage = 2
-			tt := settled(a.view, 1360, 640)
+			tt := settled(t, a.view, 1360, 640)
 			tt.SetDark(lang == "en")
 			tt.Frame()
 			if a.settings.WaveExpanded || tt.HasText(locales.StudioNoAudioTrack()) {
@@ -123,7 +123,7 @@ func TestStudioSpeechModels(t *testing.T) {
 			a.mediaPath, a.duration = "interview.mp4", 4
 			a.production.peaks = make([]waveform.Peak, 32)
 			a.speechModels.preferred = qwenLarge
-			tt := settled(a.view, 1360, 640)
+			tt := settled(t, a.view, 1360, 640)
 			line, ok := tt.Find("Preview line")
 			wave, _ := tt.Find("Source audio")
 			if !ok || line.H < 24 || line.Y+line.H > wave.Y {
@@ -141,6 +141,7 @@ func TestStudioSpeechModels(t *testing.T) {
 			}
 			a.production.selectNode("dub")
 			a.studioPage = 3
+			publishTestEdit(tt)
 			tt.Frame()
 			if !tt.HasText("Qwen3-TTS 0.6B · ComfyUI") {
 				t.Fatal("model did not reach node inspector")

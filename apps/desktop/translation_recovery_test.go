@@ -60,7 +60,7 @@ func TestTranslationJournalRestoresCompletedAndDraftTextWithoutKeys(t *testing.T
 	}
 	a := nativeForTest(t)
 	a.translationTask, a.translationLive, a.subtitleTab = restored, live, 1
-	tt := settled(a.subtitlesView, 700, 600)
+	tt := settled(t, a.subtitlesView, 700, 600)
 	for _, label := range []string{locales.TranslationInterrupted(), locales.TranslationResume(), "已完成", "尚未完成"} {
 		if !tt.HasText(label) {
 			t.Fatal("interrupted view hid progress", label, tt.Texts())
@@ -70,12 +70,14 @@ func TestTranslationJournalRestoresCompletedAndDraftTextWithoutKeys(t *testing.T
 	a.translationRunning = true
 	for _, stage := range []string{"analyze", "segment"} {
 		live.stage = stage
+		publishTestEdit(tt)
 		tt.Frame()
 		if !tt.HasText("timing") || tt.HasText("saved-model") {
 			t.Fatal("progress should name the rebuild model", stage, tt.Texts())
 		}
 	}
 	live.units, live.stage = units, "translate"
+	publishTestEdit(tt)
 	tt.Frame()
 	if !tt.HasText("saved-model") || tt.HasText("timing") {
 		t.Fatal("progress should name the translation model", tt.Texts())

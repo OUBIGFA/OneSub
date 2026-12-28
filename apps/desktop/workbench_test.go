@@ -57,7 +57,7 @@ func withStyleCatalog(t *testing.T) *NativeApp {
 func TestWorkbenchRegionsAndStyleSections(t *testing.T) {
 	a := withStyleCatalog(t)
 	a.splitY = 40
-	tt := settled(a.view, 1700, 1100)
+	tt := settled(t, a.view, 1700, 1100)
 	video, ok := tt.Find("视频播放区")
 	if !ok {
 		t.Fatal(tt.Texts())
@@ -95,7 +95,7 @@ func TestWorkbenchRegionsAndStyleSections(t *testing.T) {
 	if tt.HasText("左边距") || !tt.HasText("字幕字体") {
 		t.Fatal("style page navigation did not isolate its controls")
 	}
-	narrow := settled(a.stylePanel, 360, 1000)
+	narrow := settled(t, a.stylePanel, 360, 1000)
 	for range 4 {
 		narrow.Frame()
 	}
@@ -110,7 +110,7 @@ func TestWorkbenchRegionsAndStyleSections(t *testing.T) {
 			t.Fatal("obsolete tab/manual preview", label)
 		}
 	}
-	tt = settled(a.view, 1700, 1100)
+	tt = settled(t, a.view, 1700, 1100)
 	for range 4 {
 		tt.Frame()
 	}
@@ -192,7 +192,7 @@ func TestAppearanceShowsTheChosenBorderParameters(t *testing.T) {
 	a := withStyleCatalog(t)
 	a.currentStyle.BorderStyle = 1
 	a.styleTab, a.splitY = 1, 35
-	tt := settled(a.view, 1700, 1100)
+	tt := settled(t, a.view, 1700, 1100)
 	for _, label := range []string{"描边宽度", "描边颜色", "阴影距离", "阴影颜色"} {
 		if _, ok := tt.Find(label); !ok {
 			t.Fatal("outline mode lacks", label)
@@ -204,6 +204,7 @@ func TestAppearanceShowsTheChosenBorderParameters(t *testing.T) {
 		}
 	}
 	a.currentStyle.BorderStyle = 3
+	publishTestEdit(tt)
 	tt.Frame()
 	for _, label := range []string{"背景框边距", "背景颜色", "背景不透明度（%）"} {
 		if _, ok := tt.Find(label); !ok {
@@ -225,18 +226,19 @@ func TestUserPresetsAreCopies(t *testing.T) {
 	a.stylePreset = builtin.ID
 	a.currentStyle = builtin.Style
 	a.currentStyle.FontSize = 31
-	tt := settled(a.view, 1700, 1000)
+	tt := settled(t, a.view, 1700, 1000)
 	if err := tt.Click("预设操作"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("保存为新预设"); err != nil {
-		t.Fatal(err, tt.Menu())
+	if err := choosePopup(tt, "保存为新预设"); err != nil {
+		t.Fatal(err, popupLabels(tt))
 	}
 	tt.Frame()
 	if a.presetDialog != "save" || !tt.HasText("预设名称") {
 		t.Fatal(tt.Texts())
 	}
 	a.presetName = "访谈"
+	publishTestEdit(tt)
 	tt.Frame()
 	if err := tt.Click("保存预设"); err != nil {
 		t.Fatal(err)
@@ -248,6 +250,7 @@ func TestUserPresetsAreCopies(t *testing.T) {
 		t.Fatal("built-in preset changed")
 	}
 	a.presetDialog, a.presetDialogLayer, a.presetName = "rename", 0, "访谈 · 竖屏"
+	publishTestEdit(tt)
 	tt.Frame()
 	if err := tt.Click("保存名称"); err != nil {
 		t.Fatal(err)
@@ -256,16 +259,18 @@ func TestUserPresetsAreCopies(t *testing.T) {
 		t.Fatal(a.settings.UserPresets)
 	}
 	a.stylePreset = builtin.ID
+	publishTestEdit(tt)
 	tt.Frame()
 	if err := tt.Click("预设操作"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("重命名"); err == nil || a.presetDialog != "" {
+	if err := choosePopup(tt, "重命名"); err == nil || a.presetDialog != "" {
 		t.Fatal("built-in preset renamable")
 	}
-	tt.CloseMenu()
+	dismissPopup(tt)
 	a.stylePreset = a.settings.UserPresets[0].ID
 	a.presetDialog, a.presetDialogLayer = "delete", 0
+	publishTestEdit(tt)
 	tt.Frame()
 	if err := tt.Click("删除预设"); err != nil {
 		t.Fatal(err)

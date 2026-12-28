@@ -13,6 +13,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
 )
@@ -87,7 +88,7 @@ func (a *NativeApp) addSticker(item stickerItem) {
 	name, key := item.emoji, "emoji-"+item.emoji
 	var img image.Image
 	if item.icon != nil {
-		c := ui.Hex(ink)
+		c := style.Hex(ink)
 		name, key = item.key, "icon-"+item.key+"-"+ink
 		img = iconImage(item.icon(), 512, color.NRGBA{c.R, c.G, c.B, 255})
 	} else {
@@ -161,57 +162,57 @@ func (p *productionState) mediaNodeFor(path string) string {
 	return id
 }
 
-func (a *NativeApp) stickerLibrary(c *ui.Context, look studio, panelW float32) {
+func (a *NativeApp) stickerLibrary(look studio, panelW float32) {
 	p := &a.production
 	s := &p.stickers
-	t := c.Theme()
+
 	disabled := a.editActionBusy() || p.node(p.sequence) == nil
-	ui.Column(c).Padding(em(c, 4), em(c, 12), em(c, 8), em(c, 12)).Gap(em(c, 8)).Shrink(0).Children(func() {
-		lobeSearchField(c, &s.query, func() {}).Placeholder(locales.StudioSearchStickers()).Label(locales.StudioSearchStickers())
-		ui.Row(c).Gap(em(c, 6)).AlignItems(ui.Center).Children(func() {
-			muted(c, locales.StudioStickerInk()).FontSize(em(c, captionSize)).Grow(1).MinWidth(0)
+	ui.Column().Style(style.Padding(em(4), em(12), em(8), em(12)), style.Gap(em(8)), style.NoShrink(true)).Children(func() {
+		lobeSearchField(&s.query, func() {}).Placeholder(locales.StudioSearchStickers()).Label(locales.StudioSearchStickers())
+		ui.Row().Style(style.Gap(em(6)), style.Align(style.Center)).Children(func() {
+			muted(locales.StudioStickerInk()).Style(style.FontSize(em(captionSize)), style.Grow(1), style.MinWidth(0))
 			for _, hex := range stickerInks {
 				chosen := strings.EqualFold(s.ink, hex) || s.ink == "" && hex == stickerInks[0]
-				sw := ui.ButtonBase(c.Key("ink-"+hex)).Size(em(c, 22), em(c, 22)).Radius(em(c, 6)).Center().Label(hex).Cursor(ui.CursorPointer).OnClick(func() { s.ink = hex })
+				sw := ui.ButtonBase().Key("ink-"+hex).Style(style.Width(em(22)), style.Height(em(22)), style.Radius(em(6)), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer)).Label(hex).OnClick(viewAction(func() { s.ink = hex }))
 				if chosen {
-					sw.Border(2, t.Accent)
+					sw.Style(style.BorderWidth(2), style.BorderColor(style.Palette.Accent))
 				} else {
-					sw.Border(1, t.Border)
+					sw.Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border))
 				}
 				sw.Children(func() {
-					ui.Box(c).Size(em(c, 12), em(c, 12)).Radius(em(c, 6)).Background(ui.Hex(hex)).Border(1, t.Border.Alpha(0.6))
+					ui.Box().Style(style.Width(em(12)), style.Height(em(12)), style.Radius(em(6)), style.Background(style.Hex(hex)), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.6)))
 				})
 			}
 		})
 	})
-	columns := []ui.Track{}
-	for range max(4, int(panelW/em(c, 56))) {
-		columns = append(columns, ui.Fr(1))
+	columns := []style.Track{}
+	for range max(4, int(panelW/em(56))) {
+		columns = append(columns, style.Fr(1))
 	}
 	ink := s.ink
 	if ink == "" {
 		ink = stickerInks[0]
 	}
-	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Grid(c).ColumnTracks(columns...).Gap(em(c, 6)).Padding(em(c, 4), em(c, 12)+scrollbarLane(c), em(c, 12), em(c, 12)).Children(func() {
+	ui.ScrollView().Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+		ui.Box().Style(style.Columns(style.Tracks(columns...))).Style(style.Gap(em(6)), style.Padding(em(4), em(12)+scrollbarLane(), em(12), em(12))).Children(func() {
 			tile := func(key, label string, face func(), item stickerItem) {
 				// Faces sit on the dark stage the library cards use, so a white
 				// icon shows as it will over footage.
-				b := ui.ButtonBase(c.Key(key)).AspectRatio(1).Radius(em(c, 8)).Background(ui.RGB(28, 30, 36)).Center().Label(locales.StudioAddStickerNamed(label)).Tooltip(label).Cursor(ui.CursorPointer).Disabled(disabled).OnClick(func() { a.addSticker(item) })
-				if b.Hovered() && !disabled {
-					b.Border(2, t.Accent)
+				b := ui.ButtonBase().Key(key).Style(style.AspectRatio(1), style.Radius(em(8)), style.Background(style.RGB(28, 30, 36)), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer)).Label(locales.StudioAddStickerNamed(label)).Tooltip(label).Disabled(disabled).OnClick(viewAction(func() { a.addSticker(item) }))
+				if !disabled {
+					b.Style(style.Hover(style.BorderWidth(2), style.BorderColor(style.Palette.Accent)))
 				}
 				b.Children(face)
 			}
 			for _, item := range stickerEmojis {
 				if stickerMatches(item, s.query) {
-					tile("e-"+item.emoji, item.emoji, func() { ui.Text(c, item.emoji).FontSize(em(c, 24)).SingleLine() }, item)
+					tile("e-"+item.emoji, item.emoji, func() { ui.Text(item.emoji).Style(style.FontSize(em(24)), style.SingleLine(true)) }, item)
 				}
 			}
 			for _, item := range stickerIcons {
 				if stickerMatches(item, s.query) {
 					tile("i-"+item.key, item.key, func() {
-						ui.Icon(c, item.icon()).Size(em(c, 24), em(c, 24)).TextColor(ui.Hex(ink))
+						ui.Icon(item.icon()).Style(style.Width(em(24)), style.Height(em(24)), style.TextColor(style.Hex(ink)))
 					}, item)
 				}
 			}

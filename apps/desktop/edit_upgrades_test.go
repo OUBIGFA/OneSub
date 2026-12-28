@@ -21,30 +21,31 @@ import (
 func TestTimelineScrubAndDeselect(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 20, 1
-	tt := settled(a.view, 1440, 900)
+	tt := settled(t, a.view, 1440, 900)
 	p := &a.production
 	r, ok := tt.Find("Playhead")
 	if !ok {
 		t.Fatal("missing Playhead ruler")
 	}
 	// Press ruler, then drag sideways AND downward outside the ruler strip.
-	tt.Press(r.X+120, r.Y+10)
+	tt.Press(ui.Point{X: r.X + 120, Y: r.Y + 10}, 0)
 	first := p.playhead
-	tt.Move(r.X+320, r.Y+120)
+	tt.MoveTo(ui.Point{X: r.X + 320, Y: r.Y + 120})
 	tt.Frame()
 	scrubbed := p.playhead
-	tt.Release(r.X+320, r.Y+120)
+	tt.Release(ui.Point{X: r.X + 320, Y: r.Y + 120})
 	if scrubbed <= first+500*time.Millisecond {
 		t.Fatalf("ruler drag did not scrub continuously off-strip: first=%v scrubbed=%v", first, scrubbed)
 	}
 	// Select a clip, then click empty track space to deselect back to project inspector.
 	p.edit.Select(0)
+	publishTestEdit(tt)
 	tt.Frame()
 	if _, chosen := p.edit.Chosen(); !chosen {
 		t.Fatal("expected clip 0 selected")
 	}
 	// Click far right empty space on V2 lane (laneMedia).
-	tt.ClickAt(r.X+r.W-40, laneMiddle(r, p, laneMedia))
+	tt.ClickAt(ui.Point{X: min(r.X+r.W, 1440) - 40, Y: laneMiddle(r, p, laneMedia)})
 	if _, chosen := p.edit.Chosen(); chosen {
 		t.Fatal("clicking empty timeline area did not deselect clip")
 	}
@@ -53,7 +54,7 @@ func TestTimelineScrubAndDeselect(t *testing.T) {
 func TestEditWorkspaceActionsAndShortcuts(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 12, 1
-	tt := settled(a.view, 1440, 900)
+	tt := settled(t, a.view, 1440, 900)
 	p := &a.production
 	p.playhead = 4 * time.Second
 
@@ -68,6 +69,7 @@ func TestEditWorkspaceActionsAndShortcuts(t *testing.T) {
 
 	// Select first V1 clip and duplicate it (Ctrl+D).
 	p.edit.Select(0)
+	publishTestEdit(tt)
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyD)
 	if len(p.clips) != 5 {
@@ -82,6 +84,7 @@ func TestEditWorkspaceActionsAndShortcuts(t *testing.T) {
 
 	// Toggle dissolve transition with D key.
 	p.edit.Select(0)
+	publishTestEdit(tt)
 	tt.Frame()
 	tt.Key(0, ui.KeyD)
 	if p.clips[0].Transition != "dissolve" {
@@ -113,6 +116,7 @@ func TestEditWorkspaceActionsAndShortcuts(t *testing.T) {
 	// Freeze frame with F at 1s inside clip 0.
 	p.playhead = time.Second
 	p.edit.Select(0)
+	publishTestEdit(tt)
 	tt.Frame()
 	beforeFreeze := len(p.clips)
 	tt.Key(0, ui.KeyF)
@@ -166,7 +170,7 @@ func TestEditWorkspaceActionsAndShortcuts(t *testing.T) {
 func TestStudioDetachAndRelink(t *testing.T) {
 	app := nativeForTest(t)
 	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
-	view := settled(app.view, 1440, 960)
+	view := settled(t, app.view, 1440, 960)
 	studio := &app.production
 	asset := studio.source(0)
 	asset.video, asset.audio, asset.length = true, true, 12000
@@ -176,6 +180,7 @@ func TestStudioDetachAndRelink(t *testing.T) {
 		t.Fatal("a repeated overlay stole the main video's audio")
 	}
 	studio.edit.Select(0)
+	publishTestEdit(view)
 	view.Frame()
 	if err := view.Click(locales.StudioDetachAudio()); err != nil {
 		t.Fatal(err)
@@ -205,7 +210,7 @@ func TestStudioDetachAndRelink(t *testing.T) {
 func TestStudioTrackToolsAfterAddingLanes(t *testing.T) {
 	app := nativeForTest(t)
 	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
-	view := settled(app.view, 1440, 960)
+	view := settled(t, app.view, 1440, 960)
 	studio := &app.production
 	asset := studio.source(0)
 	asset.video, asset.audio, asset.length = true, true, 12000
@@ -219,11 +224,13 @@ func TestStudioTrackToolsAfterAddingLanes(t *testing.T) {
 		t.Fatalf("unexpected tracks or unavailable silence cut: %d video, %d audio", videos, audios)
 	}
 	studio.edit.Select(1)
+	publishTestEdit(view)
 	view.Frame()
 	if _, found := view.Find(locales.StudioDuck()); found {
 		t.Fatal("A1 must not duck itself")
 	}
 	studio.place(studio.assetID, 2, 0)
+	publishTestEdit(view)
 	view.Frame()
 	if err := view.Click(locales.StudioDuck()); err != nil {
 		t.Fatal(err)
@@ -233,6 +240,7 @@ func TestStudioTrackToolsAfterAddingLanes(t *testing.T) {
 		t.Fatal("ducking was not committed to A2")
 	}
 	studio.toggleTrackLock(studio.clips[2].Track)
+	publishTestEdit(view)
 	view.Frame()
 	view.Key(0, ui.KeyDelete)
 	if !view.HasText(locales.StudioTrackLockedHint()) || len(sequence.Clips) != 3 {
@@ -243,7 +251,7 @@ func TestStudioTrackToolsAfterAddingLanes(t *testing.T) {
 func TestStudioTimelineBoxSelection(t *testing.T) {
 	app := nativeForTest(t)
 	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
-	view := settled(app.view, 1440, 960)
+	view := settled(t, app.view, 1440, 960)
 	studio := &app.production
 	view.Key(0, ui.KeyV)
 	if err := view.Click(locales.StudioLinkMode()); err != nil {
@@ -255,10 +263,10 @@ func TestStudioTimelineBoxSelection(t *testing.T) {
 		ruler, _ := view.Find("Playhead")
 		top := laneMiddle(ruler, studio, laneMedia)
 		bottom := laneMiddle(ruler, studio, laneMedia+2)
-		view.Press(ruler.X+100, top)
-		view.Move(ruler.X+330, bottom)
+		view.Press(ui.Point{X: ruler.X + 100, Y: top}, 0)
+		view.MoveTo(ui.Point{X: ruler.X + 330, Y: bottom})
 		captureRedesign(t, view, map[bool]string{false: "box-light", true: "box-dark"}[dark])
-		view.Release(ruler.X+330, bottom)
+		view.Release(ui.Point{X: ruler.X + 330, Y: bottom})
 		view.Frame()
 		if !studio.edit.IsSelected(0) || !studio.edit.IsSelected(1) {
 			t.Fatal("box did not select both tracks")
@@ -277,7 +285,7 @@ func TestStudioTimelineBoxSelection(t *testing.T) {
 func TestStudioTimelineTools(t *testing.T) {
 	app := nativeForTest(t)
 	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
-	view := settled(app.view, 1440, 960)
+	view := settled(t, app.view, 1440, 960)
 	studio := &app.production
 	sequence := studio.node(studio.sequence)
 	click := func(label string) {
@@ -288,23 +296,23 @@ func TestStudioTimelineTools(t *testing.T) {
 	}
 	ruler, _ := view.Find("Playhead")
 	videoRow := laneMiddle(ruler, studio, laneMedia+1)
-	view.ClickAt(ruler.X+300, ruler.Y+5)
+	view.ClickAt(ui.Point{X: ruler.X + 300, Y: ruler.Y + 5})
 	at := studio.playhead.Milliseconds()
 	click(locales.StudioToolRazor())
-	view.ClickAt(ruler.X+304, videoRow)
+	view.ClickAt(ui.Point{X: ruler.X + 304, Y: videoRow})
 	if len(sequence.Clips) != 4 || sequence.Clips[0].Length != at || sequence.Clips[2].Length != at {
 		t.Fatal("razor did not split the linked tracks at the snapped time")
 	}
 	view.Key(ui.Cmd, ui.KeyZ)
 	click(locales.StudioSnap())
-	view.ClickAt(ruler.X+304, videoRow)
+	view.ClickAt(ui.Point{X: ruler.X + 304, Y: videoRow})
 	if len(sequence.Clips) != 4 || sequence.Clips[0].Length <= at || sequence.Clips[0].Length != sequence.Clips[2].Length {
 		t.Fatal("razor ignored the snap toggle or lost the paired split")
 	}
 	cut := sequence.Clips[0].Length
 	click(locales.StudioToolSelect())
 	click(locales.StudioRippleMode())
-	view.ClickAt(ruler.X+140, videoRow)
+	view.ClickAt(ui.Point{X: ruler.X + 140, Y: videoRow})
 	view.Key(0, ui.KeyDelete)
 	if len(sequence.Clips) != 2 || studio.end().Milliseconds() != 12000-cut || sequence.Clips[0].Start != 0 || sequence.Clips[1].Start != 0 {
 		t.Fatal("ripple mode failed to close the gap")
@@ -312,18 +320,18 @@ func TestStudioTimelineTools(t *testing.T) {
 	view.Key(ui.Cmd, ui.KeyZ)
 	view.Key(ui.Cmd, ui.KeyZ)
 	click(locales.StudioLinkMode())
-	view.Press(ruler.X+150, videoRow)
-	view.Move(ruler.X+250, videoRow)
-	view.Release(ruler.X+250, videoRow)
+	view.Press(ui.Point{X: ruler.X + 150, Y: videoRow}, 0)
+	view.MoveTo(ui.Point{X: ruler.X + 250, Y: videoRow})
+	view.Release(ui.Point{X: ruler.X + 250, Y: videoRow})
 	view.Frame()
 	offset := sequence.Clips[0].Start
 	if offset <= 0 || sequence.Clips[1].Start != 0 {
 		t.Fatal("unlinked move changed audio")
 	}
 	click(locales.StudioLinkMode())
-	view.Press(ruler.X+250, videoRow)
-	view.Move(ruler.X+350, videoRow)
-	view.Release(ruler.X+350, videoRow)
+	view.Press(ui.Point{X: ruler.X + 250, Y: videoRow}, 0)
+	view.MoveTo(ui.Point{X: ruler.X + 350, Y: videoRow})
+	view.Release(ui.Point{X: ruler.X + 350, Y: videoRow})
 	view.Frame()
 	if sequence.Clips[1].Start <= 0 || sequence.Clips[0].Start-sequence.Clips[1].Start != offset {
 		t.Fatal("relink did not preserve the adjusted offset")
@@ -333,7 +341,7 @@ func TestStudioTimelineTools(t *testing.T) {
 func TestStudioRippleHistory(t *testing.T) {
 	app := nativeForTest(t)
 	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
-	view := settled(app.view, 1440, 960)
+	view := settled(t, app.view, 1440, 960)
 	studio := &app.production
 	sequence := studio.node(studio.sequence)
 	studio.addMarker(3 * time.Second)
@@ -341,6 +349,7 @@ func TestStudioRippleHistory(t *testing.T) {
 	studio.edit.SelectMarker(-1)
 	studio.setRangeIn(2 * time.Second)
 	studio.setRangeOut(4 * time.Second)
+	publishTestEdit(view)
 	view.Frame()
 	if err := view.Click(locales.StudioRippleRange()); err != nil {
 		t.Fatal(err)

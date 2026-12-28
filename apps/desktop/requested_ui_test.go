@@ -25,7 +25,7 @@ func TestSubtitleToolbarGroupsFilesAndEditing(t *testing.T) {
 			a.translationCandidate = &translationCandidate{}
 			// File actions stay with Search; editing and review share the
 			// following row so state changes cannot displace file actions.
-			tt := settled(a.subtitlesView, 1600, 600)
+			tt := settled(t, a.subtitlesView, 1600, 600)
 			search, _ := tt.Find(locales.ListSearch())
 			// Save has a stable accessible name even when its label says
 			// Unsaved. Compare button bounds, not the optically aligned ink.
@@ -52,7 +52,7 @@ func TestSubtitleToolbarGroupsFilesAndEditing(t *testing.T) {
 func TestRawSubtitlesDoNotPopulateOptimizedView(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "raw", Text: "Only the imported source", EndMs: 2000})
 	a.changeSubtitleTab(1)
-	tt := settled(a.subtitlesView, 800, 600)
+	tt := settled(t, a.subtitlesView, 800, 600)
 	if len(a.activeDocument().Cues) != 0 || !tt.HasText(locales.ListRebuiltEmpty()) || tt.HasText("Only the imported source") {
 		t.Fatal("raw cues were presented as an optimized result", tt.Texts())
 	}
@@ -64,6 +64,7 @@ func TestRawSubtitlesDoNotPopulateOptimizedView(t *testing.T) {
 		t.Fatal("empty optimized actions are not visible and centered", label, importAction, tabs)
 	}
 	a.changeSubtitleTab(0)
+	publishTestEdit(tt)
 	tt.Frame()
 	if !tt.HasText("Only the imported source") || len(a.snapshot.Document.Cues) != 1 {
 		t.Fatal("hiding the working view removed original subtitles")
@@ -75,7 +76,7 @@ func TestSubtitleTextFillsTableAfterColumnResize(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "wide", Text: text, EndMs: 2000})
 	// A stale manual width must not leave the last column and its text narrow.
 	a.list.Columns.Widths = map[string]float32{locales.ListColumnText(): 80}
-	tt := settled(a.subtitlesView, 900, 650)
+	tt := settled(t, a.subtitlesView, 900, 650)
 	list, _ := tt.Find(locales.A11ySubtitleList())
 	body, ok := tt.Find(text)
 	nav, _ := tt.Find(locales.ListTop())
@@ -88,7 +89,7 @@ func TestSubtitleTextFillsTableAfterColumnResize(t *testing.T) {
 func TestRecognitionTargetAndTransportOrder(t *testing.T) {
 	for _, width := range []int{360, 900} {
 		a := nativeForTest(t)
-		tt := settled(a.workflowPanel, width, 800)
+		tt := settled(t, a.workflowPanel, width, 800)
 		group, _ := tt.Find(locales.RecognitionTarget())
 		if math.Abs(float64(group.X+group.W/2-float32(width)/2)) > 1 {
 			t.Fatal("recognition target is not centered", group)
@@ -96,7 +97,7 @@ func TestRecognitionTargetAndTransportOrder(t *testing.T) {
 	}
 	a := nativeForTest(t)
 	a.position, a.duration = 123, 456
-	tt := settled(a.playerView, 1000, 600)
+	tt := settled(t, a.playerView, 1000, 600)
 	position, _ := tt.Find(stamp(123))
 	duration, _ := tt.Find(stamp(456))
 	seek, _ := tt.Find(locales.PlayerPosition())
@@ -123,11 +124,10 @@ func TestSettingsUseOneSidebarAndSettleImmediately(t *testing.T) {
 								}
 							}
 							a.settingsOpen = true
-							tt := ui.NewTester(func(c *ui.Context) {
-								theme, _ := studioTheme(c.Theme(), false)
-								c.SetTheme(&theme)
-								a.settingsView(c)
-							}, int(float32(size[0])*scale), int(float32(size[1])*scale))
+							tt := newViewTester(t, func() {
+								applyStudioTheme()
+								a.settingsView()
+							}, float32(float32(size[0])*scale), float32(float32(size[1])*scale))
 							tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 							tt.Frame()
 							shell, _ := tt.Find(locales.SettingsTitle())
@@ -164,7 +164,7 @@ func TestSettingsUseOneSidebarAndSettleImmediately(t *testing.T) {
 
 func TestUncheckedModelCannotBeUsedUntilEnabled(t *testing.T) {
 	a := modelApp(t)
-	tt := settled(a.providerModelsView, 700, 500)
+	tt := settled(t, a.providerModelsView, 700, 500)
 	if !tt.HasText(locales.TranslationModelUnused()) {
 		t.Fatal("unchecked model has no unused status")
 	}
@@ -184,7 +184,7 @@ func TestUncheckedModelCannotBeUsedUntilEnabled(t *testing.T) {
 
 func TestTimeFieldsFitLongValuesAndRememberEdits(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "long", Text: "Late subtitle", StartMs: 123456789, EndMs: 123467891})
-	tt := settled(a.editorView, 500, 650)
+	tt := settled(t, a.editorView, 500, 650)
 	for _, label := range []string{locales.EditorStart(), locales.EditorEnd()} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
@@ -204,7 +204,7 @@ func TestTimeFieldsFitLongValuesAndRememberEdits(t *testing.T) {
 func TestCompressionEntryDoesNotRequireSubtitles(t *testing.T) {
 	a := nativeForTest(t)
 	a.snapshot = &project.Snapshot{Manifest: project.Manifest{MediaPath: "source.mp4"}}
-	tt := settled(a.view, 1800, 1000)
+	tt := settled(t, a.view, 1800, 1000)
 	compress, _ := tt.Find(locales.ActionCompress())
 	compose, _ := tt.Find(locales.ActionCompose())
 	export, _ := tt.Find(locales.MenuExportSubtitles())

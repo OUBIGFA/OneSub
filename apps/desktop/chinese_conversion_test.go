@@ -67,7 +67,7 @@ func TestChineseConversionToolbarFitsAndShowsDirections(t *testing.T) {
 		inLocale(t, language, func() {
 			for _, width := range []int{320, 680, 1800} {
 				a := storeApp(t, subtitle.Cue{ID: "a", Text: "繁體", EndMs: 2000})
-				tt := settled(a.subtitlesView, width, 900)
+				tt := settled(t, a.subtitlesView, width, 900)
 				if width == 680 {
 					captureRedesign(t, tt, "subtitle-batch-"+language)
 				}

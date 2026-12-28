@@ -8,6 +8,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,7 +18,7 @@ func TestSmartSplitToolsStartCollapsedAndExpandInToolbar(t *testing.T) {
 			for _, width := range []int{320, 800, 1800} {
 				t.Run(fmt.Sprintf("%s/%d", language, width), func(t *testing.T) {
 					a := storeApp(t, subtitle.Cue{ID: "long", Text: "这是一条足够长的字幕，用来核对智能拆分的入口、下拉菜单和前后定位按钮。", EndMs: 15000})
-					tt := settled(a.subtitlesView, width, 800)
+					tt := settled(t, a.subtitlesView, width, 800)
 					button, found := tt.Find(locales.ReadingTools())
 					glyph, iconFound := tt.Find(locales.A11yIconOf(locales.ReadingTools()))
 					if !found || !iconFound || button.W <= button.H || glyph.W <= 0 || button.X+button.W > float32(width) {
@@ -47,7 +48,7 @@ func TestSmartSplitToolsStartCollapsedAndExpandInToolbar(t *testing.T) {
 					if err := tt.Click(locales.ReadingIssueType()); err != nil {
 						t.Fatal(err)
 					}
-					if err := tt.ChooseMenuItem(locales.ReadingViewLong(1)); err != nil {
+					if err := choosePopup(tt, locales.ReadingViewLong(1)); err != nil {
 						t.Fatal("expanded category menu is unavailable", err)
 					}
 					if err := tt.Click(locales.ReadingToolsCollapse()); err != nil {
@@ -86,7 +87,7 @@ func TestSubtitleEmptyTrackShowsImportAndTrackNavigation(t *testing.T) {
 							a = storeApp(t, subtitle.Cue{ID: "a", Text: "Original subtitle", StartMs: 0, EndMs: 3000})
 							a.changeSubtitleTab(1)
 						}
-						tt := settled(a.subtitlesView, width, 800)
+						tt := settled(t, a.subtitlesView, width, 800)
 						tools := []string{locales.SubtitleActionsMenu(), locales.ListLocate(), locales.TextReplacePeriods(), locales.TextStripTrailing(), locales.FindReplace(), locales.ListSearch(), locales.ReadingSplitCount(0), locales.ReadingIssueType(), locales.ReadingPrevious(), locales.ReadingNext(), locales.TranslationResults(), locales.ListSave(), locales.ListSaveAs()}
 						for _, label := range []string{locales.ListImport(), locales.A11ySubtitleTabs()} {
 							r, ok := tt.Find(label)
@@ -114,8 +115,8 @@ func TestLabeledToolbarButtonCentersVisibleIconAndText(t *testing.T) {
 	for _, label := range []string{"字幕列表操作", "Subtitle actions"} {
 		for _, scale := range []float32{1, 1.5, 2} {
 			t.Run(fmt.Sprintf("%s/%g", label, scale), func(t *testing.T) {
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Toolbar(c, func() { iconButton(c, label, "ellipsis") }).Padding(0)
+				tt := newViewTester(t, func() {
+					ui.Toolbar(func() { iconButton(label, "ellipsis") }).Style(s.Padding(0))
 				}, 600, 100)
 				tt.SetPreferences(ui.Preferences{TextScale: scale})
 				tt.Frame()
@@ -151,11 +152,11 @@ func TestLabeledToolbarButtonCentersVisibleIconAndText(t *testing.T) {
 // Once subtitles exist, all edits are available through the compact menu.
 func TestSubtitleToolbarFindReplaceBecomesAvailable(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "a", Text: "First subtitle", StartMs: 0, EndMs: 3000})
-	tt := settled(a.subtitlesView, 640, 800)
+	tt := settled(t, a.subtitlesView, 640, 800)
 	if err := tt.Click(locales.SubtitleActionsMenu()); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem(locales.FindReplace()); err != nil {
+	if err := choosePopup(tt, locales.FindReplace()); err != nil {
 		t.Fatal(err)
 	}
 	if !a.findReplace.open {
@@ -163,6 +164,7 @@ func TestSubtitleToolbarFindReplaceBecomesAvailable(t *testing.T) {
 	}
 	// Translation checks stay visible and activate only when checks exist.
 	a.translationCandidate = &translationCandidate{}
+	publishTestEdit(tt)
 	tt.Frame()
 	if err := tt.Click(locales.TranslationResults()); err != nil || !a.translationReview {
 		t.Fatal("translation checks stayed disabled after results arrived", err)
@@ -175,7 +177,7 @@ func TestSubtitleActionsMenuIsIconOnly(t *testing.T) {
 			a := storeApp(t, subtitle.Cue{ID: "a", Text: "First subtitle", StartMs: 0, EndMs: 3000})
 			a.readingExpanded = true
 			a.translationCandidate = &translationCandidate{}
-			tt := settled(a.subtitlesView, 1800, 800)
+			tt := settled(t, a.subtitlesView, 1800, 800)
 			menu, ok := tt.Find(locales.SubtitleActionsMenu())
 			if !ok || menu.W > menu.H+2 {
 				t.Fatal("subtitle actions menu still shows its label", menu)
@@ -197,7 +199,7 @@ func TestSubtitleActionsMenuIsIconOnly(t *testing.T) {
 				}
 			}
 			captureRedesign(t, tt, "subtitle-tools-wide-"+language)
-			tt.SetSize(320, 800)
+			tt.Resize(320, 800)
 			tt.Frame()
 			for _, label := range []string{locales.SubtitleActionsMenu(), locales.FindReplace(), locales.RetranslateSelect(), locales.RetranslateCheckAll(), locales.TranslationResults()} {
 				if box, ok := tt.Find(label); !ok || box.W > box.H+2 {
@@ -224,11 +226,12 @@ func TestSubtitleToolbarKeepsPrimaryLabelsInNormalPanes(t *testing.T) {
 								a.checkAllSubtitles()
 								a.retranslation = &retranslationState{}
 							}
-							tt := ui.NewTester(func(c *ui.Context) {
-								applyStudioTheme(c)
-								cw, _ := c.Size()
-								a.subtitleToolbar(c, cw, true)
-							}, int(float32(width)*scale), int(180*scale))
+							tt := newViewTester(t, func() {
+								c := ui.Current()
+								applyStudioTheme()
+								cw := c.Size().Get().Width
+								a.subtitleToolbar(cw, true)
+							}, float32(float32(width)*scale), float32(180*scale))
 							tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 							tt.SetDark(true)
 							firstFrameSettled(t, tt, "toolbar-normal", func() {})
@@ -289,11 +292,12 @@ func TestSubtitleToolbarKeepsLabelsWhileTightening(t *testing.T) {
 						}
 						var previousWidth float32
 						for _, w := range []int{width + 350, width} {
-							tt := ui.NewTester(func(c *ui.Context) {
-								applyStudioTheme(c)
-								cw, _ := c.Size()
-								a.subtitleToolbar(c, cw, true)
-							}, int(float32(w)*scale), int(180*scale))
+							tt := newViewTester(t, func() {
+								c := ui.Current()
+								applyStudioTheme()
+								cw := c.Size().Get().Width
+								a.subtitleToolbar(cw, true)
+							}, float32(float32(w)*scale), float32(180*scale))
 							tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 							firstFrameSettled(t, tt, "toolbar", func() {})
 							edit, _ := tt.Find(locales.FindReplace())
@@ -330,11 +334,12 @@ func TestSubtitleToolbarGroupsDropdownsAndToolGroups(t *testing.T) {
 						if checked {
 							a.checkAllSubtitles()
 						}
-						tt := ui.NewTester(func(c *ui.Context) {
-							applyStudioTheme(c)
-							cw, _ := c.Size()
-							a.subtitleToolbar(c, cw, true)
-						}, width, 200)
+						tt := newViewTester(t, func() {
+							c := ui.Current()
+							applyStudioTheme()
+							cw := c.Size().Get().Width
+							a.subtitleToolbar(cw, true)
+						}, float32(width), 200)
 						firstFrameSettled(t, tt, "toolbar-groups", func() {})
 						find, okFind := tt.Find(locales.FindReplace())
 						space, okSpace := tt.Find(locales.TextAutoSpace())
@@ -367,10 +372,11 @@ func TestSubtitleToolbarGroupsDropdownsAndToolGroups(t *testing.T) {
 			}
 			// Row 1 must stay on a single horizontal row even in narrow English workbench panes.
 			a := draftApp(t)
-			tt := settled(func(c *ui.Context) {
-				applyStudioTheme(c)
-				cw, _ := c.Size()
-				a.subtitleToolbar(c, cw, true)
+			tt := settled(t, func() {
+				c := ui.Current()
+				applyStudioTheme()
+				cw := c.Size().Get().Width
+				a.subtitleToolbar(cw, true)
 			}, 460, 220)
 			imp, _ := tt.Find(locales.ListImport())
 			for _, label := range []string{locales.ProofreadingEnter(), locales.ListSearch(), locales.ListSave(), locales.ListSaveAs()} {

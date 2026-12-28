@@ -6,21 +6,22 @@ import (
 	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // AudioMeterSnapshot is a point-in-time stereo output level and momentary LUFS
 // reading from the live program audio mixer.
 type AudioMeterSnapshot struct {
-	LeftPeakDBFS   float64
-	RightPeakDBFS  float64
-	LeftRMSDBFS    float64
-	RightRMSDBFS   float64
-	LeftHoldDBFS   float64
-	RightHoldDBFS  float64
-	MomentaryLUFS  float64
-	Clipped        bool
-	Active         bool
+	LeftPeakDBFS  float64
+	RightPeakDBFS float64
+	LeftRMSDBFS   float64
+	RightRMSDBFS  float64
+	LeftHoldDBFS  float64
+	RightHoldDBFS float64
+	MomentaryLUFS float64
+	Clipped       bool
+	Active        bool
 }
 
 // audioMeterState receives interleaved 48kHz stereo float32 frames on the
@@ -212,40 +213,39 @@ func meterFillFraction(dbfs float64) float32 {
 
 // outputMeterBar renders a compact stereo L/R level meter and momentary LUFS
 // badge inside the Program Monitor transport bar using native MyGo primitives.
-func outputMeterBar(c *ui.Context, snap AudioMeterSnapshot, look studio, onClick func()) {
+func outputMeterBar(snap AudioMeterSnapshot, look studio, onClick func()) {
 	lufsText := "-∞ LUFS"
 	if snap.MomentaryLUFS > -70 {
 		lufsText = fmt.Sprintf("%.1f LUFS", snap.MomentaryLUFS)
 	}
 	tip := fmt.Sprintf("L %.1f dBFS  R %.1f dBFS  %s", snap.LeftPeakDBFS, snap.RightPeakDBFS, lufsText)
-	b := ui.ButtonBase(c.Key("output-meter")).Height(em(c, 24)).Padding(0, em(c, 6)).Radius(em(c, 5)).
-		Row().AlignItems(ui.Center).Gap(em(c, 6)).Cursor(ui.CursorPointer).Tooltip(tip).OnClick(onClick)
-	if b.Hovered() {
-		b.Background(c.Theme().SurfaceHover)
+	b := ui.ButtonBase().Key("output-meter").Style(s.Height(em(24)), s.Padding(0, em(6)), s.Radius(em(5)), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(em(6)), s.Cursor(s.CursorPointer)).Tooltip(tip).OnClick(viewAction(onClick))
+	{
+		b.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	}
 	b.Children(func() {
-		meterW := em(c, 54)
-		barH := em(c, 4)
-		ui.Column(c).Width(meterW).Gap(em(c, 2)).Children(func() {
+		meterW := em(54)
+		barH := em(4)
+		ui.Column().Style(s.Width(meterW), s.Gap(em(2))).Children(func() {
 			for idx, db := range []float64{snap.LeftPeakDBFS, snap.RightPeakDBFS} {
 				frac := meterFillFraction(db)
-				fillColor := c.Theme().Success
+				fillColor := s.Palette.Success
 				if db >= -3 {
-					fillColor = c.Theme().Danger
+					fillColor = s.Palette.Danger
 				} else if db >= -12 {
-					fillColor = c.Theme().Warning
+					fillColor = s.Palette.Warning
 				}
-				ui.Box(c.Key(fmt.Sprintf("ch-%d", idx))).Width(meterW).Height(barH).Radius(em(c, 2)).Background(look.well).Children(func() {
+				ui.Box().Key(fmt.Sprintf("ch-%d", idx)).Style(s.Width(meterW), s.Height(barH), s.Radius(em(2)), s.Background(look.well)).Children(func() {
 					if w := meterW * frac; w >= 1 {
-						ui.Box(c).Width(w).Height(barH).Radius(em(c, 2)).Background(fillColor)
+						ui.Box().Style(s.Width(w), s.Height(barH), s.Radius(em(2)), s.Background(fillColor))
 					}
 				})
 			}
 		})
-		ink := c.Theme().TextMuted
+		ink := s.Palette.TextMuted
 		if snap.Clipped {
-			ink = c.Theme().Danger
+			ink = s.Palette.Danger
 		}
-		ui.Text(c, lufsText).Font(monoFont).FontSize(em(c, 10.5)).TextColor(ink).SingleLine()
+		ui.Text(lufsText).Style(s.Font(monoFont), s.FontSize(em(10.5)), s.TextColor(ink), s.SingleLine(true))
 	})
 }

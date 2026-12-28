@@ -12,6 +12,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/lucide"
 	"github.com/weftbase/weft"
@@ -73,7 +74,7 @@ func TestOneBotToolsStageChangesAndApplyAsOneUndoStep(t *testing.T) {
 		t.Fatalf("the conversation is wrong: %+v", a.oneBot.entries)
 	}
 	a.settings.OneBotOpen = true
-	tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.oneBotPanel(c, studioColors(c)) }, 420, 800)
+	tt := settled(t, func() { applyStudioTheme(); a.oneBotPanel(studioColors()) }, 420, 800)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Advance(time.Second)
 	for _, text := range []string{locales.OneBotChanges(2), "Ask Zhang Wei", locales.OneBotApply(), locales.OneBotToolEdit()} {
@@ -129,22 +130,24 @@ func TestOneBotUnboundedAgentLoopAndCancelKeepsStagedChanges(t *testing.T) {
 // workspace sizes its panes from the room that is left.
 func TestOneBotPanelDocksBesideTheWorkspace(t *testing.T) {
 	a := nativeForTest(t)
-	tt := settled(a.view, 1600, 900)
+	tt := settled(t, a.view, 1600, 900)
 	if tt.HasText(locales.OneBotNew()) {
 		t.Fatal("the panel shows while closed")
 	}
 	a.toggleOneBot()
+	publishTestEdit(tt)
 	tt.Frame()
 	if !tt.HasText(locales.OneBotEmpty()) || !a.settings.OneBotOpen {
 		t.Fatal("the panel did not open", tt.Texts())
 	}
 	captureRedesign(t, tt, "onebot-docked")
 	var w float32
-	settled(func(c *ui.Context) { w, _ = a.workspaceSize(c) }, 1600, 900)
+	settled(t, func() { w, _ = a.workspaceSize() }, 1600, 900)
 	if want := float32(1600 - oneBotDefaultWidth - panelGap); w < want-1 || w > want+1 {
 		t.Fatal("the workspace did not give room to the panel", w, want)
 	}
 	a.settingsOpen, a.settingsTab = true, oneBotTab
+	publishTestEdit(tt)
 	tt.Frame()
 	for _, text := range []string{locales.OneBotProvider(), locales.OneBotAutoApply(), locales.OneBotThinking(), locales.OneBotInstructions()} {
 		if !tt.HasText(text) {
@@ -160,7 +163,7 @@ func TestOneBotTopbarToggleRendersDistinctIconWhenOpen(t *testing.T) {
 	for _, dark := range []bool{true, false} {
 		a := nativeForTest(t)
 		a.settings.OneBotOpen = true
-		tt := ui.NewTester(a.view, 1600, 900)
+		tt := newViewTester(t, a.view, 1600, 900)
 		tt.SetDark(dark)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		for range 3 {
@@ -225,7 +228,7 @@ func TestOneBotProviderAndModelSwitchingInPanel(t *testing.T) {
 	a.settings.OneBotModel = ""
 	a.settings.OneBotOpen = true
 
-	tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.oneBotPanel(c, studioColors(c)) }, 380, 800)
+	tt := settled(t, func() { applyStudioTheme(); a.oneBotPanel(studioColors()) }, 380, 800)
 	if !tt.HasText(locales.OneBotFollowTranslation()) || !tt.HasText("gpt-4.1") {
 		t.Fatalf("panel did not show active follow-translation provider and model: %v", tt.Texts())
 	}
@@ -246,6 +249,7 @@ func TestOneBotProviderAndModelSwitchingInPanel(t *testing.T) {
 	if a.settings.OneBotProvider != "deepseek" || a.settings.OneBotModel != "deepseek-chat" {
 		t.Fatalf("provider switch did not auto-pick a valid model: (%q, %q)", a.settings.OneBotProvider, a.settings.OneBotModel)
 	}
+	publishTestEdit(tt)
 	tt.Frame()
 	if !tt.HasText("DeepSeek") || !tt.HasText("deepseek-chat") {
 		t.Fatalf("panel did not reflect switched provider/model: %v", tt.Texts())
@@ -264,7 +268,7 @@ func TestOneBotProviderAndModelSwitchingInPanel(t *testing.T) {
 func TestOneBotInputAutoGrowAndManualResize(t *testing.T) {
 	a := nativeForTest(t)
 	a.settings.OneBotOpen = true
-	tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.oneBotPanel(c, studioColors(c)) }, 380, 800)
+	tt := newViewTester(t, func() { applyStudioTheme(); a.oneBotPanel(studioColors()) }, 380, 800)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 
@@ -273,6 +277,7 @@ func TestOneBotInputAutoGrowAndManualResize(t *testing.T) {
 		t.Fatal("input box not found")
 	}
 	a.oneBot.input = "Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6"
+	publishTestEdit(tt)
 	tt.Frame()
 	grownBox, ok := tt.Find(locales.OneBotInput())
 	if !ok || grownBox.H <= emptyBox.H+20 {
@@ -281,6 +286,7 @@ func TestOneBotInputAutoGrowAndManualResize(t *testing.T) {
 
 	// Drag resize handle upward to increase height manually.
 	a.oneBot.input = "Short"
+	publishTestEdit(tt)
 	tt.Frame()
 	beforeDrag, _ := tt.Find(locales.OneBotInput())
 	grip, ok := tt.Find(locales.OneBotResizeInput())
@@ -288,9 +294,9 @@ func TestOneBotInputAutoGrowAndManualResize(t *testing.T) {
 		t.Fatal("resize handle not found")
 	}
 	cx, cy := grip.X+grip.W/2, grip.Y+grip.H/2
-	tt.Press(cx, cy)
-	tt.Move(cx, cy-90)
-	tt.Release(cx, cy-90)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
+	tt.MoveTo(ui.Point{X: cx, Y: cy - 90})
+	tt.Release(ui.Point{X: cx, Y: cy - 90})
 	tt.Frame()
 	afterGrow, _ := tt.Find(locales.OneBotInput())
 	if afterGrow.H <= beforeDrag.H+40 || a.settings.OneBotInputHeight <= 0 {
@@ -300,9 +306,9 @@ func TestOneBotInputAutoGrowAndManualResize(t *testing.T) {
 	// Drag resize handle downward to shrink height manually.
 	grip, _ = tt.Find(locales.OneBotResizeInput())
 	cx, cy = grip.X+grip.W/2, grip.Y+grip.H/2
-	tt.Press(cx, cy)
-	tt.Move(cx, cy+50)
-	tt.Release(cx, cy+50)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
+	tt.MoveTo(ui.Point{X: cx, Y: cy + 50})
+	tt.Release(ui.Point{X: cx, Y: cy + 50})
 	tt.Frame()
 	afterShrink, _ := tt.Find(locales.OneBotInput())
 	if afterShrink.H >= afterGrow.H-20 {
@@ -364,7 +370,7 @@ func TestOneBotRichFeaturesReasoningMarkdownSessionsAndGranularDiff(t *testing.T
 		inLocale(t, lang, func() {
 			for _, dark := range []bool{true, false} {
 				for _, width := range []int{300, 420} {
-					tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.oneBotPanel(c, studioColors(c)) }, width, 820)
+					tt := newViewTester(t, func() { applyStudioTheme(); a.oneBotPanel(studioColors()) }, float32(width), 820)
 					tt.SetDark(dark)
 					tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 					for range 3 {
@@ -397,7 +403,7 @@ func TestOneBotRichFeaturesReasoningMarkdownSessionsAndGranularDiff(t *testing.T
 	a.oneBot.input = "请再检查第 2 句的语速\n如果需要就缩短几个字"
 	a.oneBot.inputHeight = 120
 	a.oneBot.inputHeightLoaded = true
-	ttExp := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.oneBotPanel(c, studioColors(c)) }, 420, 820)
+	ttExp := newViewTester(t, func() { applyStudioTheme(); a.oneBotPanel(studioColors()) }, 420, 820)
 	ttExp.SetDark(true)
 	ttExp.SetPreferences(ui.Preferences{ReduceMotion: true})
 	for range 3 {
@@ -444,14 +450,15 @@ func TestOneBotSingleIconAnchorAndLiftedComposerSurface(t *testing.T) {
 	a.settings.OneBotOpen = true
 
 	for _, dark := range []bool{true, false} {
-		var bg, border ui.Color
+		var bg, border s.Color
 		var look studio
 		var theme ui.Theme
-		tt := ui.NewTester(func(c *ui.Context) {
-			look = applyStudioTheme(c)
+		tt := newViewTester(t, func() {
+			c := ui.Current()
+			look = applyStudioTheme()
 			theme = *c.Theme()
-			bg, border = oneBotComposerSurface(c, look)
-			a.oneBotPanel(c, look)
+			bg, border = oneBotComposerSurface(look)
+			a.oneBotPanel(look)
 		}, 380, 800)
 		tt.SetDark(dark)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -499,7 +506,7 @@ func TestOneBotSingleIconAnchorAndLiftedComposerSurface(t *testing.T) {
 				a := withStyleCatalog(t)
 				morningWalk(a)
 				a.settings.OneBotOpen = true
-				tt := ui.NewTester(a.view, 1600, 900)
+				tt := newViewTester(t, a.view, 1600, 900)
 				tt.SetDark(dark)
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 				for range 3 {

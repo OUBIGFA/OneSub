@@ -101,7 +101,7 @@ func TestExportLineChoicesKeepDialogSize(t *testing.T) {
 			a := draftApp(t)
 			a.exportFormat = "srt"
 			a.requestExport()
-			tt := settled(a.exportView, 900, 640)
+			tt := settled(t, a.exportView, 900, 640)
 			button, ok := tt.Find(locales.ExportConfirm())
 			if !ok {
 				t.Fatal("missing export action", tt.Texts())
@@ -134,7 +134,7 @@ func TestExportTxtFormatKeepsDialogSizeAndFirstFrame(t *testing.T) {
 					inLocale(t, language, func() {
 						a := storeApp(t, subtitle.Cue{ID: "c1", Text: "First", OriginalText: "First", EndMs: 2000})
 						a.snapshot.Document.Format = sourceFormat
-						tt := ui.NewTester(a.exportView, int(800*scale), int(640*scale))
+						tt := newViewTester(t, a.exportView, float32(800*scale), float32(640*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						for _, dark := range []bool{false, true} {
 							a.exportOpen = false
@@ -316,7 +316,7 @@ func TestExportSeparatesOriginalRebuiltAndTranslation(t *testing.T) {
 	}
 	a.exportOpen = true
 	a.settings.SubtitleOutput = subtitle.OutputOptions{Mode: "source"}
-	tt := settled(a.exportView, 800, 700)
+	tt := settled(t, a.exportView, 800, 700)
 	if err = tt.Click(locales.OutputRebuiltSource()); err != nil {
 		t.Fatal(err)
 	}

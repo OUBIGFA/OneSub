@@ -9,6 +9,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,10 +19,11 @@ func TestRetranslationSelectionToolbarAtMinimumWindow(t *testing.T) {
 			a := checkedReviewApp(t)
 			a.retranslation.open = false
 			headerWidths := map[string]float32{}
-			tt := settled(func(c *ui.Context) {
-				a.view(c)
+			tt := settled(t, func() {
+
+				a.view()
 				for _, label := range []string{locales.ListColumnStart() + " / " + locales.ListColumnEnd(), locales.ListColumnText()} {
-					headerWidths[label], _ = c.MeasureText(0, ui.Span{Text: label, Weight: 600, Size: em(c, captionSize)})
+					headerWidths[label], _ = textExtent(0, ui.Span{Text: label, Style: s.Of(s.FontWeight(600), s.FontSize(em(captionSize)))})
 				}
 			}, 900, 640)
 			list, _ := tt.Find(locales.A11ySubtitleList())
@@ -49,7 +51,7 @@ func TestRetranslationSelectAllAndClearIncludeHiddenRows(t *testing.T) {
 	a.retranslation = nil
 	a.subtitleChecked[0] = nil
 	a.query = "First"
-	tt := settled(a.subtitlesView, 900, 640)
+	tt := settled(t, a.subtitlesView, 900, 640)
 	if _, ok := tt.Find(locales.RetranslateCheckCue(1)); ok {
 		t.Fatal("empty selection exposes checks")
 	}
@@ -84,13 +86,14 @@ func TestRetranslationSelectAllAndClearIncludeHiddenRows(t *testing.T) {
 
 func TestSubtitleSelectionUsesMirroredLeadingGutter(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "a", Text: "First source", StartMs: 0, EndMs: 4000}, subtitle.Cue{ID: "b", Text: "Second source", StartMs: 5000, EndMs: 9000})
-	tt := settled(a.subtitlesView, 900, 640)
+	tt := settled(t, a.subtitlesView, 900, 640)
 	list, _ := tt.Find(locales.A11ySubtitleList())
 	number, ok := tt.Find("#")
 	if !ok || number.X < list.X+subtitleNavigationRailSize || tt.HasText(locales.RetranslateCheckCue(1)) {
 		t.Fatal("selection gutter is missing or exposes a checkbox while inactive", list, number)
 	}
 	a.setSubtitleChecked("a", true)
+	publishTestEdit(tt)
 	tt.Frame()
 	check, ok := tt.Find(locales.RetranslateCheckCue(1))
 	if !ok || check.X < list.X || check.X+check.W > list.X+subtitleNavigationRailSize {
@@ -113,7 +116,7 @@ func TestRetranslationReopenAfterEditsIsReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	apply()
-	tt := settled(func(c *ui.Context) { a.subtitlesView(c); a.retranslationView(c) }, 1000, 820)
+	tt := settled(t, func() { a.subtitlesView(); a.retranslationView() }, 1000, 820)
 	if err := tt.Click(locales.RetranslateReopen()); err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +156,7 @@ func TestRetranslationNewBatchRequiresExplicitDiscard(t *testing.T) {
 	if a.retranslation != r || a.retranslationNext == nil {
 		t.Fatal("different batch silently replaced results")
 	}
-	tt := settled(a.retranslationView, 1000, 820)
+	tt := settled(t, a.retranslationView, 1000, 820)
 	if err := tt.Click(locales.ActionCancel()); err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +164,7 @@ func TestRetranslationNewBatchRequiresExplicitDiscard(t *testing.T) {
 		t.Fatal("cancel lost last results")
 	}
 	a.openRetranslation()
+	publishTestEdit(tt)
 	tt.Frame()
 	if err := tt.Click(locales.RetranslateNewConfirm()); err != nil {
 		t.Fatal(err)

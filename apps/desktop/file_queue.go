@@ -10,6 +10,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -40,7 +41,7 @@ type batchItem struct {
 type fileQueue struct {
 	items     *[]batchItem
 	skips     *queueSkips
-	list      *ui.ListState
+	list      *rowNavigation
 	sources   *[]string
 	results   *map[string]settings.QueueResult
 	accepts   func(path string) bool
@@ -95,53 +96,55 @@ func (s *queueSkips) reset() {
 	s.sources = nil
 }
 
-func (a *NativeApp) fileQueueView(c *ui.Context, q fileQueue) {
-	ui.Column(c).Grow(1).MinHeight(0).Padding(em(c, 12), em(c, panelPad), em(c, 24), em(c, panelPad)).Gap(em(c, 12)).Children(func() {
-		ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Shrink(0).Children(func() {
-			iconButton(c, q.addLabel, "folder-open").Disabled(q.busy()).OnClick(q.add)
+func (a *NativeApp) fileQueueView(q fileQueue) {
+	ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(em(12), em(panelPad), em(24), em(panelPad)), style.Gap(em(12))).Children(func() {
+		ui.Row().Style(style.Gap(em(8)), style.Wrap(true), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+			iconButton(q.addLabel, "folder-open").Disabled(q.busy()).OnClick(viewAction(q.add))
 			done, failed := queueCounts(*q.items)
 			// After a partly failed run, finished files can leave together;
 			// the start button above then continues the rest.
 			if done > 0 && done < len(*q.items) {
-				lobeButton(c, locales.QueueClearDone(done)).Tooltip(locales.QueueClearDoneHint()).Disabled(q.busy()).OnClick(func() { a.clearFinished(q) })
+				lobeButton(locales.QueueClearDone(done)).Tooltip(locales.QueueClearDoneHint()).Disabled(q.busy()).OnClick(viewAction(func() { a.clearFinished(q) }))
 			}
-			lobeButton(c, locales.BatchRemove()).Disabled(q.busy() || len(*q.items) == 0).OnClick(func() { a.clearQueue(q) })
-			ui.Spacer(c)
-			metaPill(c, locales.BatchProgress(strconv.Itoa(done+failed), strconv.Itoa(len(*q.items))), pillNeutral)
+			lobeButton(locales.BatchRemove()).Disabled(q.busy() || len(*q.items) == 0).OnClick(viewAction(func() { a.clearQueue(q) }))
+			ui.Spacer()
+			metaPill(locales.BatchProgress(strconv.Itoa(done+failed), strconv.Itoa(len(*q.items))), pillNeutral)
 		})
-		area := ui.Column(c).Grow(1).MinHeight(0).Background(studioColors(c).well).Radius(em(c, 10)).Padding(em(c, 4)).Clip().Label(q.dropArea)
-		if area.FileDragOver() && !q.busy() {
-			area.Border(1, c.Theme().Accent).Background(c.Theme().SurfaceHover)
+		area := ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Background(studioColors().well), style.Radius(em(10)), style.Padding(em(4)), style.Overflow(style.Clip)).Label(q.dropArea)
+		if !q.busy() {
+			over := ui.NewSignal(false)
+			area.OnFileDragOver(over.Set)
+			area.Style(style.When(over, style.BorderWidth(1), style.BorderColor(style.Palette.Accent), style.Background(style.Palette.SurfaceHover)))
 		}
 		area.Children(func() {
 			items := *q.items
 			if len(items) == 0 {
-				ui.Column(c).Fill().Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() {
-					ui.Icon(c, icons[q.emptyIcon]).Size(em(c, 28), em(c, 28)).TextColor(c.Theme().TextMuted)
-					muted(c, q.empty).TextAlign(ui.Center)
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(em(12)), style.Padding(em(16))).Children(func() {
+					ui.Icon(icons[q.emptyIcon]).Style(style.Width(em(28)), style.Height(em(28)), style.TextColor(style.Palette.TextMuted))
+					muted(q.empty).Style(style.TextAlign(style.Center))
 				})
 				return
 			}
-			q.list.Key = func(i int) any { return items[i].Source }
+
 			q.list.Label = func(i int) string {
 				return filepath.Base(items[i].Source) + " " + queueStateLabel(items[i], q.running)
 			}
-			ui.List(c, q.list, len(items), func(i int) {
+			q.list.list(len(items), func(i int) {
 				item := items[i]
-				ui.Column(c).Gap(em(c, 4)).Padding(em(c, 6), em(c, 10)).Children(func() {
-					ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, filepath.Base(item.Source)).SingleLine().Tooltip(item.Source).Grow(1).MinWidth(0)
+				ui.Column().Style(style.Gap(em(4)), style.Padding(em(6), em(10))).Children(func() {
+					ui.Row().Style(style.Gap(em(8)), style.Align(style.Center)).Children(func() {
+						ui.Text(filepath.Base(item.Source)).Style(style.SingleLine(true), style.Grow(1), style.MinWidth(0)).Tooltip(item.Source)
 						if item.Status == batchFailed || item.Status == batchCancelled {
-							toolIcon(c, locales.QueueContinueFile(filepath.Base(item.Source)), "rotate-cw").Tooltip(locales.QueueContinueHint()).Disabled(q.busy()).OnClick(q.start)
+							toolIcon(locales.QueueContinueFile(filepath.Base(item.Source)), "rotate-cw").Tooltip(locales.QueueContinueHint()).Disabled(q.busy()).OnClick(viewAction(q.start))
 						} else if q.continueSecondary != nil {
 							if _, tone, _ := q.secondaryStatus(item); tone == pillDanger || tone == pillWarning {
-								toolIcon(c, locales.QueueContinueTranslation(filepath.Base(item.Source)), "rotate-cw").Tooltip(locales.QueueContinueHint()).Disabled(q.secondaryBusy()).OnClick(q.continueSecondary)
+								toolIcon(locales.QueueContinueTranslation(filepath.Base(item.Source)), "rotate-cw").Tooltip(locales.QueueContinueHint()).Disabled(q.secondaryBusy()).OnClick(viewAction(q.continueSecondary))
 							}
 						}
 						// A file the run has not reached yet can leave the queue.
-						toolIcon(c, locales.BatchRemoveFile(filepath.Base(item.Source)), "eraser").Disabled(q.busy() && item.Status != batchWaiting).OnClick(func() { a.removeQueueFile(q, item.Source) })
+						toolIcon(locales.BatchRemoveFile(filepath.Base(item.Source)), "eraser").Disabled(q.busy() && item.Status != batchWaiting).OnClick(viewAction(func() { a.removeQueueFile(q, item.Source) }))
 					})
-					ui.Row(c).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Children(func() {
+					ui.Row().Style(style.Gap(em(8)), style.Wrap(true), style.Align(style.Center)).Children(func() {
 						tone := pillNeutral
 						tip := item.Error
 						switch item.Status {
@@ -155,33 +158,36 @@ func (a *NativeApp) fileQueueView(c *ui.Context, q fileQueue) {
 						case batchCancelled:
 							tone = pillWarning
 						}
-						metaPill(c, queueStateLabel(item, q.running), tone).Tooltip(tip)
+						metaPill(queueStateLabel(item, q.running), tone).Tooltip(tip)
 						if item.Status == batchFailed && item.Error != "" {
 							// The reason stays in sight on one line; the tooltip holds all of it.
 							reason, _, _ := strings.Cut(item.Error, "\n")
-							ui.Text(c, reason).FontSize(em(c, captionSize)).TextColor(c.Theme().Danger).SingleLine().Grow(1).MinWidth(0).Tooltip(item.Error)
+							ui.Text(reason).Style(style.FontSize(em(captionSize)), style.TextColor(style.Palette.Danger), style.SingleLine(true), style.Grow(1), style.MinWidth(0)).Tooltip(item.Error)
 						}
 						if item.Stage != "" {
-							muted(c, item.Stage).FontSize(em(c, captionSize)).Tooltip(item.Stage)
+							muted(item.Stage).Style(style.FontSize(em(captionSize))).Tooltip(item.Stage)
 						}
 						if q.secondaryStatus != nil {
 							if secLabel, secTone, secDetail := q.secondaryStatus(item); secLabel != "" {
-								metaPill(c, secLabel, secTone).Tooltip(secDetail)
+								metaPill(secLabel, secTone).Tooltip(secDetail)
 								if secTone == pillDanger && secDetail != "" {
 									reason, _, _ := strings.Cut(secDetail, "\n")
-									ui.Text(c, reason).FontSize(em(c, captionSize)).TextColor(c.Theme().Danger).SingleLine().Grow(1).MinWidth(0).Tooltip(secDetail)
+									ui.Text(reason).Style(style.FontSize(em(captionSize)), style.TextColor(style.Palette.Danger), style.SingleLine(true), style.Grow(1), style.MinWidth(0)).Tooltip(secDetail)
 								} else if secTone == pillAccent && secDetail != "" {
-									muted(c, secDetail).FontSize(em(c, captionSize)).Tooltip(secDetail)
+									muted(secDetail).Style(style.FontSize(em(captionSize))).Tooltip(secDetail)
 								}
 							}
 						}
 					})
 				})
-			}).Fill().Padding(0, scrollbarLane(c), 0, 0).Dividers(1, c.Theme().Border).Label(q.label)
+			}).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(0, scrollbarLane(), 0, 0)).Dividers(style.Rule{Width: 1, Color: style.Palette.Border}).Label(q.label)
 		})
-		if paths := area.DroppedFiles(); len(paths) > 0 && !q.busy() {
-			a.queueFiles(q, paths)
-		}
+		area.OnFileDrop(func(paths []string) {
+			defer refreshView()
+			if len(paths) > 0 && !q.busy() {
+				a.queueFiles(q, paths)
+			}
+		})
 	})
 }
 

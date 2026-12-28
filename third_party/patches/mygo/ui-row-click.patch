@@ -1,55 +1,285 @@
 diff --git a/ui/list.go b/ui/list.go
 --- a/ui/list.go
 +++ b/ui/list.go
-@@ -93,6 +93,14 @@
- 	// in the same list can start it afresh (list = ListState{}), which
- 	// forgets the item chosen before.
- 	Selected *int
-+	// OnRowClick observes native row activation, including another click on
-+	// the selected row. Double clicks are reported at the second press, not
-+	// again at its release. With this callback, Submitted is keyboard-only.
-+	// It does not change native selection, focus, or context-menu behavior.
-+	OnRowClick func(row int, double bool)
-+	// KeepClickPosition leaves the viewport unchanged by pointer selection.
-+	// Keyboard navigation still scrolls its selected row into view.
-+	KeepClickPosition bool
- 	// Selection, when set, lets the user choose several rows, which it
- 	// holds by their keys: a click chooses one, Cmd-click (Ctrl-click on
- 	// Linux and Windows) adds a row or takes it out, and Shift-click
-diff --git a/ui/value_input.go b/ui/value_input.go
---- a/ui/value_input.go
-+++ b/ui/value_input.go
-@@ -337,6 +337,7 @@
- 		}
+@@ -88,6 +88,7 @@
+ 
+ // ListElement is a List.
+ type ListElement[T any, K comparable] struct {
++	rowPress func(T, bool)
+ 	Element
+ 	v  *virtual[T, K]
+ 	ch *choice[K]
+@@ -681,9 +682,20 @@
+ 
+ // choosePress chooses row i on a primary press (or a finger's release),
+ // arming inline rename when already chosen and activating on a double click.
++// OnRowPress handles pointer selection including a repeated press on the
++// selected row. Keyboard selection and activation keep their usual behavior.
++func (l *ListElement[T, K]) OnRowPress(fn func(T, bool)) *ListElement[T, K] {
++	l.rowPress = fn
++	return l
++}
++
+ func (l *ListElement[T, K]) choosePress(r *vrow[T, K], i int, ev PointerEvent) {
+ 	if l.editors != nil {
+ 		l.pressEdit(r, ev, l.ch.peekChosen(r.key))
++	}
++	if l.rowPress != nil {
++		l.rowPress(r.item, ev.Clicks == 2)
++		return
  	}
- 	if n.Clicked() {
-+		request, scrolled := f.s.req, f.s.scrolled
- 		switch {
- 		case st.pressChose:
- 		case st.rowPressed:
-@@ -345,6 +346,12 @@
- 			// The keyboard or assistive technology: the row, and no column.
- 			f.click(b.i, n.ClickModifiers())
- 		}
-+		if st.rowPressed && f.s.KeepClickPosition {
-+			f.s.req, f.s.scrolled = request, scrolled
-+		}
-+		if f.s.OnRowClick != nil && (!st.rowPressed || rt.pressClicks != 2) {
-+			f.s.OnRowClick(b.i, false)
-+		}
- 		if !f.owner.FocusWithin() {
- 			// Leave the focus on a control inside a row, such as an editor
- 			// a double click opened.
-@@ -352,7 +359,11 @@
- 		}
+ 	l.ch.click(i, l.clickMods(r.item, ev))
+ 	if ev.Clicks == 2 && l.ch.activate != nil {
+@@ -988,6 +1000,21 @@
  	}
- 	if n.DoubleClicked() {
--		f.owner.st.markSubmitted()
-+		if f.s.OnRowClick != nil {
-+			f.s.OnRowClick(b.i, true)
+ }
+ 
++// ScrollToEdge scrolls to the start or end with a bounded one-viewport landing
++// when animated so distant jumps stay readable and decelerate into rest.
++func (l *ListElement[T, K]) ScrollToEdge(toEnd bool, a ...Animation) {
++	if !l.Valid() || l.v.n == 0 {
++		return
++	}
++	l.v.glideEdge(toEnd, a)
++}
++
++// HasPendingScroll reports whether an explicit row scroll request has not yet
++// been consumed by layout, even after the element has just been disposed.
++func (l *ListElement[T, K]) HasPendingScroll() bool {
++	return l.v != nil && l.v.hasPendingScroll()
++}
++
+ // Reveal scrolls the list as little as shows the part of the row of
+ // index i from y down, h high, in DIPs from the row's top: a caret in a
+ // row taller than the list. The point HoldRow holds, as the caret it
+diff --git a/ui/scrollstate.go b/ui/scrollstate.go
+--- a/ui/scrollstate.go
++++ b/ui/scrollstate.go
+@@ -48,6 +48,7 @@
+ type rowPlacer interface {
+ 	rowPlace() (i int, off float64)
+ 	setRowPlace(i int, off float64)
++	hasPendingScroll() bool
+ }
+ 
+ // scrollPlace is where a container scrolls, as ScrollState reads it.
+@@ -112,6 +113,14 @@
+ // bound yet scrolls the container TrackScroll binds it to.
+ //
+ //	log.ScrollTo(0, math.MaxFloat32, ui.Smooth) // to the latest line
++// CancelRestore drops a pending row restoration queued by TrackScroll so an
++// explicit ScrollTo on the newly mounted list is not overwritten on sync.
++func (s *ScrollState) CancelRestore() {
++	if s != nil && s.wantRow {
++		s.want, s.wantA, s.wantRow = false, nil, false
++	}
++}
++
+ func (s *ScrollState) ScrollTo(x, y float32, a ...Animation) {
+ 	if math.IsNaN(float64(x)) || math.IsNaN(float64(y)) {
+ 		panic("ui: ScrollTo to NaN")
+@@ -233,10 +242,13 @@
+ // apply scrolls the container as ScrollTo asked.
+ func (s *ScrollState) apply(e *engine, id nodeID) {
+ 	if rp, ok := e.x(id).scroll.virt.(rowPlacer); ok && s.wantRow && virtualList(e.x(id)) != nil {
+-		// A list shown again: the row it showed at the top, where it was.
++		// A list shown again: the row it showed at the top, where it was,
++		// unless the app already asked this list to scroll somewhere else.
+ 		s.want, s.wantA, s.wantRow = false, nil, false
+-		rp.setRowPlace(s.row.i, s.row.off)
+-		e.layout()
++		if !rp.hasPendingScroll() {
++			rp.setRowPlace(s.row.i, s.row.off)
++			e.layout()
++		}
+ 		return
+ 	}
+ 	_, _, maxX, maxY, rtl := e.scrollLimits(id)
+diff --git a/ui/virtual.go b/ui/virtual.go
+--- a/ui/virtual.go
++++ b/ui/virtual.go
+@@ -227,7 +227,11 @@
+ 	wantY, wantH float32
+ 	// wantEnd says want is the last row, whichever it is as the rows are
+ 	// placed: rows added after ScrollToEnd included.
+-	wantEnd bool
++	wantEnd    bool
++	edgeAnim   *Animation
++	edgeEnd    bool
++	edgeGlide  bool
++	edgeRef    int
+ 	// wantFrames counts re-aims of a capped walk: while estimates stood
+ 	// in for measured rows, the want stays pending for the next layout.
+ 	wantFrames int
+@@ -550,6 +554,10 @@
+ // the view starts, which a ScrollState keeps.
+ func (v *virtual[T, K]) rowPlace() (int, float64) { return v.anchor, v.off }
+ 
++func (v *virtual[T, K]) hasPendingScroll() bool {
++	return v.want >= 0 || v.land != nil || v.edgeAnim != nil
++}
++
+ // setRowPlace shows row i at the top of the view, off DIPs into it.
+ func (v *virtual[T, K]) setRowPlace(i int, off float64) {
+ 	v.anchor, v.off, v.keyed = max(i, 0), max(off, 0), false
+@@ -778,6 +786,22 @@
+ func (v *virtual[T, K]) glideOffset() (float64, bool) {
+ 	if !v.glideActive() {
+ 		return 0, false
++	}
++	if v.edgeGlide {
++		// Measure relative to the already-measured landing corridor origin so
++		// overscan measurements cannot shift estimated heights behind the glide.
++		gap := float64(v.gap)
++		off := v.off
++		if v.anchor >= v.edgeRef {
++			for j := v.edgeRef; j < v.anchor; j++ {
++				off += v.height(j) + gap
++			}
 +		} else {
-+			f.owner.st.markSubmitted()
++			for j := v.anchor; j < v.edgeRef; j++ {
++				off -= v.height(j) + gap
++			}
 +		}
++		return off, true
  	}
- 	if !st.pressed {
- 		st.rowPressed, st.pressChose = false, false
+ 	return v.glideTop(v.anchor) + v.off, true
+ }
+@@ -839,6 +863,7 @@
+ 		v.want, v.wantAlign, v.wantPart, v.wantFrames = v.landRow, v.landAlign, false, 0
+ 	}
+ 	v.land = nil
++	v.edgeGlide = false
+ }
+ 
+ // show scrolls to row i at align when the rows are next placed: Start
+@@ -853,10 +878,29 @@
+ // takeOver stops the notches of a wheel and a ScrollTo on their way, as
+ // the app or the keys scroll at once, as setting scrollTop stops a smooth
+ // scroll.
++func (v *virtual[T, K]) glideEdge(toEnd bool, a []Animation) {
++	v.takeOver()
++	target, align := 0, style.Start
++	if toEnd {
++		target, align = v.n-1, style.End
++	}
++	if len(a) == 0 || v.e.reduceMotion || v.e.instant || !v.laid {
++		v.show(target, align)
++		v.wantEnd = toEnd
++		return
++	}
++	anim := a[0]
++	v.edgeAnim, v.edgeEnd = &anim, toEnd
++	v.want, v.wantAlign, v.wantPart, v.wantFrames, v.wantEnd = target, align, false, 0, toEnd
++	v.e.mark(v.id, dirtyWindow|dirtyPaint|dirtyAccess)
++}
++
+ func (v *virtual[T, K]) takeOver() {
+ 	v.e.stopWheel(v.id)
+ 	v.e.stopScroll(v.id)
+ 	v.land = nil
++	v.edgeAnim = nil
++	v.edgeGlide = false
+ 	v.dropRetained()
+ 	v.off -= v.upLeft
+ 	v.upLeft = 0
+@@ -1417,10 +1461,68 @@
+ 		v.landed()
+ 	}
+ 	if v.want >= 0 && v.want < v.n {
++		prevOff := v.glideTop(v.anchor) + v.off
+ 		if v.wantPart {
+ 			capped = v.showPart(v.want, v.wantY, v.wantH, t)
+ 		} else {
+ 			capped = v.scrollTo(v.want, v.wantAlign, l, t)
++		}
++		if v.edgeAnim != nil && !v.wantPart {
++			anim, toEnd := *v.edgeAnim, v.edgeEnd
++			v.edgeAnim = nil
++			destAnchor, destOffIn := v.anchor, v.off
++			destOff := v.glideTop(destAnchor) + destOffIn
++			travel := max(-float64(v.h), min(prevOff-destOff, float64(v.h)))
++			if math.Abs(travel) > 0.5 {
++				if travel > 0 {
++					v.off += travel
++					for v.anchor < v.n-1 {
++						var rh float64
++						if row := v.row(v.anchor); row != nil {
++							rh = float64(v.size(row))
++						} else {
++							rh = v.height(v.anchor)
++						}
++						if v.off < rh+float64(v.gap) {
++							break
++						}
++						v.off -= rh + float64(v.gap)
++						v.anchor++
++					}
++				} else {
++					v.off += travel
++					for v.off < 0 && v.anchor > 0 {
++						v.anchor--
++						if row := v.row(v.anchor); row != nil {
++							v.off += float64(v.size(row) + v.gap)
++						} else {
++							v.off += v.height(v.anchor) + float64(v.gap)
++						}
++					}
++					v.off = max(v.off, 0)
++				}
++				v.keyed = false
++				v.edgeRef = min(v.anchor, destAnchor)
++				v.edgeGlide = true
++				gap := float64(v.gap)
++				targetY := destOffIn
++				for j := v.edgeRef; j < destAnchor; j++ {
++					targetY += v.height(j) + gap
++				}
++				wantRow, wantAlign := 0, style.Start
++				if toEnd {
++					wantRow, wantAlign = v.n-1, style.End
++				}
++				v.aiming = true
++				v.e.scrollTo(v.id, 0, float32(targetY), []Animation{anim})
++				v.aiming = false
++				if m := v.e.ext[v.id].more.motion; m != nil && m.tracks[propScroll] != nil {
++					v.land, v.landRow, v.landKey, v.landAlign = m.tracks[propScroll], wantRow, v.keyOf(v.at(wantRow)), wantAlign
++				} else {
++					v.edgeGlide = false
++				}
++				capped = false
++			}
+ 		}
+ 		if capped && v.wantFrames < v.n/virtualMaxRows+16 {
+ 			// Estimates stood in for measured rows: re-aim next
+diff --git a/ui/tooltip.go b/ui/tooltip.go
+--- a/ui/tooltip.go
++++ b/ui/tooltip.go
+@@ -450,6 +450,14 @@
+ 	if tn, ok := x.widget.(*textNode); ok && tn.tips {
+ 		if k := tn.tipLink(focus); k >= 0 {
+ 			return true, k
+ 		}
+ 	}
++	if ed, ok := x.widget.(*textEdit); ok && !ed.multi && x.acc.desc != "" && x.acc.desc == ed.shown() {
++		if ed.viewW > 0 {
++			ed.relayout()
++			if ed.layoutOf(0).Width <= ed.viewW+0.5 {
++				return false, -1
++			}
++		}
++	}
+ 	return x.acc.desc != "" || x.tipCut && t.e.truncated(id), -1
+ }
+diff --git a/ui/tester.go b/ui/tester.go
+--- a/ui/tester.go
++++ b/ui/tester.go
+@@ -1000,7 +1000,7 @@
+ 	var walk func(nodeID)
+ 	walk = func(id nodeID) {
+ 		n := e.n(id)
+-		if n.flags&(flagHidden|flagExiting) != 0 {
++		if n.flags&(flagHidden|flagExiting) != 0 || e.style(id).Invisible {
+ 			return
+ 		}
+ 		if x := e.ext[id]; x != nil {

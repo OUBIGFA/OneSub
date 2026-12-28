@@ -123,9 +123,10 @@ func TestStickerPicturesAreTransparent(t *testing.T) {
 func TestStickerLibrarySearchesEmojiAndIcons(t *testing.T) {
 	app := nativeForTest(t)
 	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
-	view := settled(app.view, 1440, 960)
+	view := settled(t, app.view, 1440, 960)
 	view.SetPreferences(ui.Preferences{ReduceMotion: true})
 	app.production.libraryTab = 2
+	publishTestEdit(view)
 	view.Frame()
 	if err := view.Click(locales.StudioStickers()); err != nil {
 		t.Fatal(err)
@@ -139,6 +140,7 @@ func TestStickerLibrarySearchesEmojiAndIcons(t *testing.T) {
 	}
 	captureRedesign(t, view, "studio-stickers")
 	app.production.stickers.query = "fire"
+	publishTestEdit(view)
 	view.Frame()
 	if _, ok := view.Find(locales.StudioAddStickerNamed("🔥")); !ok {
 		t.Fatal("search lost a matching sticker")

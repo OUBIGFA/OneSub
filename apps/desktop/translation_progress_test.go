@@ -52,7 +52,7 @@ func TestSenseGroupPreTableProgressStates(t *testing.T) {
 						a.translationRunning = st.stopped == ""
 						a.busy = a.translationRunning
 
-						tt := ui.NewTester(a.view, int(float32(vp.w)*vp.scale), int(float32(vp.h)*vp.scale))
+						tt := newViewTester(t, a.view, float32(float32(vp.w)*vp.scale), float32(float32(vp.h)*vp.scale))
 						tt.SetPreferences(ui.Preferences{TextScale: vp.scale, ReduceMotion: true})
 						tt.Advance(250 * time.Millisecond)
 
@@ -157,7 +157,7 @@ func TestSenseGroupStreamingAndPlainProgressStates(t *testing.T) {
 						a.translationRunning = tc.stopped == ""
 						a.busy = a.translationRunning
 
-						tt := ui.NewTester(a.view, vp.w, vp.h)
+						tt := newViewTester(t, a.view, float32(vp.w), float32(vp.h))
 						tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 						for _, dark := range []bool{false, true} {
 							tt.SetDark(dark)
@@ -205,7 +205,7 @@ func TestTranslationProgressFirstFrame(t *testing.T) {
 				a := storeApp(t, subtitle.Cue{ID: "u1", Position: 0, Text: "Hello world.", StartMs: 0, EndMs: 2500})
 				a.subtitleTab = 1
 				a.settings.OptimizeTimeline = true
-				tt := ui.NewTester(a.view, 1280, 800)
+				tt := newViewTester(t, a.view, 1280, 800)
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 				tt.Frame()
 				tt.Frame()

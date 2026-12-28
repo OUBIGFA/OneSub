@@ -11,6 +11,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -46,13 +47,13 @@ func bulkTranslationReviewApp(t *testing.T) *NativeApp {
 func TestTranslationReviewFitsViewportWithoutStretching(t *testing.T) {
 	a := bulkTranslationReviewApp(t)
 	a.translationCandidate.Checks.Errors[0] = strings.Repeat("Detailed diagnostic ", 120)
-	tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.translationView(c) }, 3440, 1440)
+	tt := settled(t, func() { applyStudioTheme(); a.translationView() }, 3440, 1440)
 	wide, ok := tt.Find(locales.TranslationResults())
 	if !ok || wide.W > 1200 || wide.H > 850 || wide.X < 800 {
 		t.Fatal("check results stretched across the wide workbench", wide)
 	}
 	for _, size := range [][2]int{{900, 640}, {1360, 640}, {3440, 1440}} {
-		tt.SetSize(size[0], size[1])
+		tt.Resize(float32(size[0]), float32(size[1]))
 		firstFrameSettled(t, tt, "resize", func() {})
 		insideRedesign(t, tt, locales.TranslationResults(), locales.ReviewFindingsList(), locales.ReviewSearchFindings(), locales.ReviewChecks(), locales.ActionClose())
 		box, _ := tt.Find(locales.TranslationResults())
@@ -79,9 +80,9 @@ func TestTranslationReviewPrioritizesFindingsAndStableLayout(t *testing.T) {
 							a.translationCandidate.Checks.Warnings = append(a.translationCandidate.Checks.Warnings, fmt.Sprintf("Subtitle %d exceeds the reading speed limit. Check its timing.", i+1))
 						}
 						a.translationReview = false
-						tt := settled(func(c *ui.Context) {
-							applyStudioTheme(c)
-							a.translationView(c)
+						tt := settled(t, func() {
+							applyStudioTheme()
+							a.translationView()
 						}, int(float32(size[0])*scale), int(float32(size[1])*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						for _, dark := range []bool{false, true} {
@@ -112,8 +113,8 @@ func TestTranslationReviewPrioritizesFindingsAndStableLayout(t *testing.T) {
 							if last != 199 || a.translationIssueSelected != 0 {
 								t.Fatal("finding navigation missed bottom or changed selection", last, a.translationIssueSelected)
 							}
-							a.translationIssueList.ScrollTo(0, ui.Start)
-							tt.Move(0, 0)
+							a.translationIssueList.ScrollTo(0, s.Start)
+							tt.MoveTo(ui.Point{X: 0, Y: 0})
 							tt.Frame()
 							firstFrameSettled(t, tt, "long-finding", func() {
 								a.translationCandidate.Checks.Errors[0] = strings.Repeat("Detailed check error.\n", 200)
@@ -124,7 +125,8 @@ func TestTranslationReviewPrioritizesFindingsAndStableLayout(t *testing.T) {
 								t.Fatal("page or long diagnostics resized the dialog", before, after)
 							}
 							a.translationCandidate.Checks.Errors[0] = "#1: protected markup changed"
-							a.translationIssueList.ScrollTo(0, ui.Start)
+							a.translationIssueList.ScrollTo(0, s.Start)
+							publishTestEdit(tt)
 							tt.Frame()
 						}
 					})
@@ -140,7 +142,7 @@ func TestTranslationReviewFindingsFilterAndReadOnlyDetails(t *testing.T) {
 	before := *candidate
 	before.Checks.Errors = slices.Clone(candidate.Checks.Errors)
 	a.position = 7.5
-	tt := settled(a.translationView, 1800, 1200)
+	tt := settled(t, a.translationView, 1800, 1200)
 	if got := reviewFieldText(t, tt, locales.ReviewChecks()); got != candidate.Checks.Errors[0] {
 		t.Fatal("errors were not prioritized on opening", got)
 	}
@@ -171,6 +173,7 @@ func TestTranslationReviewFindingsFilterAndReadOnlyDetails(t *testing.T) {
 		t.Fatal("search did not include checker warnings")
 	}
 	a.translationIssueQuery = "absent"
+	publishTestEdit(tt)
 	tt.Frame()
 	if reviewFieldText(t, tt, locales.ReviewChecks()) != locales.ReviewNoMatches() {
 		t.Fatal("empty filter left unrelated details visible")
@@ -179,6 +182,7 @@ func TestTranslationReviewFindingsFilterAndReadOnlyDetails(t *testing.T) {
 		t.Fatal("close did not hide the results", err)
 	}
 	a.translationReview = true
+	publishTestEdit(tt)
 	tt.Frame()
 	if a.translationCandidate != candidate || a.translationIssueQuery != "absent" || a.translationCheckTab != reviewWarningFindings || a.translationIssueSelected != 3 {
 		t.Fatal("reopening discarded check state")
@@ -188,6 +192,7 @@ func TestTranslationReviewFindingsFilterAndReadOnlyDetails(t *testing.T) {
 	candidate.Checks.Errors = nil
 	candidate.Checks.Warnings = []string{"Timeline warning"}
 	a.translationIssueQuery, a.translationCheckTab = "", reviewAllFindings
+	publishTestEdit(tt)
 	tt.Frame()
 	if got := candidate.reviewFindings(reviewAllFindings, "timeline"); len(got) != 2 || got[0].index == got[1].index || reviewFieldText(t, tt, locales.ReviewChecks()) != "Timeline warning" {
 		t.Fatal("warning-only or duplicate findings lost", got)
@@ -198,9 +203,10 @@ func TestTranslationReviewFindingsFilterAndReadOnlyDetails(t *testing.T) {
 // browsing is a behavior change, not merely a hidden navigation label.
 func TestTranslationReviewDoesNotRenderSubtitles(t *testing.T) {
 	a := bulkTranslationReviewApp(t)
-	tt := settled(a.translationView, 900, 640)
+	tt := settled(t, a.translationView, 900, 640)
 	before := append([]byte(nil), tt.Image().Pix...)
 	a.translationCandidate.Result.Document.Cues = []subtitle.Cue{{ID: "private-cue", Text: "Unrelated translation", TranslationSource: "Unrelated original"}}
+	publishTestEdit(tt)
 	tt.Frame()
 	if !bytes.Equal(before, tt.Image().Pix) {
 		t.Fatal("subtitle content changed the diagnostic reader")
@@ -209,13 +215,13 @@ func TestTranslationReviewDoesNotRenderSubtitles(t *testing.T) {
 
 func TestTranslationReviewLongTextStartsAtBeginningAndStaysCopyable(t *testing.T) {
 	text := "First line\n" + strings.Repeat("Detailed diagnostic.\n", 200) + "Last line"
-	start, end := -1, -1
-	tt := settled(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			area := reviewReadOnlyText(c, "Long diagnostic", text)
-			start, end = area.TextSelection()
+	var area *ui.TextAreaElement
+	tt := settled(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			area = reviewReadOnlyText("Long diagnostic", text)
 		})
 	}, 600, 300)
+	start, end := area.TextSelection()
 	if start != 0 || end != 0 {
 		t.Fatal("new diagnostic opened at the end", start, end)
 	}
@@ -223,11 +229,14 @@ func TestTranslationReviewLongTextStartsAtBeginningAndStaysCopyable(t *testing.T
 		t.Fatal("long diagnostic could not be copied in full")
 	}
 	tt.Frame()
+	start, end = area.TextSelection()
 	if start == end {
 		t.Fatal("reader reset the user's selection every frame")
 	}
 	text = "Next issue\n" + strings.Repeat("Next detail.\n", 200)
+	publishTestEdit(tt)
 	tt.Frame()
+	start, end = area.TextSelection()
 	if start != 0 || end != 0 || reviewFieldText(t, tt, "Long diagnostic") != text {
 		t.Fatal("changing issue did not reset to the beginning or retained old text")
 	}
@@ -238,11 +247,12 @@ func TestTranslationReviewEmptyAndErrorOnlyStates(t *testing.T) {
 		inLocale(t, language, func() {
 			a := nativeForTest(t)
 			a.translationReview = true
-			tt := settled(a.translationView, 900, 640)
+			tt := settled(t, a.translationView, 900, 640)
 			if !tt.HasText(locales.ReviewEmpty()) {
 				t.Fatal("missing report has no empty state")
 			}
 			a.translationCandidate = &translationCandidate{Checks: translator.Findings{Errors: []string{"No valid subtitle output"}}}
+			publishTestEdit(tt)
 			tt.Frame()
 			if reviewFieldText(t, tt, locales.ReviewChecks()) != "No valid subtitle output" {
 				t.Fatal("error-only report lost its findings")
@@ -253,6 +263,7 @@ func TestTranslationReviewEmptyAndErrorOnlyStates(t *testing.T) {
 			a.translationCandidate.Checks.Errors = nil
 			for filter, want := range map[int]string{reviewAllFindings: locales.ReviewNoIssues(), reviewErrorFindings: locales.ReviewNoErrors(), reviewWarningFindings: locales.ReviewNoWarnings()} {
 				a.translationCheckTab = filter
+				publishTestEdit(tt)
 				tt.Frame()
 				if reviewFieldText(t, tt, locales.ReviewChecks()) != want {
 					t.Fatal("empty findings left stale details", filter)

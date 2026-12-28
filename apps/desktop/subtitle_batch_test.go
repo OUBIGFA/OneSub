@@ -25,11 +25,11 @@ func TestShortSubtitleSelectionAndBatchDelete(t *testing.T) {
 		a.markSaved(0, "source.srt")
 		before := a.snapshot.SourceDocument
 		a.query = "嗯" // Batch selection includes rows hidden by search.
-		tt := settled(a.subtitlesView, 900, 800)
+		tt := settled(t, a.subtitlesView, 900, 800)
 		if err := tt.Click("选择短字幕"); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.ChooseMenuItem("选择 1–2 个字的字幕"); err != nil {
+		if err := choosePopup(tt, "选择 1–2 个字的字幕"); err != nil {
 			t.Fatal(err)
 		}
 		want := map[string]bool{"one": true, "two": true, "accent": true, "han": true}
@@ -103,7 +103,7 @@ func TestBatchDeleteLastTranslationKeepsSaveAndUndo(t *testing.T) {
 	if !a.trackUnsaved(1) {
 		t.Fatal("deleting the final translation lost unsaved state")
 	}
-	tt := settled(a.subtitlesView, 900, 800)
+	tt := settled(t, a.subtitlesView, 900, 800)
 	if _, ok := tt.Find(locales.ListSave()); !ok {
 		t.Fatal("empty changed track has no save action")
 	}

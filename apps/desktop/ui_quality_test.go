@@ -12,6 +12,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,7 +20,7 @@ import (
 // unsaved actions and secondary labels. The dark status bar exposed a warning
 // text pair below WCAG AA even though text on the main canvas passed.
 func TestInterfaceTextContrast(t *testing.T) {
-	luminance := func(color ui.Color) float64 {
+	luminance := func(color style.Color) float64 {
 		linear := func(v uint8) float64 {
 			s := float64(v) / 255
 			if s <= 0.04045 {
@@ -33,7 +34,7 @@ func TestInterfaceTextContrast(t *testing.T) {
 		theme, surfaces := studioTheme(base, false)
 		for _, pair := range []struct {
 			name                   string
-			foreground, background ui.Color
+			foreground, background style.Color
 		}{
 			{"body", theme.Text, theme.Background},
 			{"control", theme.Text, theme.Surface},
@@ -77,7 +78,7 @@ func TestCompactWorkbenchKeepsSubtitlesReadable(t *testing.T) {
 						subtitle.Cue{ID: "second", Position: 1, Text: "Check the timing", StartMs: 5000, EndMs: 9000},
 					)
 					a.splitX, a.splitY = 60, 64
-					tt := ui.NewTester(a.view, int(900*scale), int(640*scale))
+					tt := newViewTester(t, a.view, float32(900*scale), float32(640*scale))
 					tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 					tt.Frame()
 					list, ok := tt.Find(locales.A11ySubtitleList())
@@ -111,14 +112,15 @@ func TestCompactSubtitleMenusKeepEditingAndReviewReachable(t *testing.T) {
 			a.splitX, a.splitY = 60, 64
 			a.selected = 1
 			a.loadDraft()
-			tt := settled(a.view, 900, 640)
+			tt := settled(t, a.view, 900, 640)
 			if err := tt.Click(locales.SubtitleActionsMenu()); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.ChooseMenuItem(locales.FindReplace()); err != nil || !a.findReplace.open {
+			if err := choosePopup(tt, locales.FindReplace()); err != nil || !a.findReplace.open {
 				t.Fatal("overflow cannot open find and replace", err)
 			}
 			a.findReplace.open = false
+			publishTestEdit(tt)
 			tt.Frame()
 			if err := tt.Click(locales.ReadingTools()); err != nil {
 				t.Fatal(err)
@@ -129,8 +131,9 @@ func TestCompactSubtitleMenusKeepEditingAndReviewReachable(t *testing.T) {
 			// Once a task owns the document, the menu must not expose an
 			// editing bypass that the normal toolbar would have disabled.
 			a.busy = true
+			publishTestEdit(tt)
 			tt.Frame()
-			if err := tt.Click(locales.SubtitleActionsMenu()); err != nil || len(tt.Menu()) != 0 {
+			if err := tt.Click(locales.SubtitleActionsMenu()); err != nil || len(popupLabels(tt)) != 0 {
 				t.Fatal("busy workbench opened editing actions", err)
 			}
 		})
@@ -144,9 +147,10 @@ func TestProviderProtocolNameRemainsCompleteAtMinimumWindow(t *testing.T) {
 			a.addProvider()
 			a.settingsOpen, a.settingsTab, a.providerSettingsTab = true, 2, 1
 			var needed float32
-			tt := settled(func(c *ui.Context) {
-				a.view(c)
-				needed, _ = c.MeasureText(0, ui.Span{Text: "OpenAI Chat Completions"})
+			tt := settled(t, func() {
+
+				a.view()
+				needed, _ = textExtent(0, ui.Span{Text: "OpenAI Chat Completions"})
 			}, 900, 640)
 			field, ok := tt.Find(locales.TranslationApi())
 			if !ok || field.W < needed+44 {

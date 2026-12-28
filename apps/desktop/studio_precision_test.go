@@ -83,7 +83,7 @@ func TestDropdownMenuAdaptsWidthToContent(t *testing.T) {
 	a := withStyleCatalog(t)
 	morningWalk(a)
 	a.studioPage = 0
-	tt := settled(a.view, 1800, 960)
+	tt := settled(t, a.view, 1800, 960)
 	var trig ui.Rect
 	foundTrig := false
 	for _, item := range tt.AccessAll() {
@@ -96,7 +96,7 @@ func TestDropdownMenuAdaptsWidthToContent(t *testing.T) {
 	if !foundTrig {
 		t.Fatalf("missing toolbar punctuation width trigger %q", locales.PunctuationWidth())
 	}
-	tt.ClickAt(trig.X+trig.W/2, trig.Y+trig.H/2)
+	tt.ClickAt(ui.Point{X: trig.X + trig.W/2, Y: trig.Y + trig.H/2})
 	tt.Frame()
 	var menuRect ui.Rect
 	found := false
@@ -123,11 +123,12 @@ func TestDropdownMenuAdaptsWidthToContent(t *testing.T) {
 func TestMediaBinLargeSmallDifferenceAndSmoothZoom(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 20, 1
-	tt := settled(a.view, 1440, 900)
+	tt := settled(t, a.view, 1440, 900)
 
 	measureCard := func(viewMode int, zoom float64) float32 {
 		a.settings.StudioBinView = viewMode
 		a.settings.StudioBinZoom = zoom
+		publishTestEdit(tt)
 		tt.Frame()
 		tt.Frame()
 		r, ok := tt.Find("interview.mp4")
@@ -144,9 +145,11 @@ func TestMediaBinLargeSmallDifferenceAndSmoothZoom(t *testing.T) {
 	}
 	if dir := os.Getenv("ONESUB_UI_REVIEW_DIR"); dir != "" {
 		a.settings.StudioBinView, a.settings.StudioBinZoom = 0, 0.72
+		publishTestEdit(tt)
 		tt.Frame()
 		writeTestReviewPNG(t, filepath.Join(dir, "bin-large-thumbnails.png"), tt.Image())
 		a.settings.StudioBinView, a.settings.StudioBinZoom = 1, 0.28
+		publishTestEdit(tt)
 		tt.Frame()
 		writeTestReviewPNG(t, filepath.Join(dir, "bin-small-thumbnails.png"), tt.Image())
 	}
@@ -167,7 +170,7 @@ func TestMediaBinLargeSmallDifferenceAndSmoothZoom(t *testing.T) {
 func TestDynamicTracksSoloLinkageDetachAndBlendMask(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 12, 1
-	tt := settled(a.view, 1440, 900)
+	tt := settled(t, a.view, 1440, 900)
 	p := &a.production
 
 	// Add V3 and A3 tracks and verify undo restores counts cleanly.
@@ -248,6 +251,7 @@ func TestDynamicTracksSoloLinkageDetachAndBlendMask(t *testing.T) {
 	if dir := os.Getenv("ONESUB_UI_REVIEW_DIR"); dir != "" {
 		p.inspectorTab = 2
 		p.edit.Select(0)
+		publishTestEdit(tt)
 		tt.Frame()
 		writeTestReviewPNG(t, filepath.Join(dir, "inspector-capcut-speed-slider.png"), tt.Image())
 	}

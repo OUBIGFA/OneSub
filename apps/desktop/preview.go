@@ -89,7 +89,7 @@ func (a *NativeApp) refreshSubtitles() {
 			renderer, err = subtitlerender.Open(ctx, filepath.Dir(a.ffmpeg), document)
 		}
 		cancel()
-		a.win.Update(func() {
+		a.update(func() {
 			// Ownership moves to the view only for a still-current document.
 			defer func() {
 				if renderer != nil {
@@ -179,7 +179,7 @@ func (a *NativeApp) renderNativeSubtitles() {
 	a.subtitleFrameTime, a.subtitleFrameWidth, a.subtitleFrameHeight = milliseconds, width, height
 	go func() {
 		frame, changed, err := r.Render(milliseconds, width, height)
-		a.win.Update(func() {
+		a.update(func() {
 			if r != a.subtitleRenderer {
 				return
 			}

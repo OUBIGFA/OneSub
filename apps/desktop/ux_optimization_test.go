@@ -18,7 +18,7 @@ func TestCommandPaletteAndShortcuts(t *testing.T) {
 				subtitle.Cue{ID: "c1", Position: 0, StartMs: 0, EndMs: 2500, Text: "First line"},
 				subtitle.Cue{ID: "c2", Position: 1, StartMs: 3000, EndMs: 5500, Text: "Second line"},
 			)
-			tt := ui.NewTester(a.view, 1360, 800)
+			tt := newViewTester(t, a.view, 1360, 800)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			for range 4 {
 				tt.Frame()
@@ -38,6 +38,7 @@ func TestCommandPaletteAndShortcuts(t *testing.T) {
 				t.Fatalf("command palette did not execute command on Enter: palette=%v settings=%v", a.palette.open, a.settingsOpen)
 			}
 			a.settingsOpen = false
+			publishTestEdit(tt)
 			tt.Frame()
 
 			// Zero-match state in palette exposes Clear search recovery button.
@@ -59,6 +60,7 @@ func TestCommandPaletteAndShortcuts(t *testing.T) {
 			// Dark mode palette screenshot audit check (no white control surfaces).
 			tt.SetDark(true)
 			a.openCommandPalette()
+			publishTestEdit(tt)
 			tt.Frame()
 			captureRedesign(t, tt, "command-palette-"+language+"-dark")
 			a.palette.open = false
@@ -75,6 +77,7 @@ func TestCommandPaletteAndShortcuts(t *testing.T) {
 				t.Fatalf("Ctrl+1 did not switch to original track: %d", a.subtitleTab)
 			}
 			a.query = "Second"
+			publishTestEdit(tt)
 			tt.Frame()
 			tt.Key(0, ui.KeyEscape)
 			if a.query != "" {
@@ -89,6 +92,7 @@ func TestCommandPaletteAndShortcuts(t *testing.T) {
 				t.Fatalf("Ctrl+F did not focus search bar: query=%q", a.query)
 			}
 			a.query = ""
+			publishTestEdit(tt)
 			tt.Frame()
 
 			// Delete cue then Ctrl+Z (with list focus, not text input) restores it.
@@ -124,7 +128,7 @@ func TestUndoOverConfirmation(t *testing.T) {
 			a.settings.EditorPanelCollapsed = true
 			a.stylePreset = preset.ID
 			a.currentStyle = preset.Style
-			tt := ui.NewTester(a.view, 1360, 800)
+			tt := newViewTester(t, a.view, 1360, 800)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.Frame()
 
@@ -175,6 +179,7 @@ func TestUndoOverConfirmation(t *testing.T) {
 			}
 
 			a.clearBatchFiles()
+			publishTestEdit(tt)
 			tt.Frame()
 			if len(a.batchItems) != 0 || !tt.HasText(locales.ToastBatchCleared(2)) {
 				t.Fatalf("batch clear toast missing: len=%d texts=%v", len(a.batchItems), tt.Texts())
@@ -188,6 +193,7 @@ func TestUndoOverConfirmation(t *testing.T) {
 
 			// Subtitle deletion shows project Undo toast that restores deleted cue.
 			a.deleteSubtitle("c2")
+			publishTestEdit(tt)
 			tt.Frame()
 			if len(a.activeDocument().Cues) != 1 || !tt.HasText(locales.SubtitleDeleted()) {
 				t.Fatal("subtitle delete toast missing", tt.Texts())
@@ -208,16 +214,18 @@ func TestProgressiveDisclosureAndContextAware(t *testing.T) {
 			a := nativeForTest(t)
 			a.settings.RecognitionMode = recognitionManual
 			a.settings.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
-			tt := settled(a.workflowPanel, 420, 1400)
+			tt := settled(t, a.workflowPanel, 420, 1400)
 			if tt.HasText(locales.WorkflowRecognitionAdvanced()) {
 				t.Fatal("OneAsr decoding options should stay hidden for non-OneAsr model")
 			}
 			a.settings.AsrModel = "Qwen3-ASR-0.6B-hf"
+			publishTestEdit(tt)
 			tt.Frame()
 			if !tt.HasText(locales.WorkflowRecognitionAdvanced()) {
 				t.Fatal("OneAsr decoding options missing for OneAsr model")
 			}
 			a.settings.RecognitionMode = recognitionRouted
+			publishTestEdit(tt)
 			tt.Frame()
 			if !tt.HasText(locales.WorkflowRecognitionAdvanced()) {
 				t.Fatal("OneAsr decoding options missing in smart routing mode")
@@ -226,7 +234,7 @@ func TestProgressiveDisclosureAndContextAware(t *testing.T) {
 			// Empty Translation tab when Original cues exist shows direct translate CTA.
 			b := storeApp(t, subtitle.Cue{ID: "s1", Position: 0, StartMs: 0, EndMs: 2500, Text: "Hello"})
 			b.changeSubtitleTab(1)
-			subView := settled(b.subtitlesView, 640, 600)
+			subView := settled(t, b.subtitlesView, 640, 600)
 			if !subView.HasText(locales.WorkflowStartTranslate()) {
 				t.Fatalf("empty translation track missing direct Start translation CTA: %v", subView.Texts())
 			}
@@ -234,6 +242,7 @@ func TestProgressiveDisclosureAndContextAware(t *testing.T) {
 			// Unconfigured translation provider shows direct Configure service CTA.
 			a.workflowTab = 1
 			a.settings.ProviderURL, a.settings.ProviderModel = "", ""
+			publishTestEdit(tt)
 			tt.Frame()
 			if !tt.HasText(locales.TranslationConfigureService()) {
 				t.Fatalf("translate tab missing configure service CTA: %v", tt.Texts())
@@ -250,8 +259,9 @@ func TestEdgeStatesAndZeroMatch(t *testing.T) {
 				subtitle.Cue{ID: "c1", Position: 0, StartMs: 0, EndMs: 2500, Text: "Hello world"},
 				subtitle.Cue{ID: "c2", Position: 1, StartMs: 3000, EndMs: 5500, Text: "Another line"},
 			)
-			tt := settled(a.subtitlesView, 640, 600)
+			tt := settled(t, a.subtitlesView, 640, 600)
 			a.query = "unmatchedkeyword"
+			publishTestEdit(tt)
 			tt.Frame()
 			if !tt.HasText(locales.ListNoMatches()) || !tt.HasText(locales.ActionClearSearch()) {
 				t.Fatalf("zero-match search overlay missing: %v", tt.Texts())
@@ -264,6 +274,7 @@ func TestEdgeStatesAndZeroMatch(t *testing.T) {
 			}
 
 			a.problems.filter = true
+			publishTestEdit(tt)
 			tt.Frame()
 			if !tt.HasText(locales.ListNoProblems()) || !tt.HasText(locales.ActionShowAllSubtitles()) {
 				t.Fatalf("zero-problem filter overlay missing: %v", tt.Texts())
@@ -277,14 +288,14 @@ func TestEdgeStatesAndZeroMatch(t *testing.T) {
 
 			// Speaker preview empty state inside speakersView.
 			a.openSpeakers()
-			sp := settled(func(c *ui.Context) { applyStudioTheme(c); a.speakersView(c) }, 900, 700)
+			sp := settled(t, func() { applyStudioTheme(); a.speakersView() }, 900, 700)
 			if !sp.HasText(locales.SpeakerPreviewEmpty()) {
 				t.Fatalf("speaker dialog missing preview empty hint: %v", sp.Texts())
 			}
 
 			// Player empty state drop hint.
 			p := nativeForTest(t)
-			pv := settled(p.playerView, 640, 480)
+			pv := settled(t, p.playerView, 640, 480)
 			if !pv.HasText(locales.PlayerDropHint()) {
 				t.Fatalf("player empty state missing drop hint: %v", pv.Texts())
 			}

@@ -26,11 +26,11 @@ const (
 
 // proxyStatus describes the proxy file state for one source media path.
 type proxyStatus struct {
-	State       proxyState `json:"state"`
-	SourcePath  string     `json:"sourcePath"`
-	ProxyPath   string     `json:"proxyPath"`
-	Enabled     bool       `json:"enabled"`
-	Error       string     `json:"error,omitempty"`
+	State      proxyState `json:"state"`
+	SourcePath string     `json:"sourcePath"`
+	ProxyPath  string     `json:"proxyPath"`
+	Enabled    bool       `json:"enabled"`
+	Error      string     `json:"error,omitempty"`
 }
 
 // proxyManager tracks in-flight background proxy generation jobs and global/per-file
@@ -281,7 +281,7 @@ func (a *NativeApp) generateAssetProxy(assetID string) {
 	pm := a.ensureProxyManager()
 	_ = pm.StartGenerate(a.ffmpeg, a.proxyCacheRoot(), m.path, func(st proxyStatus) {
 		if a.win != nil {
-			a.win.Update(func() {
+			a.update(func() {
 				if st.State == proxyReady {
 					a.status = fmt.Sprintf("Proxy ready: %s", filepath.Base(st.SourcePath))
 					if pm.Enabled() {

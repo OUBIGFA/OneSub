@@ -6,6 +6,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -48,9 +49,9 @@ func TestTranslationSelectionKeepsEveryColumnReadable(t *testing.T) {
 				}
 				live.texts[0], live.final[0] = "已完成译文", true
 				live.texts[1] = "正在生成的译文"
-				tt := settled(func(c *ui.Context) {
-					applyStudioTheme(c)
-					ui.Column(c).Fill().Children(func() { a.translationProgressView(c) })
+				tt := settled(t, func() {
+					applyStudioTheme()
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.translationProgressView() })
 				}, int(900*scale), int(400*scale))
 				tt.SetDark(dark)
 				tt.SetPreferences(ui.Preferences{TextScale: scale})
@@ -58,6 +59,7 @@ func TestTranslationSelectionKeepsEveryColumnReadable(t *testing.T) {
 					live.stopped = stopped
 					for _, index := range []int{0, 1} {
 						a.query = ""
+						publishTestEdit(tt)
 						tt.Frame()
 						if err := tt.Click(live.units[index].Text); err != nil {
 							t.Fatal(err)
@@ -70,6 +72,7 @@ func TestTranslationSelectionKeepsEveryColumnReadable(t *testing.T) {
 					// The selected canonical cue is now visible row zero. Selection
 					// styling must follow the filtered native row, not its old index.
 					a.query = "Second source"
+					publishTestEdit(tt)
 					tt.Frame()
 					assertSelectedText(t, tt, dark, "2", "00:00:04.500", "Second source", live.texts[1])
 				}
@@ -84,12 +87,13 @@ func TestRetranslationSelectionKeepsSecondaryTextReadable(t *testing.T) {
 			a := checkedReviewApp(t)
 			r := a.retranslation
 			r.rows[0].result = &retranslationResult{text: "A translated candidate", valid: true}
-			var mutedInk, accentInk ui.Color
-			tt := settled(func(c *ui.Context) {
-				applyStudioTheme(c)
-				mutedInk = c.Theme().TextMuted
+			var mutedInk, accentInk s.Color
+			tt := settled(t, func() {
+				c := ui.Current()
+				applyStudioTheme()
+				mutedInk = ui.Current().Theme().TextMuted
 				accentInk = downloadedInk(c.Theme())
-				a.retranslationView(c)
+				a.retranslationView()
 			}, 1600, 1000)
 			tt.SetDark(dark)
 			if err := tt.Click("First source"); err != nil {
@@ -100,7 +104,7 @@ func TestRetranslationSelectionKeepsSecondaryTextReadable(t *testing.T) {
 			// ink against each element's expected high-contrast foreground.
 			checks := []struct {
 				label string
-				color ui.Color
+				color s.Color
 			}{
 				{"00:00:00.000", mutedInk},
 				{r.rows[0].status(), accentInk},

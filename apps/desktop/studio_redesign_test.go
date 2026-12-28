@@ -35,7 +35,7 @@ func TestWholeStudioPresentation(t *testing.T) {
 			a.mediaPath, a.duration = "http://127.0.0.1/test-media", 60
 			a.loadDraft()
 			for _, size := range [][2]int{{1600, 1100}, {1920, 1200}, {900, 720}} {
-				tt := settled(a.view, size[0], size[1])
+				tt := settled(t, a.view, size[0], size[1])
 				for range 6 {
 					tt.Frame()
 				}
@@ -86,7 +86,7 @@ func TestWholeStudioPresentation(t *testing.T) {
 func TestStudioCommonOptionsAndAdvancedOptionsAreSeparate(t *testing.T) {
 	a := nativeForTest(t)
 	a.settings.RecognitionMode = recognitionManual
-	tt := settled(a.workflowPanel, 900, 1000)
+	tt := settled(t, a.workflowPanel, 900, 1000)
 	for _, label := range []string{locales.RecognitionMode(), locales.WorkflowRecognitionModel(), locales.SettingsSourceLanguage(), locales.ExportFormat(), locales.WorkflowRecognitionAdvanced()} {
 		if !tt.HasText(label) {
 			t.Fatal("common recognition option missing", label)
@@ -96,7 +96,7 @@ func TestStudioCommonOptionsAndAdvancedOptionsAreSeparate(t *testing.T) {
 		t.Fatal("decoding settings are not expanded")
 	}
 	a.workflowTab = 1
-	tt = settled(a.workflowPanel, 900, 1000)
+	tt = settled(t, a.workflowPanel, 900, 1000)
 	if !tt.HasText(locales.TranslationConcurrency()) {
 		t.Fatal("request scheduling is not expanded")
 	}

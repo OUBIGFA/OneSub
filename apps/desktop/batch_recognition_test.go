@@ -220,7 +220,7 @@ func TestBatchQueueSharesTheRecognitionPage(t *testing.T) {
 			a := nativeForTest(t)
 			a.recognitionMode = 1
 			a.settings.Language, a.settings.Backend, a.settings.RecognitionFormat = "ja", "cpu", "vtt"
-			tt := settled(a.workflowPanel, 900, 900)
+			tt := settled(t, a.workflowPanel, 900, 900)
 			for _, label := range []string{locales.RecognitionFileQueue(), locales.BatchAddFiles(), locales.BatchStart(), locales.BatchStartTranslate(), locales.BatchRemove()} {
 				if !tt.HasText(label) {
 					t.Fatal("queue control is missing", language, label)
@@ -236,7 +236,7 @@ func TestBatchQueueSharesTheRecognitionPage(t *testing.T) {
 				t.Fatal("queue is empty without a drop hint, or is still a third tab", language)
 			}
 			before, _ := tt.Find(locales.BatchDropArea())
-			tt.SetSize(900, 1100)
+			tt.Resize(900, 1100)
 			tt.Frame()
 			after, _ := tt.Find(locales.BatchDropArea())
 			if delta := after.H - before.H; delta < 199 || delta > 201 || after.Y+after.H > 1100 {
@@ -642,7 +642,7 @@ func TestBatchRecognizeTranslateQueueViewShowsLinkedStatus(t *testing.T) {
 				{Source: filepath.Join(dir, "d.srt"), Status: batchFailed, Error: "rate limit"},
 			}
 			for _, dark := range []bool{true, false} {
-				tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.workflowPanel(c) }, 340, 760)
+				tt := newViewTester(t, func() { applyStudioTheme(); a.workflowPanel() }, 340, 760)
 				tt.SetDark(dark)
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 				for range 3 {
@@ -726,7 +726,7 @@ func TestBatchRecognizeTranslateContinuesFailedTranslationInPlace(t *testing.T) 
 			{Source: outputs[1], Status: batchCancelled, Scope: "scope-b"},
 		}
 		a.workflowTab, a.recognitionMode = 0, 1
-		tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.workflowPanel(c) }, 340, 760)
+		tt := newViewTester(t, func() { applyStudioTheme(); a.workflowPanel() }, 340, 760)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		for range 3 {
 			tt.Frame()

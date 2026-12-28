@@ -95,7 +95,7 @@ func TestCohereNativeControlsPersist(t *testing.T) {
 			a := nativeForTest(t)
 			a.settings.RecognitionMode = recognitionManual
 			a.settings.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
-			view := settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 400, 1800)
+			view := settled(t, func() { applyStudioTheme(); a.recognizeTab() }, 400, 1800)
 			if view.HasText(locales.CohereVerbatim()) {
 				t.Fatal("Cohere settings should start collapsed when ready with default backend")
 			}
@@ -122,7 +122,7 @@ func TestCohereSettingsDisclosureAndPersistence(t *testing.T) {
 		inLocale(t, language, func() {
 			// 1. Default collapsed in smart routing and when selecting Cohere with ready CPU/Vulkan defaults.
 			a := nativeForTest(t)
-			view := settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 400, 1800)
+			view := settled(t, func() { applyStudioTheme(); a.recognizeTab() }, 400, 1800)
 			if !view.HasText(locales.CohereTitle()) || view.HasText(locales.CohereMode()) {
 				t.Fatal("expected Cohere group header collapsed by default", view.Texts())
 			}
@@ -130,6 +130,7 @@ func TestCohereSettingsDisclosureAndPersistence(t *testing.T) {
 			a.settings.RecognitionMode = recognitionManual
 			a.settings.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
 			a.asrModelChanged()
+			publishTestEdit(view)
 			view.Frame()
 			if view.HasText(locales.CohereMode()) {
 				t.Fatal("Cohere settings expanded when no extra configuration is required", view.Texts())
@@ -138,6 +139,7 @@ func TestCohereSettingsDisclosureAndPersistence(t *testing.T) {
 			// 2. First time Cohere is in use and requires settings (e.g. CTC aligner missing or CUDA unready), auto-expand once.
 			a.settings.CohereRealign = true
 			a.maybeAutoExpandCohereSettings()
+			publishTestEdit(view)
 			view.Frame()
 			if !view.HasText(locales.CohereMode()) || !a.settings.CohereSettingsAutoExpanded {
 				t.Fatal("Cohere settings did not auto-expand when setup is needed", view.Texts())
@@ -160,7 +162,7 @@ func TestCohereSettingsDisclosureAndPersistence(t *testing.T) {
 			reopened.settings = saved
 			reopened.settings.CohereBackend = "cuda"
 			reopened.maybeAutoExpandCohereSettings()
-			view2 := settled(func(c *ui.Context) { applyStudioTheme(c); reopened.recognizeTab(c) }, 400, 1800)
+			view2 := settled(t, func() { applyStudioTheme(); reopened.recognizeTab() }, 400, 1800)
 			if view2.HasText(locales.CohereMode()) {
 				t.Fatal("user-collapsed state was overridden by auto-expand", view2.Texts())
 			}
@@ -176,7 +178,7 @@ func TestCohereSettingsDisclosureAndPersistence(t *testing.T) {
 			reopened.settings = saved
 			reopened.settings.CohereBackend = "auto"
 			reopened.settings.CohereRealign = false
-			view3 := settled(func(c *ui.Context) { applyStudioTheme(c); reopened.recognizeTab(c) }, 400, 1800)
+			view3 := settled(t, func() { applyStudioTheme(); reopened.recognizeTab() }, 400, 1800)
 			if !view3.HasText(locales.CohereMode()) {
 				t.Fatal("user-expanded state was not restored", view3.Texts())
 			}
@@ -190,17 +192,17 @@ func TestCohereCUDAIsOptional(t *testing.T) {
 			a := nativeForTest(t)
 			a.settings.RecognitionMode = recognitionManual
 			a.settings.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
-			view := settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 400, 1800)
+			view := settled(t, func() { applyStudioTheme(); a.recognizeTab() }, 400, 1800)
 			if view.HasText(locales.CohereCudaDownload()) {
 				t.Fatal("default backend requested CUDA")
 			}
 			a.settings.CohereBackend = "cuda"
-			view = settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 400, 1800)
+			view = settled(t, func() { applyStudioTheme(); a.recognizeTab() }, 400, 1800)
 			if !view.HasText(locales.CohereCudaScanning()) || view.HasText(locales.CohereCudaDownload()) {
 				t.Fatal("download offered before discovery", view.Texts())
 			}
 			render := func() *ui.Tester {
-				return settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 400, 1800)
+				return settled(t, func() { applyStudioTheme(); a.recognizeTab() }, 400, 1800)
 			}
 			a.cudaScan.status = &cohereCUDAStatus{Download: 12345}
 			view = render()
@@ -488,7 +490,7 @@ func TestCohereCUDAMultiLibrarySelection(t *testing.T) {
 					},
 				},
 			}
-			view := settled(func(c *ui.Context) { applyStudioTheme(c); a.recognizeTab(c) }, 420, 1800)
+			view := settled(t, func() { applyStudioTheme(); a.recognizeTab() }, 420, 1800)
 			if !view.HasText(locales.CohereCudaLibrary()) {
 				if err := view.Click(locales.CohereTitle()); err != nil {
 					t.Fatal(err)
@@ -499,6 +501,7 @@ func TestCohereCUDAMultiLibrarySelection(t *testing.T) {
 				t.Fatal("pending rescan hid existing CUDA status/selector", view.Texts())
 			}
 			a.cudaScan.pending = false
+			publishTestEdit(view)
 			view.Frame()
 			if err := view.Click(locales.CohereCudaLibrary()); err != nil {
 				t.Fatal(err)

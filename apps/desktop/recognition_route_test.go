@@ -7,7 +7,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestResolveRouteArabicAndAutoAlignerSwitching(t *testing.T) {
@@ -80,9 +79,9 @@ func TestRouteMissingModelDialogOpensModelManager(t *testing.T) {
 				AlignerUnsupported: true,
 				Message:            locales.ErrRouteAlignerUnsupportedMissing(detectedLanguageName("ar"), "CTC 300M"),
 			}
-			tt := settled(func(c *ui.Context) {
-				applyStudioTheme(c)
-				a.routePromptView(c)
+			tt := settled(t, func() {
+				applyStudioTheme()
+				a.routePromptView()
 			}, 900, 640)
 			if !tt.HasText(locales.RouteMissingModelTitle()) || !tt.HasText("CTC 300M") {
 				t.Fatal("route missing model prompt not visible", tt.Texts())

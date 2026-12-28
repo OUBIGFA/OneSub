@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,9 +21,10 @@ func TestWorkspaceTabsAndWindowTitle(t *testing.T) {
 		inLocale(t, lang, func() {
 			a := draftApp(t)
 			labels := []string{locales.StudioTranslate(), locales.StudioCut(), locales.StudioVoice(), locales.StudioNodes(), locales.StudioDeliver()}
-			tt := ui.NewTester(a.view, 1360, 820)
+			tt := newViewTester(t, a.view, 1360, 820)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			a.snapshot.Manifest.MediaPath, a.snapshot.Manifest.SubtitlePath = "", ""
+			publishTestEdit(tt)
 			tt.Frame()
 			if tt.HasText("OneSub") {
 				t.Fatal("application name in an empty title slot")
@@ -30,7 +32,7 @@ func TestWorkspaceTabsAndWindowTitle(t *testing.T) {
 			filename := strings.Repeat("Interview-访谈-", 20) + ".srt"
 			a.snapshot.Manifest.SubtitlePath = filename
 			for _, width := range []int{900, 1360, 1700, 1920} {
-				tt.SetSize(width, 820)
+				tt.Resize(float32(width), 820)
 				tt.SetDark(width == 1700)
 				for page, name := range labels {
 					a.status = strings.Repeat("Rendering ", page*8)
@@ -74,7 +76,7 @@ func TestWorkspaceTabsAndWindowTitle(t *testing.T) {
 						captureRedesign(t, tt, fmt.Sprintf("bar-%s-%d-%d", lang, width, a.studioPage))
 					}
 					r := tabs[page]
-					tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+					tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 					if a.studioPage != page {
 						t.Fatalf("clicking %s selected page %d", name, a.studioPage)
 					}
@@ -121,7 +123,7 @@ func TestSpeakerDialogKeepsFirstFrameAndGeometry(t *testing.T) {
 		inLocale(t, language, func() {
 			a := storeApp(t, subtitle.Cue{ID: "one", Text: "source", StartMs: 0, EndMs: 2000})
 			a.openSpeakers()
-			tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.speakersView(c) }, 1000, 900)
+			tt := newViewTester(t, func() { applyStudioTheme(); a.speakersView() }, 1000, 900)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.Frame()
 			labels := []string{locales.SpeakerName(), locales.SpeakerApply(), locales.ActionClose()}
@@ -149,19 +151,20 @@ func TestSpeakerDialogKeepsFirstFrameAndGeometry(t *testing.T) {
 func TestSingleFrameTesterDoesNotHideDeferredLayout(t *testing.T) {
 	grow := false
 	width := float32(100)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "Probe").Label("First-frame probe").Width(width)
+	tt := newViewTester(t, func() {
+
+		ui.Button("Probe").Label("First-frame probe").Style(s.Width(width))
 		if grow && width != 200 {
-			width = 200
-			c.Invalidate()
+			ui.AfterFrame(func() { ui.Current().Post(func() { width = 200; refreshView() }) })
 		}
 	}, 320, 160)
 	grow = true
-	tt.FrameOnce()
+	publishTestEdit(tt)
+	tt.Frame()
 	first, _ := tt.Find("First-frame probe")
 	pixels := append([]byte(nil), tt.Image().Pix...)
-	if first.W != 100 || !tt.FramePending() {
-		t.Fatal("single frame drained the deferred layout", first, tt.FramePending())
+	if first.W != 100 || !tt.FrameRequested() {
+		t.Fatal("single frame drained the deferred layout", first, tt.FrameRequested())
 	}
 	tt.Frame()
 	settled, _ := tt.Find("First-frame probe")
@@ -175,9 +178,9 @@ func TestSingleFrameTesterDoesNotHideDeferredLayout(t *testing.T) {
 func firstFrameSettled(t *testing.T, tt *ui.Tester, page string, open func()) {
 	t.Helper()
 	open()
-	// Frame() settles up to 20 frames internally. Observe a raw frame so
-	// a next-frame layout correction cannot pass as an already stable page.
-	tt.FrameOnce()
+	publishTestEdit(tt)
+	// Each Tester.Frame advances exactly one frame on MyGo 1.0.
+	tt.Frame()
 	firstImage := *tt.Image()
 	firstImage.Pix = append([]byte(nil), firstImage.Pix...)
 	for range 4 {
@@ -211,7 +214,7 @@ func TestPagesAreSettledInTheirFirstFrame(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%d/%g", language, width, scale), func(t *testing.T) {
 					inLocale(t, language, func() {
 						a := nativeForTest(t)
-						tt := ui.NewTester(a.view, int(float32(width)*scale), int(640*scale))
+						tt := newViewTester(t, a.view, float32(float32(width)*scale), float32(640*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						for range 4 {
 							tt.Frame()

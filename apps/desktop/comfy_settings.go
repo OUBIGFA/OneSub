@@ -15,6 +15,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -124,7 +125,7 @@ func (a *NativeApp) testComfy(v comfyInstallation) {
 	f := &a.comfy
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	f.cancel, f.err, f.message = cancel, nil, locales.ComfyChecking()
-	win, data := a.win, a.dataRoot
+	data := a.dataRoot
 	go func() {
 		defer cancel()
 		engine := comfySpeech{dataRoot: data}
@@ -132,7 +133,7 @@ func (a *NativeApp) testComfy(v comfyInstallation) {
 		if engine.stop != nil {
 			engine.stop()
 		}
-		win.Update(func() {
+		a.update(func() {
 			f.cancel, f.err, f.message = nil, err, ""
 			if err == nil {
 				f.message = fmt.Sprintf("%s · %d", locales.ComfyDetected(), len(engine.nodes))
@@ -147,7 +148,8 @@ func (a *NativeApp) testComfy(v comfyInstallation) {
 	}()
 }
 
-func (a *NativeApp) comfySettings(c *ui.Context) {
+func (a *NativeApp) comfySettings() {
+
 	if a.settingsTab != comfyTab {
 		return
 	}
@@ -166,17 +168,17 @@ func (a *NativeApp) comfySettings(c *ui.Context) {
 	busy := a.busy || f.cancel != nil
 	clear := func() { f.err, f.message = nil, "" }
 	field := func(label string, value *string, folder bool) {
-		ui.Row(c.Key(label)).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, label).Width(em(c, 148)).Shrink(0)
+		ui.Row().Key(label).Style(s.Gap(em(8)), s.Align(s.Center)).Children(func() {
+			ui.Text(label).Style(s.Width(em(148)), s.NoShrink(true))
 			changed := func() {
 				clear()
 				if value == &v.Dir {
 					v.detect()
 				}
 			}
-			lobeTextInput(c, value).MinWidth(0).Grow(1).Label(label).Disabled(busy).OnChange(changed)
+			lobeTextInput(value).Style(s.MinWidth(0), s.Grow(1)).Label(label).Disabled(busy).OnChange(viewAction(changed))
 			if value != &v.URL {
-				toolIcon(c, locales.StudioPick()+" · "+label, "folder-open").Disabled(busy).OnClick(func() {
+				toolIcon(locales.StudioPick()+" · "+label, "folder-open").Disabled(busy).OnClick(viewAction(func() {
 					a.run(label, func(context.Context) (func(), error) {
 						paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: label, Directory: folder})
 						if err != nil || len(paths) == 0 {
@@ -184,30 +186,30 @@ func (a *NativeApp) comfySettings(c *ui.Context) {
 						}
 						return func() { *value = paths[0]; changed() }, nil
 					})
-				})
+				}))
 			}
 		})
 	}
 	// The sidebar names the page. The groups follow the setup in order:
 	// how ComfyUI runs, where it is, then what it may reuse.
-	settingsPage(c, func() {
+	settingsPage(func() {
 		// How ComfyUI runs decides which fields follow, so the choice heads
 		// the group of those fields.
-		ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(locales.ComfyLocation()).Gap(em(c, 8)).Children(func() {
-			ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Children(func() {
-				designHeading(c, locales.ComfyLocation(), headingSize, 2).Grow(1).MinWidth(0)
+		ui.Column().Style(s.MinWidth(0), s.Gap(em(8))).Role(ui.RoleGroup).Label(locales.ComfyLocation()).Children(func() {
+			ui.Row().Style(s.Gap(em(16)), s.Align(s.Center)).Children(func() {
+				designHeading(locales.ComfyLocation(), headingSize, 2).Style(s.Grow(1), s.MinWidth(0))
 				// Both options keep their whole label in either language.
 				widest := float32(0)
 				for _, label := range []string{locales.ComfyLocal(), locales.ComfyServer()} {
-					w, _ := c.MeasureText(0, ui.Span{Text: label})
+					w, _ := textExtent(0, ui.Span{Text: label})
 					widest = max(widest, w)
 				}
-				segmentedFill(c, &f.mode, locales.ComfyLocal(), locales.ComfyServer()).Label(locales.ComfyRunMode()).Width(2 * (widest + em(c, 36))).Shrink(0).Disabled(busy).OnChange(func() {
+				segmentedFill(&f.mode, locales.ComfyLocal(), locales.ComfyServer()).Label(locales.ComfyRunMode()).Style(s.Width(2*(widest+em(36))), s.NoShrink(true)).Disabled(busy).OnChange(viewAction(func() {
 					v.Mode = []string{"local", "server"}[f.mode]
 					clear()
-				})
+				}))
 			})
-			settingsSurface(c, func() {
+			settingsSurface(func() {
 				if f.mode == 0 {
 					field(locales.ComfyDir(), &v.Dir, true)
 					field("main.py", &v.Main, false)
@@ -215,30 +217,30 @@ func (a *NativeApp) comfySettings(c *ui.Context) {
 				} else {
 					field(locales.ComfyAddress(), &v.URL, false)
 				}
-			}).Gap(em(c, 8)).MinHeight(em(c, 140))
+			}).Style(s.Gap(em(8)), s.MinHeight(em(140)))
 		})
-		ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(locales.ComfyReuse()).Gap(em(c, 8)).Children(func() {
-			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-				designHeading(c, locales.ComfyReuse(), headingSize, 2)
+		ui.Column().Style(s.MinWidth(0), s.Gap(em(8))).Role(ui.RoleGroup).Label(locales.ComfyReuse()).Children(func() {
+			ui.Row().Style(s.Gap(em(8)), s.Align(s.Center)).Children(func() {
+				designHeading(locales.ComfyReuse(), headingSize, 2)
 				if f.mode == 0 {
-					infoHint(c, locales.ComfyTrust())
+					infoHint(locales.ComfyTrust())
 				}
 			})
-			settingsSurface(c, func() {
+			settingsSurface(func() {
 				if f.mode == 0 {
 					field(locales.ComfyModels(), &v.Models, true)
 					field(locales.ComfyNodes(), &v.Nodes, true)
 				}
 				field(locales.ComfyTemplates(), &v.Templates, true)
-			}).Gap(em(c, 8)).MinHeight(em(c, 140))
+			}).Style(s.Gap(em(8)), s.MinHeight(em(140)))
 		})
-		a.comfyActions(c, v, busy, clear)
+		a.comfyActions(v, busy, clear)
 	})
 }
 
-func (a *NativeApp) comfyActions(c *ui.Context, v *comfyInstallation, busy bool, clear func()) {
+func (a *NativeApp) comfyActions(v *comfyInstallation, busy bool, clear func()) {
 	f := &a.comfy
-	ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Gap(em(12)), s.Align(s.Center)).Children(func() {
 		status := f.message
 		if status == "" {
 			status = locales.ComfyIdle()
@@ -252,22 +254,22 @@ func (a *NativeApp) comfyActions(c *ui.Context, v *comfyInstallation, busy bool,
 		if f.err != nil {
 			status = f.err.Error()
 		}
-		text := elidedText(c, status).MinWidth(0).Grow(1).Tooltip(status)
+		text := elidedText(status).Style(s.MinWidth(0), s.Grow(1)).Tooltip(status)
 		if f.err != nil {
-			text.TextColor(c.Theme().Danger)
+			text.Style(s.TextColor(s.Palette.Danger))
 		}
 		if f.cancel != nil {
-			lobeButton(c, locales.ActionCancel()).OnClick(f.cancel)
+			lobeButton(locales.ActionCancel()).OnClick(viewAction(f.cancel))
 		} else {
-			lobeButton(c, locales.ComfyTest()).Disabled(busy).OnClick(func() { a.testComfy(*v) })
+			lobeButton(locales.ComfyTest()).Disabled(busy).OnClick(viewAction(func() { a.testComfy(*v) }))
 		}
-		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.ComfyApply()), busy).OnClick(func() {
+		stylePrimaryDisabled(lobePrimaryButton(locales.ComfyApply()), busy).OnClick(viewAction(func() {
 			clear()
 			f.err = v.save(a.dataRoot)
 			if f.err == nil {
 				a.speechModels = localSpeechModels(a.dataRoot)
 				f.message = locales.ComfySaved()
 			}
-		})
+		}))
 	})
 }

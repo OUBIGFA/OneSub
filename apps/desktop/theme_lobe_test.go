@@ -6,13 +6,14 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	lobeTheme "github.com/lobehub/lobe-mygo/pkg/theme"
 )
 
 func TestWorkbenchHidesOnlyDividersBetweenPanels(t *testing.T) {
 	a := nativeForTest(t)
-	tt := settled(a.view, 1440, 1000)
+	tt := settled(t, a.view, 1440, 1000)
 	for _, dark := range []bool{false, true} {
 		tt.SetDark(dark)
 		tt.Frame()
@@ -22,18 +23,18 @@ func TestWorkbenchHidesOnlyDividersBetweenPanels(t *testing.T) {
 		workflow, _ := tt.Find(locales.A11yWorkflowColumn())
 		controls, _ := tt.Find(locales.A11yPlayerControls())
 		// The window's chrome shows in the gutters between the panels.
-		canvas, panel, ruleColor := ui.Hex("#E8E8EC"), ui.Hex("#FFFFFF"), ui.Hex("#E8E8EC")
+		canvas, panel, ruleColor := s.Hex("#E8E8EC"), s.Hex("#FFFFFF"), s.Hex("#E8E8EC")
 		if dark {
-			canvas, panel, ruleColor = ui.Hex("#060607"), ui.Hex("#161618"), ui.Hex("#060607")
+			canvas, panel, ruleColor = s.Hex("#060607"), s.Hex("#161618"), s.Hex("#060607")
 		}
-		pixel := func(x, y float32, want ui.Color) {
+		pixel := func(x, y float32, want s.Color) {
 			t.Helper()
 			got := tt.Image().RGBAAt(int(x), int(y))
 			if got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
 				t.Fatalf("dark=%t at (%.1f, %.1f): got %v; want %v", dark, x, y, got, want)
 			}
 		}
-		pixel(player.X+18, player.Y+18, ui.Hex("#000000"))
+		pixel(player.X+18, player.Y+18, s.Hex("#000000"))
 		for _, r := range []ui.Rect{style, editor, workflow, controls} {
 			pixel(r.X+16, r.Y+2, panel)
 		}
@@ -82,14 +83,14 @@ func TestWorkbenchHidesOnlyDividersBetweenPanels(t *testing.T) {
 			}
 			return false
 		}
-		tt.Move(player.X+18, player.Y+18)
+		tt.MoveTo(ui.Point{X: player.X + 18, Y: player.Y + 18})
 		tt.Frame()
 		for _, g := range gaps {
 			pixel(g.centerX, g.centerY, ruleColor)
 			pixel(g.offCenterX, g.offY, ruleColor)
 		}
 		for i, g := range gaps {
-			tt.Move(g.hoverX, g.hoverY)
+			tt.MoveTo(ui.Point{X: g.hoverX, Y: g.hoverY})
 			tt.Frame()
 			// The splitter may show a uniform hover line along the groove;
 			// a grip icon would make its centre differ from the rest of it.
@@ -101,7 +102,7 @@ func TestWorkbenchHidesOnlyDividersBetweenPanels(t *testing.T) {
 			}
 			_, _ = i, hasGrip
 		}
-		tt.Move(player.X+18, player.Y+18)
+		tt.MoveTo(ui.Point{X: player.X + 18, Y: player.Y + 18})
 		tt.Frame()
 		for _, g := range gaps {
 			pixel(g.centerX, g.centerY, ruleColor)
@@ -115,13 +116,13 @@ func TestLightTooltipsUseDarkFillWhiteTextWithoutShadow(t *testing.T) {
 	nativeForTest(t)
 	for _, variant := range []string{"native", "lobe"} {
 		t.Run(variant, func(t *testing.T) {
-			tt := settled(func(c *ui.Context) {
-				applyStudioTheme(c)
-				ui.Column(c).Fill().Background(c.Theme().Background).Padding(90, 100).Children(func() {
+			tt := settled(t, func() {
+				applyStudioTheme()
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(90, 100)).Children(func() {
 					if variant == "native" {
-						toolIcon(c, "悬停提示 Tooltip", "file-warning")
+						toolIcon("悬停提示 Tooltip", "file-warning")
 					} else {
-						lobeMenuButton(c, "悬停提示 Tooltip", "file-warning", true, func() []menuCommand { return nil })
+						lobeMenuButton("悬停提示 Tooltip", "file-warning", true, func() []menuCommand { return nil })
 					}
 				})
 			}, 420, 250)
@@ -129,7 +130,7 @@ func TestLightTooltipsUseDarkFillWhiteTextWithoutShadow(t *testing.T) {
 			tt.Frame()
 			before := tt.Image()
 			button, _ := tt.Find("悬停提示 Tooltip")
-			tt.Move(button.X+button.W/2, button.Y+button.H/2)
+			tt.MoveTo(ui.Point{X: button.X + button.W/2, Y: button.Y + button.H/2})
 			tt.Advance(2 * time.Second)
 			var tip ui.Rect
 			for _, node := range tt.AccessAll() {
@@ -179,21 +180,21 @@ func TestLobePaletteKeepsBlueAndTextScaling(t *testing.T) {
 			}
 			base.Font, base.FontSize = "system-test-font", 14*scale
 			got, _ := studioTheme(&base, false)
-			bg, ink, secondary := ui.Hex("#F2F2F5"), ui.Hex("#141418"), ui.Hex("#666671")
-			surface, border := ui.Hex("#F0F0F3"), ui.Hex("#D6D6DD")
+			bg, ink, secondary := s.Hex("#F2F2F5"), s.Hex("#141418"), s.Hex("#666671")
+			surface, border := s.Hex("#F0F0F3"), s.Hex("#DCDCE3")
 			blue := ui.LightTheme()
 			accent, hover, pressed, accentText := blue.Accent, blue.AccentHover, blue.AccentPressed, blue.AccentText
 			if dark {
-				bg, ink, secondary = ui.Hex("#0B0B0C"), ui.Hex("#F2F2F3"), ui.Hex("#8E8E96")
-				surface, border = ui.Hex("#232326"), ui.Hex("#2E2E33")
+				bg, ink, secondary = s.Hex("#0B0B0C"), s.Hex("#F2F2F3"), s.Hex("#8E8E96")
+				surface, border = s.Hex("#232326"), s.Hex("#29292F")
 			}
-			if got.Background != bg || got.Surface != surface || got.Border != border || got.Radius != 8 || got.Text != ink || got.TextMuted != secondary {
+			if got.Background != bg || got.Surface != surface || got.Border != border || got.Radius != 6 || got.Text != ink || got.TextMuted != secondary {
 				t.Fatalf("not the studio palette: dark=%v %+v", dark, got)
 			}
 			if got.Accent != accent || got.AccentHover != hover || got.AccentPressed != pressed || got.AccentText != accentText {
 				t.Fatalf("studio accent was lost: dark=%v got=%+v", dark, got)
 			}
-			if got.Font != base.Font || got.FontSize != bodySize*scale || got.Dark != dark {
+			if got.Font != uiFont || got.FontSize != bodySize*scale || got.Dark != dark {
 				t.Fatal("theme lost native font/scale/appearance", got)
 			}
 			high, _ := studioTheme(&base, true)
@@ -206,18 +207,18 @@ func TestLobePaletteKeepsBlueAndTextScaling(t *testing.T) {
 
 func TestLobeSurfaceRoles(t *testing.T) {
 	var look studio
-	tt := settled(func(c *ui.Context) {
-		applyStudioTheme(c)
-		look = studioColors(c)
-		ui.Column(c).Fill().Background(look.panel)
+	tt := settled(t, func() {
+		applyStudioTheme()
+		look = studioColors()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(look.panel))
 	}, 300, 200)
 	for _, dark := range []bool{false, true} {
 		tt.SetDark(dark)
 		tt.Frame()
 		blue := ui.LightTheme().Accent
-		frame, panel, well, hairline, selected, rowSelected := ui.Hex("#E8E8EC"), ui.Hex("#FFFFFF"), ui.Hex("#F4F4F6"), ui.Hex("#E6E6EB"), blue.Alpha(0.10), ui.Hex("#EAF2FF")
+		frame, panel, well, hairline, selected, rowSelected := s.Hex("#E8E8EC"), s.Hex("#FFFFFF"), s.Hex("#F4F4F6"), s.Hex("#EAEAEF"), blue.Alpha(0.10), s.Hex("#EAF2FF")
 		if dark {
-			frame, panel, well, hairline, selected, rowSelected = ui.Hex("#060607"), ui.Hex("#161618"), ui.Hex("#1C1C1F"), ui.Hex("#242427"), blue.Alpha(0.18), ui.Hex("#1A2538")
+			frame, panel, well, hairline, selected, rowSelected = s.Hex("#060607"), s.Hex("#161618"), s.Hex("#1C1C1F"), s.Hex("#202024"), blue.Alpha(0.18), s.Hex("#1A2538")
 		}
 		if look.chrome != frame || look.panel != panel || look.well != well || look.hairline != hairline || look.selected != selected || look.rowSelected != rowSelected {
 			t.Fatal("the neutral canvas, shared panel surface or selection changed", look)

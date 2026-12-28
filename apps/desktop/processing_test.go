@@ -28,33 +28,33 @@ func TestContinueAfterRecognitionSkipsRecognition(t *testing.T) {
 
 func TestNativeSubtitleMenuInsertsAndDeletes(t *testing.T) {
 	a := draftApp(t)
-	tt := settled(a.editorView, 640, 450)
+	tt := settled(t, a.editorView, 640, 450)
 	if _, ok := tt.Find(locales.SubtitleActionsMenu()); ok {
 		t.Fatal("subtitle structure actions still appear in the editor")
 	}
-	tt = settled(a.subtitlesView, 640, 450)
+	tt = settled(t, a.subtitlesView, 640, 450)
 	if err := tt.Click(locales.SubtitleActionsMenu()); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem(locales.SubtitleInsertAfter()); err != nil {
+	if err := choosePopup(tt, locales.SubtitleInsertAfter()); err != nil {
 		t.Fatal(err)
 	}
 	if !a.insertOpen || a.insertPosition != 1 {
 		t.Fatal("insert action chose wrong position")
 	}
 	a.insertSource = "New subtitle"
-	tt = settled(a.insertSubtitleView, 800, 600)
+	tt = settled(t, a.insertSubtitleView, 800, 600)
 	if err := tt.Click(locales.SubtitleInsertConfirm()); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.activeDocument().Cues) != 3 || a.activeDocument().Cues[1].Text != "New subtitle" {
 		t.Fatal("insert dialog did not save the subtitle")
 	}
-	tt = settled(a.subtitlesView, 640, 450)
+	tt = settled(t, a.subtitlesView, 640, 450)
 	if err := tt.Click(locales.SubtitleActionsMenu()); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem(locales.SubtitleDelete()); err != nil {
+	if err := choosePopup(tt, locales.SubtitleDelete()); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.activeDocument().Cues) != 2 || a.activeDocument().Cues[1].ID != "b" {
@@ -66,7 +66,7 @@ func TestFrequentProcessingActionFitsSmallWindow(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			a := draftApp(t)
-			tt := settled(a.view, 900, 640)
+			tt := settled(t, a.view, 900, 640)
 			for _, label := range []string{locales.ActionAddFiles(), locales.ActionRecognizeTranslate(), locales.ActionClearWorkbench(), locales.MenuExportSubtitles(), locales.ActionCompose()} {
 				r, ok := tt.Find(label)
 				if !ok || r.W <= 0 || r.X < 0 || r.X+r.W > 900 {

@@ -18,7 +18,7 @@ func TestWorkflowSwitchesKeepSettingsAndAlignedActions(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			a := nativeForTest(t)
-			tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.workflowPanel(c) }, 400, 1600)
+			tt := settled(t, func() { applyStudioTheme(); a.workflowPanel() }, 400, 1600)
 			for _, item := range []struct {
 				tab   int
 				label string
@@ -31,6 +31,7 @@ func TestWorkflowSwitchesKeepSettingsAndAlignedActions(t *testing.T) {
 				{1, locales.TextAutoSpace(), &a.settings.AutoSpacing},
 			} {
 				a.workflowTab = item.tab
+				publishTestEdit(tt)
 				tt.Frame()
 				control, found := tt.AccessByRole(ui.RoleSwitch, item.label)
 				if !found || !control.Focusable || control.Checked != *item.value {
@@ -67,7 +68,7 @@ func TestWorkflowFieldsHaveTaskHierarchy(t *testing.T) {
 		inLocale(t, language, func() {
 			a := nativeForTest(t)
 			a.settings.RecognitionMode = recognitionManual
-			tt := settled(a.workflowPanel, 1200, 1000)
+			tt := settled(t, a.workflowPanel, 1200, 1000)
 			for range 4 {
 				tt.Frame()
 			}
@@ -101,7 +102,7 @@ func TestWorkflowFolderActionsStayInsideNarrowPanels(t *testing.T) {
 						a.workflowTab, a.recognitionMode = state[0], state[1]
 						a.settings.RecognitionDir = strings.Repeat("folder/", 50)
 						a.settings.TranslationDir = a.settings.RecognitionDir
-						tt := settled(a.workflowPanel, width, 700)
+						tt := settled(t, a.workflowPanel, width, 700)
 						for range 4 {
 							tt.Frame()
 						}
@@ -123,7 +124,7 @@ func TestWorkflowFolderActionsStayInsideNarrowPanels(t *testing.T) {
 							if box, ok := tt.Find(locales.RecognitionChooseFolder()); ok && box.W > 0 && box.Y >= 0 && box.Y+box.H <= 700 {
 								break
 							}
-							tt.Scroll(float32(width)/2, 400, 0, 120)
+							tt.Scroll(ui.Point{X: float32(width) / 2, Y: 400}, 0, 120)
 						}
 						for _, label := range []string{locales.RecognitionChooseFolder(), locales.RecognitionResetFolder(), locales.RecognitionDirectory()} {
 							box, ok := tt.Find(label)
@@ -145,7 +146,7 @@ func TestTranslationSchedulingOnWorkbench(t *testing.T) {
 		inLocale(t, language, func() {
 			a := nativeForTest(t)
 			a.workflowTab = 1
-			tt := settled(a.workflowPanel, 800, 1100)
+			tt := settled(t, a.workflowPanel, 800, 1100)
 			for range 4 {
 				tt.Frame()
 			}
@@ -162,6 +163,7 @@ func TestTranslationSchedulingOnWorkbench(t *testing.T) {
 				t.Fatal("scheduling is not a separate aligned group", concurrency, batch, model)
 			}
 			a.busy = true
+			publishTestEdit(tt)
 			tt.Frame()
 			for _, field := range []struct{ label, value string }{{locales.TranslationConcurrency(), "4"}, {locales.TranslationBatchSize(), "35"}} {
 				if err := tt.Click(field.label); err != nil {
@@ -194,7 +196,7 @@ func TestDesktopInspectorScrollKeepsCommandsAndDivider(t *testing.T) {
 				a := withStyleCatalog(t)
 				a.snapshot.Manifest.MediaPath = "test.mp4"
 				a.splitY = 35
-				tt := settled(a.view, size[0], size[1])
+				tt := settled(t, a.view, size[0], size[1])
 				for tab := 0; tab < 2; tab++ {
 					a.workflowTab = tab
 					for range 6 {
@@ -211,12 +213,12 @@ func TestDesktopInspectorScrollKeepsCommandsAndDivider(t *testing.T) {
 						if r, ok := tt.Find(locales.RecognitionResetFolder()); ok && r.W > 0 && r.Y >= 0 && r.Y+r.H <= float32(size[1])-32 {
 							break
 						}
-						tt.Scroll(panel.X+panel.W/2, float32(size[1])-100, 0, 120)
+						tt.Scroll(ui.Point{X: panel.X + panel.W/2, Y: float32(size[1]) - 100}, 0, 120)
 					}
 					if after, _ := tt.Find(label); after != command {
 						t.Fatal("primary action scrolled away", command, after)
 					}
-					if a.workflowScroll.MaxX > 1 || a.styleScroll.MaxX > 1 {
+					if a.workflowScroll.MaxX() > 1 || a.styleScroll.MaxX() > 1 {
 						t.Fatal("horizontal parameter overflow")
 					}
 					r, ok := tt.Find(locales.RecognitionResetFolder())
@@ -242,7 +244,7 @@ func TestCorrectionPromptAutoGrowAndManualResize(t *testing.T) {
 				a := draftApp(t)
 				a.workflowTab = 0
 				a.settings.CorrectRecognition = false
-				tt := ui.NewTester(a.view, 1360, 900)
+				tt := newViewTester(t, a.view, 1360, 900)
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 				tt.Frame()
 
@@ -251,6 +253,7 @@ func TestCorrectionPromptAutoGrowAndManualResize(t *testing.T) {
 				}
 
 				a.settings.CorrectRecognition = true
+				publishTestEdit(tt)
 				tt.Frame()
 				panel, _ := tt.Find(locales.WorkflowTitle())
 				scrollTo := func(label string) ui.Rect {
@@ -258,7 +261,7 @@ func TestCorrectionPromptAutoGrowAndManualResize(t *testing.T) {
 						if r, ok := tt.Find(label); ok && r.W > 0 && r.Y >= 0 && r.Y+r.H <= 840 {
 							return r
 						}
-						tt.Scroll(panel.X+panel.W/2, 760, 0, 120)
+						tt.Scroll(ui.Point{X: panel.X + panel.W/2, Y: 760}, 0, 120)
 					}
 					r, ok := tt.Find(label)
 					if !ok {
@@ -271,7 +274,7 @@ func TestCorrectionPromptAutoGrowAndManualResize(t *testing.T) {
 						if node, ok := tt.AccessByRole(ui.RoleTextField, label); ok && node.Bounds.W > 0 && node.Bounds.Y >= 0 && node.Bounds.Y+node.Bounds.H <= 840 {
 							return node.Bounds
 						}
-						tt.Scroll(panel.X+panel.W/2, 760, 0, 120)
+						tt.Scroll(ui.Point{X: panel.X + panel.W/2, Y: 760}, 0, 120)
 					}
 					node, ok := tt.AccessByRole(ui.RoleTextField, label)
 					if !ok {
@@ -283,6 +286,7 @@ func TestCorrectionPromptAutoGrowAndManualResize(t *testing.T) {
 				emptyBox := scrollToField(locales.CorrectionPrompt())
 				captureRedesign(t, tt, "correction-prompt-empty-"+lang)
 				a.settings.CorrectionPrompt = "张四之类的读音或者名词正确的应该都是「章事」\n第2行规则\n第3行规则\n第4行规则\n第5行规则\n第6行规则"
+				publishTestEdit(tt)
 				tt.Frame()
 				grownBox := scrollToField(locales.CorrectionPrompt())
 				if grownBox.H <= emptyBox.H+20 {
@@ -292,13 +296,14 @@ func TestCorrectionPromptAutoGrowAndManualResize(t *testing.T) {
 
 				// Drag bottom resize handle downward to enlarge height manually.
 				a.settings.CorrectionPrompt = "短规则"
+				publishTestEdit(tt)
 				tt.Frame()
 				beforeDrag := scrollToField(locales.CorrectionPrompt())
 				grip := scrollTo(locales.CorrectionPromptResize())
 				cx, cy := grip.X+grip.W/2, grip.Y+grip.H/2
-				tt.Press(cx, cy)
-				tt.Move(cx, cy+90)
-				tt.Release(cx, cy+90)
+				tt.Press(ui.Point{X: cx, Y: cy}, 0)
+				tt.MoveTo(ui.Point{X: cx, Y: cy + 90})
+				tt.Release(ui.Point{X: cx, Y: cy + 90})
 				tt.Frame()
 				afterGrow := scrollToField(locales.CorrectionPrompt())
 				if afterGrow.H <= beforeDrag.H+40 || a.settings.CorrectionPromptHeight <= 0 {
@@ -309,9 +314,9 @@ func TestCorrectionPromptAutoGrowAndManualResize(t *testing.T) {
 				// Drag bottom resize handle upward to shrink height manually.
 				grip = scrollTo(locales.CorrectionPromptResize())
 				cx, cy = grip.X+grip.W/2, grip.Y+grip.H/2
-				tt.Press(cx, cy)
-				tt.Move(cx, cy-50)
-				tt.Release(cx, cy-50)
+				tt.Press(ui.Point{X: cx, Y: cy}, 0)
+				tt.MoveTo(ui.Point{X: cx, Y: cy - 50})
+				tt.Release(ui.Point{X: cx, Y: cy - 50})
 				tt.Frame()
 				afterShrink := scrollToField(locales.CorrectionPrompt())
 				if afterShrink.H >= afterGrow.H-20 {
@@ -320,7 +325,7 @@ func TestCorrectionPromptAutoGrowAndManualResize(t *testing.T) {
 
 				// Clicking the auto-height reset button restores auto-grow mode and persists 0.
 				resetBtn := scrollTo(locales.CorrectionPromptAutoHeight())
-				tt.ClickAt(resetBtn.X+resetBtn.W/2, resetBtn.Y+resetBtn.H/2)
+				tt.ClickAt(ui.Point{X: resetBtn.X + resetBtn.W/2, Y: resetBtn.Y + resetBtn.H/2})
 				tt.Frame()
 				if a.correctionPromptHeight != 0 || a.settings.CorrectionPromptHeight != 0 {
 					t.Fatalf("auto-height reset did not clear manual height: runtime=%.1f saved=%.1f", a.correctionPromptHeight, a.settings.CorrectionPromptHeight)

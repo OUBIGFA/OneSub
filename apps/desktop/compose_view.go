@@ -19,6 +19,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/videoencoding"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/google/uuid"
 )
@@ -385,14 +386,14 @@ func (a *NativeApp) deliverExportPreflightError() error {
 
 // Content, encoding and destination are separate decisions. Fixed geometry
 // and an anchored action row keep sample/export actions in the same place.
-func (a *NativeApp) composeView(c *ui.Context) {
+func (a *NativeApp) composeView() {
 	var outputErr error
 	var issues []composeSubtitleIssue
 	title := a.composeDialogTitle()
 	startLabel := a.composePrimaryLabel()
 	bySize := a.settings.ComposeBySize
 	hasWorkbenchSubtitles := a.composeScope == composeScopeWorkbench && (a.snapshot == nil || len(a.snapshot.Document.Cues) > 0)
-	fixedDialog(c, &a.composeOpen, title, 820, 0, func() {
+	fixedDialog(&a.composeOpen, title, 820, 0, func() {
 		hard := strings.HasPrefix(a.settings.ComposeMode, "hard")
 		modes := composeModes()
 		encoders := composeEncoders()
@@ -454,17 +455,17 @@ func (a *NativeApp) composeView(c *ui.Context) {
 			if hasWorkbenchSubtitles {
 				variants = a.outputNoteVariants(variants...)
 			}
-			stableDialogNote(c, note, warning, variants...)
+			stableDialogNote(note, warning, variants...)
 		}
 		switch a.composeScope {
 		case composeScopeWorkbench:
-			dialogSection(c, locales.OutputTrackGroup(), nil, func() {
+			dialogSection(locales.OutputTrackGroup(), nil, func() {
 				if !hasWorkbenchSubtitles {
-					muted(c, locales.ComposeVideoOnly())
+					muted(locales.ComposeVideoOnly())
 					return
 				}
-				fields := a.outputFields(c, true)
-				ui.Grid(c).ColumnTracks(ui.Fr(1.4), ui.Fr(1), ui.Fr(1)).GapX(em(c, 16)).Children(func() {
+				fields := a.outputFields(true)
+				ui.Box().Style(mygostyle.Columns(mygostyle.Tracks(mygostyle.Fr(1.4), mygostyle.Fr(1), mygostyle.Fr(1))), mygostyle.GapX(em(16))).Children(func() {
 					fields[0]()
 					fields[1]()
 					fields[2]()
@@ -472,14 +473,14 @@ func (a *NativeApp) composeView(c *ui.Context) {
 			})
 		case composeScopeEdit:
 			if seq := a.production.node(a.production.sequence); seq != nil && seq.RangeOut > seq.RangeIn {
-				dialogSection(c, locales.StudioRange(), func() {
-					inlineSwitch(c, &a.settings.ComposeRangeOnly, locales.ComposeExportRangeOnly()).OnChange(a.saveSettings)
+				dialogSection(locales.StudioRange(), func() {
+					inlineSwitch(&a.settings.ComposeRangeOnly, locales.ComposeExportRangeOnly()).OnChange(viewAction(a.saveSettings))
 				}, func() {
 					rangeSummary := locales.ComposeRangeAll()
 					if a.settings.ComposeRangeOnly {
 						rangeSummary = fmt.Sprintf("%s – %s", stamp(float64(seq.RangeIn)/1000), stamp(float64(seq.RangeOut)/1000))
 					}
-					muted(c, rangeSummary)
+					muted(rangeSummary)
 				})
 			}
 		}
@@ -489,93 +490,93 @@ func (a *NativeApp) composeView(c *ui.Context) {
 		}
 		s := &a.settings.SizeExport
 		encodeDisabled := hasWorkbenchSubtitles && !hard
-		dialogSection(c, locales.ComposeEncodingGroup(), func() {
-			ui.Row(c).Gap(em(c, 10)).AlignItems(ui.Center).Children(func() {
-				inlineSwitch(c, &a.settings.ComposeBySize, locales.SizeExportTitle()).OnChange(a.saveSettings)
-				infoHint(c, encodingTip)
+		dialogSection(locales.ComposeEncodingGroup(), func() {
+			ui.Row().Style(mygostyle.Gap(em(10)), mygostyle.Align(mygostyle.Center)).Children(func() {
+				inlineSwitch(&a.settings.ComposeBySize, locales.SizeExportTitle()).OnChange(viewAction(a.saveSettings))
+				infoHint(encodingTip)
 			})
 		}, func() {
-			stableVariants(c, sizeVariant, func() {
-				ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, 12)).Children(func() {
+			stableVariants(sizeVariant, func() {
+				ui.Box().Style(mygostyle.Columns(mygostyle.Repeat(2, mygostyle.Fr(1))), mygostyle.GapX(em(20)), mygostyle.GapY(em(12))).Children(func() {
 					if hasWorkbenchSubtitles {
-						designField(c, locales.ComposeMode(), func() ui.Element {
-							return idSelect(c, &a.settings.ComposeMode, modes).Label(locales.ComposeMode()).OnChange(a.saveSettings)
+						designField(locales.ComposeMode(), func() ui.Element {
+							return idSelect(&a.settings.ComposeMode, modes).Label(locales.ComposeMode()).OnChange(viewAction(a.saveSettings))
 						})
 					} else {
 						container := a.composeContainerExt()
-						designField(c, locales.CompressFormat(), func() ui.Element {
-							return idSelect(c, &container, a.composeContainerOptions()).Label(locales.CompressFormat()).OnChange(func() {
+						designField(locales.CompressFormat(), func() ui.Element {
+							return idSelect(&container, a.composeContainerOptions()).Label(locales.CompressFormat()).OnChange(viewAction(func() {
 								a.settings.ComposeMode = "hard-" + container
 								a.saveSettings()
-							})
+							}))
 						})
 					}
-					designField(c, locales.SizeExportResolution(), func() ui.Element {
-						return idSelect(c, &a.settings.ComposeResolution, resolutions).Label(locales.SizeExportResolution()).Disabled(encodeDisabled).OnChange(a.saveSettings)
+					designField(locales.SizeExportResolution(), func() ui.Element {
+						return idSelect(&a.settings.ComposeResolution, resolutions).Label(locales.SizeExportResolution()).Disabled(encodeDisabled).OnChange(viewAction(a.saveSettings))
 					})
-					designField(c, locales.ComposeEncoder(), func() ui.Element {
-						return idSelect(c, &a.settings.ComposeEncoder, encoders).Label(locales.ComposeEncoder()).Disabled(encodeDisabled).OnChange(a.saveSettings)
+					designField(locales.ComposeEncoder(), func() ui.Element {
+						return idSelect(&a.settings.ComposeEncoder, encoders).Label(locales.ComposeEncoder()).Disabled(encodeDisabled).OnChange(viewAction(a.saveSettings))
 					})
-					designField(c, locales.ComposeQuality(), func() ui.Element {
-						return idSelect(c, a.settings.VideoQuality(false), qualities).Label(locales.ComposeQuality()).Disabled(encodeDisabled).OnChange(a.saveSettings)
+					designField(locales.ComposeQuality(), func() ui.Element {
+						return idSelect(a.settings.VideoQuality(false), qualities).Label(locales.ComposeQuality()).Disabled(encodeDisabled).OnChange(viewAction(a.saveSettings))
 					})
 				})
 			}, func() {
-				ui.Column(c).MinWidth(0).Gap(em(c, 12)).Children(func() {
-					ui.Grid(c).ColumnTracks(ui.Fr(1.1), ui.Fr(1.35), ui.Fr(0.75)).GapX(em(c, 14)).Children(func() {
-						designField(c, locales.SizeExportLimit(), func() ui.Element {
+				ui.Column().Style(mygostyle.MinWidth(0), mygostyle.Gap(em(12))).Children(func() {
+					ui.Box().Style(mygostyle.Columns(mygostyle.Tracks(mygostyle.Fr(1.1), mygostyle.Fr(1.35), mygostyle.Fr(0.75))), mygostyle.GapX(em(14))).Children(func() {
+						designField(locales.SizeExportLimit(), func() ui.Element {
 							var input ui.Element
-							ui.Row(c).Gap(em(c, 8)).Children(func() {
-								input = lobeTextInput(c, &s.Value).Grow(1).MinWidth(0).Label(locales.SizeExportLimit()).OnChange(a.saveSettings)
-								idSelect(c, &s.Unit, []option{{"KB", "KB"}, {"MB", "MB"}, {"GB", "GB"}}).Width(stableSelectWidth(c, []string{"KB", "MB", "GB"}, em(c, 76))).Label(locales.SizeExportUnit()).OnChange(a.saveSettings)
+							ui.Row().Style(mygostyle.Gap(em(8))).Children(func() {
+								input = lobeTextInput(&s.Value).Style(mygostyle.Grow(1), mygostyle.MinWidth(0)).Label(locales.SizeExportLimit()).OnChange(viewAction(a.saveSettings))
+								idSelect(&s.Unit, []option{{"KB", "KB"}, {"MB", "MB"}, {"GB", "GB"}}).Style(mygostyle.Width(stableSelectWidth([]string{"KB", "MB", "GB"}, em(76)))).Label(locales.SizeExportUnit()).OnChange(viewAction(a.saveSettings))
 							})
 							return input
 						})
 						if hasWorkbenchSubtitles {
-							designField(c, locales.ComposeMode(), func() ui.Element {
-								return idSelect(c, &a.settings.ComposeMode, modes).Label(locales.ComposeMode()).OnChange(a.saveSettings)
+							designField(locales.ComposeMode(), func() ui.Element {
+								return idSelect(&a.settings.ComposeMode, modes).Label(locales.ComposeMode()).OnChange(viewAction(a.saveSettings))
 							})
 						} else {
-							designField(c, locales.CompressFormat(), func() ui.Element {
-								return idSelect(c, &s.Format, []option{{"mkv", "MKV"}, {"mp4", "MP4"}}).Label(locales.CompressFormat()).OnChange(a.saveSettings)
+							designField(locales.CompressFormat(), func() ui.Element {
+								return idSelect(&s.Format, []option{{"mkv", "MKV"}, {"mp4", "MP4"}}).Label(locales.CompressFormat()).OnChange(viewAction(a.saveSettings))
 							})
 						}
-						designField(c, locales.SizeExportCodec(), func() ui.Element {
-							return idSelect(c, &s.Codec, []option{{"h264", "H.264"}, {"h265", "H.265"}}).Label(locales.SizeExportCodec()).OnChange(a.saveSettings)
+						designField(locales.SizeExportCodec(), func() ui.Element {
+							return idSelect(&s.Codec, []option{{"h264", "H.264"}, {"h265", "H.265"}}).Label(locales.SizeExportCodec()).OnChange(viewAction(a.saveSettings))
 						})
 					})
 					if a.composeScope == composeScopeWorkbench {
-						ui.Grid(c).ColumnTracks(ui.Fr(1.10), ui.Fr(1.14), ui.Fr(0.93), ui.Fr(0.83)).GapX(em(c, 10)).Children(func() {
-							designField(c, locales.SizeExportResolution(), func() ui.Element {
-								return idSelect(c, &s.Resolution, resolutions).Label(locales.SizeExportResolution()).OnChange(a.saveSettings)
+						ui.Box().Style(mygostyle.Columns(mygostyle.Tracks(mygostyle.Fr(1.10), mygostyle.Fr(1.14), mygostyle.Fr(0.93), mygostyle.Fr(0.83))), mygostyle.GapX(em(10))).Children(func() {
+							designField(locales.SizeExportResolution(), func() ui.Element {
+								return idSelect(&s.Resolution, resolutions).Label(locales.SizeExportResolution()).OnChange(viewAction(a.saveSettings))
 							})
-							designField(c, locales.SizeExportQuality(), func() ui.Element {
-								return idSelect(c, &s.Quality, composeQualities("cpu")).Label(locales.SizeExportQuality()).OnChange(a.saveSettings)
+							designField(locales.SizeExportQuality(), func() ui.Element {
+								return idSelect(&s.Quality, composeQualities("cpu")).Label(locales.SizeExportQuality()).OnChange(viewAction(a.saveSettings))
 							})
-							designField(c, locales.SizeExportAudio(), func() ui.Element {
-								return idSelect(c, &s.Audio, []option{{"copy", locales.SizeExportAudioCopy()}, {"aac", locales.SizeExportAudioAAC()}, {"none", locales.SizeExportAudioNone()}}).Label(locales.SizeExportAudio()).OnChange(a.saveSettings)
+							designField(locales.SizeExportAudio(), func() ui.Element {
+								return idSelect(&s.Audio, []option{{"copy", locales.SizeExportAudioCopy()}, {"aac", locales.SizeExportAudioAAC()}, {"none", locales.SizeExportAudioNone()}}).Label(locales.SizeExportAudio()).OnChange(viewAction(a.saveSettings))
 							})
-							designField(c, locales.SizeExportSubtitles(), func() ui.Element {
-								return idSelect(c, &s.Subtitles, []option{{"copy", locales.SizeExportSubtitlesCopy()}, {"none", locales.SizeExportSubtitlesNone()}}).Label(locales.SizeExportSubtitles()).OnChange(a.saveSettings)
+							designField(locales.SizeExportSubtitles(), func() ui.Element {
+								return idSelect(&s.Subtitles, []option{{"copy", locales.SizeExportSubtitlesCopy()}, {"none", locales.SizeExportSubtitlesNone()}}).Label(locales.SizeExportSubtitles()).OnChange(viewAction(a.saveSettings))
 							})
 						})
 					} else {
-						ui.Grid(c).Columns(3).GapX(em(c, 14)).Children(func() {
-							designField(c, locales.SizeExportResolution(), func() ui.Element {
-								return idSelect(c, &s.Resolution, resolutions).Label(locales.SizeExportResolution()).OnChange(a.saveSettings)
+						ui.Box().Style(mygostyle.Columns(mygostyle.Repeat(3, mygostyle.Fr(1))), mygostyle.GapX(em(14))).Children(func() {
+							designField(locales.SizeExportResolution(), func() ui.Element {
+								return idSelect(&s.Resolution, resolutions).Label(locales.SizeExportResolution()).OnChange(viewAction(a.saveSettings))
 							})
-							designField(c, locales.SizeExportQuality(), func() ui.Element {
-								return idSelect(c, &s.Quality, composeQualities("cpu")).Label(locales.SizeExportQuality()).OnChange(a.saveSettings)
+							designField(locales.SizeExportQuality(), func() ui.Element {
+								return idSelect(&s.Quality, composeQualities("cpu")).Label(locales.SizeExportQuality()).OnChange(viewAction(a.saveSettings))
 							})
-							designField(c, locales.SizeExportAudio(), func() ui.Element {
-								return idSelect(c, &s.Audio, []option{{"copy", locales.SizeExportAudioCopy()}, {"aac", locales.SizeExportAudioAAC()}, {"none", locales.SizeExportAudioNone()}}).Label(locales.SizeExportAudio()).OnChange(a.saveSettings)
+							designField(locales.SizeExportAudio(), func() ui.Element {
+								return idSelect(&s.Audio, []option{{"copy", locales.SizeExportAudioCopy()}, {"aac", locales.SizeExportAudioAAC()}, {"none", locales.SizeExportAudioNone()}}).Label(locales.SizeExportAudio()).OnChange(viewAction(a.saveSettings))
 							})
 						})
 					}
 				})
 			})
 		})
-		a.composeDestination(c)
+		a.composeDestination()
 		// Problems that block the export sit last, beside the action they
 		// block; their reserved room is spare space at rest, not a hole
 		// between groups.
@@ -584,37 +585,40 @@ func (a *NativeApp) composeView(c *ui.Context) {
 			if len(issues) > 0 {
 				selected = 1
 			}
-			stableVariants(c, selected, normalNote, func() { a.composeSubtitleActions(c, potentialIssues) })
+			stableVariants(selected, normalNote, func() { a.composeSubtitleActions(potentialIssues) })
 		} else {
 			normalNote()
 		}
 	}, func() {
-		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.composeOpen = false })
+		lobeButton(locales.ActionCancel()).OnClick(viewAction(func() { a.composeOpen = false }))
 		if a.composeScope != composeScopeDeliver {
-			lobeButton(c, locales.ComposeSample()).Disabled(outputErr != nil || bySize).OnClick(func() {
+			lobeButton(locales.ComposeSample()).Disabled(outputErr != nil || bySize).OnClick(viewAction(func() {
 				a.composeOpen = false
 				a.startScopedCompose(true)
-			})
+			}))
 		}
-		stylePrimaryDisabled(c, lobePrimaryButton(c, startLabel), outputErr != nil).OnClick(func() {
+		stylePrimaryDisabled(lobePrimaryButton(startLabel), outputErr != nil).OnClick(viewAction(func() {
 			a.composeOpen = false
 			a.startScopedCompose(false)
-		})
+		}))
 	})
 }
 
-func (a *NativeApp) composeDestination(c *ui.Context) {
+func (a *NativeApp) composeDestination() {
+	c := ui.Current()
 	if a.composeScope == composeScopeDeliver {
 		var action func()
-		if _, h := c.Size(); h < em(c, 760) {
-			action = func() { inlineSwitch(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings) }
+		if h := c.Size().Get().Height; h < em(760) {
+			action = func() {
+				inlineSwitch(&a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(viewAction(a.saveSettings))
+			}
 		}
 		dir := a.production.graph.OutputDir
 		if dir == "" {
 			dir = a.settings.OutputDir
 		}
-		dialogSection(c, locales.RecognitionDirectory(), action, func() {
-			pathRow(c, dir, locales.RecognitionBesideMedia(), a.composeSlotBusy(), false, func() {
+		dialogSection(locales.RecognitionDirectory(), action, func() {
+			pathRow(dir, locales.RecognitionBesideMedia(), a.composeSlotBusy(), false, func() {
 				a.run(locales.RecognitionChooseFolder(), func(context.Context) (func(), error) {
 					paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: locales.RecognitionChooseFolder(), Directory: true, DefaultPath: dir})
 					if err != nil || len(paths) == 0 {
@@ -632,36 +636,39 @@ func (a *NativeApp) composeDestination(c *ui.Context) {
 				a.saveSettings()
 			})
 			if action == nil {
-				inlineSwitch(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings)
+				inlineSwitch(&a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(viewAction(a.saveSettings))
 			}
 		})
 		return
 	}
-	a.outputDestination(c)
+	a.outputDestination()
 }
 
 // outputDestination reads in one direction: the heading, the folder in use
 // as the row's primary text with its commands, then the per-export prompt
 // as a switch row.
-func (a *NativeApp) outputDestination(c *ui.Context) {
+func (a *NativeApp) outputDestination() {
 	// A short window keeps the whole form in view: the prompt moves to the
 	// end of the heading row instead of taking a row of its own.
+	c := ui.Current()
 	var action func()
-	if _, h := c.Size(); h < em(c, 760) {
-		action = func() { inlineSwitch(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings) }
+	if h := c.Size().Get().Height; h < em(760) {
+		action = func() {
+			inlineSwitch(&a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(viewAction(a.saveSettings))
+		}
 	}
-	dialogSection(c, locales.RecognitionDirectory(), action, func() {
-		pathRow(c, a.settings.OutputDir, locales.RecognitionBesideMedia(), a.composeSlotBusy(), false, a.pickComposeDir, func() { a.settings.OutputDir = ""; a.saveSettings() })
+	dialogSection(locales.RecognitionDirectory(), action, func() {
+		pathRow(a.settings.OutputDir, locales.RecognitionBesideMedia(), a.composeSlotBusy(), false, a.pickComposeDir, func() { a.settings.OutputDir = ""; a.saveSettings() })
 		if action == nil {
-			inlineSwitch(c, &a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(a.saveSettings)
+			inlineSwitch(&a.settings.ComposeAskPath, locales.ComposeAskPath()).OnChange(viewAction(a.saveSettings))
 		}
 	})
 }
 
 // Progress occupies the player's media area, not a status-bar-only indicator.
 // Preparation and full decode verification have unknown duration, never a fake %.
-func (a *NativeApp) composeProgressView(c *ui.Context) {
-	ui.Column(c).Grow(1).Center().Gap(em(c, 16)).Label(locales.A11yComposeProgressArea()).Children(func() {
+func (a *NativeApp) composeProgressView() {
+	ui.Column().Style(mygostyle.Grow(1), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Gap(em(16))).Label(locales.A11yComposeProgressArea()).Children(func() {
 		title, cancel := locales.ComposeRunning(), locales.ComposeCancel()
 		if a.compressRunning {
 			title, cancel = locales.CompressRunning(), locales.ActionCancelTask()
@@ -672,17 +679,17 @@ func (a *NativeApp) composeProgressView(c *ui.Context) {
 		if a.sizeExportRunning {
 			title = locales.SizeExportRunning()
 		}
-		dialogTitle(c, title)
-		muted(c, composeStageLabel(a.composeProgress.Stage)).Label(locales.A11yComposeStage())
-		lobeProgress(c, a.composeProgress.Fraction).Width(em(c, 400)).Label(locales.A11yComposeProgress())
+		dialogTitle(title)
+		muted(composeStageLabel(a.composeProgress.Stage)).Label(locales.A11yComposeStage())
+		lobeProgress(a.composeProgress.Fraction).Style(mygostyle.Width(em(400))).Label(locales.A11yComposeProgress())
 		if a.composeProgress.Fraction >= 0 {
-			ui.Text(c, locales.Percent(100*a.composeProgress.Fraction)).FontSize(em(c, 28)).FontWeight(600).FontFeatures("tnum")
+			ui.Text(locales.Percent(100*a.composeProgress.Fraction)).Style(mygostyle.FontSize(em(28)), mygostyle.FontWeight(600), mygostyle.FontFeatures("tnum"))
 		}
-		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(mygostyle.Gap(em(8)), mygostyle.Align(mygostyle.Center)).Children(func() {
 			if a.composeRunning && !a.compressRunning && !a.audioExtractRunning {
-				iconButton(c, locales.ComposeBackground(), "arrow-down-to-line").Disabled(!a.composeCanCancel()).OnClick(a.runComposeInBackground)
+				iconButton(locales.ComposeBackground(), "arrow-down-to-line").Disabled(!a.composeCanCancel()).OnClick(viewAction(a.runComposeInBackground))
 			}
-			lobeButton(c, cancel).Disabled(!a.composeCanCancel()).OnClick(a.cancelCompose)
+			lobeButton(cancel).Disabled(!a.composeCanCancel()).OnClick(viewAction(a.cancelCompose))
 		})
 	})
 }
@@ -850,7 +857,7 @@ func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*medi
 	}
 	a.runCompose(module, title, func(ctx context.Context) (func(), error) {
 		progress := func(p media.ComposeProgress) {
-			a.win.Update(func() { a.composeProgress = p; a.status = composeStageLabel(p.Stage) })
+			a.update(func() { a.composeProgress = p; a.status = composeStageLabel(p.Stage) })
 		}
 		var document styles.Document
 		var err error
@@ -1134,7 +1141,7 @@ func (a *NativeApp) startSequenceExport(sample bool) {
 	s := mcpServer{tools: a.toolset(), settings: filepath.Join(a.dataRoot, "settings.json")}
 	a.runCompose(timingCompose, title, func(ctx context.Context) (func(), error) {
 		progress := func(pr media.ComposeProgress) {
-			a.win.Update(func() { a.composeProgress = pr; a.status = composeStageLabel(pr.Stage) })
+			a.update(func() { a.composeProgress = pr; a.status = composeStageLabel(pr.Stage) })
 		}
 		name := composeFilename(sourceRef, extension, sample)
 		if bySize {
@@ -1308,7 +1315,7 @@ func (a *NativeApp) startDeliverExport() {
 	s := mcpServer{tools: a.toolset(), settings: filepath.Join(a.dataRoot, "settings.json")}
 	a.runCompose(timingCompose, title, func(ctx context.Context) (func(), error) {
 		progress := func(pr media.ComposeProgress) {
-			a.win.Update(func() { a.composeProgress = pr; a.status = composeStageLabel(pr.Stage) })
+			a.update(func() { a.composeProgress = pr; a.status = composeStageLabel(pr.Stage) })
 		}
 		if err := os.MkdirAll(s.tools.worker.Scratch, 0700); err != nil {
 			return nil, err

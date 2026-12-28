@@ -29,8 +29,8 @@ func TestBackgroundTaskDoesNotBlockPendingPreview(t *testing.T) {
 	a := withStyleCatalog(t)
 	a.snapshot.Document.Cues = nil
 	a.playerReady, a.mediaPath, a.busy = true, "test-media", true
-	a.observeStyle(time.Now().Add(-time.Second))
-	settled(a.view, 1700, 1100)
+	a.observeStyle(time.Unix(0, 0))
+	settled(t, a.view, 1700, 1100)
 	if a.previewPending {
 		t.Fatal("background task blocked subtitle preview refresh")
 	}

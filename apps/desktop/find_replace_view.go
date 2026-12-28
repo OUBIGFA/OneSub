@@ -7,6 +7,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/google/uuid"
 )
@@ -56,11 +57,11 @@ func listTargetText(cue subtitle.Cue, track string) (string, bool) {
 	return subtitle.SourceText(cue), true
 }
 
-func (a *NativeApp) listPunctuationTools(c *ui.Context, layout subtitleToolbarLayout) {
+func (a *NativeApp) listPunctuationTools(layout subtitleToolbarLayout) {
 	disabled := a.workbenchBusy() || a.showsTranslationProgress() || len(a.activeDocument().Cues) == 0 || a.subtitleSelectionMode()
 	hint := locales.TextProcessScope(a.textTargetLabel(a.editRebuiltSource))
-	subtitleTool(c, locales.TextReplacePeriods(), "quote", layout).Disabled(disabled).Tooltip(locales.TextReplacePeriods() + "\n" + locales.TextPeriodProtectionHint() + "\n" + hint).OnClick(func() { a.cleanListPunctuation(false) })
-	subtitleTool(c, locales.TextStripTrailing(), "eraser", layout).Disabled(disabled).Tooltip(locales.TextStripTrailing() + "\n" + hint).OnClick(func() { a.cleanListPunctuation(true) })
+	subtitleTool(locales.TextReplacePeriods(), "quote", layout).Disabled(disabled).Tooltip(locales.TextReplacePeriods() + "\n" + locales.TextPeriodProtectionHint() + "\n" + hint).OnClick(viewAction(func() { a.cleanListPunctuation(false) }))
+	subtitleTool(locales.TextStripTrailing(), "eraser", layout).Disabled(disabled).Tooltip(locales.TextStripTrailing() + "\n" + hint).OnClick(viewAction(func() { a.cleanListPunctuation(true) }))
 }
 
 func (a *NativeApp) openFindReplace() {
@@ -138,52 +139,54 @@ func currentMatchNumber(matches []listTextMatch, current listTextMatch) int {
 	return 0
 }
 
-func (a *NativeApp) findReplaceView(c *ui.Context) {
+func (a *NativeApp) findReplaceView() {
 	f := &a.findReplace
-	submitted := false
-	fixedDialog(c, &f.open, locales.FindReplace(), 640, 0, func() {
+
+	fixedDialog(&f.open, locales.FindReplace(), 640, 0, func() {
 		// Where to look is the first decision, so it leads the form as a
 		// labelled field. The original track has one text; its field shows
 		// that value in the same place instead of a stray tag.
-		designField(c, locales.FindScope(), func() ui.Element {
+		designField(locales.FindScope(), func() ui.Element {
 			if a.subtitleTab == 0 {
 				only := locales.TabOriginal()
-				return lobeSelect(c, &only, []string{only}).Label(locales.FindScope()).Disabled(true)
+				return lobeSelect(&only, []string{only}).Label(locales.FindScope()).Disabled(true)
 			}
 			track := locales.TabTranslation()
 			if f.source {
 				track = locales.TabSource()
 			}
-			return lobeSelect(c, &track, []string{locales.TabSource(), locales.TabTranslation()}).Label(locales.FindScope()).Disabled(a.workbenchBusy()).OnChange(func() { f.source = track == locales.TabSource(); f.current = nil })
+			return lobeSelect(&track, []string{locales.TabSource(), locales.TabTranslation()}).Label(locales.FindScope()).Disabled(a.workbenchBusy()).OnChange(viewAction(func() { f.source = track == locales.TabSource(); f.current = nil }))
 		})
-		designField(c, locales.FindText(), func() ui.Element {
-			input := lobeTextInput(c, &f.find).Label(locales.FindText()).AutoFocus().Disabled(a.workbenchBusy()).OnChange(func() { f.current = nil })
-			submitted = input.Submitted()
+		designField(locales.FindText(), func() ui.Element {
+			input := lobeTextInput(&f.find).Label(locales.FindText()).AutoFocus().Disabled(a.workbenchBusy()).OnChange(viewAction(func() { f.current = nil }))
+			input.OnShortcut(0, ui.KeyEnter, viewAction(func() {
+				if f.open && !a.workbenchBusy() && len(a.findMatches()) > 0 {
+					a.findNextText()
+				}
+			}))
 			return input
 		})
-		designField(c, locales.ReplaceWith(), func() ui.Element {
-			return lobeTextInput(c, &f.replacement).Label(locales.ReplaceWith()).Disabled(a.workbenchBusy())
+		designField(locales.ReplaceWith(), func() ui.Element {
+			return lobeTextInput(&f.replacement).Label(locales.ReplaceWith()).Disabled(a.workbenchBusy())
 		})
-		inlineSwitch(c, &f.matchCase, locales.FindMatchCase()).Disabled(a.workbenchBusy()).OnChange(func() { f.current = nil })
+		inlineSwitch(&f.matchCase, locales.FindMatchCase()).Disabled(a.workbenchBusy()).OnChange(viewAction(func() { f.current = nil }))
 		matches := a.findMatches()
 		text := locales.FindCount(len(matches))
 		if f.current != nil {
 			text = locales.FindCurrent(f.current.Cue+1, currentMatchNumber(matches, *f.current), len(matches))
 		}
-		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, text).FontWeight(600).FontFeatures("tnum").Grow(1).MinWidth(0)
-			infoHint(c, locales.FindLiteralHint())
+		ui.Row().Style(s.Gap(em(8)), s.Align(s.Center)).Children(func() {
+			ui.Text(text).Style(s.FontWeight(600), s.FontFeatures("tnum"), s.Grow(1), s.MinWidth(0))
+			infoHint(locales.FindLiteralHint())
 		})
 	}, func() {
-		ui.Spacer(c)
+		ui.Spacer()
 		disabled := a.workbenchBusy() || len(a.findMatches()) == 0
-		lobeButton(c, locales.FindNext()).Disabled(disabled).OnClick(a.findNextText)
-		lobeButton(c, locales.ReplaceOne()).Disabled(disabled).OnClick(func() { a.replaceListText(false) })
-		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.ReplaceAll()), disabled).OnClick(func() { a.replaceListText(true) })
+		lobeButton(locales.FindNext()).Disabled(disabled).OnClick(viewAction(a.findNextText))
+		lobeButton(locales.ReplaceOne()).Disabled(disabled).OnClick(viewAction(func() { a.replaceListText(false) }))
+		stylePrimaryDisabled(lobePrimaryButton(locales.ReplaceAll()), disabled).OnClick(viewAction(func() { a.replaceListText(true) }))
 	})
-	if submitted && f.open && !a.workbenchBusy() && len(a.findMatches()) > 0 {
-		a.findNextText()
-	}
+
 }
 
 // The two manual text operations share the same validation/transaction path.

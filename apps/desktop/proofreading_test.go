@@ -18,7 +18,7 @@ import (
 
 func TestProofreadingModeUsesBilingualListAndRestoresTabs(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "a", Text: "Source", StartMs: 100, EndMs: 2000})
-	tt := settled(a.subtitlesView, 800, 600)
+	tt := settled(t, a.subtitlesView, 800, 600)
 	if err := tt.Click("校对模式"); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestProofreadingRoleCancelDoesNotReplaceProject(t *testing.T) {
 	a.toggleProofreading()
 	before := *a.snapshot
 	a.importSubtitle("missing.srt")
-	tt := settled(a.proofreadingImportView, 900, 640)
+	tt := settled(t, a.proofreadingImportView, 900, 640)
 	if err := tt.Click(locales.ActionCancel()); err != nil {
 		t.Fatal(err)
 	}
@@ -125,11 +125,11 @@ func TestProofreadingLayoutAndRoleDialogAreStable(t *testing.T) {
 			a := storeApp(t, subtitle.Cue{ID: "a", Text: "Source", StartMs: 0, EndMs: 2000})
 			a.toggleProofreading()
 			for _, width := range []int{400, 680, 1000} {
-				tt := settled(a.subtitlesView, width, 800)
+				tt := settled(t, a.subtitlesView, width, 800)
 				visibleRedesign(t, tt, locales.ProofreadingExit(), locales.ListImport(), locales.ListSave(), locales.ListSaveAs())
 				captureRedesign(t, tt, fmt.Sprintf("proofreading-%s-%d", lang, width))
 			}
-			tt := ui.NewTester(a.proofreadingImportView, 900, 640)
+			tt := newViewTester(t, a.proofreadingImportView, 900, 640)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.Frame()
 			firstFrameSettled(t, tt, "proofreading-import", func() { a.requestProofreadingImport([]string{"source.srt"}) })
@@ -140,15 +140,15 @@ func TestProofreadingLayoutAndRoleDialogAreStable(t *testing.T) {
 
 func TestSubtitleHeadersCenterExceptText(t *testing.T) {
 	nativeForTest(t)
-	var state ui.ListState
+	var state rowNavigation
 	widths := []float32{90, 180, 180, 400}
 	titles := []string{"#", locales.ListColumnStart(), locales.ListColumnEnd(), locales.ListColumnText()}
-	tt := settled(func(c *ui.Context) {
+	tt := settled(t, func() {
 		cols := []ui.TableColumn{}
 		for i, title := range titles {
 			cols = append(cols, ui.TableColumn{Title: title, Width: widths[i], Fixed: true})
 		}
-		subtitleTable(c, &state, cols, 1, func(row, col int) { ui.Text(c, fmt.Sprintf("cell %d", col)) }, func(bool) {})
+		subtitleTable(&state, cols, 1, func(row, col int) { ui.Textf("cell %d", col) }, func(bool) {})
 	}, 1000, 400)
 	// The table sits inside the list's 8 DIP side inset.
 	x := float32(8)
@@ -214,7 +214,7 @@ func TestProofreadingSavePreservesVTTTemplate(t *testing.T) {
 
 func TestEmptyWorkbenchCanEnterProofreading(t *testing.T) {
 	a := nativeForTest(t)
-	tt := settled(a.subtitlesView, 400, 600)
+	tt := settled(t, a.subtitlesView, 400, 600)
 	if err := tt.Click("校对模式"); err != nil {
 		t.Fatal(err)
 	}

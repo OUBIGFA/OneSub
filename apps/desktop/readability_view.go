@@ -7,6 +7,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/google/uuid"
 )
@@ -93,19 +94,20 @@ func (a *NativeApp) readingIssues() []subtitleReadingIssue {
 
 // Expansion is a user action, independent of pane width. Resizing never opens
 // the tools or hides them in a second menu; native toolbar wrapping still fits.
-func (a *NativeApp) readingToolbar(c *ui.Context, layout subtitleToolbarLayout) {
+func (a *NativeApp) readingToolbar(layout subtitleToolbarLayout) {
 	if !a.readingExpanded {
-		btn := layout.button(c, locales.ReadingTools(), quietIconButton(c, locales.ReadingTools(), "scissors")).OnClick(func() { a.readingExpanded = true })
-		if !btn.Hovered() {
-			btn.TextColor(c.Theme().TextMuted)
+		btn := layout.button(locales.ReadingTools(), quietIconButton(locales.ReadingTools(), "scissors")).OnClick(viewAction(func() { a.readingExpanded = true }))
+		{
+			btn.Style(s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)))
 		}
 		return
 	}
-	toolIcon(c, locales.ReadingToolsCollapse(), "fold-horizontal").Shrink(0).OnClick(func() { a.readingExpanded = false })
-	a.readingTools(c, layout)
+	toolIcon(locales.ReadingToolsCollapse(), "fold-horizontal").Style(s.NoShrink(true)).OnClick(viewAction(func() { a.readingExpanded = false }))
+	a.readingTools(layout)
 }
 
-func (a *NativeApp) readingTools(c *ui.Context, layout subtitleToolbarLayout) {
+func (a *NativeApp) readingTools(layout subtitleToolbarLayout) {
+
 	issues := a.readingIssues()
 	long, fast, brief := issues[0].count, issues[1].count, issues[2].count
 	selected := issues[a.readingIssue]
@@ -113,30 +115,30 @@ func (a *NativeApp) readingTools(c *ui.Context, layout subtitleToolbarLayout) {
 	// and both navigation buttons stay together without moving when it changes.
 	var labelWidth float32
 	for _, issue := range issues {
-		width, _ := c.MeasureText(0, ui.Span{Text: issue.label, Weight: 500})
+		width, _ := textExtent(0, ui.Span{Text: issue.label, Style: s.FontWeight(500)})
 		labelWidth = max(labelWidth, width)
 	}
 	// This is one toolbar group. Wrapping inside it hides the width needed
 	// by the parent row and stacks controls even while labels still fit.
-	ui.Row(c).Gap(layout.spacing(c)).Shrink(0).AlignItems(ui.Center).Children(func() {
-		subtitleTool(c, locales.ReadingSplitCount(long), "scissors", layout).Disabled(a.workbenchBusy() || a.showsTranslationProgress() || a.subtitleSelectionMode() || long == 0).Tooltip(locales.ReadingSplitHint()).OnClick(a.smartSplitSubtitles)
-		ui.Row(c).Gap(layout.spacing(c)).Shrink(0).AlignItems(ui.Center).Children(func() {
-			picker := quietMenuButton(c, selected.label, "chevron-down", layout.iconOnly(locales.ReadingIssueType()), func() []menuCommand {
+	ui.Row().Style(s.Gap(layout.spacing()), s.NoShrink(true), s.Align(s.Center)).Children(func() {
+		subtitleTool(locales.ReadingSplitCount(long), "scissors", layout).Disabled(a.workbenchBusy() || a.showsTranslationProgress() || a.subtitleSelectionMode() || long == 0).Tooltip(locales.ReadingSplitHint()).OnClick(viewAction(a.smartSplitSubtitles))
+		ui.Row().Style(s.Gap(layout.spacing()), s.NoShrink(true), s.Align(s.Center)).Children(func() {
+			picker := quietMenuButton(selected.label, "chevron-down", layout.iconOnly(locales.ReadingIssueType()), func() []menuCommand {
 				commands := make([]menuCommand, len(issues))
 				for i, issue := range issues {
 					commands[i] = menuCommand{Key: issue.kind, Label: issue.summary, Checkable: true, Checked: i == a.readingIssue, Disabled: issue.count == 0, Run: func() { a.readingIssue = i }}
 				}
 				return commands
-			}).Label(locales.ReadingIssueType()).Shrink(0).
+			}).Label(locales.ReadingIssueType()).Style(s.NoShrink(true)).
 				Disabled(a.showsTranslationProgress() || a.subtitleSelectionMode() || long+fast+brief == 0).Tooltip(selected.summary + "\n" + locales.ReadingInspectHint())
 			if !layout.iconOnly(locales.ReadingIssueType()) {
-				layout.button(c, locales.ReadingIssueType(), picker).Width(labelWidth + em(c, iconSize+34-22*layout.tightness) + 2)
+				layout.button(locales.ReadingIssueType(), picker).Style(s.Width(labelWidth + em(iconSize+34-22*layout.tightness) + 2))
 			}
 			disabled := a.showsTranslationProgress() || a.subtitleSelectionMode() || selected.count == 0
-			toolIcon(c, locales.ReadingPrevious(), "chevron-left").Shrink(0).
-				Disabled(disabled).Tooltip(locales.ReadingPreviousHint()).OnClick(func() { a.locateReadingIssue(selected.kind, -1) })
-			toolIcon(c, locales.ReadingNext(), "chevron-right").Shrink(0).
-				Disabled(disabled).Tooltip(locales.ReadingNextHint()).OnClick(func() { a.locateReadingIssue(selected.kind, 1) })
+			toolIcon(locales.ReadingPrevious(), "chevron-left").Style(s.NoShrink(true)).
+				Disabled(disabled).Tooltip(locales.ReadingPreviousHint()).OnClick(viewAction(func() { a.locateReadingIssue(selected.kind, -1) }))
+			toolIcon(locales.ReadingNext(), "chevron-right").Style(s.NoShrink(true)).
+				Disabled(disabled).Tooltip(locales.ReadingNextHint()).OnClick(viewAction(func() { a.locateReadingIssue(selected.kind, 1) }))
 		})
 	})
 }

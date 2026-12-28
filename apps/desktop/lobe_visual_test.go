@@ -123,7 +123,7 @@ func TestLobeVisualAudit(t *testing.T) {
 							fmt.Sscanf(page, "settings-%d", &a.settingsTab)
 						}
 					}
-					tt := ui.NewTester(a.view, 1440, 1000)
+					tt := newViewTester(t, a.view, 1440, 1000)
 					tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 					var light []ui.AccessInfo
 					for _, dark := range []bool{false, true} {

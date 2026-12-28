@@ -8,6 +8,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/google/uuid"
 )
@@ -20,7 +21,7 @@ type speakerUI struct {
 	revision       int64
 	ids            []string
 	preview        []subtitle.Cue
-	previewList    ui.ListState
+	previewList    rowNavigation
 }
 
 func speakerText(cue subtitle.Cue, state *subtitle.SpeakerState) string {
@@ -124,46 +125,46 @@ func (a *NativeApp) downloadSpeakerModels() {
 	}
 }
 
-func (a *NativeApp) speakersView(c *ui.Context) {
+func (a *NativeApp) speakersView() {
 	f := &a.speakers
-	fixedDialog(c, &f.open, locales.SpeakerTitle(), 620, 0, func() {
-		look := studioColors(c)
-		a.speakerSettings(c, true)
-		ui.Row(c).Gap(em(c, 12)).Wrap().Children(func() {
+	fixedDialog(&f.open, locales.SpeakerTitle(), 620, 0, func() {
+		look := studioColors()
+		a.speakerSettings(true)
+		ui.Row().Style(s.Gap(em(12)), s.Wrap(true)).Children(func() {
 			speakerDownloading := a.modelDownloadActive("speaker-segmentation") || a.modelDownloadActive("speaker-embedding")
-			lobeButton(c, locales.SpeakerDownload()).Disabled(speakerDownloading).OnClick(a.downloadSpeakerModels)
-			lobeButton(c, locales.SpeakerAnnotate()).Disabled(a.workbenchBusy() || speakerDownloading || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "").OnClick(a.analyzeCurrentSpeakers)
+			lobeButton(locales.SpeakerDownload()).Disabled(speakerDownloading).OnClick(viewAction(a.downloadSpeakerModels))
+			lobeButton(locales.SpeakerAnnotate()).Disabled(a.workbenchBusy() || speakerDownloading || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "").OnClick(viewAction(a.analyzeCurrentSpeakers))
 		})
 		// Both states participate in layout so completion does not move controls.
 		variant := 0
 		if f.candidate != nil {
 			variant = 1
 		}
-		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.SpeakerPreviewLabel()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted).IgnoreInput(true).Grow(1).MinWidth(0)
-			stableVariants(c, variant, func() {
-				metaPill(c, locales.SpeakerSelection(), pillNeutral)
+		ui.Row().Style(s.Gap(em(8)), s.Align(s.Center)).Children(func() {
+			ui.Text(locales.SpeakerPreviewLabel()).Style(s.FontSize(em(captionSize)), s.FontWeight(500), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0)).IgnoreInput(true)
+			stableVariants(variant, func() {
+				metaPill(locales.SpeakerSelection(), pillNeutral)
 			}, func() {
-				metaPill(c, locales.SpeakerPreview(), pillAccent)
+				metaPill(locales.SpeakerPreview(), pillAccent)
 			})
 		})
-		ui.Column(c).Background(look.well).Radius(em(c, 10)).Padding(em(c, 4)).Clip().Children(func() {
+		ui.Column().Style(s.Background(look.well), s.Radius(em(10)), s.Padding(em(4)), s.Overflow(s.Clip)).Children(func() {
 			if len(f.preview) == 0 {
-				ui.Column(c).Height(em(c, 110)).MinHeight(em(c, 110)).Center().Gap(em(c, 6)).Padding(em(c, 12)).Children(func() {
-					muted(c, locales.SpeakerPreviewEmpty()).FontSize(em(c, captionSize)).TextAlign(ui.Center)
+				ui.Column().Style(s.Height(em(110)), s.MinHeight(em(110)), s.Align(s.Center), s.Justify(s.Center), s.Gap(em(6)), s.Padding(em(12))).Children(func() {
+					muted(locales.SpeakerPreviewEmpty()).Style(s.FontSize(em(captionSize)), s.TextAlign(s.Center))
 				})
 				return
 			}
-			ui.List(c, &f.previewList, len(f.preview), func(index int) {
+			f.previewList.list(len(f.preview), func(index int) {
 				cue := f.preview[index]
-				ui.Row(c).Gap(em(c, 8)).Padding(em(c, 4), em(c, 8)).Children(func() {
-					ui.Text(c, stamp(float64(cue.StartMs)/1000)).FontFeatures("tnum").FontSize(em(c, captionSize)).Shrink(0)
+				ui.Row().Style(s.Gap(em(8)), s.Padding(em(4), em(8))).Children(func() {
+					ui.Text(stamp(float64(cue.StartMs)/1000)).Style(s.FontFeatures("tnum"), s.FontSize(em(captionSize)), s.NoShrink(true))
 					if sp := speakerText(cue, f.candidate); sp != "" {
-						metaPill(c, sp, pillNeutral)
+						metaPill(sp, pillNeutral)
 					}
-					ui.Text(c, subtitle.SourceText(cue)).SingleLine().MinWidth(0).Grow(1).Tooltip(subtitle.SourceText(cue))
+					ui.Text(subtitle.SourceText(cue)).Style(s.SingleLine(true), s.MinWidth(0), s.Grow(1)).Tooltip(subtitle.SourceText(cue))
 				})
-			}).Height(em(c, 110)).MinHeight(em(c, 110)).Padding(0, scrollbarLane(c), 0, 0).Label(locales.SpeakerTitle())
+			}).Style(s.Height(em(110)), s.MinHeight(em(110)), s.Padding(0, scrollbarLane(), 0, 0)).Label(locales.SpeakerTitle())
 		})
 		options := []option{{"", locales.SpeakerUnknown()}}
 		var state *subtitle.SpeakerState
@@ -180,36 +181,36 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 				options = append(options, option{id, state.Names[id]})
 			}
 		}
-		ui.Grid(c).Columns(2).GapX(em(c, 20)).Children(func() {
-			designField(c, locales.SpeakerAssign(), func() ui.Element {
-				return idSelect(c, &f.selected, options).Disabled(a.workbenchBusy()).Label(locales.SpeakerTitle()).OnChange(func() {
+		ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.GapX(em(20))).Children(func() {
+			designField(locales.SpeakerAssign(), func() ui.Element {
+				return idSelect(&f.selected, options).Disabled(a.workbenchBusy()).Label(locales.SpeakerTitle()).OnChange(viewAction(func() {
 					if state != nil {
 						f.name = state.Names[f.selected]
 					}
-				})
+				}))
 			})
-			designField(c, locales.SpeakerName(), func() ui.Element {
-				return lobeTextInput(c, &f.name).Label(locales.SpeakerName()).Disabled(a.workbenchBusy())
+			designField(locales.SpeakerName(), func() ui.Element {
+				return lobeTextInput(&f.name).Label(locales.SpeakerName()).Disabled(a.workbenchBusy())
 			})
 		})
-		ui.Row(c).Gap(em(c, 12)).Wrap().Children(func() {
-			lobeButton(c, locales.SpeakerAssign()).Disabled(a.workbenchBusy() || len(f.ids) == 0 || state == nil).OnClick(func() {
+		ui.Row().Style(s.Gap(em(12)), s.Wrap(true)).Children(func() {
+			lobeButton(locales.SpeakerAssign()).Disabled(a.workbenchBusy() || len(f.ids) == 0 || state == nil).OnClick(viewAction(func() {
 				a.speakerChange(func() (int64, error) {
 					return a.store.SetSpeakers(uuid.NewString(), a.snapshot.Revision, f.ids, f.selected, a.subtitleTab == 0)
 				})
-			})
-			lobeButton(c, locales.SpeakerRename()).Disabled(a.workbenchBusy() || f.selected == "" || f.name == "").OnClick(func() {
+			}))
+			lobeButton(locales.SpeakerRename()).Disabled(a.workbenchBusy() || f.selected == "" || f.name == "").OnClick(viewAction(func() {
 				a.speakerChange(func() (int64, error) {
 					return a.store.RenameSpeaker(uuid.NewString(), a.snapshot.Revision, f.selected, f.name)
 				})
-			})
-			lobeButton(c, locales.SpeakerAdd()).Disabled(a.workbenchBusy() || f.name == "" || a.snapshot == nil).OnClick(func() {
+			}))
+			lobeButton(locales.SpeakerAdd()).Disabled(a.workbenchBusy() || f.name == "" || a.snapshot == nil).OnClick(viewAction(func() {
 				a.speakerChange(func() (int64, error) { return a.store.AddSpeaker(uuid.NewString(), a.snapshot.Revision, f.name) })
-			})
+			}))
 		})
 	}, func() {
-		ui.Spacer(c)
-		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.SpeakerApply()), a.workbenchBusy() || f.candidate == nil).OnClick(func() {
+		ui.Spacer()
+		stylePrimaryDisabled(lobePrimaryButton(locales.SpeakerApply()), a.workbenchBusy() || f.candidate == nil).OnClick(viewAction(func() {
 			a.speakerChange(func() (int64, error) {
 				if a.snapshot.Manifest.ID != f.project {
 					return 0, errors.New(locales.TranslationResumeStale())
@@ -221,26 +222,26 @@ func (a *NativeApp) speakersView(c *ui.Context) {
 				}
 				return revision, err
 			})
-		})
+		}))
 	})
 }
 
-func (a *NativeApp) speakerSettings(c *ui.Context, manualAnalysis bool) {
+func (a *NativeApp) speakerSettings(manualAnalysis bool) {
 	// In the speakers dialog the row is wide: the switch leads its label.
 	// In the narrow side panel the label and switch share a short row.
 	if manualAnalysis {
-		inlineSwitch(c, &a.settings.Diarize, locales.SpeakerAnnotate()).Disabled(a.workbenchBusy()).OnChange(a.saveSettings)
+		inlineSwitch(&a.settings.Diarize, locales.SpeakerAnnotate()).Disabled(a.workbenchBusy()).OnChange(viewAction(a.saveSettings))
 	} else {
-		preferenceSwitch(c, &a.settings.Diarize, locales.SpeakerAnnotate()).Disabled(a.workbenchBusy()).OnChange(a.saveSettings)
+		preferenceSwitch(&a.settings.Diarize, locales.SpeakerAnnotate()).Disabled(a.workbenchBusy()).OnChange(viewAction(a.saveSettings))
 	}
 	if !manualAnalysis && !a.settings.Diarize {
 		return
 	}
-	ui.Column(c).MinWidth(0).Gap(em(c, 4)).Children(func() {
-		ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.SpeakerCountLabel()).FontSize(em(c, captionSize)).FontWeight(500).TextColor(c.Theme().TextMuted).IgnoreInput(true).Grow(1).MinWidth(0)
-			metaPill(c, locales.SpeakerAutoZeroTag(), pillNeutral).Tooltip(locales.SpeakerCount())
+	ui.Column().Style(s.MinWidth(0), s.Gap(em(4))).Children(func() {
+		ui.Row().Style(s.Gap(em(8)), s.Align(s.Center)).Children(func() {
+			ui.Text(locales.SpeakerCountLabel()).Style(s.FontSize(em(captionSize)), s.FontWeight(500), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0)).IgnoreInput(true)
+			metaPill(locales.SpeakerAutoZeroTag(), pillNeutral).Tooltip(locales.SpeakerCount())
 		})
-		lobeNumberInput(c, &a.settings.SpeakerCount, 0, 100, 1, a.workbenchBusy(), a.saveSettings).Label(locales.SpeakerCount())
+		lobeNumberInput(&a.settings.SpeakerCount, 0, 100, 1, a.workbenchBusy(), a.saveSettings).Label(locales.SpeakerCount())
 	})
 }

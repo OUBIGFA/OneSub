@@ -23,7 +23,7 @@ func TestAboutUsesNativeSettingsAndRemembersAutomaticUpdates(t *testing.T) {
 						a := nativeForTest(t)
 						a.updates.productVersion = "7.8.9"
 						a.settingsOpen = true
-						tt := settled(a.view, int(float32(width)*scale), int(640*scale))
+						tt := settled(t, a.view, int(float32(width)*scale), int(640*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						content, _ := tt.Find(locales.A11ySettingsContent())
 						closeButton, _ := tt.Find(locales.ActionClose())
@@ -78,12 +78,13 @@ func TestAboutUpdateStatesKeepTheFixedShell(t *testing.T) {
 			a.settingsOpen, a.settingsTab = true, 6
 			a.settings.AutoUpdate = false
 			a.updates.enabled = true
-			tt := settled(a.settingsView, 900, 640)
+			tt := settled(t, a.settingsView, 900, 640)
 			content, _ := tt.Find(locales.A11ySettingsContent())
 			closeButton, _ := tt.Find(locales.ActionClose())
 			for _, phase := range []updatePhase{updateChecking, updateCurrent, updateAvailable, updateInstalling, updateInstalled, updateMissing, updateFailed, updateCancelled} {
 				a.updates.phase, a.updates.downloaded, a.updates.total = phase, 32, 100
 				a.updates.release = &mygo.Update{Version: "0.0.1.20261105000002"}
+				publishTestEdit(tt)
 				tt.Frame()
 				if area, _ := tt.Find(locales.A11ySettingsContent()); area != content {
 					t.Fatal("update phase resized settings", phase, area, content)

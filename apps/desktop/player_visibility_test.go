@@ -11,7 +11,7 @@ func TestPlayerKeepsNativeViewport(t *testing.T) {
 	a := nativeForTest(t)
 	a.player = testNativePlayer(t)
 	a.mediaPath, a.frameAspect = "test-media", 16.0/9
-	tt := settled(a.playerView, 900, 600)
+	tt := settled(t, a.playerView, 900, 600)
 	for _, task := range []string{"initial", "recognize", "done", "compose", "done"} {
 		a.recognitionRunning, a.composeRunning = task == "recognize", task == "compose"
 		tt.Frame()

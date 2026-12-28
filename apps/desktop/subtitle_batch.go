@@ -5,7 +5,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo/ui"
+
 	"github.com/google/uuid"
 )
 
@@ -38,9 +38,9 @@ func (a *NativeApp) checkShortSubtitles(minimum, maximum int) {
 	a.pendingClick, a.rowClick = nil, nil
 }
 
-func (a *NativeApp) shortSubtitleMenu(c *ui.Context, layout subtitleToolbarLayout) {
+func (a *NativeApp) shortSubtitleMenu(layout subtitleToolbarLayout) {
 	label := locales.SubtitleSelectShort()
-	button := subtitleMenuTool(c, label, "sliders-horizontal", layout, func() []menuCommand {
+	button := subtitleMenuTool(label, "sliders-horizontal", layout, func() []menuCommand {
 		return []menuCommand{
 			{Label: locales.SubtitleSelectOne(), Run: func() { a.checkShortSubtitles(1, 1) }},
 			{Label: locales.SubtitleSelectTwo(), Run: func() { a.checkShortSubtitles(2, 2) }},

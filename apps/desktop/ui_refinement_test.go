@@ -25,7 +25,7 @@ func TestSearchShowsCurrentTrackRange(t *testing.T) {
 				if got := subtitleSearchLabel(a.activeDocument().Cues); got != want {
 					t.Fatal(got, want)
 				}
-				tt := settled(a.subtitlesView, 700, 500)
+				tt := settled(t, a.subtitlesView, 700, 500)
 				captureRedesign(t, tt, fmt.Sprintf("search-%s-track%d", language, track))
 				if err := tt.Click(locales.ListSearch()); err != nil {
 					t.Fatal(err)
@@ -118,7 +118,7 @@ func TestLongProviderFieldsRemainEditable(t *testing.T) {
 			address := "https://example.com/" + strings.Repeat("long-segment/", 20) + "v1"
 			a.settings.ProviderURL = address
 			a.settings.ProviderModel = strings.Repeat("model-", 30)
-			tt := settled(a.view, 900, 640)
+			tt := settled(t, a.view, 900, 640)
 			captureRedesign(t, tt, "long-inputs-"+language)
 			if err := tt.Click(locales.TranslationEndpoint()); err != nil {
 				t.Fatal(err)
@@ -157,11 +157,11 @@ func TestTimelineFeatureToggleIsProminentAndNative(t *testing.T) {
 						a := nativeForTest(t)
 						a.workflowTab = 1
 						w := int(float32(width) * scale)
-						tt := settled(func(c *ui.Context) {
+						tt := settled(t, func() {
 							// Use the production appearance transition so captures cannot
 							// retain light fills underneath the first dark-frame text.
-							applyStudioTheme(c)
-							a.workflowPanel(c)
+							applyStudioTheme()
+							a.workflowPanel()
 						}, w, int(850*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale})
 						feature, ok := tt.Find(locales.TranslationOptimizeTimeline())
@@ -219,15 +219,18 @@ func TestTimelineFeatureToggleIsProminentAndNative(t *testing.T) {
 							t.Fatal("toggle not remembered", err)
 						}
 						a.busy = true
-						tt.Frame()
-						if err := tt.Click(locales.TranslationOptimizeTimeline()); err != nil {
+						ttBusy := settled(t, func() {
+							applyStudioTheme()
+							a.workflowPanel()
+						}, w, int(850*scale))
+						if err := ttBusy.Click(locales.TranslationOptimizeTimeline()); err != nil {
 							t.Fatal(err)
 						}
 						if a.settings.OptimizeTimeline != before {
 							t.Fatal("disabled feature changed the active task")
 						}
 						a.busy = false
-						tt.Advance(time.Second)
+						ttBusy.Close()
 						if scale == 1 {
 							captureRedesign(t, tt, fmt.Sprintf("timeline-feature-%s-%d", language, width))
 							tt.SetDark(true)

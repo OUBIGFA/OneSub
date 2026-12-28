@@ -74,11 +74,96 @@ func inLocale(t *testing.T, tag string, fn func()) {
 
 // settled drains ordinary native focus/input invalidations for interaction
 // tests. First-frame layout tests must use FrameOnce instead of this helper.
-func settled(view func(*ui.Context), width, height int) *ui.Tester {
-	tt := ui.NewTester(view, width, height)
+func settled(t *testing.T, view func(), width, height int) *ui.Tester {
+	tt := newViewTester(t, view, float32(width), float32(height))
 	tt.Frame()
 	tt.Frame()
 	return tt
+}
+
+// Tests that mutate plain application fields directly publish the same
+// revision as a window update. User actions still go through native events.
+var testViews = map[*ui.Tester]*viewState{}
+
+func newViewTester(t testing.TB, view func(), width, height float32) *ui.Tester {
+	state := &viewState{}
+	tt := ui.NewTester(func() { state.mount(view) }, width, height)
+	testViews[tt] = state
+	t.Cleanup(func() { delete(testViews, tt); tt.Close() })
+	return tt
+}
+
+func publishTestEdit(tt *ui.Tester) {
+	testViews[tt].revision.Update(func(v uint64) uint64 { return v + 1 })
+}
+
+// Popover menus are painted inside the window. Use the accessible items
+// and actual hit targets rather than the system menu's test backend.
+func popupRows(tt *ui.Tester) []ui.AccessInfo {
+	var rows []ui.AccessInfo
+	for _, n := range tt.AccessAll() {
+		switch n.Role {
+		case ui.RoleMenuItem, ui.RoleMenuItemCheckBox, ui.RoleMenuItemRadio:
+			rows = append(rows, n)
+		}
+	}
+	return rows
+}
+func popupLabels(tt *ui.Tester) []string {
+	if menu := tt.Menu(); menu != nil {
+		return menu
+	}
+	var out []string
+	for _, n := range popupRows(tt) {
+		out = append(out, n.Name)
+	}
+	return out
+}
+func choosePopup(tt *ui.Tester, label string) error {
+	if tt.Menu() != nil {
+		return tt.ChooseMenuItem(label)
+	}
+	for _, n := range popupRows(tt) {
+		if n.Name != label {
+			continue
+		}
+		if n.Disabled {
+			return fmt.Errorf("menu item %q is disabled", label)
+		}
+		r := n.Bounds
+		if n.Offscreen {
+			// Long native menus scroll within the space above or below the trigger.
+			for _, panel := range tt.AccessAll() {
+				if panel.ID == n.ParentID {
+					p := panel.Bounds
+					center := ui.Point{X: p.X + p.W/2, Y: p.Y + p.H/2}
+					tt.Scroll(center, 0, n.UnclippedBounds.Y-center.Y)
+					break
+				}
+			}
+			for _, row := range popupRows(tt) {
+				if row.ID == n.ID {
+					r = row.Bounds
+					break
+				}
+			}
+		}
+		if r.W <= 0 || r.H <= 0 {
+			return fmt.Errorf("menu item %q is clipped", label)
+		}
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		return nil
+	}
+	return fmt.Errorf("no menu item %q among %v", label, popupLabels(tt))
+}
+func dismissPopup(tt *ui.Tester) {
+	if tt.Menu() != nil {
+		tt.CloseMenu()
+		return
+	}
+	if len(popupRows(tt)) > 0 {
+		tt.Key(0, ui.KeyEscape)
+	}
 }
 
 func nativeForTest(t *testing.T) *NativeApp {
@@ -130,7 +215,7 @@ func storeApp(t *testing.T, cues ...subtitle.Cue) *NativeApp {
 
 func TestNativeWorkbenchUsesDirectActionsAndSettings(t *testing.T) {
 	a := nativeForTest(t)
-	tt := settled(a.view, 1280, 800)
+	tt := settled(t, a.view, 1280, 800)
 	for _, label := range []string{"添加文件", "清空工作台", "识别与翻译", "开始识别字幕", "合成视频", "设置"} {
 		if !tt.HasText(label) {
 			t.Fatal("missing action", label)
@@ -159,7 +244,7 @@ func TestNativeWorkbenchUsesDirectActionsAndSettings(t *testing.T) {
 // ends in the button starting it; the list's tabs stay centred.
 func TestActionsMovedBesideTheirContent(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "c1", Text: "原句", OriginalText: "原句", StartMs: 0, EndMs: 1000})
-	tt := settled(a.view, 1600, 1000)
+	tt := settled(t, a.view, 1600, 1000)
 	style, _ := tt.Find("字幕样式")
 	panel, ok := tt.Find("识别与翻译")
 	if !ok || panel.X <= style.X || panel.Y > style.Y+20 {
@@ -195,7 +280,7 @@ func TestActionsMovedBesideTheirContent(t *testing.T) {
 
 func TestEditingIsLiveAndCommitsAfterAPause(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "c1", Text: "原文", OriginalText: "原文", StartMs: 0, EndMs: 1000}, subtitle.Cue{ID: "c2", Text: "第二句", OriginalText: "第二句", StartMs: 1000, EndMs: 2000})
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	for _, label := range []string{"字幕文字", "锁定文字", "播放当前句", "第 1 条"} {
 		if label != "字幕文字" && tt.HasText(label) {
 			t.Fatal("removed control still shown", label)
@@ -259,7 +344,7 @@ func TestLeavingCueCommitsOrRestores(t *testing.T) {
 func TestPlaybackKeepsManualScrollUntilLocate(t *testing.T) {
 	a := storeApp(t, navigationCues(160)...)
 	a.mediaPath = "http://127.0.0.1/fixture"
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	centered := func(row int) bool {
 		first, last := a.list.Visible()
 		return first < row && row < last && row-first >= (last-first)/2-2 && last-row >= (last-first)/2-2
@@ -271,7 +356,7 @@ func TestPlaybackKeepsManualScrollUntilLocate(t *testing.T) {
 		t.Fatal("initial playback locate failed", a.selected)
 	}
 	list, _ := tt.Find("字幕列表")
-	tt.Scroll(list.X+list.W/2, list.Y+list.H/2, 0, -600)
+	tt.Scroll(ui.Point{X: list.X + list.W/2, Y: list.Y + list.H/2}, 0, -600)
 	tt.Advance(time.Second)
 	// The wheel moved the list away from the playhead's cue; the follow
 	// must not pull it back while the reader browses.
@@ -286,6 +371,7 @@ func TestPlaybackKeepsManualScrollUntilLocate(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.position = 81.2
+	publishTestEdit(tt)
 	tt.Frame()
 	tt.Advance(time.Second)
 	// The cue at the playhead is still chosen, and the list stayed put.
@@ -311,6 +397,7 @@ func TestPlaybackKeepsManualScrollUntilLocate(t *testing.T) {
 	a.changeSubtitleTab(0)
 	a.selectSubtitle(81, "seek-pause")
 	a.paused, a.position = false, 90.2
+	publishTestEdit(tt)
 	tt.Advance(time.Minute)
 	if afterFirst, afterLast := a.list.Visible(); afterFirst != first || afterLast != last {
 		t.Fatal("another action resumed scrolling without locate", first, last, afterFirst, afterLast)
@@ -325,6 +412,7 @@ func TestPlaybackKeepsManualScrollUntilLocate(t *testing.T) {
 		t.Fatal("the locate button did not center the cue at the playhead", a.selected)
 	}
 	a.position = 110.2
+	publishTestEdit(tt)
 	tt.Frame()
 	tt.Advance(time.Second)
 	if a.selected != 110 || !centered(110) {
@@ -335,6 +423,7 @@ func TestPlaybackKeepsManualScrollUntilLocate(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.position = 85.2
+	publishTestEdit(tt)
 	tt.Frame()
 	tt.Advance(time.Second)
 	if first, _ := a.list.Visible(); first != 0 {
@@ -354,17 +443,18 @@ func TestManualScrollHoldOnBothSubtitleTracks(t *testing.T) {
 				}
 				a := storeApp(t, cues...)
 				a.subtitleTab, a.position, a.paused = track, 80.2, false
-				tt := settled(a.subtitlesView, 900, 500)
+				tt := settled(t, a.subtitlesView, 900, 500)
 				tt.Advance(time.Second)
 				a.paused = paused
 				list, _ := tt.Find("字幕列表")
-				tt.Scroll(list.X+list.W/2, list.Y+list.H/2, 0, -600)
+				tt.Scroll(ui.Point{X: list.X + list.W/2, Y: list.Y + list.H/2}, 0, -600)
 				tt.Advance(time.Second)
 				first, last := a.list.Visible()
 				if first <= 80 && last >= 80 {
 					t.Fatal("scroll did not leave the current cue", first, last)
 				}
 				a.paused, a.position = false, 110.2
+				publishTestEdit(tt)
 				tt.Frame()
 				tt.Advance(time.Minute)
 				if afterFirst, afterLast := a.list.Visible(); afterFirst != first || afterLast != last || a.selected != 110 {
@@ -386,7 +476,7 @@ func TestManualScrollHoldOnBothSubtitleTracks(t *testing.T) {
 // cue before the playhead between cues.
 func TestLocateFindsTheCueAtThePlayhead(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "a", Text: "一", StartMs: 0, EndMs: 1000}, subtitle.Cue{ID: "b", Text: "二", StartMs: 2000, EndMs: 3000}, subtitle.Cue{ID: "c", Text: "三", StartMs: 4000, EndMs: 5000})
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	a.position = 3.5
 	tt.Frame()
 	if err := tt.Click(locales.ListLocate()); err != nil {
@@ -400,7 +490,7 @@ func TestLocateFindsTheCueAtThePlayhead(t *testing.T) {
 // Multi-line subtitles are shown whole: their rows grow to the text.
 func TestListRowsGrowForEveryLine(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "one", Text: "单行", StartMs: 0, EndMs: 1000}, subtitle.Cue{ID: "two", Text: "第一行\n第二行也完整显示", StartMs: 1000, EndMs: 2000})
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	first, ok1 := tt.Find("单行")
 	second, ok2 := tt.Find("第一行\n第二行也完整显示")
 	if !ok1 || !ok2 || second.H < first.H*1.6 {
@@ -411,7 +501,7 @@ func TestListRowsGrowForEveryLine(t *testing.T) {
 func TestEnglishInterface(t *testing.T) {
 	inLocale(t, "en", func() {
 		a := storeApp(t, subtitle.Cue{ID: "c1", Text: "Hello", OriginalText: "Hello", StartMs: 0, EndMs: 1000})
-		tt := settled(a.view, 1400, 900)
+		tt := settled(t, a.view, 1400, 900)
 		for _, label := range []string{"Add files", "Clear workbench", "Export subtitles", "Transcribe & translate", "Transcribe subtitles", "Export video", "Original subtitles", "Optimized subtitles", "Subtitle editor", "# 1", "Save as", "Subtitle style"} {
 			if !tt.HasText(label) {
 				t.Fatal("missing English text", label, tt.Texts())

@@ -22,7 +22,7 @@ func TestTaskProgressBlocksSubtitlePlayback(t *testing.T) {
 				a.composeRunning = task == "compose"
 				a.translationRunning = task == "translate"
 				a.recognitionRunning = task == "recognize"
-				tt := settled(a.subtitlesView, 900, 500)
+				tt := settled(t, a.subtitlesView, 900, 500)
 				label := a.activeDocument().Cues[1].Text
 				if err := tt.Click(label); err != nil {
 					t.Fatal(err)
@@ -112,17 +112,18 @@ func TestTaskDisablesPlayerContextActionsAndRestoresThem(t *testing.T) {
 			if a.playbackAvailable() {
 				t.Fatal("task progress still allows player clicks", task)
 			}
-			tt := settled(a.playerOverlay, 600, 400)
+			tt := settled(t, a.playerOverlay, 600, 400)
 			for _, label := range []string{locales.PlayerPlay(), locales.PlayerStart(), locales.PlayerBack(), locales.PlayerForward()} {
 				if err := tt.RightClick(locales.A11yVideo()); err != nil {
 					t.Fatal(err)
 				}
-				if err := tt.ChooseMenuItem(label); err == nil || !strings.Contains(err.Error(), "disabled") {
+				if err := choosePopup(tt, label); err == nil || !strings.Contains(err.Error(), "disabled") {
 					t.Fatal("native player menu bypassed task progress", label, err)
 				}
-				tt.CloseMenu()
+				dismissPopup(tt)
 			}
 			a.composeRunning, a.translationRunning, a.recognitionRunning = false, false, false
+			publishTestEdit(tt)
 			tt.Frame()
 			if !a.playbackAvailable() {
 				t.Fatal("finished task left playback disabled")
@@ -130,7 +131,7 @@ func TestTaskDisablesPlayerContextActionsAndRestoresThem(t *testing.T) {
 			if err := tt.RightClick(locales.A11yVideo()); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.ChooseMenuItem(locales.PlayerPlay()); err != nil {
+			if err := choosePopup(tt, locales.PlayerPlay()); err != nil {
 				t.Fatal("finished task left the native play action disabled", err)
 			}
 		})

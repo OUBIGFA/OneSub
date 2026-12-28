@@ -39,7 +39,7 @@ func TestComposeOffersEncoderQualitiesAndDailyRecommendation(t *testing.T) {
 		inLocale(t, language, func() {
 			a := nativeForTest(t)
 			a.composeOpen = true
-			tt := settled(a.composeView, 900, 640)
+			tt := settled(t, a.composeView, 900, 640)
 			if a.settings.ComposeQuality != "near-lossless" || !tt.HasText(locales.CompressQualityNearLossless()) {
 				t.Fatal("incorrect install default")
 			}

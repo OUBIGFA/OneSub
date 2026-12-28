@@ -17,18 +17,18 @@ func TestTeleprompterScrollsAndFollowsTheVoice(t *testing.T) {
 	p.playing = true
 	p.advance(start, 40)
 	p.advance(start.Add(50*time.Millisecond), 40)
-	if p.scroll.Y < 1.9 || p.scroll.Y > 2.1 {
-		t.Fatal("the text did not move at its speed", p.scroll.Y)
+	if p.scroll.Y() < 1.9 || p.scroll.Y() > 2.1 {
+		t.Fatal("the text did not move at its speed", p.scroll.Y())
 	}
 	p.voice, p.mic = true, &prompterMic{}
-	before := p.scroll.Y
+	before := p.scroll.Y()
 	p.advance(start.Add(100*time.Millisecond), 40)
-	if p.scroll.Y != before {
+	if p.scroll.Y() != before {
 		t.Fatal("the text moved in silence")
 	}
 	p.mic.heard = start.Add(100 * time.Millisecond)
 	p.advance(start.Add(150*time.Millisecond), 40)
-	if p.scroll.Y <= before {
+	if p.scroll.Y() <= before {
 		t.Fatal("the text did not move while the speaker talked")
 	}
 }
@@ -47,7 +47,7 @@ func TestTeleprompterTakesSubtitleTextAndReads(t *testing.T) {
 				t.Fatalf("script %q", a.settings.PrompterScript)
 			}
 			a.prompter.tab = 0
-			tt := settled(func(c *ui.Context) { applyStudioTheme(c); a.prompterView(c) }, 1280, 800)
+			tt := settled(t, func() { applyStudioTheme(); a.prompterView() }, 1280, 800)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.Advance(time.Second)
 			for _, label := range []string{locales.PrompterVoice(), locales.PrompterSpeed(), locales.PrompterLineDown()} {

@@ -9,7 +9,6 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 func stamp(seconds float64) string {
@@ -26,7 +25,7 @@ func (a *NativeApp) loadVideo() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.playerLoadCancel = cancel
-	path, generation, win := a.mediaPath, a.mediaGeneration, a.win
+	path, generation := a.mediaPath, a.mediaGeneration
 	go func() {
 		info, err := media.Probe(ctx, a.probe, path)
 		var missing *playbackCodec
@@ -37,7 +36,7 @@ func (a *NativeApp) loadVideo() {
 		if ctx.Err() != nil {
 			return
 		}
-		win.Update(func() {
+		a.update(func() {
 			if generation != a.mediaGeneration {
 				return
 			}
@@ -73,7 +72,8 @@ func (a *NativeApp) loadVideo() {
 
 // Read the same clock used by the native video or audio output. Video schedules
 // its own frames; only audio and loading need an explicit view refresh.
-func (a *NativeApp) syncPlayer(c *ui.Context) {
+func (a *NativeApp) syncPlayer() {
+
 	if a.player == nil {
 		return
 	}
@@ -99,7 +99,7 @@ func (a *NativeApp) syncPlayer(c *ui.Context) {
 		a.showError("player", message)
 	}
 	if message == "" && (!p.Ready() || p.audio != nil && !paused) {
-		c.After(33 * time.Millisecond)
+		restartViewAfter(33 * time.Millisecond)
 	}
 }
 

@@ -14,7 +14,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -65,20 +64,21 @@ func (e *missingRouteModelError) PrimaryModelID() string {
 	}
 }
 
-func (a *NativeApp) routePromptView(c *ui.Context) {
+func (a *NativeApp) routePromptView() {
 	if a.routePrompt == nil {
 		return
 	}
 	open := true
-	choice := confirmationDialog(c, &open, locales.RouteMissingModelTitle(), a.routePrompt.Message, locales.ActionClose(), locales.ModelGoDownload())
-	targetID := a.routePrompt.PrimaryModelID()
-	if !open {
-		a.routePrompt = nil
-	}
-	if choice == 1 && targetID != "" {
-		a.modelSelection = targetID
-		a.modelOpen = true
-	}
+	confirmationDialog(func(choice int) {
+		targetID := a.routePrompt.PrimaryModelID()
+		if !open {
+			a.routePrompt = nil
+		}
+		if choice == 1 && targetID != "" {
+			a.modelSelection = targetID
+			a.modelOpen = true
+		}
+	}, &open, locales.RouteMissingModelTitle(), a.routePrompt.Message, locales.ActionClose(), locales.ModelGoDownload())
 }
 
 // routeModel is the model the user chose for a language group, or the

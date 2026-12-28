@@ -32,11 +32,13 @@ func TestNativeTimecodeFieldKeepsFullTextAndEditing(t *testing.T) {
 					changes := 0
 					var needed float32
 					var input ui.Rect
-					tt := settled(func(c *ui.Context) {
-						needed, _ = c.MeasureText(0, ui.Span{Text: stamp(value)})
+					tt := settled(t, func() {
+						c := ui.Current()
+						needed, _ = textExtent(0, ui.Span{Text: stamp(value)})
 						needed += c.Theme().Space(5) + 2
-						input = timecodeField(c, locales.EditorStart(), &value, .001, false, func() { changes++ }).Bounds()
-						ui.Button(c, "Leave")
+						field := timecodeField(locales.EditorStart(), &value, .001, false, func() { changes++ })
+						ui.AfterFrame(func() { input = field.Bounds() })
+						ui.Button("Leave")
 					}, 600, 400)
 					tt.SetPreferences(ui.Preferences{TextScale: scale})
 					tt.Frame()

@@ -8,6 +8,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -74,7 +75,7 @@ func composeSubtitleError(issues []composeSubtitleIssue) error {
 
 // Error details are the permitted internally scrolling list; the form and
 // action row keep their natural size. Every error names a concrete cue.
-func (a *NativeApp) composeSubtitleActions(c *ui.Context, issues []composeSubtitleIssue) {
+func (a *NativeApp) composeSubtitleActions(issues []composeSubtitleIssue) {
 	if len(issues) == 0 {
 		return
 	}
@@ -94,15 +95,15 @@ func (a *NativeApp) composeSubtitleActions(c *ui.Context, issues []composeSubtit
 		a.list.StopScroll()
 		a.loadDraft()
 	}
-	ui.Column(c).Gap(em(c, 8)).Children(func() {
-		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.ComposeResolveSubtitles(len(issues))).TextColor(c.Theme().Warning).FontSize(em(c, captionSize)).Grow(1)
-			lobeButton(c, locales.SubtitleIssuesToggle()).Shrink(0).OnClick(locate)
+	ui.Column().Style(s.Gap(em(8))).Children(func() {
+		ui.Row().Style(s.Gap(em(12)), s.Align(s.Center)).Children(func() {
+			ui.Text(locales.ComposeResolveSubtitles(len(issues))).Style(s.TextColor(s.Palette.Warning), s.FontSize(em(captionSize)), s.Grow(1))
+			lobeButton(locales.SubtitleIssuesToggle()).Style(s.NoShrink(true)).OnClick(viewAction(locate))
 		})
-		ui.Scroll(c).Height(em(c, 64)).AlignSelf(ui.Stretch).Children(func() {
-			ui.Column(c).Gap(em(c, 8)).Children(func() {
+		ui.ScrollView().Style(s.Height(em(64)), s.AlignSelf(s.Stretch)).Children(func() {
+			ui.Column().Style(s.Gap(em(8))).Children(func() {
 				for _, issue := range issues {
-					ui.Text(c, issue.label()).FontSize(em(c, captionSize)).LineHeight(1.4)
+					ui.Text(issue.label()).Style(s.FontSize(em(captionSize)), s.LineHeight(1.4))
 				}
 			})
 		})

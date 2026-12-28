@@ -13,6 +13,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,7 +33,7 @@ func TestReadingToolsBothTracksLocateOutsideSearchAndUpdateDraft(t *testing.T) {
 					a.position = 1.5
 					a.paused = false
 					a.readingExpanded = true
-					tt := settled(a.subtitlesView, 800, 560)
+					tt := settled(t, a.subtitlesView, 800, 560)
 					if !tt.HasText(locales.ReadingSplitCount(2)) {
 						t.Fatal("split target count missing")
 					}
@@ -52,7 +53,7 @@ func TestReadingToolsBothTracksLocateOutsideSearchAndUpdateDraft(t *testing.T) {
 						t.Fatal("reading hint is still inside the subtitle list")
 					}
 					a.status = "Previous operation"
-					footer := settled(func(c *ui.Context) { a.statusBar(c, studioColors(c)) }, 800, 32)
+					footer := settled(t, func() { a.statusBar(studioColors()) }, 800, 32)
 					// Ownership is part of the displayed text, not a separate label.
 					hintLabel := locales.StatusOwnerSubtitle() + locales.ReadingLong()
 					statusLabel := locales.StatusOwnerStatus() + a.status
@@ -72,6 +73,7 @@ func TestReadingToolsBothTracksLocateOutsideSearchAndUpdateDraft(t *testing.T) {
 					captureRedesign(t, tt, fmt.Sprintf("reading-%s-%d", language, track))
 					a.selected = 0
 					a.loadDraft()
+					publishTestEdit(footer)
 					footer.Frame()
 					if footer.HasText(hintLabel) || !footer.HasText(statusLabel) {
 						t.Fatal("reading hint stayed after selecting a readable cue")
@@ -119,12 +121,12 @@ func TestSingleReadingSplitMenuAndCommandBothTracks(t *testing.T) {
 				state, _ := a.store.Snapshot()
 				a.setSnapshot(state)
 				a.changeSubtitleTab(tab)
-				tt := settled(a.subtitlesView, 900, 500)
+				tt := settled(t, a.subtitlesView, 900, 500)
 				if err := tt.RightClick(cueDisplayText(a.activeDocument().Cues[0], tab)); err != nil {
 					t.Fatal(err)
 				}
 				found := false
-				for _, label := range tt.Menu() {
+				for _, label := range popupLabels(tt) {
 					if label == locales.ReadingSplit() {
 						found = true
 					}
@@ -132,7 +134,7 @@ func TestSingleReadingSplitMenuAndCommandBothTracks(t *testing.T) {
 				if !found {
 					t.Fatal("single-cue menu missing")
 				}
-				tt.CloseMenu()
+				dismissPopup(tt)
 				apply, err := a.smartSplitWork("short", false)(context.Background())
 				if err != nil {
 					t.Fatal(err)
@@ -172,7 +174,7 @@ func TestSingleReadingSplitKeepsCompactCueWithoutAnEditBothTracks(t *testing.T) 
 				if !reflect.DeepEqual(before, after) || a.trackUnsaved(tab) || a.status != locales.ReadingReadable() {
 					t.Fatal("a compact cue created an edit or lost its no-split explanation", tab, a.status)
 				}
-				footer := settled(func(c *ui.Context) { a.statusBar(c, studioColors(c)) }, 640, 48)
+				footer := settled(t, func() { a.statusBar(studioColors()) }, 640, 48)
 				if !footer.HasText(locales.StatusOwnerStatus() + locales.ReadingReadable()) {
 					t.Fatal("no-split explanation did not reach the native status bar", footer.Texts())
 				}
@@ -301,17 +303,18 @@ func TestReadingNavigationRetainsCategoryAcrossTracksAndDisablesLiveProgress(t *
 		t.Fatal(err)
 	}
 	a.setSnapshot(state)
-	tt := settled(func(c *ui.Context) { a.readingTools(c, subtitleToolbarLayout{}) }, 500, 200)
+	tt := settled(t, func() { a.readingTools(subtitleToolbarLayout{}) }, 500, 200)
 	if err := tt.Click(locales.ReadingIssueType()); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem(locales.ReadingViewBrief(1)); err != nil {
+	if err := choosePopup(tt, locales.ReadingViewBrief(1)); err != nil {
 		t.Fatal(err)
 	}
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			for _, tab := range []int{1, 0, 1} {
 				a.changeSubtitleTab(tab)
+				publishTestEdit(tt)
 				tt.Frame()
 				if !tt.HasText(locales.ReadingBriefCues()) {
 					t.Fatal("track or language change reset the category", language, tab)
@@ -321,10 +324,11 @@ func TestReadingNavigationRetainsCategoryAcrossTracksAndDisablesLiveProgress(t *
 	}
 	a.translationLive, a.translationRunning = &translationLive{}, true
 	a.query = "hidden"
+	publishTestEdit(tt)
 	tt.Frame()
 	for _, label := range []string{locales.ReadingIssueType(), locales.ReadingPrevious(), locales.ReadingNext()} {
-		if err := tt.Click(label); err != nil || tt.Menu() != nil || tt.Focused(label) || a.query != "hidden" {
-			t.Fatal("reading navigation activated during live translation", label, err, "menu", tt.Menu(), "focused", tt.Focused(label), "query", a.query)
+		if err := tt.Click(label); err != nil || popupLabels(tt) != nil || tt.Focused(label) || a.query != "hidden" {
+			t.Fatal("reading navigation activated during live translation", label, err, "menu", popupLabels(tt), "focused", tt.Focused(label), "query", a.query)
 		}
 	}
 }
@@ -338,7 +342,7 @@ func TestReadingCategoryControlsKeepLayout(t *testing.T) {
 				for _, scale := range []float32{1, 1.5, 2} {
 					a := storeApp(t, subtitle.Cue{ID: "all", Text: strings.Repeat("长", 30), EndMs: 500})
 					a.readingExpanded = true
-					tt := settled(a.subtitlesView, int(800*scale), int(800*scale))
+					tt := settled(t, a.subtitlesView, int(800*scale), int(800*scale))
 					tt.SetDark(dark)
 					tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 					picker, _ := tt.Find(locales.ReadingIssueType())
@@ -360,7 +364,7 @@ func TestReadingCategoryControlsKeepLayout(t *testing.T) {
 						if err := tt.Click(locales.ReadingIssueType()); err != nil {
 							t.Fatal(err)
 						}
-						if err := tt.ChooseMenuItem(category); err != nil {
+						if err := choosePopup(tt, category); err != nil {
 							t.Fatal(err)
 						}
 						p, _ := tt.Find(locales.ReadingIssueType())
@@ -383,11 +387,12 @@ func BenchmarkReadingToolbar20000(b *testing.B) {
 		cues[i] = subtitle.Cue{ID: fmt.Sprint(i), Position: i, Text: "A readable subtitle", TranslationSource: "A readable source", Translated: true, StartMs: int64(i) * 5000, EndMs: int64(i)*5000 + 4000}
 	}
 	a := NativeApp{snapshot: &project.Snapshot{Document: subtitle.Document{Cues: cues}, SourceDocument: subtitle.Document{Cues: cues}}, subtitleTab: 1, selected: -1}
-	tt := ui.NewTester(func(c *ui.Context) { a.readingTools(c, subtitleToolbarLayout{}) }, 700, 100)
+	tt := newViewTester(b, func() { a.readingTools(subtitleToolbarLayout{}) }, 700, 100)
 	tt.Frame()
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
+		publishTestEdit(tt)
 		tt.Frame()
 	}
 }
@@ -414,10 +419,10 @@ func TestReadingToolbarCountMatchesSplitAndCategoryNavigation(t *testing.T) {
 					a.setSnapshot(state)
 					a.changeSubtitleTab(tab)
 					a.query, a.position = "Short", 9.4
-					var danger ui.Color
-					tt := settled(func(c *ui.Context) {
-						danger = c.Theme().Danger
-						a.readingTools(c, subtitleToolbarLayout{})
+					var danger s.Color
+					tt := settled(t, func() {
+						danger = ui.Current().Theme().Danger
+						a.readingTools(subtitleToolbarLayout{})
 					}, 800, 200)
 					split, found := tt.Find(locales.ReadingSplitCount(1))
 					if !found || tt.HasText(locales.A11yWarningIcon()) {
@@ -435,10 +440,10 @@ func TestReadingToolbarCountMatchesSplitAndCategoryNavigation(t *testing.T) {
 					if err := tt.Click(locales.ReadingIssueType()); err != nil {
 						t.Fatal(err)
 					}
-					if want := []string{locales.ReadingViewLong(1), locales.ReadingViewFast(2), locales.ReadingViewBrief(2)}; !slices.Equal(tt.Menu(), want) {
-						t.Fatal("categories do not count paired cues independently", tt.Menu())
+					if want := []string{locales.ReadingViewLong(1), locales.ReadingViewFast(2), locales.ReadingViewBrief(2)}; !slices.Equal(popupLabels(tt), want) {
+						t.Fatal("categories do not count paired cues independently", popupLabels(tt))
 					}
-					if err := tt.ChooseMenuItem(locales.ReadingViewFast(2)); err != nil {
+					if err := choosePopup(tt, locales.ReadingViewFast(2)); err != nil {
 						t.Fatal(err)
 					}
 					if !tt.HasText(locales.ReadingFastCues()) || a.selected != 0 || a.query != "Short" || a.position != 9.4 {
@@ -458,7 +463,7 @@ func TestReadingToolbarCountMatchesSplitAndCategoryNavigation(t *testing.T) {
 					if err := tt.Click(locales.ReadingIssueType()); err != nil {
 						t.Fatal(err)
 					}
-					if err := tt.ChooseMenuItem(locales.ReadingViewBrief(2)); err != nil {
+					if err := choosePopup(tt, locales.ReadingViewBrief(2)); err != nil {
 						t.Fatal(err)
 					}
 					if !tt.HasText(locales.ReadingBriefCues()) {
@@ -486,18 +491,20 @@ func TestReadingToolbarDraftCountAndTimingOnlyIssues(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			a := storeApp(t, subtitle.Cue{ID: "normal", Text: "Short", StartMs: 0, EndMs: 4000})
-			tt := settled(func(c *ui.Context) { a.readingTools(c, subtitleToolbarLayout{}) }, 800, 200)
+			tt := settled(t, func() { a.readingTools(subtitleToolbarLayout{}) }, 800, 200)
 			if !tt.HasText(locales.ReadingSplitCount(0)) || tt.HasText(locales.A11yWarningIcon()) {
 				t.Fatal("zero split targets are not shown without a warning", tt.Texts())
 			}
 			a.draft = strings.Repeat("长", 30)
 			a.changed(tt.Now())
+			publishTestEdit(tt)
 			tt.Frame()
 			if !tt.HasText(locales.ReadingSplitCount(1)) || !a.editPending {
 				t.Fatal("draft did not immediately update the split target count")
 			}
 			a.draft, a.end = strings.Repeat("字", 10), 1
 			a.changed(tt.Now())
+			publishTestEdit(tt)
 			tt.Frame()
 			if !tt.HasText(locales.ReadingSplitCount(0)) {
 				t.Fatal("speed-only issue inflated the split count")
@@ -513,10 +520,10 @@ func TestReadingToolbarDraftCountAndTimingOnlyIssues(t *testing.T) {
 			if err := tt.Click(locales.ReadingIssueType()); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.ChooseMenuItem(locales.ReadingViewLong(0)); err == nil {
+			if err := choosePopup(tt, locales.ReadingViewLong(0)); err == nil {
 				t.Fatal("zero-count category is still enabled")
 			}
-			if err := tt.ChooseMenuItem(locales.ReadingViewFast(1)); err != nil {
+			if err := choosePopup(tt, locales.ReadingViewFast(1)); err != nil {
 				t.Fatal("speed-only issue cannot be reviewed", err)
 			}
 			if err := tt.Click(locales.ReadingNext()); err != nil || !a.followHeld || a.editPending {
@@ -524,12 +531,13 @@ func TestReadingToolbarDraftCountAndTimingOnlyIssues(t *testing.T) {
 			}
 			a.draft, a.end = "Short", 4
 			a.changed(tt.Now())
+			publishTestEdit(tt)
 			tt.Frame()
 			tt.Advance(time.Second)
 			if !tt.HasText(locales.ReadingSplitCount(0)) || tt.HasText(locales.A11yWarningIcon()) {
 				t.Fatal("cleared draft left a misleading warning")
 			}
-			if err := tt.Click(locales.ReadingIssueType()); err != nil || len(tt.Menu()) != 0 {
+			if err := tt.Click(locales.ReadingIssueType()); err != nil || len(popupLabels(tt)) != 0 {
 				t.Fatal("empty reading categories still open a menu", err)
 			}
 			if !tt.HasText(locales.ReadingFastCues()) {
@@ -554,7 +562,7 @@ func TestReadingToolbarLargeCountsFitMinimumPane(t *testing.T) {
 				cues[i] = subtitle.Cue{ID: fmt.Sprint(i), Text: strings.Repeat("word ", 20), StartMs: int64(i) * 16000, EndMs: int64(i)*16000 + 15000}
 			}
 			a := storeApp(t, cues...)
-			tt := settled(a.subtitlesView, 320, 600)
+			tt := settled(t, a.subtitlesView, 320, 600)
 			button, found := tt.Find(locales.ReadingTools())
 			if !found || button.X < 0 || button.X+button.W > 320 {
 				t.Fatal("review menu clipped in the minimum pane", language, button)
@@ -570,8 +578,8 @@ func TestReadingToolbarLargeCountsFitMinimumPane(t *testing.T) {
 			if err := tt.Click(locales.ReadingIssueType()); err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Contains(tt.Menu(), locales.ReadingViewLong(len(cues))) {
-				t.Fatal("category menu lost the full count", tt.Menu())
+			if !slices.Contains(popupLabels(tt), locales.ReadingViewLong(len(cues))) {
+				t.Fatal("category menu lost the full count", popupLabels(tt))
 			}
 		})
 	}
@@ -583,7 +591,7 @@ func TestReadingToolbarNarrowPane(t *testing.T) {
 			a := storeApp(t, subtitle.Cue{ID: "a", Text: strings.Repeat("word ", 20), StartMs: 0, EndMs: 15000})
 			for _, width := range []int{360, 520, 900} {
 				a.readingExpanded = false
-				tt := settled(a.subtitlesView, width, 600)
+				tt := settled(t, a.subtitlesView, width, 600)
 				if err := tt.Click(locales.ReadingTools()); err != nil {
 					t.Fatal(err)
 				}
@@ -598,7 +606,7 @@ func TestReadingToolbarNarrowPane(t *testing.T) {
 						t.Fatal(err)
 					}
 					for _, label := range []string{locales.FindReplace(), locales.TextReplacePeriods(), locales.TextStripTrailing()} {
-						if !slices.Contains(tt.Menu(), label) {
+						if !slices.Contains(popupLabels(tt), label) {
 							t.Fatal("compact edit command missing", label)
 						}
 					}
@@ -616,11 +624,11 @@ func TestReadingToolbarNarrowPane(t *testing.T) {
 				periods, _ := tt.Find(locales.TextReplacePeriods())
 				trailing, _ := tt.Find(locales.TextStripTrailing())
 				// Mixed icon/text controls have different native heights but share a center.
-				if periods.X <= edit.X+edit.W || trailing.X < periods.X+periods.W || math.Abs(float64(periods.Y+periods.H/2-edit.Y-edit.H/2)) > 1 || math.Abs(float64(trailing.Y+trailing.H/2-edit.Y-edit.H/2)) > 1 {
-					t.Fatal("punctuation is not grouped after edit actions", edit, periods, trailing)
+				if periods.X < replace.X+replace.W || trailing.X < periods.X+periods.W || math.Abs(float64(periods.Y+periods.H/2-replace.Y-replace.H/2)) > 1 || math.Abs(float64(trailing.Y+trailing.H/2-replace.Y-replace.H/2)) > 1 {
+					t.Fatal("punctuation is not grouped after find/replace", replace, periods, trailing)
 				}
-				if replace.X < trailing.X+trailing.W || replace.X-trailing.X-trailing.W > 8 || math.Abs(float64(replace.Y+replace.H/2-trailing.Y-trailing.H/2)) > 1 {
-					t.Fatal("find/replace is not immediately right of trailing punctuation", trailing, replace)
+				if periods.X-replace.X-replace.W > 8 || edit.X < trailing.X+trailing.W || math.Abs(float64(edit.Y+edit.H/2-trailing.Y-trailing.H/2)) > 1 {
+					t.Fatal("find/replace, punctuation and batch selection out of order", replace, trailing, edit)
 				}
 				if width == 900 && replace.Y < search.Y+search.H {
 					t.Fatal("editing tools overlap the file/search row", replace, search)

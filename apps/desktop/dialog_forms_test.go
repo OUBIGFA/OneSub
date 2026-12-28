@@ -21,7 +21,7 @@ func TestAllFormDialogsExposeCompleteContents(t *testing.T) {
 						for _, name := range []string{"export", "compose", "compress", "audio", "find", "insert", "preset", "model"} {
 							t.Run(fmt.Sprintf("%s/%s/%d/%g/dark%t", language, name, size[0], scale, dark), func(t *testing.T) {
 								a := nativeForTest(t)
-								var view func(*ui.Context)
+								var view func()
 								var title, action string
 								var fields []string
 								switch name {
@@ -60,13 +60,12 @@ func TestAllFormDialogsExposeCompleteContents(t *testing.T) {
 									fields = []string{locales.A11yModelFolder(), locales.ModelCatalog(), locales.A11yModelState()}
 								}
 								show := false
-								tt := ui.NewTester(func(c *ui.Context) {
-									theme, _ := studioTheme(c.Theme(), false)
-									c.SetTheme(&theme)
+								tt := newViewTester(t, func() {
+									applyStudioTheme()
 									if show {
-										view(c)
+										view()
 									}
-								}, int(float32(size[0])*scale), int(float32(size[1])*scale))
+								}, float32(float32(size[0])*scale), float32(float32(size[1])*scale))
 								tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 								tt.SetDark(dark)
 								firstFrameSettled(t, tt, name, func() { show = true })
@@ -109,20 +108,19 @@ func TestConfirmationCancelNeverChoosesDestructiveAction(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			open, chosen := true, -1
-			tt := settled(func(c *ui.Context) {
-				result := confirmationDialog(c, &open, locales.ClearTitle(), locales.ClearBody(), locales.ActionCancel(), locales.ClearConfirm())
-				if result != -1 {
-					chosen = result
-				}
+			tt := settled(t, func() {
+				confirmationDialog(func(choice int) { chosen = choice }, &open, locales.ClearTitle(), locales.ClearBody(), locales.ActionCancel(), locales.ClearConfirm())
 			}, 900, 640)
 			visibleRedesign(t, tt, locales.ClearTitle(), locales.ActionCancel(), locales.ClearConfirm())
 			captureRedesign(t, tt, "confirmation-"+language)
 			tt.Key(0, ui.KeyEscape)
-			if open || chosen != ui.AlertDismissed {
+			if open || chosen != dialogDismissed {
 				t.Fatal("Escape changed the document instead of cancelling", open, chosen)
 			}
 			open = true
-			tt.Frame()
+			tt = settled(t, func() {
+				confirmationDialog(func(choice int) { chosen = choice }, &open, locales.ClearTitle(), locales.ClearBody(), locales.ActionCancel(), locales.ClearConfirm())
+			}, 900, 640)
 			if err := tt.Click(locales.ActionCancel()); err != nil || open || chosen != 0 {
 				t.Fatal("Cancel did not preserve the document", err, open, chosen)
 			}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -112,16 +113,17 @@ func elapsedLabel(elapsed time.Duration) string {
 }
 
 // Keep each pair below its side of the footer, clear of the workspace tabs.
-func (a *NativeApp) moduleTimesView(c *ui.Context, first, last taskModule) {
-	ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Shrink(0).Children(func() {
+func (a *NativeApp) moduleTimesView(first, last taskModule) {
+	c := ui.Current()
+	ui.Row().Style(s.Gap(em(12)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 		for module := first; module <= last; module++ {
 			clock := a.taskTimes[module]
 			if clock == nil {
 				continue
 			}
-			muted(c, moduleLabel(module)+" "+elapsedLabel(clock.duration(c.Now()))).FontFeatures("tnum").FontSize(em(c, captionSize)).SingleLine().Shrink(0)
+			muted(moduleLabel(module)+" "+elapsedLabel(clock.duration(c.Now()))).Style(s.FontFeatures("tnum"), s.FontSize(em(captionSize)), s.SingleLine(true), s.NoShrink(true))
 			if clock == a.activeTaskTiming || module == timingTranslation && a.translationRunning {
-				c.After(100 * time.Millisecond)
+				restartViewAfter(100 * time.Millisecond)
 			}
 		}
 	})

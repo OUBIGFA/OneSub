@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,21 +18,21 @@ func TestSubtitleNavigationCapsuleSeparatesSelectedRow(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		a := storeApp(t, navigationCues(1)...)
 		a.selected = 0
-		var panel, rowSelected ui.Color
-		tt := settled(func(c *ui.Context) {
-			look := applyStudioTheme(c)
-			panel, rowSelected = look.panel, c.Theme().Accent
-			ui.Column(c).Fill().Background(panel).Children(func() {
-				subtitleTableWithGuide(c, &a.list, []ui.TableColumn{{Title: "Subtitle"}}, 1, func(int, int) {
-					ui.Text(c, "Selected subtitle").Height(800)
-				}, func(bool) {}, func(c *ui.Context) {
-					subtitleNavButton(c, toolIcon(c, locales.ListLocate(), "locate-fixed"))
-				}, func(c *ui.Context) {
-					subtitleNavButton(c, toolIcon(c, locales.SubtitleActionsMenu(), "ellipsis"))
+		a.list.Selected = &a.selected
+		var panel, rowSelected s.Color
+		tt := settled(t, func() {
+			look := applyStudioTheme()
+			panel, rowSelected = look.panel, ui.Current().Theme().Accent
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(panel)).Children(func() {
+				subtitleTableWithGuide(&a.list, []ui.TableColumn{{Title: "Subtitle"}}, 1, func(int, int) {
+					ui.Text("Selected subtitle").Style(s.Height(800))
+				}, func(bool) {}, func() {
+					subtitleNavButton(toolIcon(locales.ListLocate(), "locate-fixed"))
+				}, func() {
+					subtitleNavButton(toolIcon(locales.SubtitleActionsMenu(), "ellipsis"))
 				}, nil, 0)
 			})
 		}, 600, 500)
-		a.list.Selected = &a.selected
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		tt.SetDark(dark)
 		tt.Frame()
@@ -64,9 +65,9 @@ func TestSubtitleLocateAndActionsShareBottomNavigationRail(t *testing.T) {
 			a := storeApp(t, navigationCues(80)...)
 			a.query = "not in the subtitles"
 			a.browseHeld = true
-			tt := settled(a.subtitlesView, 550, 600)
+			tt := settled(t, a.subtitlesView, 550, 600)
 			for _, scale := range []float32{1, 1.5, 2} {
-				tt.SetSize(int(550*scale), int(600*scale))
+				tt.Resize(float32(550*scale), float32(600*scale))
 				tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 				tt.Frame()
 				table, _ := tt.Find(locales.A11ySubtitleList())
@@ -106,22 +107,23 @@ func TestSubtitleSelectionReachesRightEdge(t *testing.T) {
 			t.Run(fmt.Sprintf("dark%t/%g", dark, scale), func(t *testing.T) {
 				nativeForTest(t)
 				selected := 0
-				state := ui.ListState{Selected: &selected}
-				var accent ui.Color
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme, _ := studioTheme(c.Theme(), false)
-					accent = theme.Accent
-					c.SetTheme(&theme)
-					ui.Column(c).Fill().Children(func() {
-						subtitleTable(c, &state, []ui.TableColumn{{Title: "Subtitle"}}, 3, func(row, col int) {
-							ui.Text(c, fmt.Sprintf("Row %d", row))
+				state := rowNavigation{Selected: &selected}
+				var accent s.Color
+				tt := newViewTester(t, func() {
+					c := ui.Current()
+					applyStudioTheme()
+					accent = c.Theme().Accent
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						subtitleTable(&state, []ui.TableColumn{{Title: "Subtitle"}}, 3, func(row, col int) {
+							ui.Textf("Row %d", row)
 						}, func(bool) {}).Label("Selection table")
 					})
-				}, int(600*scale), int(400*scale))
+				}, float32(600*scale), float32(400*scale))
 				tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 				tt.SetDark(dark)
 				for _, index := range []int{0, 1} {
 					selected = index
+					publishTestEdit(tt)
 					tt.Frame()
 					row, found := tt.Find(fmt.Sprintf("Row %d", index))
 					if !found {
@@ -163,24 +165,24 @@ func TestSubtitleNavigationEasesToRest(t *testing.T) {
 		for _, tallLast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("end=%t/tall=%t", toEnd, tallLast), func(t *testing.T) {
 				nativeForTest(t) // Load the same licensed icons as the workbench.
-				var state ui.ListState
+				var state rowNavigation
 				const count = 20000
 				jump := count / 2
-				tt := settled(func(c *ui.Context) {
-					ui.Column(c).Fill().Children(func() {
-						subtitleTable(c, &state, []ui.TableColumn{{Title: "Subtitle"}}, count, func(row, col int) {
+				tt := settled(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						subtitleTable(&state, []ui.TableColumn{{Title: "Subtitle"}}, count, func(row, col int) {
 							height := float32(32 + row%3*12)
 							if tallLast && row == count-1 {
 								height = 720
 							}
 							// A small label at the cell's bottom stays measurable even
 							// when the tall cell itself covers the whole viewport.
-							ui.Column(c).Height(height).Justify(ui.End).Children(func() {
-								ui.Text(c, fmt.Sprint("Row ", row))
+							ui.Column().Style(s.Height(height), s.Justify(s.End)).Children(func() {
+								ui.Text(fmt.Sprint("Row ", row))
 							})
 						}, func(bool) {}).Label("Navigation table")
 						if jump >= 0 {
-							state.ScrollTo(jump, ui.Center)
+							state.ScrollTo(jump, s.Center)
 							jump = -1
 						}
 					})

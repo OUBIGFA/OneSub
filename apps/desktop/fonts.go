@@ -11,7 +11,7 @@ func (a *NativeApp) reloadFonts() {
 	a.fontCatalogLoading = true
 	go func() {
 		catalog, err := a.styleClient.Catalog(context.Background())
-		a.win.Update(func() {
+		a.update(func() {
 			a.fontCatalogLoading = false
 			if err != nil {
 				a.showError("fonts", err.Error())

@@ -31,7 +31,7 @@ func TestListMergeActionsUseDocumentNeighborsAndRenumber(t *testing.T) {
 						}
 						a.query = "Subtitle 2"
 						other := a.snapshot.TrackDocument(1 - a.subtitleTab)
-						tt := settled(a.subtitlesView, 800, 550)
+						tt := settled(t, a.subtitlesView, 800, 550)
 						// Right-click acts on the visible second cue; its real neighbor
 						// remains eligible even though search hides the other rows.
 						if err := tt.RightClick(cueDisplayText(a.activeDocument().Cues[1], a.subtitleTab)); err != nil {
@@ -41,7 +41,7 @@ func TestListMergeActionsUseDocumentNeighborsAndRenumber(t *testing.T) {
 						if previous {
 							label, at = locales.SubtitleMergePrevious(), 0
 						}
-						if err := tt.ChooseMenuItem(label); err != nil {
+						if err := choosePopup(tt, label); err != nil {
 							t.Fatal(err)
 						}
 						cues := a.activeDocument().Cues
@@ -64,20 +64,21 @@ func TestListMergeActionsUseDocumentNeighborsAndRenumber(t *testing.T) {
 
 func TestMergeMenuAvailabilityAtEdgesAndDuringTask(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "a", Text: "First", StartMs: 0, EndMs: 1000}, subtitle.Cue{ID: "b", Text: "Second", StartMs: 1000, EndMs: 2000})
-	tt := settled(a.subtitlesView, 700, 450)
+	tt := settled(t, a.subtitlesView, 700, 450)
 	if err := tt.RightClick("First"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem(locales.SubtitleMergePrevious()); err == nil {
+	if err := choosePopup(tt, locales.SubtitleMergePrevious()); err == nil {
 		t.Fatal("first cue has a previous merge")
 	}
-	tt.CloseMenu()
+	dismissPopup(tt)
 	a.busy = true
+	publishTestEdit(tt)
 	tt.Frame()
 	if err := tt.RightClick("Second"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem(locales.SubtitleMergePrevious()); err == nil {
+	if err := choosePopup(tt, locales.SubtitleMergePrevious()); err == nil {
 		t.Fatal("task allowed structure mutation")
 	}
 }

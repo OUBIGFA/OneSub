@@ -119,7 +119,8 @@ func (a *NativeApp) flushWorkflow() error {
 
 // autosaveWorkflow saves the graph a moment after it changes. The save is
 // silent; only a failure is shown, and it clears once a save succeeds.
-func (a *NativeApp) autosaveWorkflow(c *ui.Context) {
+func (a *NativeApp) autosaveWorkflow() {
+	c := ui.Current()
 	now := c.Now()
 	p := &a.production
 	if a.store == nil || p.graph.Targets == nil || p.edit.Dragging() {
@@ -128,7 +129,7 @@ func (a *NativeApp) autosaveWorkflow(c *ui.Context) {
 	if now.Before(p.workflowCheck) {
 		if !p.workflowWake {
 			p.workflowWake = true
-			c.After(p.workflowCheck.Sub(now))
+			restartViewAfter(p.workflowCheck.Sub(now))
 		}
 		return
 	}

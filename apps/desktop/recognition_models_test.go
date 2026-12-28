@@ -26,7 +26,7 @@ func TestManualRecognitionHidesUndownloadedModels(t *testing.T) {
 				t.Fatal(err)
 			}
 			os.WriteFile(filepath.Join(dir, "model.int8.onnx.partial"), []byte("unfinished"), 0600)
-			tt := settled(a.workflowPanel, 450, 900)
+			tt := settled(t, a.workflowPanel, 450, 900)
 			if !tt.HasText(locales.RecognitionNoDownloadedModel()) || tt.HasText("Qwen3-ASR") || tt.HasText("SenseVoiceSmall INT8") {
 				t.Fatal("missing/partial models leaked into recognition", tt.Texts())
 			}
@@ -34,7 +34,7 @@ func TestManualRecognitionHidesUndownloadedModels(t *testing.T) {
 				t.Fatal("empty recognition model list was active", err)
 			}
 			a.settingsOpen, a.settingsTab = true, 1
-			tt = settled(a.view, 1400, 800)
+			tt = settled(t, a.view, 1400, 800)
 			if !tt.HasText("Qwen3-ASR 0.6B") || !tt.HasText(locales.ModelManage()) {
 				t.Fatal("model management lost the download catalog", tt.Texts())
 			}
@@ -50,7 +50,7 @@ func TestDownloadedModelSelectionDefaultsAutoAndKeepsOverride(t *testing.T) {
 	const fp32 = "sherpa-parakeet-tdt-0.6b-v3-fp32"
 	a.downloadedAsr = []option{{models.FallbackModel, "SenseVoiceSmall INT8"}, {fp32, "Parakeet-TDT 0.6B v3 FP32"}}
 	a.settings.RecognitionMode = recognitionManual
-	tt := settled(a.workflowPanel, 450, 1000)
+	tt := settled(t, a.workflowPanel, 450, 1000)
 	chooseModel := func(label string) {
 		t.Helper()
 		if err := tt.Click(locales.WorkflowRecognitionModel()); err != nil {
@@ -75,17 +75,17 @@ func TestDownloadedModelSelectionDefaultsAutoAndKeepsOverride(t *testing.T) {
 	// choosing an option outside its initial visible portion.
 	var languagePanel ui.Rect
 	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleListBox {
+		if node.Role == ui.RoleList && node.Selectable {
 			languagePanel = node.Bounds
 		}
 	}
 	var choice ui.Rect
 	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleOption && node.Name == locales.LanguageJapan()+"-JA" {
+		if node.Role == ui.RoleListItem && node.Selectable && node.Name == locales.LanguageJapan()+"-JA" {
 			choice = node.Bounds
 		}
 	}
-	tt.Scroll(languagePanel.X+languagePanel.W/2, languagePanel.Y+languagePanel.H/2, 0, choice.Y-languagePanel.Y)
+	tt.Scroll(ui.Point{X: languagePanel.X + languagePanel.W/2, Y: languagePanel.Y + languagePanel.H/2}, 0, choice.Y-languagePanel.Y)
 	if err := tt.Click(locales.LanguageJapan() + "-JA"); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestLanguageRouteMenusOnlyOfferDownloadedCompatibleModels(t *testing.T) {
 					}
 					a.downloadedAsr = append(a.downloadedAsr, option{id, model.Label})
 				}
-				tt := settled(func(c *ui.Context) { a.routeField(c, route.group) }, 480, 200)
+				tt := settled(t, func() { a.routeField(route.group) }, 480, 200)
 				if !tt.HasText(locales.RecognitionChooseDownloadedModel()) {
 					t.Fatal("missing default route model is shown as usable", tt.Texts())
 				}
@@ -156,6 +156,7 @@ func TestLanguageRouteMenusOnlyOfferDownloadedCompatibleModels(t *testing.T) {
 				// Refresh after a removal must hide the old choice without
 				// discarding the preference if the user restores its files.
 				a.refreshDownloadedAsrModels()
+				publishTestEdit(tt)
 				tt.Frame()
 				if !tt.HasText(locales.RecognitionNoDownloadedModel()) || tt.HasText(model.Label) || a.settings.LanguageModels[route.group] != route.id {
 					t.Fatal("removal left a missing model visible or discarded the route choice")
@@ -174,7 +175,7 @@ func TestLanguageRoutesWithoutDownloadsKeepManagementAvailable(t *testing.T) {
 			a := nativeForTest(t)
 			a.refreshDownloadedAsrModels()
 			a.settingsOpen, a.settingsTab = true, 5
-			tt := settled(a.view, 1400, 800)
+			tt := settled(t, a.view, 1400, 800)
 			if !tt.HasText(locales.RecognitionNoDownloadedModel()) {
 				t.Fatal("missing language models have no download hint")
 			}

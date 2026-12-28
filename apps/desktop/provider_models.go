@@ -12,9 +12,9 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/google/uuid"
-	lobeField "github.com/lobehub/lobe-mygo/pkg/field"
 )
 
 type providerModelDraft struct {
@@ -57,7 +57,7 @@ func (a *NativeApp) fetchProviderModels() {
 	a.modelsError = ""
 	go func() {
 		items, err := translator.ModelCatalog(context.Background(), endpoint, key, client)
-		a.win.Update(func() {
+		a.update(func() {
 			if a.settings.ProviderURL != endpoint || a.settings.ActiveProvider != providerID || a.modelsGeneration != generation {
 				return
 			}
@@ -101,10 +101,9 @@ func (a *NativeApp) testProviderModel(id string) {
 		check.running, check.err = false, err.Error()
 		return
 	}
-	win := a.win
 	go func() {
 		elapsed, err := translator.CheckModel(context.Background(), endpoint, api, id, key, client)
-		win.Update(func() {
+		a.update(func() {
 			if a.settings.ActiveProvider != providerID || a.settings.ProviderURL != endpoint || a.settings.ProviderAPI != api || a.modelsGeneration != generation || a.modelChecks[id] != check {
 				return
 			}
@@ -127,7 +126,7 @@ func (a *NativeApp) providerSelectionChanged(id string) {
 	a.providerKeyVisible = false
 	a.modelsLoading = false
 	a.modelQuery = ""
-	a.modelList.ScrollTo(0, ui.Start)
+	a.modelList.ScrollTo(0, s.Start)
 	a.saveSettings()
 }
 
@@ -138,13 +137,13 @@ func (a *NativeApp) addProvider() {
 	a.providerSelectionChanged(id)
 }
 
-func (a *NativeApp) providerSelect(c *ui.Context) ui.Element {
+func (a *NativeApp) providerSelect() ui.Element {
 	options := a.providerOptions()
 	if len(options) == 0 {
 		options = append(options, option{"", locales.WorkflowNoService()})
 	}
 	id := a.settings.ActiveProvider
-	return idSelect(c, &id, options).Label(locales.TranslationProvider()).OnChange(func() { a.providerSelectionChanged(id) })
+	return idSelect(&id, options).Label(locales.TranslationProvider()).OnChange(viewAction(func() { a.providerSelectionChanged(id) }))
 }
 
 // rebuildModelOptions are the models kept for the rebuild provider, and the
@@ -196,28 +195,69 @@ func (a *NativeApp) providerOptions() []option {
 
 // Both surfaces share one editable Lobe field and its native dropdown.
 // Typed drafts commit on Enter/blur; choosing a model commits immediately.
-func (a *NativeApp) providerModelSelect(c *ui.Context) ui.Element {
-	row := ui.Row(c.Key(a.settings.ActiveProvider)).Gap(0).MinWidth(0).AlignItems(ui.Center).Disabled(a.settings.Provider() == nil)
+func (a *NativeApp) providerModelSelect() ui.Element {
+	disabled := a.settings.Provider() == nil
+	row := ui.Row().Key(a.settings.ActiveProvider).Style(
+		s.Gap(em(4)), s.MinWidth(0), s.MinHeight(em(30)), s.Align(s.Center),
+		s.Padding(0, em(6), 0, em(8)), s.Radius(em(6)),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	).Disabled(disabled)
 	if a.modelEdit.provider != a.settings.ActiveProvider || a.modelEdit.selected != a.settings.ProviderModel {
 		a.modelEdit = providerModelDraft{a.settings.ActiveProvider, a.settings.ProviderModel, a.settings.ProviderModel}
 	}
-	wasFocused := ui.Local(row, "model-was-focused", func() bool { return false })
+
 	names := a.providerModelNames()
 	row.Children(func() {
-		items := make([]lobeField.AutoCompleteOption, len(names))
-		for i, name := range names {
-			items[i] = lobeField.AutoCompleteOption{Value: name, Label: name}
-		}
-		input := lobeField.AutoComplete(c, &a.modelEdit.text, lobeField.AutoCompleteProps{
-			Options: items, Variant: lobeField.InputOutlined,
-			Frame:         func(frame ui.Element) { frame.Grow(1).MinWidth(0) },
-			DropdownLabel: locales.TranslationSwitchModel(), OnChoose: a.useProviderModel,
-		}).Placeholder(locales.TranslationModelPlaceholder()).Label(locales.TranslationModel()).Tooltip(a.modelEdit.text)
-		input.OnSubmit(a.commitProviderModelInput)
-		if *wasFocused && !input.Focused() {
-			a.commitProviderModelInput()
-		}
-		*wasFocused = input.Focused()
+		v := ui.NewSignal(a.modelEdit.text)
+		cb := ui.ComboboxBase(v)
+		cb.Input.Placeholder(locales.TranslationModelPlaceholder()).
+			OnSubmit(viewAction(a.commitProviderModelInput))
+		cb.Input.Style(s.Grow(1), s.MinWidth(0), s.Padding(em(4), 0), s.Background(s.Transparent), s.BorderWidth(0)).
+			Label(locales.TranslationModel()).Tooltip(a.modelEdit.text).
+			OnChange(func() {
+				a.modelEdit.text = v.Peek()
+			}).
+			OnFocus(func(focused bool) {
+				if !focused {
+					a.commitProviderModelInput()
+				}
+			})
+		ui.ButtonBase().KeepFocus().Label(locales.TranslationSwitchModel()).Tooltip(locales.TranslationSwitchModel()).
+			Disabled(disabled || len(names) == 0).
+			Style(s.Width(em(20)), s.Height(em(24)), s.Padding(0), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(em(4)), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover))).
+			OnClick(func() {
+				cb.Input.Focus()
+				cb.SetOpen(!cb.Open())
+			}).
+			Children(func() {
+				icon("chevron-down").Style(s.TextColor(s.Palette.TextMuted))
+			})
+		cb.Popup(func(panel ui.Element) {
+			height := min(ui.Current().Size().Get().Height-em(40), em(320))
+			panel.Style(s.Direction(s.Vertical), s.Overflow(s.Scroll), s.Padding(em(4), scrollbarLane(), em(4), em(4)), s.Background(studioColors().panel), s.Radius(em(8)), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.MaxHeight(height))
+			ui.For(func() []string {
+				q := strings.ToLower(strings.TrimSpace(cb.Filter()))
+				if q == "" {
+					return names
+				}
+				var matched []string
+				for _, name := range names {
+					if strings.Contains(strings.ToLower(name), q) {
+						matched = append(matched, name)
+					}
+				}
+				return matched
+			}, func(name string) string { return name }, func(name string) {
+				cb.Item(name).Role(ui.RoleListItem).Label(name).
+					Style(s.Padding(em(6), em(10)), s.MinHeight(em(28)), s.Align(s.Center), s.Radius(em(5)), s.Hover(s.Background(s.Palette.SurfaceHover)), s.Checked(s.Background(studioColors().selected))).
+					OnClick(viewAction(func() {
+						a.useProviderModel(name)
+					})).
+					Children(func() {
+						elidedText(name).Style(s.Grow(1))
+					})
+			})
+		})
 	})
 	return row
 }
@@ -323,39 +363,42 @@ func providerModelLimits(info *translator.ModelInfo) (int, int, int) {
 	return info.MaxInputTokens, info.MaxOutputTokens, info.ContextWindow
 }
 
-func (a *NativeApp) providerDeleteView(c *ui.Context) {
+func (a *NativeApp) providerDeleteView() {
 	if !a.providerDelete {
 		return
 	}
-	if confirmationDialog(c, &a.providerDelete, locales.TranslationDeleteProviderTitle(), locales.TranslationDeleteProviderNote(), locales.ActionCancel(), locales.TranslationDeleteProvider()) != 1 {
-		return
-	}
-	i := slices.IndexFunc(a.settings.Providers, func(p settings.Provider) bool { return p.ID == a.settings.ActiveProvider })
-	if i < 0 {
-		return
-	}
-	if err := security.DeleteKey(a.settings.CredentialScope()); err != nil {
-		a.showError("provider-key", err.Error())
-		return
-	}
-	a.clearError("provider-key")
-	a.settings.Providers = slices.Delete(a.settings.Providers, i, i+1)
-	a.settings.ActiveProvider, a.settings.ProviderURL, a.settings.ProviderModel = "", "", ""
-	a.providerKey, a.keyStatus, a.modelsError = "", "", ""
-	a.providerKeyVisible = false
-	a.modelQuery, a.modelsLoading = "", false
-	a.modelChecks = nil
-	if len(a.settings.Providers) > 0 {
-		a.providerSelectionChanged(a.settings.Providers[0].ID)
-	} else {
-		a.saveSettings()
-	}
+	confirmationDialog(func(choice int) {
+		if choice != 1 {
+			return
+		}
+		i := slices.IndexFunc(a.settings.Providers, func(p settings.Provider) bool { return p.ID == a.settings.ActiveProvider })
+		if i < 0 {
+			return
+		}
+		if err := security.DeleteKey(a.settings.CredentialScope()); err != nil {
+			a.showError("provider-key", err.Error())
+			return
+		}
+		a.clearError("provider-key")
+		a.settings.Providers = slices.Delete(a.settings.Providers, i, i+1)
+		a.settings.ActiveProvider, a.settings.ProviderURL, a.settings.ProviderModel = "", "", ""
+		a.providerKey, a.keyStatus, a.modelsError = "", "", ""
+		a.providerKeyVisible = false
+		a.modelQuery, a.modelsLoading = "", false
+		a.modelChecks = nil
+		if len(a.settings.Providers) > 0 {
+			a.providerSelectionChanged(a.settings.Providers[0].ID)
+		} else {
+			a.saveSettings()
+		}
+	}, &a.providerDelete, locales.TranslationDeleteProviderTitle(), locales.TranslationDeleteProviderNote(), locales.ActionCancel(), locales.TranslationDeleteProvider())
 }
 
 // The model directory is a native table: retention, model ID and use action
 // have stable columns. Long identifiers elide in their own column, never push
 // controls away, and keep their complete name and limits in a tooltip.
-func (a *NativeApp) providerModelsView(c *ui.Context) {
+func (a *NativeApp) providerModelsView() {
+	c := ui.Current()
 	p := a.settings.Provider()
 	items := a.providerModelCatalog()
 	models := slices.DeleteFunc(items, func(info translator.ModelInfo) bool {
@@ -365,66 +408,66 @@ func (a *NativeApp) providerModelsView(c *ui.Context) {
 	// under the fixed rows, computed from the window in this frame, and its
 	// grip lets the user drag it taller or shorter; that height is kept.
 	// Fetching or filtering models never changes the page's size.
-	_, vh := c.Size()
-	dialogHeight := min(max(vh*0.8, em(c, 560)), em(c, 960), vh-em(c, 48))
-	fill := max(em(c, 200), dialogHeight-em(c, 340))
+	vh := c.Size().Get().Height
+	dialogHeight := min(max(vh*0.8, em(560)), em(960), vh-em(48))
+	fill := max(em(200), dialogHeight-em(340))
 	height := float32(a.settings.ModelListHeight)
 	if height <= 0 {
 		height = fill
 	}
-	resizableArea(c, &height, em(c, 160), func() {
+	resizableArea(&height, em(160), func() {
 		a.settings.ModelListHeight = float64(height)
 		a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
 	}, func() {
-		ui.Column(c).Fill().Background(studioColors(c).well).Radius(em(c, 8)).Clip().Label(locales.A11yModelCatalog()).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(studioColors().well), s.Radius(em(8)), s.Overflow(s.Clip)).Label(locales.A11yModelCatalog()).Children(func() {
 			if len(models) == 0 {
 				label := locales.TranslationModelsEmpty()
 				if a.modelQuery != "" {
 					label = locales.TranslationModelsNoMatch()
 				}
-				ui.Column(c).Fill().Center().Padding(em(c, 16)).Children(func() { muted(c, label).TextAlign(ui.Center) })
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(em(16))).Children(func() { muted(label).Style(s.TextAlign(s.Center)) })
 				return
 			}
 			measure := func(labels ...string) float32 {
 				width := float32(0)
 				for _, label := range labels {
-					w, _ := c.MeasureText(0, ui.Span{Text: label})
+					w, _ := textExtent(0, ui.Span{Text: label})
 					width = max(width, w)
 				}
-				return width + em(c, 24)
+				return width + em(24)
 			}
 			statusWidth := measure(locales.TranslationModelInUse(), locales.TranslationUseModel(), locales.TranslationModelUnused())
 			testWidth := measure(locales.TranslationTestModel(), locales.TranslationModelTesting(), locales.TranslationModelTestPassed(), locales.TranslationModelTestFailed())
-			a.modelList.Key = func(i int) any { return models[i].ID }
+
 			a.modelList.Label = func(i int) string { return models[i].ID }
-			ui.Table(c, &a.modelList, []ui.TableColumn{
-				{Title: locales.TranslationKeep(), Width: measure(locales.TranslationKeep()), Fixed: true, Align: ui.Center},
-				{Title: locales.TranslationModel(), MinWidth: em(c, 80), Fixed: true},
-				{Title: locales.TranslationModelState(), Width: max(statusWidth+em(c, 24), measure(locales.TranslationModelInUse(), locales.TranslationModelState())), Fixed: true, Align: ui.Center},
-				{Title: locales.TranslationModelConnection(), Width: max(testWidth+em(c, 24), measure(locales.TranslationModelConnection())), Fixed: true, Align: ui.Center},
+			grid := ui.Table(rowIndices(len(models)), rowIndex, []ui.TableColumn{
+				{Title: locales.TranslationKeep(), Width: measure(locales.TranslationKeep()), Fixed: true, Align: s.Center},
+				{Title: locales.TranslationModel(), MinWidth: em(80), Fixed: true},
+				{Title: locales.TranslationModelState(), Width: max(statusWidth+em(24), measure(locales.TranslationModelInUse(), locales.TranslationModelState())), Fixed: true, Align: s.Center},
+				{Title: locales.TranslationModelConnection(), Width: max(testWidth+em(24), measure(locales.TranslationModelConnection())), Fixed: true, Align: s.Center},
 				// MyGo scrollbars overlay their content. A native empty column
 				// reserves a stable gutter in both the header and every row.
-				{ID: "scrollbar-gutter", Width: em(c, 20), Fixed: true},
-			}, len(models), func(i, col int) {
+				{ID: "scrollbar-gutter", Width: em(20), Fixed: true},
+			}, func(i, col int) {
 				info := models[i]
 				switch col {
 				case 0:
 					kept := p.KeepsModel(info.ID)
-					lobeCheckbox(c, &kept, "").Label(locales.TranslationKeepModel(info.ID)).Tooltip(locales.TranslationKeepModel(info.ID)).
-						Disabled(a.settings.ProviderModel == info.ID).OnChange(func() {
+					lobeCheckbox(&kept, "").Label(locales.TranslationKeepModel(info.ID)).Tooltip(locales.TranslationKeepModel(info.ID)).
+						Disabled(a.settings.ProviderModel == info.ID).OnChange(viewAction(func() {
 						if kept {
 							a.keepProviderModel(info.ID)
 						} else {
 							a.dropProviderModel(info.ID)
 						}
-					})
+					}))
 				case 1:
-					label := elidedText(c, info.ID)
+					label := elidedText(info.ID)
 					if input, output, window := providerModelLimits(&info); input > 0 || output > 0 || window > 0 {
 						label.Tooltip(info.ID + "\n" + locales.TranslationModelLimits(strconv.Itoa(input), strconv.Itoa(output), strconv.Itoa(window)))
 					}
 					if !p.KeepsModel(info.ID) {
-						label.TextColor(c.Theme().TextMuted)
+						label.Style(s.TextColor(s.Palette.TextMuted))
 					}
 				case 2:
 					label := locales.TranslationUseModel()
@@ -435,8 +478,8 @@ func (a *NativeApp) providerModelsView(c *ui.Context) {
 					}
 					// Every state uses the same native button geometry, including
 					// the current model; only unused models are disabled/muted.
-					lobeButton(c, label).Width(statusWidth).Shrink(0).Padding(em(c, 2), em(c, 8)).Disabled(!p.KeepsModel(info.ID)).
-						Label(locales.TranslationUseModelNamed(info.ID)).OnClick(func() { a.useProviderModel(info.ID) })
+					lobeButton(label).Style(s.Width(statusWidth), s.NoShrink(true), s.Padding(em(2), em(8))).Disabled(!p.KeepsModel(info.ID)).
+						Label(locales.TranslationUseModelNamed(info.ID)).OnClick(viewAction(func() { a.useProviderModel(info.ID) }))
 				case 3:
 					check := a.modelChecks[info.ID]
 					label, detail := locales.TranslationTestModel(), locales.TranslationTestModelHint()
@@ -450,14 +493,15 @@ func (a *NativeApp) providerModelsView(c *ui.Context) {
 							label, detail = locales.TranslationModelTestPassed(), locales.TranslationModelTestLatency(int(check.elapsed.Milliseconds()))
 						}
 					}
-					button := lobeButton(c, label).Width(testWidth).Shrink(0).Padding(em(c, 2), em(c, 8)).
+					button := lobeButton(label).Style(s.Width(testWidth), s.NoShrink(true), s.Padding(em(2), em(8))).
 						Disabled(a.modelsLoading || a.settings.ProviderURL == "" || check != nil && check.running).
-						Label(locales.TranslationTestModelNamed(info.ID)).Tooltip(detail).OnClick(func() { a.testProviderModel(info.ID) })
+						Label(locales.TranslationTestModelNamed(info.ID)).Tooltip(detail).OnClick(viewAction(func() { a.testProviderModel(info.ID) }))
 					if check != nil && check.err != "" {
-						button.TextColor(c.Theme().Danger)
+						button.Style(s.TextColor(s.Palette.Danger))
 					}
 				}
-			}).Fill().Label(locales.TranslationModels())
+			}).Style(s.Width(s.Fill), s.Height(s.Fill)).Label(locales.TranslationModels())
+			a.modelList.attach(grid.Rows, grid.Element)
 		})
 	})
 }

@@ -15,25 +15,26 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestDialogBusyStateDoesNotReflowWorkbench(t *testing.T) {
 	a := nativeForTest(t)
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	before, _ := tt.Find("视频播放区")
 	footer, _ := tt.Find("状态栏")
 	a.busy = true
 	a.cancel = func() {}
 	a.status = "打开文件"
-	tt = settled(a.view, 1400, 900)
+	tt = settled(t, a.view, 1400, 900)
 	during, _ := tt.Find("视频播放区")
 	busyFooter, _ := tt.Find("状态栏")
 	if before != during || footer != busyFooter {
 		t.Fatal("busy controls resized workspace", before, during, footer, busyFooter)
 	}
 	a.choosingFile = true
-	tt = settled(a.view, 1400, 900)
+	tt = settled(t, a.view, 1400, 900)
 	choosing, _ := tt.Find("视频播放区")
 	if choosing != before || tt.HasText("取消任务") {
 		t.Fatal("file chooser exposed task controls or resized panes")
@@ -45,22 +46,23 @@ func TestNumberColumnFitsEveryDigitAtUIScales(t *testing.T) {
 		last := float32(0)
 		for _, maxNumber := range []int{9, 99, 999, 9999, 10000, 100000} {
 			var col ui.TableColumn
-			tt := settled(func(c *ui.Context) {
+			tt := settled(t, func() {
+				c := ui.Current()
 				theme := *c.Theme()
 				theme.FontSize = size
 				c.SetTheme(&theme)
-				col = numberColumn(c, maxNumber)
+				col = numberColumn(maxNumber)
 				for digit := '0'; digit <= '9'; digit++ {
-					width, _ := c.MeasureText(0, ui.Span{Text: strings.Repeat(string(digit), len(fmt.Sprint(maxNumber)))})
+					width, _ := textExtent(0, ui.Span{Text: strings.Repeat(string(digit), len(fmt.Sprint(maxNumber)))})
 					if col.Width < width+2*theme.Space(2.5) {
 						t.Errorf("clipped %d at %g", maxNumber, size)
 					}
 				}
-				ui.Table(c, nil, []ui.TableColumn{col, {Title: "字幕"}}, 1, func(_, column int) {
+				ui.Table([]int{0}, rowIndex, []ui.TableColumn{col, {Title: "字幕"}}, func(_, column int) {
 					if column == 0 {
-						ui.Text(c, fmt.Sprint(maxNumber)).SingleLine()
+						ui.Text(fmt.Sprint(maxNumber)).Style(s.SingleLine(true))
 					}
-				}).Height(100)
+				}).Style(s.Height(100))
 			}, 600, 200)
 			if !tt.HasText(fmt.Sprint(maxNumber)) || col.Width < last || !col.Fixed {
 				t.Fatal(maxNumber, col)
@@ -73,12 +75,12 @@ func TestNumberColumnFitsEveryDigitAtUIScales(t *testing.T) {
 func TestSettingsHeightIsStableAcrossTabs(t *testing.T) {
 	a := nativeForTest(t)
 	a.settingsOpen = true
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	first, ok := tt.Find("设置内容")
 	if !ok {
 		t.Fatal(tt.Texts())
 	}
-	for _, tab := range []string{"识别与模型", "翻译服务", "常规"} {
+	for _, tab := range []string{locales.SettingsRecognition(), locales.SettingsTranslation(), locales.SettingsGeneral()} {
 		if err := tt.Click(tab); err != nil {
 			t.Fatal(err)
 		}
@@ -91,11 +93,12 @@ func TestSettingsHeightIsStableAcrossTabs(t *testing.T) {
 
 func TestPlayerIconsFitAndStayCentered(t *testing.T) {
 	for _, size := range []float32{15, 22.5, 30} {
-		tt := settled(func(c *ui.Context) {
+		tt := settled(t, func() {
+			c := ui.Current()
 			theme := *c.Theme()
 			theme.FontSize = size
 			c.SetTheme(&theme)
-			toolIcon(c, "播放", "play")
+			toolIcon("播放", "play")
 		}, 300, 120)
 		b, _ := tt.Find("播放")
 		i, _ := tt.Find("播放图标")
@@ -179,7 +182,7 @@ func TestComposeNamesTermsAndPlayerProgress(t *testing.T) {
 	}
 	a := nativeForTest(t)
 	a.composeOpen = true
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	if !tt.HasText("硬字幕（烧录） · MP4") || !tt.HasText(locales.CompressQualityNearLossless()) || a.settings.ComposeMode != "hard-mp4" {
 		t.Fatal(tt.Texts())
 	}
@@ -191,14 +194,14 @@ func TestComposeNamesTermsAndPlayerProgress(t *testing.T) {
 	if err != nil || prefs.ComposeQuality != "compact" || prefs.ComposeMode != "hard-mkv" {
 		t.Fatal(prefs, err)
 	}
-	tt = settled(a.view, 1400, 900)
+	tt = settled(t, a.view, 1400, 900)
 	if !tt.HasText(locales.CompressQualityCompact()) || tt.HasText("原画质（无损）") || !tt.HasText("硬字幕（烧录） · MKV") {
 		t.Fatal(tt.Texts())
 	}
 	a.composeOpen = false
 	a.composeRunning = true
 	a.composeProgress = media.ComposeProgress{Stage: "视频编码", Fraction: .42}
-	tt = settled(a.view, 1400, 900)
+	tt = settled(t, a.view, 1400, 900)
 	if !tt.HasText("正在合成视频") || !tt.HasText("42.0%") || !tt.HasText("取消合成") {
 		t.Fatal(tt.Texts())
 	}
@@ -231,7 +234,7 @@ func TestVolumeAndMuteAreRemembered(t *testing.T) {
 	if a.settings.Volume != 50 || a.settings.Muted {
 		t.Fatal("silent slider did not restore sound", a.settings)
 	}
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	if _, ok := tt.Find("静音"); !ok {
 		t.Fatal(tt.Texts())
 	}
@@ -246,12 +249,12 @@ func TestChoicesSurviveALanguageChange(t *testing.T) {
 	a := nativeForTest(t)
 	a.composeOpen = true
 	inLocale(t, "en", func() {
-		tt := settled(a.view, 1400, 900)
+		tt := settled(t, a.view, 1400, 900)
 		if !tt.HasText("Hard subtitles (burn-in) · MP4") || !tt.HasText("Encoding quality") {
 			t.Fatal(tt.Texts())
 		}
 	})
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	if !tt.HasText("硬字幕（烧录） · MP4") || a.settings.ComposeMode != "hard-mp4" {
 		t.Fatal(tt.Texts())
 	}

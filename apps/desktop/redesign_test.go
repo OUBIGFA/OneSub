@@ -71,7 +71,7 @@ func TestNativeRedesignSettingsNavigation(t *testing.T) {
 					inLocale(t, language, func() {
 						a := nativeForTest(t)
 						a.settingsOpen = true
-						tt := settled(a.view, int(float32(width)*scale), int(640*scale))
+						tt := settled(t, a.view, int(float32(width)*scale), int(640*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						for range 6 {
 							tt.Frame()
@@ -155,10 +155,9 @@ func TestNativeRedesignOutputGeometry(t *testing.T) {
 				if compose {
 					view = a.composeView
 				}
-				tt := settled(func(c *ui.Context) {
-					theme, _ := studioTheme(c.Theme(), false)
-					c.SetTheme(&theme)
-					view(c)
+				tt := settled(t, func() {
+					applyStudioTheme()
+					view()
 				}, 900, 640)
 				title, action := locales.MenuExportSubtitles(), locales.ExportConfirm()
 				if compose {
@@ -171,6 +170,7 @@ func TestNativeRedesignOutputGeometry(t *testing.T) {
 						for _, videoMode := range []string{"hard-mp4", "hard-mkv", "soft-mp4", "soft-mkv"} {
 							a.settings.SubtitleOutput = subtitle.OutputOptions{Mode: mode}
 							a.settings.ComposeQuality, a.settings.ComposeMode = quality, videoMode
+							publishTestEdit(tt)
 							tt.Frame()
 							if r, _ := tt.Find(action); r != button {
 								captureRedesign(t, tt, fmt.Sprintf("output-%s-compose%t-moved", language, compose))
@@ -215,7 +215,7 @@ func TestNativeRedesignSecondaryDefaultAndLabels(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			a.settings.SubtitleOutput = subtitle.OutputOptions{Mode: "bilingual"}
-			tt := settled(a.stylePanel, 440, 900)
+			tt := settled(t, a.stylePanel, 440, 900)
 			for _, text := range tt.Texts() {
 				if strings.HasPrefix(text, locales.StylePrimaryLayer()+"（") || strings.HasPrefix(text, locales.StyleSecondaryLayer()+" (") {
 					t.Fatal("language role appended to style label", text)

@@ -90,7 +90,7 @@ func TestSubtitleSpacingToolbarFits(t *testing.T) {
 		inLocale(t, language, func() {
 			for _, width := range []int{320, 680, 1800} {
 				a := storeApp(t, subtitle.Cue{ID: "a", Text: "使用OneSub处理1080p视频", EndMs: 2000})
-				tt := settled(a.subtitlesView, width, 900)
+				tt := settled(t, a.subtitlesView, width, 900)
 				for _, scale := range []float32{1, 2} {
 					tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 					for _, label := range []string{locales.TextAutoSpace(), locales.ChineseConvert(), locales.FindReplace()} {

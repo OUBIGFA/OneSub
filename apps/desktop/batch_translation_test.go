@@ -121,7 +121,7 @@ func TestTranslationQueuePanelShowsOutcomes(t *testing.T) {
 				}
 				files = append(files, path)
 			}
-			tt := settled(a.workflowPanel, 420, 760)
+			tt := settled(t, a.workflowPanel, 420, 760)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			if err := tt.Click(locales.RecognitionFileQueue()); err != nil {
 				t.Fatal(err)
@@ -131,7 +131,7 @@ func TestTranslationQueuePanelShowsOutcomes(t *testing.T) {
 				t.Fatal("the translation queue is not shown", tt.Texts())
 			}
 			area, _ := tt.Find(locales.TranslationQueueDropArea())
-			if !tt.DropFiles(area.X+area.W/2, area.Y+40, files...) {
+			if !tt.DropFiles(ui.Point{X: area.X + area.W/2, Y: area.Y + 40}, files...) {
 				t.Fatal("the queue did not accept dropped subtitles")
 			}
 			if len(a.translationItems) != 3 {
@@ -140,6 +140,7 @@ func TestTranslationQueuePanelShowsOutcomes(t *testing.T) {
 			a.translationItems[0].Status, a.translationItems[0].Output = batchDone, files[0]
 			a.translationItems[1].Status = batchRunning
 			a.translationItems[1].Stage = locales.TranslationProgress(3, 20)
+			publishTestEdit(tt)
 			tt.Frame()
 			for _, text := range []string{locales.BatchDone(), locales.TranslationQueueRunning(), locales.BatchWaiting(), locales.TranslationProgress(3, 20)} {
 				if !tt.HasText(text) {
@@ -184,7 +185,7 @@ func TestQueueClearsFinishedFilesAndOffersToContinue(t *testing.T) {
 			a := nativeForTest(t)
 			a.workflowTab, a.translationMode = 1, 1
 			a.translationItems = []batchItem{{Source: "a.srt", Status: batchDone, Output: "a-zh.srt"}, {Source: "b.srt", Status: batchFailed, Error: "limit"}, {Source: "c.srt", Status: batchDone, Output: "c-zh.srt"}}
-			tt := settled(a.workflowPanel, 420, 760)
+			tt := settled(t, a.workflowPanel, 420, 760)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.Advance(time.Second)
 			for _, text := range []string{locales.TranslationQueueContinue(), locales.QueueClearDone(2)} {

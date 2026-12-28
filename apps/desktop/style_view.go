@@ -3,43 +3,46 @@ package main
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/google/uuid"
-	lobeField "github.com/lobehub/lobe-mygo/pkg/field"
 )
 
 // stylePanel keeps one shared heading above independently scrolling panes.
 // The left pane chooses content and presets; the right edits that layer's style.
-func (a *NativeApp) stylePanel(c *ui.Context) {
-	width, _ := c.Size()
-	a.stylePanelAtWidth(c, width)
+func (a *NativeApp) stylePanel() {
+	c := ui.Current()
+	width := c.Size().Get().Width
+	a.stylePanelAtWidth(width)
 }
 
-func (a *NativeApp) stylePanelAtWidth(c *ui.Context, width float32) {
-	_, height := c.Size()
-	a.stylePanelAtSize(c, width, height)
+func (a *NativeApp) stylePanelAtWidth(width float32) {
+	c := ui.Current()
+	height := c.Size().Get().Height
+	a.stylePanelAtSize(width, height)
 }
 
-func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
+func (a *NativeApp) stylePanelAtSize(width, height float32) {
+	c := ui.Current()
 	hasCues := a.snapshot != nil && len(a.snapshot.Document.Cues) > 0
 	ready := hasCues && len(a.styleCatalog.Presets) > 0
 	ass := a.snapshot != nil && (a.snapshot.Document.Format == "ass" || a.snapshot.Document.Format == "ssa")
 	bilingual := !ass && a.settings.SubtitleOutput.Normalized().Mode == "bilingual"
-	panel := ui.Column(c).Fill().Label(locales.A11yStylePanel())
-	split := ui.Local(panel, "content-width", func() float32 { return float32(a.settings.StyleContentWidth) })
-	contentScroll := ui.Local(panel, "content-scroll", func() ui.ScrollState { return ui.ScrollState{} })
+	panel := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Label(locales.A11yStylePanel())
+	initial := float32(a.settings.StyleContentWidth)
+	split := &initial
+	contentScroll := a.styleContentScroll.raw()
 	// Use this frame's allocated width. Temporary viewport clamps must not
 	// overwrite the saved ratio or wait for a measured second frame.
 	fit := func(value float32) float32 {
-		room, left, right := width-1, em(c, 220), em(c, 360)
+		room, left, right := width-1, em(220), em(360)
 		if bilingual {
 			// Keep both full layer names visible in the horizontal selector.
-			left = em(c, 320)
+			left = em(320)
 		}
 		if room >= left+right {
 			return min(100-right/room*100, max(left/room*100, value))
@@ -48,44 +51,45 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 	}
 	shown := fit(*split)
 	panel.Children(func() {
-		panelHeader(c, nil, func() { panelTitle(c, locales.StyleTitle()) }, func() {
-			a.panelDisclosure(c, &a.settings.StylePanelCollapsed, height, locales.StyleCollapse(), locales.StyleExpand(), func() {
+		panelHeader(nil, func() { panelTitle(locales.StyleTitle()) }, func() {
+			a.panelDisclosure(&a.settings.StylePanelCollapsed, height, locales.StyleCollapse(), locales.StyleExpand(), func() {
 				a.splitY = float32(settings.Default().TopHeight)
 			})
 		})
-		separator(c)
-		if a.settings.StylePanelCollapsed || height <= em(c, headerSize)+1.01 {
+		separator()
+		if a.settings.StylePanelCollapsed || height <= em(headerSize)+1.01 {
 			return
 		}
 		switch {
 		case !hasCues:
-			ui.Column(c).Grow(1).Center().Gap(em(c, 8)).Padding(em(c, 16)).Children(func() {
-				ui.Icon(c, icons["sliders-horizontal"]).Size(em(c, 24), em(c, 24)).TextColor(c.Theme().TextMuted)
-				muted(c, locales.StyleNeedsSubtitles()).TextAlign(ui.Center)
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(em(8)), s.Padding(em(16))).Children(func() {
+				ui.Icon(icons["sliders-horizontal"]).Style(s.Width(em(24)), s.Height(em(24)), s.TextColor(s.Palette.TextMuted))
+				muted(locales.StyleNeedsSubtitles()).Style(s.TextAlign(s.Center))
 			})
 		case !ready:
-			ui.Column(c).Grow(1).Center().Gap(em(c, 8)).Padding(em(c, 16)).Children(func() {
-				ui.Icon(c, icons["sliders-horizontal"]).Size(em(c, 24), em(c, 24)).TextColor(c.Theme().TextMuted)
-				muted(c, locales.StyleLoading()).TextAlign(ui.Center)
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(em(8)), s.Padding(em(16))).Children(func() {
+				ui.Icon(icons["sliders-horizontal"]).Style(s.Width(em(24)), s.Height(em(24)), s.TextColor(s.Palette.TextMuted))
+				muted(locales.StyleLoading()).Style(s.TextAlign(s.Center))
 			})
 		default:
-			leftBg := studioColors(c).panel
+			leftBg := studioColors().panel
 			if c.Preferences().HighContrast {
-				leftBg = c.Theme().Background
+				leftBg = s.Palette.Background
 			}
-			ui.SplitPercent(c, &shown, func() {
-				ui.Scroll(c).Fill().Background(leftBg).TrackScroll(contentScroll).Children(func() {
-					ui.Column(c).Padding(em(c, 8), em(c, 12)).Gap(em(c, 8)).Children(func() {
+			ratio := ui.NewSignal(shown)
+			ui.SplitPercent(ratio, func() {
+				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(leftBg)).TrackScroll(contentScroll).Children(func() {
+					ui.Column().Style(s.Padding(em(8), em(12)), s.Gap(em(8))).Children(func() {
 						if bilingual {
-							segmentedFill(c, &a.styleLayer, locales.StylePrimaryLayer(), locales.StyleSecondaryLayer()).Label(locales.A11yStyleLayers())
+							segmentedFill(&a.styleLayer, locales.StylePrimaryLayer(), locales.StyleSecondaryLayer()).Label(locales.A11yStyleLayers())
 						}
 						layer := a.editedLayer()
-						cells := a.outputFields(c, false)
+						cells := a.outputFields(false)
 						if !ass {
 							cells = append(cells, func() {
-								designField(c, locales.StylePreset(), func() ui.Element {
+								designField(locales.StylePreset(), func() ui.Element {
 									var sel ui.Element
-									ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() { sel = a.presetControls(c, layer) })
+									ui.Row().Style(s.Gap(em(8)), s.Align(s.Center)).Children(func() { sel = a.presetControls(layer) })
 									return sel
 								})
 							})
@@ -96,25 +100,25 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 					})
 				})
 			}, func() {
-				ui.Scroll(c).Fill().Background(studioColors(c).panel).TrackScroll(&a.styleScroll).Children(func() {
-					ui.Column(c).Padding(em(c, 6), em(c, 16)).Gap(em(c, 6)).Children(func() {
+				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(studioColors().panel)).TrackScroll(a.styleScroll.raw()).Children(func() {
+					ui.Column().Style(s.Padding(em(6), em(16)), s.Gap(em(6))).Children(func() {
 						if ass {
-							muted(c, locales.StyleKeepAss())
+							muted(locales.StyleKeepAss())
 							return
 						}
 						// Panel navigation uses tabs; this segmented choice switches
 						// properties of the same subtitle style without another tab bar.
-						segmentedFill(c, &a.styleTab, locales.StyleText(), locales.StyleAppearance(), locales.StyleLayout()).Label(locales.StyleProperties()).OnChange(func() { a.styleScroll.Y = 0 })
+						segmentedFill(&a.styleTab, locales.StyleText(), locales.StyleAppearance(), locales.StyleLayout()).Label(locales.StyleProperties()).OnChange(viewAction(func() { a.styleScroll.ScrollTo(0, 0) }))
 						// The selected native tab already groups these properties cleanly
 						// with whitespace and alignment, without nested cards.
-						ui.Column(c).Gap(em(c, 6)).Children(func() { a.styleControls(c, a.editedLayer()) })
+						ui.Column().Style(s.Gap(em(6))).Children(func() { a.styleControls(a.editedLayer()) })
 					})
 				})
-			}).Grow(1).OnChange(func() {
+			}).Style(s.Grow(1)).OnChange(func() {
 				// Match saved pane bounds so a narrow drag survives a restart.
-				*split = fit(min(90, max(10, shown)))
+				*split = fit(min(90, max(10, ratio.Peek())))
 				a.settings.StyleContentWidth = float64(*split)
-				a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+				a.schedulePrefsSave(c)
 			})
 		}
 	})
@@ -124,15 +128,15 @@ func (a *NativeApp) stylePanelAtSize(c *ui.Context, width, height float32) {
 // menus of editors are. Saving always makes a new preset; SmartSub's presets
 // and earlier copies stay as they are, and only the user's own are renamed
 // or deleted.
-func (a *NativeApp) presetControls(c *ui.Context, layer int) ui.Element {
+func (a *NativeApp) presetControls(layer int) ui.Element {
 	style, preset := a.layerStyle(layer)
-	sel := idSelectWithProps(c, preset, a.presetOptions(*preset), lobeField.SelectProps{ShowAll: true}).Grow(1).MinWidth(0).Label(locales.StylePreset()).OnChange(func() {
+	sel := idSelectWithProps(preset, a.presetOptions(*preset), pickerOptions{ShowAll: true}).Style(s.Grow(1), s.MinWidth(0)).Label(locales.StylePreset()).OnChange(viewAction(func() {
 		if chosen, ok := a.presetStyle(*preset); ok {
 			*style = chosen
 		}
-	})
-	ui.Toolbar(c, func() {
-		lobeMenuButton(c, locales.PresetActions(), "ellipsis", true, func() []menuCommand {
+	}))
+	ui.Toolbar(func() {
+		lobeMenuButton(locales.PresetActions(), "ellipsis", true, func() []menuCommand {
 			own := a.userPreset(*preset) >= 0
 			original, known := a.presetStyle(*preset)
 			return []menuCommand{
@@ -148,7 +152,7 @@ func (a *NativeApp) presetControls(c *ui.Context, layer int) ui.Element {
 				{Label: locales.PresetDelete(), Disabled: !own, Danger: true, Run: func() { a.deleteUserPreset(layer) }},
 			}
 		})
-	}).Padding(0)
+	}).Style(s.Padding(0))
 	return sel
 }
 
@@ -242,10 +246,10 @@ func (a *NativeApp) userPreset(id string) int {
 }
 
 // colorWell edits a #RRGGBB color; its name is the property it paints.
-func colorWell(c *ui.Context, label string, value *string) ui.Element {
-	color := ui.Hex(*value)
+func colorWell(label string, value *string) ui.Element {
+	color := s.Hex(*value)
 	before := color
-	picker := lobeColorPicker(c, &color).Label(label).AlignSelf(ui.Start)
+	picker := lobeColorPicker(&color).Label(label).Style(s.AlignSelf(s.Start))
 	if color != before {
 		*value = fmt.Sprintf("#%02X%02X%02X", color.R, color.G, color.B)
 	}
@@ -254,62 +258,64 @@ func colorWell(c *ui.Context, label string, value *string) ui.Element {
 
 // number is a native number input at its own size: a narrower one would
 // draw its step buttons over what follows.
-func number(c *ui.Context, label string, value *float64, low, high, step float64, changed ...func()) ui.Element {
-	return lobeNumberInput(c, value, low, high, step, false, changed...).Label(label)
+func number(label string, value *float64, low, high, step float64, changed ...func()) ui.Element {
+	return lobeNumberInput(value, low, high, step, false, changed...).Label(label)
 }
 
 // percent is a number input for an opacity, with its unit after it.
-func percent(c *ui.Context, label string, value *float64) {
-	ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Children(func() {
-		number(c, label, value, 0, 100, 1)
-		muted(c, "%").SingleLine()
+func percent(label string, value *float64) {
+	ui.Row().Style(s.Gap(em(8)), s.Align(s.Center)).Children(func() {
+		number(label, value, 0, 100, 1)
+		muted("%").Style(s.SingleLine(true))
 	})
 }
 
 // Font, appearance and placement are independent native inspector pages.
 // Only the active page is built; no invisible controls influence its size.
-func (a *NativeApp) styleControls(c *ui.Context, layer int) {
+func (a *NativeApp) styleControls(layer int) {
 	style, _ := a.layerStyle(layer)
 	switch a.styleTab {
 	case 0:
-		a.textSection(c, style)
+		a.textSection(style)
 	case 1:
-		a.appearanceSection(c, style)
+		a.appearanceSection(style)
 	case 2:
 		if layer == 0 {
-			a.layoutSection(c, style)
+			a.layoutSection(style)
 		} else {
-			muted(c, locales.StyleSecondaryLayout())
+			muted(locales.StyleSecondaryLayout())
 		}
 	}
 }
 
-func (a *NativeApp) textSection(c *ui.Context, style *styles.Style) {
+func (a *NativeApp) textSection(style *styles.Style) {
 	fonts := []string{}
 	for _, font := range a.styleCatalog.Fonts {
 		if font.Available {
 			fonts = append(fonts, font.Name)
 		}
 	}
-	designField(c, locales.StyleFont(), func() ui.Element {
+	designField(locales.StyleFont(), func() ui.Element {
 		var combo ui.Element
-		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-			combo = lobeCombobox(c, &style.FontName, fonts, func(frame ui.Element) { frame.Grow(1).MinWidth(0) }).Label(locales.StyleFont())
-			toolIcon(c, locales.StyleReloadFonts(), "rotate-cw").Disabled(a.fontCatalogLoading).OnClick(a.reloadFonts)
+		ui.Row().Style(s.Gap(em(12)), s.Align(s.Center)).Children(func() {
+			combo = lobeCombobox(&style.FontName, fonts, func(frame ui.Element) {
+				frame.Style(s.Grow(1)).Style(s.MinWidth(0))
+			}).Label(locales.StyleFont())
+			toolIcon(locales.StyleReloadFonts(), "rotate-cw").Disabled(a.fontCatalogLoading).OnClick(viewAction(a.reloadFonts))
 		})
 		return combo
 	})
-	parameterGrid(c, 120, 3, func() {
-		designField(c, locales.StyleFontSize(), func() ui.Element { return number(c, locales.StyleFontSize(), &style.FontSize, 1, 72, .5) })
+	parameterGrid(120, 3, func() {
+		designField(locales.StyleFontSize(), func() ui.Element { return number(locales.StyleFontSize(), &style.FontSize, 1, 72, .5) })
 	}, func() {
-		designField(c, locales.StyleColor(), func() ui.Element { return colorWell(c, locales.StyleTextColor(), &style.PrimaryColor) })
+		designField(locales.StyleColor(), func() ui.Element { return colorWell(locales.StyleTextColor(), &style.PrimaryColor) })
 	}, func() {
-		designField(c, locales.StyleEmphasis(), func() ui.Element {
-			return ui.ToggleGroup(c, func() {
-				lobeToggle(c, &style.Bold, "").Grow(1).Basis(0).MinWidth(0).Height(em(c, 32)).Label(locales.StyleBold()).Tooltip(locales.StyleBold()).Children(func() { icon(c, "bold") })
-				lobeToggle(c, &style.Italic, "").Grow(1).Basis(0).MinWidth(0).Height(em(c, 32)).Label(locales.StyleItalic()).Tooltip(locales.StyleItalic()).Children(func() { icon(c, "italic") })
-				lobeToggle(c, &style.Underline, "").Grow(1).Basis(0).MinWidth(0).Height(em(c, 32)).Label(locales.StyleUnderline()).Tooltip(locales.StyleUnderline()).Children(func() { icon(c, "underline") })
-			}).Label(locales.StyleEmphasis()).FillWidth().MinWidth(0).Height(em(c, 36)).Padding(em(c, 2))
+		designField(locales.StyleEmphasis(), func() ui.Element {
+			return ui.ToggleGroup(func() {
+				lobeToggle(&style.Bold, "").Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(em(32))).Label(locales.StyleBold()).Tooltip(locales.StyleBold()).Children(func() { icon("bold") })
+				lobeToggle(&style.Italic, "").Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(em(32))).Label(locales.StyleItalic()).Tooltip(locales.StyleItalic()).Children(func() { icon("italic") })
+				lobeToggle(&style.Underline, "").Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(em(32))).Label(locales.StyleUnderline()).Tooltip(locales.StyleUnderline()).Children(func() { icon("underline") })
+			}).Label(locales.StyleEmphasis()).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(em(36)), s.Padding(em(2)))
 		})
 	})
 }
@@ -319,15 +325,15 @@ func (a *NativeApp) textSection(c *ui.Context, style *styles.Style) {
 // a box no one can see is not what choosing one asks for.
 const boxOpacity = 50
 
-func (a *NativeApp) appearanceSection(c *ui.Context, style *styles.Style) {
+func (a *NativeApp) appearanceSection(style *styles.Style) {
 	box := style.BorderStyle == 3
 	border := 0
 	if box {
 		border = 1
 	}
-	designField(c, locales.StyleBorder(), func() ui.Element {
-		seg := segmentedFill(c, &border, locales.StyleBorderOutline(), locales.StyleBorderBox()).Label(locales.StyleBorder())
-		if seg.Changed() {
+	designField(locales.StyleBorder(), func() ui.Element {
+		seg := segmentedFill(&border, locales.StyleBorderOutline(), locales.StyleBorderBox()).Label(locales.StyleBorder())
+		seg.OnChange(viewAction(func() {
 			style.BorderStyle = 1
 			if border == 1 {
 				style.BorderStyle = 3
@@ -335,63 +341,63 @@ func (a *NativeApp) appearanceSection(c *ui.Context, style *styles.Style) {
 					style.BackOpacity = boxOpacity
 				}
 			}
-		}
+		}))
 		return seg
 	})
 	if box {
-		parameterGrid(c, 210, 2, func() {
-			designField(c, locales.StylePadding(), func() ui.Element { return number(c, locales.StyleBoxPadding(), &style.Outline, 0, 10, .1) })
+		parameterGrid(210, 2, func() {
+			designField(locales.StylePadding(), func() ui.Element { return number(locales.StyleBoxPadding(), &style.Outline, 0, 10, .1) })
 		}, func() {
-			designField(c, locales.StyleBackground(), func() ui.Element { return colorWell(c, locales.StyleBoxColor(), &style.BackColor) })
+			designField(locales.StyleBackground(), func() ui.Element { return colorWell(locales.StyleBoxColor(), &style.BackColor) })
 		}, func() {
-			designField(c, locales.StyleBoxOpacityShort(), func() ui.Element { percent(c, locales.StyleBoxOpacity(), &style.BackOpacity); return ui.Element{} })
+			designField(locales.StyleBoxOpacityShort(), func() ui.Element { percent(locales.StyleBoxOpacity(), &style.BackOpacity); return ui.Element{} })
 		})
 		return
 	}
-	parameterGrid(c, 200, 2, func() {
-		designField(c, locales.StyleBorderOutline(), func() ui.Element {
-			ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-				colorWell(c, locales.StyleOutlineColor(), &style.OutlineColor)
-				number(c, locales.StyleOutlineWidth(), &style.Outline, 0, 10, .1)
+	parameterGrid(200, 2, func() {
+		designField(locales.StyleBorderOutline(), func() ui.Element {
+			ui.Row().Style(s.Gap(em(12)), s.Align(s.Center)).Children(func() {
+				colorWell(locales.StyleOutlineColor(), &style.OutlineColor)
+				number(locales.StyleOutlineWidth(), &style.Outline, 0, 10, .1)
 			})
 			return ui.Element{}
 		})
 	}, func() {
-		designField(c, locales.StyleShadow(), func() ui.Element {
-			ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-				colorWell(c, locales.StyleShadowColor(), &style.BackColor)
-				number(c, locales.StyleShadowDistance(), &style.Shadow, 0, 10, .1)
+		designField(locales.StyleShadow(), func() ui.Element {
+			ui.Row().Style(s.Gap(em(12)), s.Align(s.Center)).Children(func() {
+				colorWell(locales.StyleShadowColor(), &style.BackColor)
+				number(locales.StyleShadowDistance(), &style.Shadow, 0, 10, .1)
 			})
 			return ui.Element{}
 		})
 	}, func() {
-		designField(c, locales.StyleShadowOpacityShort(), func() ui.Element { percent(c, locales.StyleShadowOpacity(), &style.BackOpacity); return ui.Element{} })
+		designField(locales.StyleShadowOpacityShort(), func() ui.Element { percent(locales.StyleShadowOpacity(), &style.BackOpacity); return ui.Element{} })
 	})
 }
 
-func (a *NativeApp) layoutSection(c *ui.Context, style *styles.Style) {
+func (a *NativeApp) layoutSection(style *styles.Style) {
 	row, column := (style.Alignment-1)/3, (style.Alignment-1)%3
-	designField(c, locales.StylePosition(), func() ui.Element {
-		return segmentedFill(c, &row, locales.PositionBottom(), locales.PositionMiddle(), locales.PositionTop()).Label(locales.StylePosition())
+	designField(locales.StylePosition(), func() ui.Element {
+		return segmentedFill(&row, locales.PositionBottom(), locales.PositionMiddle(), locales.PositionTop()).Label(locales.StylePosition())
 	})
-	designField(c, locales.StyleAlign(), func() ui.Element {
-		return ui.ToggleGroup(c, func() {
+	designField(locales.StyleAlign(), func() ui.Element {
+		return ui.ToggleGroup(func() {
 			for i, name := range []string{"align-left", "align-center", "align-right"} {
 				on := column == i
 				label := []string{locales.AlignLeft(), locales.AlignCenterH(), locales.AlignRight()}[i]
-				if lobeToggle(c, &on, "").Grow(1).Basis(0).MinWidth(0).Height(em(c, 32)).Label(label).Tooltip(label).Children(func() { icon(c, name) }).Changed() {
+				lobeToggle(&on, "").Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(em(32))).Label(label).Tooltip(label).Children(func() { icon(name) }).OnChange(viewAction(func() {
 					column = i
-				}
+				}))
 			}
-		}).Label(locales.StyleAlign()).FillWidth().MinWidth(0).Height(em(c, 36)).Padding(em(c, 2))
+		}).Label(locales.StyleAlign()).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(em(36)), s.Padding(em(2)))
 	})
 	style.Alignment = row*3 + column + 1
-	parameterGrid(c, 160, 3, func() {
-		designField(c, locales.StyleMarginLeft(), func() ui.Element { return number(c, locales.StyleMarginLeft(), &style.MarginL, 0, 384, 1) })
+	parameterGrid(160, 3, func() {
+		designField(locales.StyleMarginLeft(), func() ui.Element { return number(locales.StyleMarginLeft(), &style.MarginL, 0, 384, 1) })
 	}, func() {
-		designField(c, locales.StyleMarginRight(), func() ui.Element { return number(c, locales.StyleMarginRight(), &style.MarginR, 0, 384, 1) })
+		designField(locales.StyleMarginRight(), func() ui.Element { return number(locales.StyleMarginRight(), &style.MarginR, 0, 384, 1) })
 	}, func() {
-		designField(c, locales.StyleMarginVertical(), func() ui.Element { return number(c, locales.StyleMarginVertical(), &style.MarginV, 0, 288, 1) })
+		designField(locales.StyleMarginVertical(), func() ui.Element { return number(locales.StyleMarginVertical(), &style.MarginV, 0, 288, 1) })
 	})
 }
 
@@ -425,7 +431,7 @@ func (a *NativeApp) deleteUserPreset(layer int) {
 
 // presetDialogView names a new or renamed preset, or confirms a deletion
 // in an alert.
-func (a *NativeApp) presetDialogView(c *ui.Context) {
+func (a *NativeApp) presetDialogView() {
 	style, preset := a.layerStyle(a.presetDialogLayer)
 	index := a.userPreset(*preset)
 	if a.presetDialog == "delete" {
@@ -434,16 +440,18 @@ func (a *NativeApp) presetDialogView(c *ui.Context) {
 			a.presetDialog = ""
 			return
 		}
-		switch confirmationDialog(c, &open, locales.PresetDeleteTitle(a.settings.UserPresets[index].Name), locales.PresetDeleteBody(), locales.ActionCancel(), locales.PresetDeleteConfirm()) {
-		case 1:
-			// The current values stay; only the saved copy goes.
-			a.settings.UserPresets = append(a.settings.UserPresets[:index], a.settings.UserPresets[index+1:]...)
-			*preset = "custom"
-			a.saveSettings()
-		}
-		if !open {
-			a.presetDialog = ""
-		}
+		confirmationDialog(func(choice int) {
+			switch choice {
+			case 1:
+				// The current values stay; only the saved copy goes.
+				a.settings.UserPresets = append(a.settings.UserPresets[:index], a.settings.UserPresets[index+1:]...)
+				*preset = "custom"
+				a.saveSettings()
+			}
+			if !open {
+				a.presetDialog = ""
+			}
+		}, &open, locales.PresetDeleteTitle(a.settings.UserPresets[index].Name), locales.PresetDeleteBody(), locales.ActionCancel(), locales.PresetDeleteConfirm())
 		return
 	}
 	open := a.presetDialog != ""
@@ -462,23 +470,22 @@ func (a *NativeApp) presetDialogView(c *ui.Context) {
 		a.presetDialog = ""
 		a.saveSettings()
 	}
-	submitted := false
-	fixedDialog(c, &open, title, 480, 0, func() {
-		designField(c, locales.PresetNameLabel(), func() ui.Element {
-			input := lobeTextInput(c, &a.presetName).AutoFocus().Label(locales.PresetNameLabel()).Placeholder(locales.PresetNameLabel())
-			submitted = input.Submitted()
+
+	fixedDialog(&open, title, 480, 0, func() {
+		designField(locales.PresetNameLabel(), func() ui.Element {
+			input := lobeTextInput(&a.presetName).AutoFocus().Label(locales.PresetNameLabel()).Placeholder(locales.PresetNameLabel())
+			input.OnShortcut(0, ui.KeyEnter, viewAction(func() {
+				if name := strings.TrimSpace(a.presetName); name != "" {
+					savePreset(name)
+				}
+			}))
 			return input
 		})
 	}, func() {
 		name := strings.TrimSpace(a.presetName)
-		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.presetDialog = "" })
-		stylePrimaryDisabled(c, lobePrimaryButton(c, confirm), name == "").OnClick(func() { savePreset(name) })
+		lobeButton(locales.ActionCancel()).OnClick(viewAction(func() { a.presetDialog = "" }))
+		stylePrimaryDisabled(lobePrimaryButton(confirm), name == "").OnClick(viewAction(func() { savePreset(name) }))
 	})
-	if submitted && a.presetDialog != "" {
-		if name := strings.TrimSpace(a.presetName); name != "" {
-			savePreset(name)
-		}
-	}
 	if !open {
 		a.presetDialog = ""
 	}

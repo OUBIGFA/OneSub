@@ -6,7 +6,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestPlainTranslationTrackIsNotLabeledOptimized(t *testing.T) {
@@ -29,7 +28,7 @@ func TestPlainTranslationCountUsesActualTimeline(t *testing.T) {
 			a := nativeForTest(t)
 			doc := subtitle.Document{Cues: []subtitle.Cue{{ID: "a", StartMs: 0, EndMs: 1000, Text: "译文", TranslationSource: "Source", Translated: true}}}
 			a.snapshot = &project.Snapshot{Document: doc, SourceDocument: doc}
-			tt := settled(func(c *ui.Context) { a.statusBar(c, studioColors(c)) }, 900, 32)
+			tt := settled(t, func() { a.statusBar(studioColors()) }, 900, 32)
 			if !tt.HasText(locales.StatusTranslationCount(1)) || tt.HasText(locales.StatusOptimizedCount(1)) {
 				t.Fatal("ordinary translation counted as optimized", tt.Texts())
 			}

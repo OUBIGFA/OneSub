@@ -13,7 +13,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+
 	"github.com/google/uuid"
 )
 
@@ -88,8 +88,8 @@ func (a *NativeApp) translationQueue() fileQueue {
 	}
 }
 
-func (a *NativeApp) translationQueueView(c *ui.Context) {
-	a.fileQueueView(c, a.translationQueue())
+func (a *NativeApp) translationQueueView() {
+	a.fileQueueView(a.translationQueue())
 }
 
 func (a *NativeApp) addTranslationFiles() {

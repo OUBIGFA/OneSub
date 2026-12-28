@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	lobeTheme "github.com/lobehub/lobe-mygo/pkg/theme"
 )
@@ -37,13 +38,13 @@ func TestStudioOpaqueTextRendering(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, scale := range []float32{1, 1.25, 1.5} {
 			t.Run(fmt.Sprintf("dark=%t/scale=%g", dark, scale), func(t *testing.T) {
-				var background ui.Color
-				view := ui.NewTester(func(ctx *ui.Context) {
-					background = applyStudioTheme(ctx).chrome
-					ui.Column(ctx).Fill().AlignItems(ui.Start).Padding(8).Gap(8).Children(func() {
-						ui.Text(ctx, "Reference III").FontWeight(500)
-						quietIconButton(ctx, "Command III", "languages")
-						subtitleMenuTool(ctx, "Subtitle III", "languages", subtitleToolbarLayout{}, func() []menuCommand { return nil })
+				var background s.Color
+				view := newViewTester(t, func() {
+					background = applyStudioTheme().chrome
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start), s.Padding(8), s.Gap(8)).Children(func() {
+						ui.Text("Reference III").Style(s.FontWeight(500))
+						quietIconButton("Command III", "languages")
+						subtitleMenuTool("Subtitle III", "languages", subtitleToolbarLayout{}, func() []menuCommand { return nil })
 					})
 				}, 200, 132)
 				view.SetDark(dark)
@@ -71,17 +72,17 @@ func TestExpandedToastTextRendering(t *testing.T) {
 	app := nativeForTest(t)
 	app.notifyInfo("First toast")
 	app.notifyInfo("Second toast")
-	view := settled(func(ctx *ui.Context) {
-		applyStudioTheme(ctx)
-		ui.Text(ctx, "Reference")
-		app.toastHostView(ctx)
+	view := settled(t, func() {
+		applyStudioTheme()
+		ui.Text("Reference")
+		app.toastHostView()
 	}, 420, 240)
 	view.Advance(time.Second)
 	front, ok := view.Find("Second toast")
 	if !ok {
 		t.Fatal("missing front toast")
 	}
-	view.Move(front.X+5, front.Y+5)
+	view.MoveTo(ui.Point{X: front.X + 5, Y: front.Y + 5})
 	view.Advance(time.Second)
 	saveZoomedFontSample(t, os.Getenv("ONESUB_FONT_REVIEW_DIR"), "toasts.png", view.Image(), 2)
 	older, ok := view.Find("First toast")
@@ -98,11 +99,11 @@ func TestExpandedToastTextRendering(t *testing.T) {
 }
 
 func TestDisabledMenuUsesSingleDisabledColor(t *testing.T) {
-	var disabled ui.Color
-	view := settled(func(ctx *ui.Context) {
-		applyStudioTheme(ctx)
-		disabled = lobeTheme.TokensOf(ctx).TextDisabled
-		lobeMenuButton(ctx, "Open", "", false, func() []menuCommand {
+	var disabled s.Color
+	view := settled(t, func() {
+		applyStudioTheme()
+		disabled = lobeTheme.TokensOf().TextDisabled
+		lobeMenuButton("Open", "", false, func() []menuCommand {
 			return []menuCommand{{Label: "Unavailable MMM", Disabled: true}, {Label: "Available"}}
 		})
 	}, 320, 200)
@@ -128,9 +129,9 @@ func TestDisabledMenuUsesSingleDisabledColor(t *testing.T) {
 }
 
 func renderFontSample(family string, sample string, size float32, weight int) *image.RGBA {
-	tester := ui.NewTester(func(ctx *ui.Context) {
-		ui.Column(ctx).Width(360).Height(56).Background(ui.Hex("#FFFFFF")).Padding(12).Children(func() {
-			ui.Text(ctx, sample).Font(family).FontSize(size).FontWeight(weight).TextColor(ui.Hex("#18181B"))
+	tester := ui.NewTester(func() {
+		ui.Column().Style(s.Width(360), s.Height(56), s.Background(s.Hex("#FFFFFF")), s.Padding(12)).Children(func() {
+			ui.Text(sample).Style(s.Font(family), s.FontSize(size), s.FontWeight(s.Weight(weight)), s.TextColor(s.Hex("#18181B")))
 		})
 	}, 360, 56)
 	tester.Frame()

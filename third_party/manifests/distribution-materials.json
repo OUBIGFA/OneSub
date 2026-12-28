@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "checkedAt": "2026-12-27",
+  "checkedAt": "2026-12-28",
   "scope": "Fixed corresponding-source and build-recipe material. Cargo includes a conservative dev/non-Windows source superset; this is not an exhaustive linked-symbol inventory.",
   "bun": {
     "version": "1.3.9",
@@ -18,11 +18,11 @@
   "buildInputs": [
     {
       "file": "apps/desktop/go.mod",
-      "sha256": "9fbfa64b5045c02ccc8dabd5d4cc0073f1d8538397b0f573a9ac5bd0d81bf662"
+      "sha256": "18018c8c9376c483e4ba0339f4a05257d9bfa7a6eb220c54d322769af0737c4c"
     },
     {
       "file": "apps/desktop/go.sum",
-      "sha256": "dd80215d53a65891aefe6e9f2b678193f1f8103b9f5a2fd6dea9f46f77d73b58"
+      "sha256": "afa1012902f277395eae8dc7ae961b408174d882a50f4bf44379b3d0a2ac7fb1"
     },
     {
       "file": "workers/style-core/package.json",
@@ -34,7 +34,7 @@
     },
     {
       "file": "third_party/manifests/media-runtime.json",
-      "sha256": "1c29bd3c3bfbbfd31df9f80882006799c28d9bdad24dfe92dbb06984591ed161"
+      "sha256": "18d1140dcaf082f8caad6fc0515565f1c63fc326d3f319a1168dd1d19251d18a"
     },
     {
       "file": "third_party/manifests/media-cargo.json",
@@ -181,8 +181,8 @@
     {
       "file": "third_party/licenses/materials/mygo-current.txt",
       "path": "licenses/materials/mygo-current.txt",
-      "sha256": "17c7c8d3b4bd626d51d1652ae88d8efad82eb3b18a87233b730e6aa49f774fe2",
-      "bytes": 12761
+      "sha256": "a3191ecececfe6cea95d6d47602cc77038332f0ced27f25a74c2bf412d85467b",
+      "bytes": 12777
     },
     {
       "file": "third_party/licenses/materials/oneasr-1.5-01.txt",
@@ -5287,11 +5287,11 @@
     },
     {
       "name": "github.com/egoist/mygo",
-      "version": "v0.11.1",
+      "version": "v1.0.0-beta.17.0.20261228043450-8635e86cfb1e",
       "repository": "https://github.com/egoist/mygo",
       "source": {
-        "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v0.11.1.zip",
-        "sha256": "4c65a63d8632c1ee75fdc608cbf8932aa7f1da35fd56769b289f0b0772320e0a"
+        "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.17.0.20261228043450-8635e86cfb1e.zip",
+        "sha256": "9f3e686d051138ae0fd8076af8e60b28244fb699d793101ebe17cbd425db7b2f"
       },
       "license": "MIT"
     },
@@ -14290,11 +14290,11 @@
       "group": "media"
     },
     {
-      "archive": "mingw-w64-ffmpeg-9.1-3.src.tar.zst",
-      "file": ".local/downloads/media-sources/mingw-w64-ffmpeg-9.1-3.src.tar.zst",
-      "url": "https://mirror.msys2.org/mingw/sources/mingw-w64-ffmpeg-9.1-3.src.tar.zst",
-      "sha256": "72c67b3a9461d9c1a6e5df0c886b756e117f0dbcca83c53747fd1be5f6103a1f",
-      "bytes": 12572314,
+      "archive": "mingw-w64-ffmpeg-9.1-4.src.tar.zst",
+      "file": ".local/downloads/media-sources/mingw-w64-ffmpeg-9.1-4.src.tar.zst",
+      "url": "https://mirror.msys2.org/mingw/sources/mingw-w64-ffmpeg-9.1-4.src.tar.zst",
+      "sha256": "310bf499df2fd9d9ee2c7fc9f9e02ebdbd30503024c7df39ae7e9598e5ead56f",
+      "bytes": 12572982,
       "group": "media"
     },
     {
@@ -14378,11 +14378,11 @@
       "group": "opencc-js-source"
     },
     {
-      "archive": "v0.11.1.zip",
-      "file": ".local/gomodcache/cache/download/github.com/egoist/mygo/@v/v0.11.1.zip",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v0.11.1.zip",
-      "sha256": "4c65a63d8632c1ee75fdc608cbf8932aa7f1da35fd56769b289f0b0772320e0a",
-      "bytes": 12443847,
+      "archive": "v1.0.0-beta.17.0.20261228043450-8635e86cfb1e.zip",
+      "file": ".local/gomodcache/cache/download/github.com/egoist/mygo/@v/v1.0.0-beta.17.0.20261228043450-8635e86cfb1e.zip",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.17.0.20261228043450-8635e86cfb1e.zip",
+      "sha256": "9f3e686d051138ae0fd8076af8e60b28244fb699d793101ebe17cbd425db7b2f",
+      "bytes": 18541839,
       "group": "mygo-current"
     },
     {

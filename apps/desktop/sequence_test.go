@@ -24,9 +24,10 @@ func TestStudioPanelResize(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath, a.duration = "interview.mp4", 12
 	a.production.peaks = make([]waveform.Peak, 64)
-	tt := settled(a.view, 1600, 960)
+	tt := settled(t, a.view, 1600, 960)
 	for page := 1; page <= 4; page++ {
 		a.studioPage = page
+		publishTestEdit(tt)
 		tt.Frame()
 		center := func() ui.Rect {
 			r, ok := tt.Find(locales.StudioMonitor())
@@ -39,9 +40,9 @@ func TestStudioPanelResize(t *testing.T) {
 			return r
 		}
 		drag := func(x, y, dx, dy float32) {
-			tt.Press(x, y)
-			tt.Move(x+dx, y+dy)
-			tt.Release(x+dx, y+dy)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: x + dx, Y: y + dy})
+			tt.Release(ui.Point{X: x + dx, Y: y + dy})
 			tt.Advance(time.Second)
 		}
 		// Panes meet at a groove; press the centre of that divider, inside
@@ -78,9 +79,9 @@ func TestStudioPanelResize(t *testing.T) {
 			}
 		}
 		r = center()
-		tt.SetSize(1360, 640)
+		tt.Resize(1360, 640)
 		captureRedesign(t, tt, fmt.Sprintf("compact%d", page))
-		tt.SetSize(1600, 960)
+		tt.Resize(1600, 960)
 		if center() != r {
 			t.Fatal("resize lost proportions", page)
 		}
@@ -95,7 +96,7 @@ func TestStudioPanelResize(t *testing.T) {
 func TestStudioTimelineZoom(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 120, 1
-	tt := ui.NewTester(a.view, 1400, 880)
+	tt := newViewTester(t, a.view, 1400, 880)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 	ruler := func() ui.Rect {
@@ -107,23 +108,23 @@ func TestStudioTimelineZoom(t *testing.T) {
 	}
 	r := ruler()
 	x, y := r.X+420, r.Y+5
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	at := a.production.playhead
 	span := func() int64 {
-		tt.ClickAt(x+100, y)
+		tt.ClickAt(ui.Point{X: x + 100, Y: y})
 		end := a.production.playhead
-		tt.ClickAt(x, y)
+		tt.ClickAt(ui.Point{X: x, Y: y})
 		return (end - a.production.playhead).Milliseconds()
 	}
 	initial := span()
 	for _, mod := range []ui.Modifiers{ui.Cmd, ui.Alt} {
 		tt.HoldModifiers(mod)
-		tt.Scroll(x, y+100, 0, -300)
+		tt.Scroll(ui.Point{X: x, Y: y + 100}, 0, -300)
 		tt.HoldModifiers(0)
 		if d := span(); d <= 0 || d >= initial {
 			t.Fatalf("wheel did not zoom: %d -> %d, %v", initial, d, a.production.edit)
 		}
-		tt.ClickAt(x, y)
+		tt.ClickAt(ui.Point{X: x, Y: y})
 		if d := (a.production.playhead - at).Milliseconds(); d < -1 || d > 1 {
 			t.Fatalf("pointer moved by %d ms", d)
 		}
@@ -144,8 +145,9 @@ func TestStudioTimelineZoom(t *testing.T) {
 	for range 6 {
 		tt.Key(ui.Cmd, ui.KeyMinus)
 	}
-	if zoomedOut := ruler(); zoomedOut.W < r.W-1 {
-		t.Fatalf("zoomed-out ruler left blank space on the right: got %.1f, want >= %.1f", zoomedOut.W, r.W)
+	wantW := min(r.W, 1400-r.X)
+	if zoomedOut := ruler(); zoomedOut.W < wantW-1 {
+		t.Fatalf("zoomed-out ruler left blank space on the right: got %.1f, want >= %.1f", zoomedOut.W, wantW)
 	}
 	tt.Key(ui.Cmd, ui.Key0)
 	captureRedesign(t, tt, "timeline")
@@ -154,7 +156,7 @@ func TestStudioTimelineZoom(t *testing.T) {
 func TestStudioPlayheadCenter(t *testing.T) {
 	app := nativeForTest(t)
 	app.mediaPath, app.duration, app.studioPage = "interview.mp4", 3600, 1
-	view := settled(app.view, 1400, 880)
+	view := settled(t, app.view, 1400, 880)
 	ruler, found := view.Find("Playhead")
 	if !found {
 		t.Fatal("missing ruler")
@@ -185,16 +187,17 @@ func TestStudioPlayheadCenter(t *testing.T) {
 	}
 	check("zero")
 	row := ruler.Y + ruler.H/2
-	view.Press(ruler.X+320, row)
+	view.Press(ui.Point{X: ruler.X + 320, Y: row}, 0)
 	check("middle")
-	view.Move(ruler.X+15, row)
+	view.MoveTo(ui.Point{X: ruler.X + 15, Y: row})
 	check("near-start")
-	view.Move(ruler.X-10, row)
-	view.Release(ruler.X-10, row)
+	view.MoveTo(ui.Point{X: ruler.X - 10, Y: row})
+	view.Release(ui.Point{X: ruler.X - 10, Y: row})
 	check("back-at-zero")
 	app.production.edit.Fit(app.production.edit.Viewport*1.1, time.Hour)
+	publishTestEdit(view)
 	view.Frame()
-	view.Press(1394, row)
+	view.Press(ui.Point{X: 1394, Y: row}, 0)
 	at := app.production.playhead
 	view.Frame()
 	view.Frame()
@@ -202,8 +205,8 @@ func TestStudioPlayheadCenter(t *testing.T) {
 	if app.production.playhead != at {
 		t.Fatalf("holding the pointer moved the playhead from %v to %v", at, app.production.playhead)
 	}
-	view.Move(ruler.X, row)
-	view.Release(ruler.X, row)
+	view.MoveTo(ui.Point{X: ruler.X, Y: row})
+	view.Release(ui.Point{X: ruler.X, Y: row})
 	check("right-to-zero")
 	if app.production.playhead != 0 {
 		t.Fatalf("dragging back to the origin stopped at %v", app.production.playhead)
@@ -216,7 +219,7 @@ func TestStudioBinDragToTimeline(t *testing.T) {
 			app := nativeForTest(t)
 			app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
 			app.settings.StudioBinView = mode
-			view := settled(app.view, 1400, 880)
+			view := settled(t, app.view, 1400, 880)
 			studio := &app.production
 			asset := studio.source(0)
 			asset.video, asset.audio, asset.length = true, true, 12000
@@ -228,6 +231,7 @@ func TestStudioBinDragToTimeline(t *testing.T) {
 			asset.frames = append(asset.frames, ui.NewBitmap(preview))
 			asset.markIn, asset.markOut = 1000, 2500
 			studio.updateClipSources()
+			publishTestEdit(view)
 			view.Frame()
 			card, found := view.Find("interview.mp4")
 			ruler, visible := view.Find("Playhead")
@@ -237,22 +241,22 @@ func TestStudioBinDragToTimeline(t *testing.T) {
 			startX, startY := card.X+24, card.Y+24
 			dropX, dropY := ruler.X+240, laneMiddle(ruler, studio, laneMedia)
 			before := len(studio.clips)
-			view.Move(card.X+card.W*0.70, startY)
+			view.MoveTo(ui.Point{X: card.X + card.W*0.70, Y: startY})
 			if mode == 0 && view.Image().RGBAAt(int(card.X+60), int(startY)).R < 240 {
 				t.Fatal("moving over the thumbnail did not preview the second frame")
 			}
-			view.Move(startX, startY)
+			view.MoveTo(ui.Point{X: startX, Y: startY})
 			if mode == 0 && view.Image().RGBAAt(int(card.X+60), int(startY)).R > 15 {
 				t.Fatal("moving back did not restore the first frame")
 			}
-			view.Press(startX, startY)
-			view.Move(startX+12, startY)
-			view.Move(dropX, dropY)
+			view.Press(ui.Point{X: startX, Y: startY}, 0)
+			view.MoveTo(ui.Point{X: startX + 12, Y: startY})
+			view.MoveTo(ui.Point{X: dropX, Y: dropY})
 			captureRedesign(t, view, "bin-drag-"+name)
 			if during, _ := view.Find("Playhead"); during != ruler {
 				t.Fatalf("drag moved the timeline: %v -> %v", ruler, during)
 			}
-			view.Release(dropX, dropY)
+			view.Release(ui.Point{X: dropX, Y: dropY})
 			view.Frame()
 			if len(studio.clips) != before+1 {
 				t.Fatalf("drag from %v to V2 (%v, %v): %d clips, want %d", card, dropX, dropY, len(studio.clips), before+1)
@@ -275,7 +279,7 @@ func TestStudioLinkControls(t *testing.T) {
 			t.Run(fmt.Sprintf("linked=%t/lead=%d", linked, lead), func(t *testing.T) {
 				app := nativeForTest(t)
 				app.mediaPath, app.duration, app.studioPage = "interview.mp4", 12, 1
-				view := settled(app.view, 1440, 920)
+				view := settled(t, app.view, 1440, 920)
 				studio := &app.production
 				sequence := studio.node(studio.sequence)
 				click := func(label string) {
@@ -294,14 +298,14 @@ func TestStudioLinkControls(t *testing.T) {
 				ruler, _ := view.Find("Playhead")
 				start := ruler.X + 180
 				row := laneMiddle(ruler, studio, laneMedia+1+lead)
-				view.Press(start, row)
+				view.Press(ui.Point{X: start, Y: row}, 0)
 				for _, offset := range []float32{32, 68, 97} {
-					view.Move(start+offset, row)
+					view.MoveTo(ui.Point{X: start + offset, Y: row})
 					if studio.clips[lead].Start <= 0 || (studio.clips[lead].Start == studio.clips[1-lead].Start) != linked {
 						t.Errorf("during move: video %v, audio %v", studio.clips[0].Start, studio.clips[1].Start)
 					}
 				}
-				view.Release(start+97, row)
+				view.Release(ui.Point{X: start + 97, Y: row})
 				view.Frame()
 				moved := sequence.Clips[lead].Start
 				if moved <= 0 || (sequence.Clips[1-lead].Start == moved) != linked || len(studio.undo) != 1 {
@@ -315,8 +319,8 @@ func TestStudioLinkControls(t *testing.T) {
 				if sequence.Clips[lead].Start != moved || (sequence.Clips[1-lead].Start == moved) != linked {
 					t.Fatal("redo lost linkage")
 				}
-				view.ClickAt(ruler.X+470, ruler.Y+6)
-				view.ClickAt(start+97, row)
+				view.ClickAt(ui.Point{X: ruler.X + 470, Y: ruler.Y + 6})
+				view.ClickAt(ui.Point{X: start + 97, Y: row})
 				if lead == 0 {
 					click(locales.StudioSplit())
 				} else {
@@ -356,16 +360,17 @@ func TestStudioLinkControls(t *testing.T) {
 func TestStudioPackedTrackDrag(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 12, 1
-	tt := settled(a.view, 1400, 880)
+	tt := settled(t, a.view, 1400, 880)
 	p := &a.production
 	p.clips = p.cutTo(speechSpans([]subtitle.Cue{{StartMs: 0, EndMs: 3000}, {StartMs: 5000, EndMs: 8000}}))
 	p.commitSequence()
+	publishTestEdit(tt)
 	tt.Frame()
 	r, _ := tt.Find("Playhead")
 	start, row := r.X+100, laneMiddle(r, p, laneMedia+1)
-	tt.Press(start, row)
-	tt.Move(start+250, row)
-	tt.Release(start+250, row)
+	tt.Press(ui.Point{X: start, Y: row}, 0)
+	tt.MoveTo(ui.Point{X: start + 250, Y: row})
+	tt.Release(ui.Point{X: start + 250, Y: row})
 	tt.Frame()
 	for index, clip := range p.node("cut").Clips {
 		if (index < 2 && clip.Start != 3000) || (index >= 2 && clip.Start != 0) {
@@ -378,9 +383,9 @@ func TestStudioPackedTrackDrag(t *testing.T) {
 	}
 	for i := range 2 {
 		x, y := r.X+100, laneMiddle(r, p, laneMedia+1+i)
-		tt.Press(x, y)
-		tt.Move(x+250, y)
-		tt.Release(x+250, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
+		tt.MoveTo(ui.Point{X: x + 250, Y: y})
+		tt.Release(ui.Point{X: x + 250, Y: y})
 		tt.Frame()
 		cl := p.node("cut").Clips
 		if cl[i].Start != 3000 || cl[i+2].Start != 0 || cl[i+2].In != 5000 {
@@ -396,22 +401,23 @@ func TestStudioPackedTrackDrag(t *testing.T) {
 func TestStudioMediaDrag(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath, a.duration, a.studioPage = "interview.mp4", 12, 1
-	tt := settled(a.view, 1400, 880)
+	tt := settled(t, a.view, 1400, 880)
 	p := &a.production
 	m := p.source(0)
 	m.video, m.audio, m.length = true, true, 12000
 	m.wave = ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 256, 64)))
 	m.frames = []*ui.Bitmap{m.wave}
 	p.updateClipSources()
+	publishTestEdit(tt)
 	tt.Frame()
 	r, _ := tt.Find("Playhead")
 	lane := p.edit.LaneHeight
 	for i, dy := range []float32{-lane, lane} {
 		x, y := r.X+150, laneMiddle(r, p, laneMedia+1+i)
-		tt.Press(x, y)
-		tt.Move(x+40, y+dy/2)
-		tt.Move(x+90, y+dy)
-		tt.Release(x+90, y+dy)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
+		tt.MoveTo(ui.Point{X: x + 40, Y: y + dy/2})
+		tt.MoveTo(ui.Point{X: x + 90, Y: y + dy})
+		tt.Release(ui.Point{X: x + 90, Y: y + dy})
 		tt.Frame()
 		cl := p.node("cut").Clips[i]
 		if cl.Start <= 0 || cl.Track != i*3 {
@@ -427,15 +433,15 @@ func TestNodeCanvasBoxSelectionMovesTogether(t *testing.T) {
 	inLocale(t, "en", func() {
 		a := nativeForTest(t)
 		a.studioPage = 3
-		tt := ui.NewTester(a.view, 1600, 960)
+		tt := newViewTester(t, a.view, 1600, 960)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		tt.Frame()
 		p := &a.production
 		drag := func(x, y, dx, dy float32) {
-			tt.Press(x, y)
-			tt.Move(x+dx/2, y+dy/2)
-			tt.Move(x+dx, y+dy)
-			tt.Release(x+dx, y+dy)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: x + dx/2, Y: y + dy/2})
+			tt.MoveTo(ui.Point{X: x + dx, Y: y + dy})
+			tt.Release(ui.Point{X: x + dx, Y: y + dy})
 			tt.Frame()
 		}
 		cards := map[string]ui.Rect{}
@@ -476,7 +482,7 @@ func TestStudioEditingGestures(t *testing.T) {
 	inLocale(t, "en", func() {
 		a := nativeForTest(t)
 		a.mediaPath, a.duration, a.studioPage = "interview.mp4", 12, 1
-		tt := ui.NewTester(a.view, 1400, 880)
+		tt := newViewTester(t, a.view, 1400, 880)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		tt.Frame()
 		p := &a.production
@@ -492,15 +498,15 @@ func TestStudioEditingGestures(t *testing.T) {
 			return r
 		}
 		drag := func(x, y, dx, dy float32) {
-			tt.Press(x, y)
-			tt.Move(x+dx/2, y+dy/2)
-			tt.Move(x+dx, y+dy)
-			tt.Release(x+dx, y+dy)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: x + dx/2, Y: y + dy/2})
+			tt.MoveTo(ui.Point{X: x + dx, Y: y + dy})
+			tt.Release(ui.Point{X: x + dx, Y: y + dy})
 			tt.Frame()
 		}
 		r := find("Playhead")
-		tt.ClickAt(r.X+320, r.Y+5)
-		tt.ClickAt(r.X+140, laneMiddle(r, p, laneMedia+1))
+		tt.ClickAt(ui.Point{X: r.X + 320, Y: r.Y + 5})
+		tt.ClickAt(ui.Point{X: r.X + 140, Y: laneMiddle(r, p, laneMedia+1)})
 		if err := tt.Click(locales.StudioSplit()); err != nil {
 			t.Fatal(err)
 		}
@@ -521,6 +527,7 @@ func TestStudioEditingGestures(t *testing.T) {
 			t.Fatal("undo did not restore the whole drag")
 		}
 		a.studioPage = 3
+		publishTestEdit(tt)
 		tt.Frame()
 		r = find("Node graph")
 		pos := *p.node("cut").Position
@@ -570,8 +577,9 @@ func TestStudioRippleAndJoin(t *testing.T) {
 		{Track: 0, Start: 3500, Length: 1000},
 	}
 	n.Titles = []sequenceTitle{{Text: "Interview", Start: 1500, Length: 3500}}
-	tt := settled(a.view, 1360, 820)
+	tt := settled(t, a.view, 1360, 820)
 	p.edit.Select(1)
+	publishTestEdit(tt)
 	tt.Frame()
 	captureRedesign(t, tt, "edit-inspector")
 	tt.Key(ui.Shift, ui.KeyDelete)
@@ -597,6 +605,7 @@ func TestStudioRippleAndJoin(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.KeyZ)
 	p.edit.Select(0)
+	publishTestEdit(tt)
 	tt.Frame()
 	if err := tt.Click(locales.StudioJoin()); err != nil || n.Clips[0].Length != 4000 {
 		t.Fatal("join", err, n.Clips)

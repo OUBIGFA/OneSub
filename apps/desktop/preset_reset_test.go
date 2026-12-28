@@ -36,13 +36,13 @@ func TestBuiltInPresetResetMenu(t *testing.T) {
 						style.Shadow += 2
 						other, _ := a.layerStyle(1 - layer)
 						before := *other
-						tt := settled(a.view, 1800, 1100)
+						tt := settled(t, a.view, 1800, 1100)
 						revision := a.previewRevision
 						if err := tt.Click(locales.PresetActions()); err != nil {
 							t.Fatal(err)
 						}
-						if err := tt.ChooseMenuItem(label); err != nil {
-							t.Fatal(err, tt.Menu())
+						if err := choosePopup(tt, label); err != nil {
+							t.Fatal(err, popupLabels(tt))
 						}
 						tt.Frame()
 						if !reflect.DeepEqual(*style, preset.Style) || !reflect.DeepEqual(*other, before) || *id != preset.ID || a.previewRevision <= revision {
@@ -68,11 +68,11 @@ func TestBuiltInPresetResetMenu(t *testing.T) {
 				a.styleLayer, a.stylePreset = 0, id
 				a.settings.UserPresets = []settings.UserPreset{{ID: "user-example", Name: "My style", Style: a.currentStyle}}
 				before := a.currentStyle
-				tt := settled(a.view, 1800, 1100)
+				tt := settled(t, a.view, 1800, 1100)
 				if err := tt.Click(locales.PresetActions()); err != nil {
 					t.Fatal(err)
 				}
-				if err := tt.ChooseMenuItem(label); err == nil || !reflect.DeepEqual(a.currentStyle, before) {
+				if err := choosePopup(tt, label); err == nil || !reflect.DeepEqual(a.currentStyle, before) {
 					t.Fatal("custom preset was reset", id)
 				}
 			}

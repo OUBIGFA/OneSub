@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/egoist/mygo/ui"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +12,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 // The pinned OneAsr CLI's stage lines, in either system language, become
@@ -52,7 +52,7 @@ func TestRecognitionShowsItsStage(t *testing.T) {
 	a := withStyleCatalog(t)
 	a.busy, a.recognitionRunning, a.recognitionStarted = true, true, time.Now()
 	a.recognitionStep = recognitionStep{Stage: "transcribe", Done: 3, Total: 12}
-	tt := settled(a.view, 1600, 1000)
+	tt := settled(t, a.view, 1600, 1000)
 	if !tt.HasText("转写 3/12") {
 		t.Fatal(tt.Texts())
 	}
@@ -74,12 +74,12 @@ func TestStatusBarHoverShowsFullTruncatedMessage(t *testing.T) {
 			} else {
 				a.status = message
 			}
-			tt := settled(a.view, minimumWindowWidth, 640)
+			tt := settled(t, a.view, minimumWindowWidth, 640)
 			r, ok := tt.Find(value)
 			if !ok {
 				t.Fatal("missing status message", value)
 			}
-			tt.Move(r.X+10, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
 			tt.Advance(time.Second)
 			copies := 0
 			for _, text := range tt.Texts() {
@@ -112,7 +112,7 @@ func TestTaskFailuresKeepReasonInStatusBar(t *testing.T) {
 					a := nativeForTest(t)
 					a.busy = true
 					a.finishTask(task.label, nil, errors.New(task.reason))
-					tt := settled(func(c *ui.Context) { a.statusBar(c, applyStudioTheme(c)) }, 1360, 32)
+					tt := settled(t, func() { a.statusBar(applyStudioTheme()) }, 1360, 32)
 					for _, elapsed := range []time.Duration{0, 9 * time.Second, time.Hour} {
 						tt.Advance(elapsed)
 						if !tt.HasText(task.reason) || tt.HasText(locales.StatusOwnerStatus()+locales.StatusFailed()) {
@@ -121,16 +121,19 @@ func TestTaskFailuresKeepReasonInStatusBar(t *testing.T) {
 					}
 					captureRedesign(t, tt, "task-failure-"+language+"-"+task.label)
 					a.finishTask("unrelated", func() {}, nil)
+					publishTestEdit(tt)
 					tt.Frame()
 					if !tt.HasText(task.reason) {
 						t.Fatal("unrelated success hid the failure", tt.Texts())
 					}
 					a.finishTask(task.label, func() {}, nil)
+					publishTestEdit(tt)
 					tt.Frame()
 					if tt.HasText(task.reason) || !tt.HasText(locales.StatusDone()) {
 						t.Fatal("successful retry kept the failure", tt.Texts())
 					}
 					a.finishTask(task.label, nil, context.Canceled)
+					publishTestEdit(tt)
 					tt.Frame()
 					if !tt.HasText(locales.StatusCancelled()) || a.errorText != "" {
 						t.Fatal("cancellation was reported as failure", tt.Texts())
@@ -147,14 +150,14 @@ func TestPlaybackSpeed(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath = "fixture.gif"
 	a.player = testNativePlayer(t)
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	if err := tt.Click("播放速度"); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(tt.Menu(), " "); got != "0.5× 0.75× 1× 1.25× 1.5× 2×" {
+	if got := strings.Join(popupLabels(tt), " "); got != "0.5× 0.75× 1× 1.25× 1.5× 2×" {
 		t.Fatal(got)
 	}
-	if err := tt.ChooseMenuItem("1.5×"); err != nil {
+	if err := choosePopup(tt, "1.5×"); err != nil {
 		t.Fatal(err)
 	}
 	if a.playbackRate() != 1.5 || a.player.video.Rate() != 1.5 || !tt.HasText("1.5×") {
@@ -171,8 +174,9 @@ func TestPlaybackSpeed(t *testing.T) {
 // the sizes the user chooses, saved once the drag stops.
 func TestPaneSizesAreRemembered(t *testing.T) {
 	a := withStyleCatalog(t)
-	tt := settled(a.view, 1800, 1000)
+	tt := settled(t, a.view, 1800, 1000)
 	a.subtitleSplit, a.editorSplit, a.splitX = 25, 60, 55
+	publishTestEdit(tt)
 	tt.Frame()
 	tt.Advance(time.Second)
 	prefs, err := settings.Load(a.dataRoot + "/settings.json")
@@ -184,7 +188,7 @@ func TestPaneSizesAreRemembered(t *testing.T) {
 // Cue number and duration share the editor's first line, with mirrored insets.
 func TestEditorNamesTheCueOnItsFirstLine(t *testing.T) {
 	a := withStyleCatalog(t)
-	tt := settled(a.editorView, 800, 600)
+	tt := settled(t, a.editorView, 800, 600)
 	title, _ := tt.Find("字幕编辑")
 	number, ok := tt.Find("# 1")
 	duration, _ := tt.Find("时长")
@@ -209,7 +213,7 @@ func TestTranslationShowsEachSubtitleAsItIsWritten(t *testing.T) {
 	units := []subtitle.Cue{{ID: "u1", Text: "First line", StartMs: 0, EndMs: 2000}, {ID: "u2", Text: "Second line", StartMs: 2000, EndMs: 4000}}
 	a.translationLive.apply(translator.Event{Stage: "translate", Total: 2, Units: units})
 	a.translationLive.apply(translator.Event{Stage: "translate", Done: 1, Total: 2, Requests: 1, Input: 1200, Output: 40, Updates: []translator.UnitText{{Index: 0, Text: "第一行", Final: true}, {Index: 1, Text: "第二"}}})
-	tt := settled(a.view, 1600, 1000)
+	tt := settled(t, a.view, 1600, 1000)
 	for _, text := range []string{"翻译 1 / 2", "第一行", "第二", "First line", "1 次请求 · 输入 1,200 · 输出 40 tokens"} {
 		if !tt.HasText(text) {
 			t.Fatal(text, tt.Texts())
@@ -224,7 +228,7 @@ func TestTranslationShowsEachSubtitleAsItIsWritten(t *testing.T) {
 func TestLanguagesShowFlagNameAndCode(t *testing.T) {
 	a := withStyleCatalog(t)
 	a.settings.RecognitionMode, a.settings.Language = recognitionManual, "zh"
-	tt := settled(a.workflowPanel, 800, 800)
+	tt := settled(t, a.workflowPanel, 800, 800)
 	if !tt.HasText(locales.LanguageChina() + "-ZH") {
 		t.Fatal(tt.Texts())
 	}
@@ -252,12 +256,12 @@ func TestDefaultStyleHasNoShadow(t *testing.T) {
 		t.Fatal(a.styleCatalog.DefaultStyle)
 	}
 	a.styleTab = 1
-	tt := settled(a.view, 1600, 1000)
+	tt := settled(t, a.view, 1600, 1000)
 	panel, _ := tt.Find("字幕样式面板")
 	box, _ := tt.Find("背景框")
 	// The narrower style pane stacks sections; reach the border controls
 	// through its native scroll area instead of clicking off-screen text.
-	tt.Scroll(panel.X+panel.W/2, panel.Y+panel.H/2, 0, max(0, box.Y+box.H-panel.Y-panel.H+16))
+	tt.Scroll(ui.Point{X: panel.X + panel.W/2, Y: panel.Y + panel.H/2}, 0, max(0, box.Y+box.H-panel.Y-panel.H+16))
 	if err := tt.Click("背景框"); err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +299,7 @@ func TestLoopPlayback(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath = "fixture.gif"
 	a.player = testNativePlayer(t)
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	if a.loop {
 		t.Fatal("loop on by default")
 	}

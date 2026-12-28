@@ -6,15 +6,14 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
-func (a *NativeApp) subtitleSpacingButton(c *ui.Context, layout subtitleToolbarLayout) {
+func (a *NativeApp) subtitleSpacingButton(layout subtitleToolbarLayout) {
 	hint := locales.TextAutoSpaceAllHint(a.textTargetLabel(a.editRebuiltSource))
 	if a.subtitleSelectionMode() {
 		hint = locales.TextAutoSpaceSelectedHint(a.textTargetLabel(a.editRebuiltSource))
 	}
-	subtitleTool(c, locales.TextAutoSpace(), "text-format", layout).Tooltip(hint).
+	subtitleTool(locales.TextAutoSpace(), "text-format", layout).Tooltip(hint).
 		Disabled(a.workbenchBusy() || a.showsTranslationProgress() || len(a.activeDocument().Cues) == 0).
 		OnClick(a.autoSpaceSubtitles)
 }
@@ -26,8 +25,8 @@ func (a *NativeApp) autoSpaceSubtitles() {
 	a.runTimed(timingSubtitle, false, locales.TextAutoSpace(), a.subtitleSpacingWork())
 }
 
-func (a *NativeApp) punctuationWidthMenu(c *ui.Context, layout subtitleToolbarLayout) {
-	button := subtitleMenuTool(c, locales.PunctuationWidth(), "type", layout, func() []menuCommand {
+func (a *NativeApp) punctuationWidthMenu(layout subtitleToolbarLayout) {
+	button := subtitleMenuTool(locales.PunctuationWidth(), "type", layout, func() []menuCommand {
 		return []menuCommand{
 			{Label: locales.ToFullWidth(), Run: func() { a.convertPunctuationWidth(subtitle.WidthFull) }},
 			{Label: locales.ToHalfWidth(), Run: func() { a.convertPunctuationWidth(subtitle.WidthHalf) }},

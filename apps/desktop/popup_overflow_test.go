@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,17 +20,17 @@ func TestChoicePopupsContainAndScrollLongLists(t *testing.T) {
 					options[i] = fmt.Sprintf("choice-%02d", i)
 				}
 				selected := options[0]
-				tt := settled(func(c *ui.Context) {
-					applyStudioTheme(c)
-					ui.Column(c).Fill().Padding(20).Children(func() {
+				tt := settled(t, func() {
+					applyStudioTheme()
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 						if bottom {
-							ui.Spacer(c)
+							ui.Spacer()
 						}
 						switch kind {
 						case "select":
-							lobeSelect(c, &selected, options).Label("choose")
+							lobeSelect(&selected, options).Label("choose")
 						case "autocomplete":
-							lobeCombobox(c, &selected, options).Label("choose")
+							lobeCombobox(&selected, options).Label("choose")
 						}
 					})
 				}, 420, 360)
@@ -49,12 +50,12 @@ func TestChoicePopupsContainAndScrollLongLists(t *testing.T) {
 					return ui.Rect{}
 				}
 				first := optionRect(options[1])
-				tt.Scroll(first.X+first.W/2, first.Y+first.H/2, 0, 120)
+				tt.Scroll(ui.Point{X: first.X + first.W/2, Y: first.Y + first.H/2}, 0, 120)
 				after := optionRect(options[1])
 				if after.Y >= first.Y {
 					t.Fatalf("long popup does not scroll: before=%v after=%v", first, after)
 				}
-				tt.Scroll(first.X+first.W/2, first.Y+first.H/2, 0, 1000)
+				tt.Scroll(ui.Point{X: first.X + first.W/2, Y: first.Y + first.H/2}, 0, 1000)
 				if err := tt.Click(options[len(options)-1]); err != nil {
 					t.Fatal("last choice is unreachable", err)
 				}
@@ -72,11 +73,11 @@ func TestPresetChoicesVisibleWithoutScrolling(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			a := withStyleCatalog(t)
-			tt := settled(func(c *ui.Context) {
-				applyStudioTheme(c)
-				ui.Column(c).Fill().Padding(20).Children(func() {
-					ui.Spacer(c)
-					ui.Row(c).Children(func() { a.presetControls(c, 0) })
+			tt := settled(t, func() {
+				applyStudioTheme()
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+					ui.Spacer()
+					ui.Row().Children(func() { a.presetControls(0) })
 				})
 			}, 720, 640)
 			if err := tt.Click(locales.StylePreset()); err != nil {
@@ -84,13 +85,13 @@ func TestPresetChoicesVisibleWithoutScrolling(t *testing.T) {
 			}
 			var panel ui.Rect
 			for _, item := range tt.AccessAll() {
-				if item.Role == ui.RoleListBox {
+				if item.Role == ui.RoleList && item.Selectable {
 					panel = item.Bounds
 				}
 			}
 			count := 0
 			for _, item := range tt.AccessAll() {
-				if item.Role != ui.RoleOption {
+				if item.Role != ui.RoleListItem || !item.Selectable {
 					continue
 				}
 				count++

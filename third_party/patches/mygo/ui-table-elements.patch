@@ -1,27 +1,31 @@
-diff --git a/ui/list.go b/ui/list.go
---- a/ui/list.go
-+++ b/ui/list.go
-@@ -260,6 +260,10 @@
- 	// title and the sort arrow, as a mark, and it may give the cell a
- 	// tooltip or a card of its own. col is as HeaderMenu's.
- 	HeaderCell func(cell Element, col int)
-+	// CellElement decorates each complete data cell, including its padding.
-+	// Component kits can attach ContextMenuBase without replacing the table's
-+	// selection, virtualization, column sizing or keyboard behavior.
-+	CellElement func(cell Element, row, col int)
- 	// CellMenu, when set, gives a Table's cells a context menu, built as
- 	// ContextMenu's is, over the whole cell with its padding: row and col
- 	// are as the cell builder receives them. A menu built without items
 diff --git a/ui/table.go b/ui/table.go
 --- a/ui/table.go
 +++ b/ui/table.go
-@@ -373,6 +373,9 @@
- 					s.HeaderCell(wrapElement(box), j)
+@@ -114,6 +114,7 @@
+ 
+ // TableElement is a Table.
+ type TableElement[T any, K comparable] struct {
++	cellElement func(Element, T, int)
+ 	Element
+ 	// Rows is the list of the table's rows, to scroll it or ask what shows.
+ 	Rows *ListElement[T, K]
+@@ -253,6 +254,9 @@
+ 							item := r.item
+ 							el.ContextMenu(func(m *Menu) { tb.cellMenu(m, item, j) })
+ 						}
++						if tb.cellElement != nil {
++							tb.cellElement(el, r.item, j)
++						}
+ 						el.Children(func() { cell(r.item, j) })
+ 					})
  				}
- 			})
-+			if s.CellElement != nil && role == RoleCell && c.row != nil {
-+				s.CellElement(wrapElement(box), c.row.i, j)
-+			}
- 			if menu := s.CellMenu; menu != nil && role == RoleCell && c.row != nil {
- 				row := c.row.i
- 				box.ContextMenu(func(m *Menu) { menu(m, row, j) })
+@@ -768,3 +772,9 @@
+ func (l TableLayout) clone() TableLayout {
+ 	return TableLayout{Order: slices.Clone(l.Order), Widths: maps.Clone(l.Widths)}
+ }
++
++// CellElement decorates a body cell as it is mounted, including recycled rows.
++func (tb *TableElement[T, K]) CellElement(fn func(Element, T, int)) *TableElement[T, K] {
++	tb.cellElement = fn
++	return tb
++}

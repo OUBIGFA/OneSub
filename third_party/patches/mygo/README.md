@@ -1,12 +1,28 @@
 # MyGo 原生 UI 与 Windows 层补丁
 
-上游：`egoist/mygo v0.11.1`，修订 `a6b1443931c10e6308c5fec726ec9544ee54bba5`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。工作台控件由 Lobe MyGo 提供；MyGo 保留布局、表格、媒体承载与系统菜单行为。
+上游：`egoist/mygo v1.0.0-beta.17.0.20261228043450-8635e86cfb1e`，修订 `8635e86cfb1edd82796b6914e4d90b4a9229c463`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
+
+## 2026-12-28 主分支适配
+
+`tools/prepare_mygo.py` 校验固定源码并对本地副本应用以下三个 MyGo 补丁。
+
+- `ui-row-click.patch` 保留重复按下同一行、虚拟列表首尾定位及滚动恢复顺序。单行输入框仅在内容被省略时显示同值提示。离屏测试排除隐藏元素。
+- `ui-table-elements.patch` 在表格挂载单元格时传入行和列，供字幕表绑定右键操作。
+- `installer-license.patch` 在目录选择页前插入项目许可页，保留卸载页面和回调。
+
+窗口使用上游的首帧绘制和后台图形设备准备。设置导航用 `ui.TabsBase`，弹出菜单用 MyGo 窗口内菜单，表格滚动条通道和行距用原生布局属性。其余 0.x 的 Windows 菜单、编辑、布局、侧栏、图集和表格间距补丁不再应用。
+
+独立模块 [MyGo Native UI v0.4.0](../../manifests/mygo-native-ui.json) 使用 `production-ui.patch`，将时间线、节点画布和波形接入 1.0 的信号与事件接口。保留联动剪辑、轨道选择与锁定、画布多选、平移和节点连接。许可见 [mygo-native-ui.txt](../../licenses/mygo-native-ui.txt)。
+
+## 0.x 历史记录
+
+以下各节记录旧版本的适配和验证范围。当前补丁以本页上方清单和构建脚本为准。
 
 2026-12-06 原生播放器迁移：已删除 Windows 强制 DirectComposition、WebView 布局与组合切换补丁，以及对应的透明挖孔回归。视频和字幕由同一个 MyGo 原生场景绘制。以下升级记录中的媒体 WebView 补丁说明仅描述历史状态；当前差异以补丁文件为准。
 
 2026-12-03 核查最新正式版 `v0.11.1`，主分支 `6c848a1d2817a651f6c4ac67a5d9891ef7f07334`。锁定该正式版并适配现有补丁；Lobe MyGo 主分支仍为 `d88b4ad7f238`，无须变更。补丁无法直接应用不代表新版不兼容，也不是停留旧版的理由。
 
-## 本版适配
+## v0.11.1 适配
 
 - `atlas-local.patch`：软件渲染缩放文字时，在字形局部坐标计算双线性采样权重，再加纹理图集的整数偏移。图集重排不会改变节点文字的像素。
 - `ui-table-gutter.patch`：为原生 `ListState` 增加 `RowGutter`、`RowPadY` 与 `RowGap`，表格行区在滚动条一侧预留独立通道，首末行与表头、相邻行之间留出间距，使选中与悬停底色不被滚动条覆盖、也不互相贴合；不改变虚拟化、选择与键盘行为。

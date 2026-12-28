@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,12 +15,12 @@ type subtitleLengthGuide struct {
 // The guide uses MyGo's own Divider and bounded horizontal Draggable. It lives
 // above the table, outside the virtual rows, so scrolling and text layout stay
 // unchanged. A wider transparent hit area makes the thin line easy to grab.
-func (guide *subtitleLengthGuide) view(c *ui.Context, width float32) {
+func (guide *subtitleLengthGuide) view(width float32) {
 	if !guide.visible {
 		return
 	}
-	hitWidth := em(c, 12)
-	maximum := max(0, width-em(c, subtitleNavigationRailSize)-hitWidth)
+	hitWidth := em(12)
+	maximum := max(0, width-em(subtitleNavigationRailSize)-hitWidth)
 	if !guide.initialized {
 		guide.position.X, guide.initialized = maximum*.75, true
 	}
@@ -28,10 +29,11 @@ func (guide *subtitleLengthGuide) view(c *ui.Context, width float32) {
 	if guide.position.X > maximum {
 		return
 	}
-	ui.Row(c.Key("subtitle-length-guide")).Absolute().Top(0).Bottom(0).Left(0).Width(hitWidth).
-		Justify(ui.Center).KeepFocus().Cursor(ui.CursorResizeEW).Label(locales.SubtitleLengthGuide()).
-		Draggable(&guide.position, ui.DraggableOptions{Axis: ui.Horizontal, Bounds: &ui.Rect{W: maximum}, Rigid: true}).
+	offset := ui.NewSignal(guide.position)
+	ui.Watch(offset.Get, func(v, _ ui.Point) { guide.position = v })
+	ui.Row().Key("subtitle-length-guide").Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0), s.Width(hitWidth), s.Justify(s.Center), s.Cursor(s.CursorResizeEW)).KeepFocus().Label(locales.SubtitleLengthGuide()).
+		Draggable(offset, ui.DraggableOptions{Axis: s.Horizontal, Bounds: &ui.Rect{W: maximum}, Rigid: true}).
 		Children(func() {
-			ui.Divider(c).Width(em(c, 2)).FillHeight().Background(ui.Hex("#ec4899"))
+			ui.Divider().Style(s.Width(em(2)), s.Height(s.Fill), s.Background(s.Hex("#ec4899")))
 		})
 }

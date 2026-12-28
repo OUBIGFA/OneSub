@@ -23,9 +23,9 @@ func TestStudioTabsFillWidthAndShareSingleBaseline(t *testing.T) {
 				p := &a.production
 				p.recordAsset("video", "interview.mp4", media.Info{
 					Format: struct {
-						Duration   string `json:"duration"`
-						StartTime  string `json:"start_time"`
-						FormatName string `json:"format_name"`
+						Duration   string            `json:"duration"`
+						StartTime  string            `json:"start_time"`
+						FormatName string            `json:"format_name"`
 						Tags       map[string]string `json:"tags"`
 					}{Duration: "12.0"},
 					Streams: []media.Stream{
@@ -33,8 +33,9 @@ func TestStudioTabsFillWidthAndShareSingleBaseline(t *testing.T) {
 						{CodecType: "audio", CodecName: "aac", Channels: 2},
 					},
 				})
-				tt := settled(a.view, width, 860)
+				tt := settled(t, a.view, width, 860)
 				p.edit.Select(0)
+				publishTestEdit(tt)
 				tt.Frame()
 
 				checkTabList := func(listName string, labels []string) {
@@ -107,7 +108,7 @@ func TestStudioMonitorTabsCentered(t *testing.T) {
 			a.ffmpeg, a.probe, a.mediaPath, a.duration, a.studioPage = ff, probe, red, 3, 1
 			a.initProduction()
 			a.production.recordAsset("video", red, info)
-			tt := settled(a.view, 1440, 900)
+			tt := settled(t, a.view, 1440, 900)
 			defer a.production.closeProgram()
 			monitorRect, okM := tt.Find(locales.StudioMonitor())
 			progRect, okP := tt.Find(locales.StudioProgram())
@@ -139,12 +140,13 @@ func TestTimelineHoverSpaceSwitchesToTimelineAndPlays(t *testing.T) {
 	a.ffmpeg, a.probe, a.mediaPath, a.duration, a.studioPage = ff, probe, red, 3, 1
 	a.initProduction()
 	a.production.recordAsset("video", red, info)
-	tt := settled(a.view, 1440, 900)
+	tt := settled(t, a.view, 1440, 900)
 	defer a.production.closeProgram()
 	defer a.production.closeMonitor()
 
 	// Switch to Source monitor mode first.
 	a.showSource("video", red, info)
+	publishTestEdit(tt)
 	tt.Frame()
 	if a.production.monitorMode != 1 {
 		t.Fatalf("expected source monitor mode 1, got %d", a.production.monitorMode)
@@ -154,7 +156,7 @@ func TestTimelineHoverSpaceSwitchesToTimelineAndPlays(t *testing.T) {
 	if !ok {
 		t.Fatal("missing timeline ruler")
 	}
-	tt.Move(ruler.X+120, ruler.Y+60)
+	tt.MoveTo(ui.Point{X: ruler.X + 120, Y: ruler.Y + 60})
 	tt.Frame()
 	if !a.production.timelineHovered {
 		t.Fatal("expected timelineHovered to be true when pointer is over timeline")
@@ -184,9 +186,9 @@ func TestMediaBinViewsZoomRenameFilterAndPlacement(t *testing.T) {
 	vidInfo := func(dur string, w, h int) media.Info {
 		return media.Info{
 			Format: struct {
-				Duration   string `json:"duration"`
-				StartTime  string `json:"start_time"`
-				FormatName string `json:"format_name"`
+				Duration   string            `json:"duration"`
+				StartTime  string            `json:"start_time"`
+				FormatName string            `json:"format_name"`
 				Tags       map[string]string `json:"tags"`
 			}{Duration: dur},
 			Streams: []media.Stream{
@@ -202,7 +204,7 @@ func TestMediaBinViewsZoomRenameFilterAndPlacement(t *testing.T) {
 	p.recordAsset(secondID, "broll_clip.mp4", vidInfo("4.0", 1280, 720))
 	p.selectNode("cut")
 
-	tt := settled(a.view, 1440, 900)
+	tt := settled(t, a.view, 1440, 900)
 
 	// Switch through Large -> Small -> Details List views.
 	if err := tt.Click(locales.StudioViewSmall()); err != nil {
@@ -232,6 +234,7 @@ func TestMediaBinViewsZoomRenameFilterAndPlacement(t *testing.T) {
 	a.beginRenameAsset("video")
 	p.renameDraft = "Intro Shot"
 	a.commitRenameAsset()
+	publishTestEdit(tt)
 	tt.Frame()
 	if p.assetName("video") != "Intro Shot" {
 		t.Fatalf("asset rename failed: got %q", p.assetName("video"))
@@ -240,6 +243,7 @@ func TestMediaBinViewsZoomRenameFilterAndPlacement(t *testing.T) {
 		t.Fatalf("timeline clip did not reflect renamed asset: %+v", p.clips)
 	}
 	p.history(false)
+	publishTestEdit(tt)
 	tt.Frame()
 	if p.assetName("video") != "opening.mp4" {
 		t.Fatalf("undo did not restore original asset name: got %q", p.assetName("video"))
@@ -273,7 +277,7 @@ func TestEditWorkspaceImportMediaWithoutStore(t *testing.T) {
 	a.workflowTab, a.recognitionMode = 0, 1
 	a.translationRunning = true
 
-	tt := settled(a.view, 1600, 900)
+	tt := settled(t, a.view, 1600, 900)
 	var importButtons int
 	for _, node := range tt.AccessAll() {
 		if node.Role == ui.RoleButton && node.Name == locales.StudioImportMedia() {

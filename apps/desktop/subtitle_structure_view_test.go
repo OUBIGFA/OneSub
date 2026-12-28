@@ -10,6 +10,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -46,13 +47,13 @@ func TestSubtitleContextMenuTargetsClickedCue(t *testing.T) {
 				if filtered {
 					a.query = "第二句"
 				}
-				tt := settled(a.subtitlesView, 640, 450)
+				tt := settled(t, a.subtitlesView, 640, 450)
 				if err := tt.RightClick("第二句"); err != nil {
 					t.Fatal(err)
 				}
 				want := []string{locales.SpeakerTitle(), locales.RetranslatePick(), locales.RetranslateSelected(0), locales.RetranslateCheckAll(), locales.RetranslateClear(), "-", locales.SubtitleLocateVideo(), "-", locales.SubtitleInsertBefore(), locales.SubtitleInsertAfter(), locales.ReadingSplit(), locales.ReadingSplitForced(), "-", locales.SubtitleMergePrevious(), locales.SubtitleMergeNext(), "-", locales.SubtitleDelete()}
-				if !slices.Equal(tt.Menu(), want) {
-					t.Fatal("missing subtitle context actions", tt.Menu())
+				if !slices.Equal(popupLabels(tt), want) {
+					t.Fatal("missing subtitle context actions", popupLabels(tt))
 				}
 				if a.selected != 1 || a.editPending || cueDisplayText(a.activeDocument().Cues[0], 0) != "Edited first cue" {
 					t.Fatal("right-click did not select its cue and preserve the old draft", a.selected, a.activeDocument().Cues)
@@ -60,7 +61,7 @@ func TestSubtitleContextMenuTargetsClickedCue(t *testing.T) {
 				if !a.paused || a.activeCue != -1 {
 					t.Fatal("right-click ran the single-click playback action")
 				}
-				if err := tt.ChooseMenuItem(locales.SubtitleDelete()); err != nil {
+				if err := choosePopup(tt, locales.SubtitleDelete()); err != nil {
 					t.Fatal(err)
 				}
 				if cues := a.activeDocument().Cues; len(cues) != 1 || cues[0].ID != "a" || !a.trackUnsaved(tab) {
@@ -97,14 +98,14 @@ func TestSubtitleContextLocateVideoBothTracks(t *testing.T) {
 							a.mediaPath, a.position, a.paused = "local-test-video", 9.4, paused
 							cue := a.activeDocument().Cues[1]
 							a.query = cueDisplayText(cue, tab)
-							tt := settled(a.subtitlesView, 900, 500)
+							tt := settled(t, a.subtitlesView, 900, 500)
 							if err := tt.RightClick(a.query); err != nil {
 								t.Fatal(err)
 							}
 							if a.selected != 1 || a.position != 9.4 || a.paused != paused {
 								t.Fatal("opening the menu changed playback or selected a filtered row number")
 							}
-							if err := tt.ChooseMenuItem(locales.SubtitleLocateVideo()); err != nil {
+							if err := choosePopup(tt, locales.SubtitleLocateVideo()); err != nil {
 								t.Fatal(err)
 							}
 							tt.Advance(subtitleDoubleClickInterval() + time.Second)
@@ -134,11 +135,11 @@ func TestSubtitleContextLocateVideoAvailability(t *testing.T) {
 			}
 			a.busy = state == "busy"
 			a.composeRunning, a.recognitionRunning, a.translationRunning = state == "compose", state == "recognize", state == "translate"
-			tt := settled(a.subtitlesView, 900, 500)
+			tt := settled(t, a.subtitlesView, 900, 500)
 			if err := tt.RightClick("Target subtitle"); err != nil {
 				t.Fatal(err)
 			}
-			err := tt.ChooseMenuItem(locales.SubtitleLocateVideo())
+			err := choosePopup(tt, locales.SubtitleLocateVideo())
 			if state == "protected" {
 				if err != nil || a.position != 2 || !a.paused {
 					t.Fatal("format protection incorrectly blocked a non-editing seek", err)
@@ -148,7 +149,7 @@ func TestSubtitleContextLocateVideoAvailability(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "disabled") || a.position != 9.4 || !a.paused {
 				t.Fatal("unavailable menu command changed playback", err, a.position)
 			}
-			tt.CloseMenu()
+			dismissPopup(tt)
 			a.busy, a.composeRunning, a.recognitionRunning, a.translationRunning = false, false, false, false
 			tt.Advance(subtitleDoubleClickInterval() + time.Second)
 			if a.position != 9.4 || a.pendingClick != nil {
@@ -163,7 +164,7 @@ func TestSubtitleContextMenuInsertsAroundClickedCue(t *testing.T) {
 		t.Run(fmt.Sprintf("before%t", before), func(t *testing.T) {
 			a := draftApp(t)
 			a.query = "第二句"
-			tt := settled(a.subtitlesView, 640, 450)
+			tt := settled(t, a.subtitlesView, 640, 450)
 			if err := tt.RightClick("第二句"); err != nil {
 				t.Fatal(err)
 			}
@@ -171,7 +172,7 @@ func TestSubtitleContextMenuInsertsAroundClickedCue(t *testing.T) {
 			if before {
 				label, position = locales.SubtitleInsertBefore(), 1
 			}
-			if err := tt.ChooseMenuItem(label); err != nil {
+			if err := choosePopup(tt, label); err != nil {
 				t.Fatal(err)
 			}
 			if !a.insertOpen || a.insertPosition != position {
@@ -188,13 +189,13 @@ func TestSubtitleContextMenuCoversEveryColumn(t *testing.T) {
 		t.Run(label, func(t *testing.T) {
 			a := draftApp(t)
 			a.query = "第二句" // The first cue's end equals this cue's start.
-			tt := settled(a.subtitlesView, 640, 450)
+			tt := settled(t, a.subtitlesView, 640, 450)
 			r, ok := tt.Find(label)
 			if !ok {
 				t.Fatal("cue cell missing", label)
 			}
-			tt.RightClickAt(r.X-2, r.Y+r.H/2)
-			if err := tt.ChooseMenuItem(locales.SubtitleDelete()); err != nil {
+			tt.RightClickAt(ui.Point{X: r.X - 2, Y: r.Y + r.H/2})
+			if err := choosePopup(tt, locales.SubtitleDelete()); err != nil {
 				t.Fatal(err)
 			}
 			if cues := a.activeDocument().Cues; len(cues) != 1 || cues[0].ID != "a" {
@@ -209,17 +210,17 @@ func TestSubtitleContextMenuRespectsBusyAndProtectedCues(t *testing.T) {
 		t.Run(fmt.Sprintf("busy%t", busy), func(t *testing.T) {
 			a := storeApp(t, subtitle.Cue{ID: "drawing", Text: "Protected drawing", StartMs: 0, EndMs: 2000, ReadOnly: true})
 			a.busy = busy
-			tt := settled(a.subtitlesView, 640, 450)
+			tt := settled(t, a.subtitlesView, 640, 450)
 			if err := tt.RightClick("Protected drawing"); err != nil {
 				t.Fatal(err)
 			}
-			if len(tt.Menu()) == 0 {
+			if len(popupLabels(tt)) == 0 {
 				t.Fatal("context menu missing")
 			}
-			if err := tt.ChooseMenuItem(locales.SubtitleDelete()); err == nil {
+			if err := choosePopup(tt, locales.SubtitleDelete()); err == nil {
 				t.Fatal("protected cue deletion was enabled")
 			}
-			err := tt.ChooseMenuItem(locales.SubtitleInsertAfter())
+			err := choosePopup(tt, locales.SubtitleInsertAfter())
 			if busy && err == nil || !busy && err != nil {
 				t.Fatal("insert availability does not match task state", err)
 			}
@@ -232,17 +233,17 @@ func TestSubtitleContextMenuRespectsBusyAndProtectedCues(t *testing.T) {
 
 func TestEmptySubtitleListContextMenuCanInsert(t *testing.T) {
 	a := storeApp(t)
-	tt := settled(a.subtitlesView, 640, 450)
+	tt := settled(t, a.subtitlesView, 640, 450)
 	if err := tt.RightClick(locales.ListEmpty()); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem(locales.SubtitleLocateVideo()); err == nil {
+	if err := choosePopup(tt, locales.SubtitleLocateVideo()); err == nil {
 		t.Fatal("empty list enabled video positioning")
 	}
-	if err := tt.ChooseMenuItem(locales.SubtitleDelete()); err == nil {
+	if err := choosePopup(tt, locales.SubtitleDelete()); err == nil {
 		t.Fatal("empty list enabled deletion")
 	}
-	if err := tt.ChooseMenuItem(locales.SubtitleInsertAfter()); err != nil {
+	if err := choosePopup(tt, locales.SubtitleInsertAfter()); err != nil {
 		t.Fatal(err)
 	}
 	if !a.insertOpen || a.insertPosition != 0 {
@@ -261,10 +262,10 @@ func TestSubtitleListActionsFitNarrowPanels(t *testing.T) {
 					a.draft = "Unsaved edit"
 					a.changed(time.Now())
 					a.translationCandidate = &translationCandidate{}
-					var danger ui.Color
-					tt := settled(func(c *ui.Context) {
-						danger = c.Theme().Danger
-						a.subtitlesView(c)
+					var danger s.Color
+					tt := settled(t, func() {
+						danger = ui.Current().Theme().Danger
+						a.subtitlesView()
 					}, width, 450)
 					labels := []string{locales.A11ySubtitleTabs(), locales.SubtitleActionsMenu(), locales.ListLocate(), locales.ListSearch(), locales.TranslationResults(), locales.ListSave(), locales.ListSaveAs()}
 					boxes := []ui.Rect{}
@@ -309,7 +310,7 @@ func TestSubtitleListMenuPlacementAndKeyboard(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			a := draftApp(t)
-			tt := settled(a.view, 900, 640)
+			tt := settled(t, a.view, 900, 640)
 			menu, ok := tt.Find(locales.SubtitleActionsMenu())
 			list, found := tt.Find(locales.A11ySubtitleList())
 			right := list.X + list.W - a.list.RowGutter
@@ -335,18 +336,18 @@ func TestSubtitleListMenuPlacementAndKeyboard(t *testing.T) {
 			if err := tt.RightClick("第二句"); err != nil {
 				t.Fatal(err)
 			}
-			if len(tt.Menu()) == 0 {
-				t.Fatal("visible row menu did not open", language, tt.Menu())
+			if len(popupLabels(tt)) == 0 {
+				t.Fatal("visible row menu did not open", language, popupLabels(tt))
 			}
-			tt.CloseMenu()
+			dismissPopup(tt)
 			if !tt.Focused(locales.A11ySubtitleList()) {
 				t.Fatal("closing the menu did not restore list focus", language)
 			}
 			tt.Key(ui.Shift, ui.KeyF10)
-			if !slices.Contains(tt.Menu(), locales.SubtitleDelete()) {
-				t.Fatal("keyboard context menu missing", tt.Menu())
+			if !slices.Contains(popupLabels(tt), locales.SubtitleDelete()) {
+				t.Fatal("keyboard context menu missing", popupLabels(tt))
 			}
-			tt.CloseMenu()
+			dismissPopup(tt)
 			// The list retains keyboard focus after its context menu closes.
 			tt.Key(0, ui.KeyDelete)
 			if cues := a.activeDocument().Cues; len(cues) != 1 || cues[0].ID != "a" {

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,7 +20,7 @@ func TestSettingsSidebarKeepsAccentAcrossBlankClicks(t *testing.T) {
 					inLocale(t, language, func() {
 						a := nativeForTest(t)
 						a.settingsOpen = true
-						tt := settled(a.view, int(float32(width)*scale), int(640*scale))
+						tt := settled(t, a.view, int(float32(width)*scale), int(640*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						labels := []string{locales.SettingsGeneral(), locales.SettingsRecognition(), locales.SettingsTranslation(), locales.SettingsTranslationRules(), locales.SettingsMcp(), locales.SettingsLanguageRoutes(), locales.SettingsAbout(), locales.SettingsStorage()}
 						for _, dark := range []bool{false, true} {
@@ -49,9 +50,9 @@ func TestSettingsSidebarKeepsAccentAcrossBlankClicks(t *testing.T) {
 									pill := tt.Image().RGBAAt(int(chosen.X+chosen.W-8*scale), int(chosen.Y+chosen.H/2))
 									edge := tt.Image().RGBAAt(int(chosen.X+1), int(chosen.Y+chosen.H/2))
 									accent := ui.LightTheme().Accent
-									panel := ui.Hex("#FFFFFF")
+									panel := s.Hex("#FFFFFF")
 									if dark {
-										panel = ui.Hex("#121215")
+										panel = s.Hex("#121215")
 									}
 									if pill.R == panel.R && pill.G == panel.G && pill.B == panel.B || pill.B <= pill.R {
 										t.Fatal("selected settings item lost its blue pill tint", tab, dark, pill, chosen)
@@ -64,10 +65,10 @@ func TestSettingsSidebarKeepsAccentAcrossBlankClicks(t *testing.T) {
 								area, _ := tt.Find(locales.A11ySettingsContent())
 								// The right end of the page heading is native blank
 								// content, not another button or a sidebar item.
-								tt.ClickAt(area.X+area.W-8*scale, area.Y+8*scale)
+								tt.ClickAt(ui.Point{X: area.X + area.W - 8*scale, Y: area.Y + 8*scale})
 								check()
 								for range 4 {
-									tt.FrameOnce()
+									tt.Frame()
 									check()
 								}
 								tt.SetFocused(false)
@@ -80,5 +81,30 @@ func TestSettingsSidebarKeepsAccentAcrossBlankClicks(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestSettingsCloseClearsDraftAndStopsDetection(t *testing.T) {
+	for _, escape := range []bool{false, true} {
+		t.Run(fmt.Sprintf("escape=%t", escape), func(t *testing.T) {
+			a := nativeForTest(t)
+			a.settingsOpen = true
+			a.providerKey, a.providerKeyVisible = "draft", true
+			cancelled := false
+			a.comfy.cancel = func() { cancelled = true }
+			tt := settled(t, a.view, 900, 640)
+			if escape {
+				tt.Key(0, ui.KeyEscape)
+			} else if err := tt.Click(locales.ActionClose()); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if a.settingsOpen || a.providerKeyVisible || a.providerKey != "" || !cancelled {
+				t.Fatal("settings dismissed without clearing the draft and stopping detection")
+			}
+			if _, visible := tt.Find(locales.A11ySettingsContent()); visible {
+				t.Fatal("closed settings are still visible")
+			}
+		})
 	}
 }

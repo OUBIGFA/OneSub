@@ -3,13 +3,14 @@ package main
 import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/videoencoding"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // Media tools share the native destination controls and verified export job.
 // Each operation retains its own encoding choices when the user switches modes.
-func (a *NativeApp) compressView(c *ui.Context) {
-	fixedDialog(c, &a.compressOpen, locales.ActionCompress(), 620, 0, func() {
+func (a *NativeApp) compressView() {
+	fixedDialog(&a.compressOpen, locales.ActionCompress(), 620, 0, func() {
 		audio := a.settings.MediaProcessMode == "audio"
 		mode := 0
 		if audio {
@@ -26,48 +27,48 @@ func (a *NativeApp) compressView(c *ui.Context) {
 		if a.settings.MediaProcessMode == "audio" {
 			note = locales.AudioExtractNote()
 		}
-		dialogSection(c, locales.MediaOutputGroup(), func() { infoHint(c, note) }, func() {
-			ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, 12)).Children(func() {
-				designField(c, locales.MediaProcessMode(), func() ui.Element {
-					return idSelect(c, &a.settings.MediaProcessMode, []option{{"compress", locales.MediaCompressVideo()}, {"audio", locales.MediaExtractAudio()}}).Label(locales.MediaProcessMode()).OnChange(a.saveSettings)
+		dialogSection(locales.MediaOutputGroup(), func() { infoHint(note) }, func() {
+			ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.GapX(em(20)), s.GapY(em(12))).Children(func() {
+				designField(locales.MediaProcessMode(), func() ui.Element {
+					return idSelect(&a.settings.MediaProcessMode, []option{{"compress", locales.MediaCompressVideo()}, {"audio", locales.MediaExtractAudio()}}).Label(locales.MediaProcessMode()).OnChange(viewAction(a.saveSettings))
 				})
-				designField(c, locales.CompressFormat(), func() ui.Element {
-					return stableVariants(c, mode, func() {
-						idSelect(c, &a.settings.CompressionFormat, []option{{"mp4", "MP4"}, {"mkv", "MKV"}}).Label(locales.CompressFormat()).OnChange(a.saveSettings)
+				designField(locales.CompressFormat(), func() ui.Element {
+					return stableVariants(mode, func() {
+						idSelect(&a.settings.CompressionFormat, []option{{"mp4", "MP4"}, {"mkv", "MKV"}}).Label(locales.CompressFormat()).OnChange(viewAction(a.saveSettings))
 					}, func() {
-						idSelect(c, &a.settings.AudioFormat, []option{{"mp3", "MP3"}, {"m4a", "M4A (AAC)"}, {"aac", "AAC"}, {"wav", "WAV"}, {"flac", "FLAC"}, {"ogg", "OGG (Vorbis)"}, {"opus", "Opus"}}).Label(locales.CompressFormat()).OnChange(a.saveSettings)
+						idSelect(&a.settings.AudioFormat, []option{{"mp3", "MP3"}, {"m4a", "M4A (AAC)"}, {"aac", "AAC"}, {"wav", "WAV"}, {"flac", "FLAC"}, {"ogg", "OGG (Vorbis)"}, {"opus", "Opus"}}).Label(locales.CompressFormat()).OnChange(viewAction(a.saveSettings))
 					})
 				})
 			})
-			encoding := ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, 12)).Children(func() {
-				designField(c, locales.ComposeEncoder(), func() ui.Element {
-					return idSelect(c, &a.settings.CompressionEncoder, encoders).Label(locales.ComposeEncoder()).OnChange(a.saveSettings)
+			encoding := ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.GapX(em(20)), s.GapY(em(12))).Children(func() {
+				designField(locales.ComposeEncoder(), func() ui.Element {
+					return idSelect(&a.settings.CompressionEncoder, encoders).Label(locales.ComposeEncoder()).OnChange(viewAction(a.saveSettings))
 				})
-				designField(c, locales.ComposeQuality(), func() ui.Element {
-					return idSelect(c, a.settings.VideoQuality(true), qualities).Label(locales.ComposeQuality()).OnChange(a.saveSettings)
+				designField(locales.ComposeQuality(), func() ui.Element {
+					return idSelect(a.settings.VideoQuality(true), qualities).Label(locales.ComposeQuality()).OnChange(viewAction(a.saveSettings))
 				})
 			})
 			if audio {
-				encoding.Invisible()
+				encoding.Style(s.Invisible(true))
 			}
 		})
-		a.outputDestination(c)
+		a.outputDestination()
 	}, func() {
-		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.compressOpen = false })
+		lobeButton(locales.ActionCancel()).OnClick(viewAction(func() { a.compressOpen = false }))
 		audio := a.settings.MediaProcessMode == "audio"
 		mode := 0
 		if audio {
 			mode = 1
 		}
 		if !audio {
-			lobeButton(c, locales.ComposeSample()).OnClick(func() { a.compressOpen = false; a.startVideoExport(true, true) })
+			lobeButton(locales.ComposeSample()).OnClick(viewAction(func() { a.compressOpen = false; a.startVideoExport(true, true) }))
 		}
 		// Keep the primary slot aligned, but only lay out visible actions:
 		// audio extraction must not leave a blank preview-button slot.
-		stableVariants(c, mode, func() {
-			lobePrimaryButton(c, locales.CompressStart()).OnClick(func() { a.compressOpen = false; a.startVideoExport(false, true) })
+		stableVariants(mode, func() {
+			lobePrimaryButton(locales.CompressStart()).OnClick(viewAction(func() { a.compressOpen = false; a.startVideoExport(false, true) }))
 		}, func() {
-			lobePrimaryButton(c, locales.AudioExtractStart()).OnClick(func() { a.compressOpen = false; a.startVideoExport(false, true) })
+			lobePrimaryButton(locales.AudioExtractStart()).OnClick(viewAction(func() { a.compressOpen = false; a.startVideoExport(false, true) }))
 		})
 	})
 }

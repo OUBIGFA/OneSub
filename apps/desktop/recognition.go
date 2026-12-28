@@ -13,6 +13,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -176,33 +177,34 @@ func recognitionStepLabel(step recognitionStep) string {
 // recognizes: the stage the CLI reports, its chunks done in a determinate
 // bar, and the time it has taken. A stage without chunks has no
 // percentage; none is estimated.
-func (a *NativeApp) recognitionProgressView(c *ui.Context) {
-	ui.Column(c).Grow(1).Center().Gap(em(c, 16)).Label(locales.RecognitionProgressArea()).Children(func() {
+func (a *NativeApp) recognitionProgressView() {
+	c := ui.Current()
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(em(16))).Label(locales.RecognitionProgressArea()).Children(func() {
 		label := recognitionStepLabel(a.recognitionStep)
-		dialogTitle(c, locales.ActionRecognize())
-		muted(c, label).FontFeatures("tnum")
+		dialogTitle(locales.ActionRecognize())
+		muted(label).Style(s.FontFeatures("tnum"))
 		fraction := float64(-1)
 		if step := a.recognitionStep; step.Total > 1 {
 			fraction = float64(step.Done) / float64(step.Total)
 		}
-		lobeProgress(c, fraction).Width(em(c, 400)).Label(label)
+		lobeProgress(fraction).Style(s.Width(em(400))).Label(label)
 		seconds := max(0, int(c.Now().Sub(a.recognitionStarted).Seconds()))
 		if clock := a.taskTimes[timingRecognition]; clock != nil {
 			seconds = int(clock.duration(c.Now()).Seconds())
 		}
-		muted(c, locales.RecognitionElapsed(seconds)).FontFeatures("tnum")
-		c.After(time.Second)
-		lobeButton(c, locales.ActionCancelTask()).Disabled(a.cancel == nil).OnClick(func() {
+		muted(locales.RecognitionElapsed(seconds)).Style(s.FontFeatures("tnum"))
+		restartViewAfter(time.Second)
+		lobeButton(locales.ActionCancelTask()).Disabled(a.cancel == nil).OnClick(viewAction(func() {
 			if a.cancel != nil {
 				a.cancel()
 			}
-		})
+		}))
 	})
 }
 
 // recognitionStepChanged takes a step from the recognition's goroutine.
 func (a *NativeApp) recognitionStepChanged(step recognitionStep) {
-	a.win.Update(func() {
+	a.update(func() {
 		if step.Stage == "routed" {
 			a.recognitionRoute = step.Route
 		}

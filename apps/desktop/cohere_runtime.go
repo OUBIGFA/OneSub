@@ -15,6 +15,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/transcribe"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -363,7 +364,7 @@ func (a *NativeApp) refreshCohereCUDA() {
 		if err != nil {
 			status.Problem = err.Error()
 		}
-		a.win.Update(func() {
+		a.update(func() {
 			a.cudaScan = cohereCUDAScan{status: &status}
 			if folder != a.settings.CohereCUDAFolder || selected != a.settings.CohereCUDASelection {
 				a.refreshCohereCUDA()
@@ -397,11 +398,11 @@ func (a *NativeApp) selectCohereCUDA(key string) {
 	a.refreshCohereCUDA()
 }
 
-func (a *NativeApp) cohereCUDAView(c *ui.Context) {
+func (a *NativeApp) cohereCUDAView() {
 	s := a.cudaScan.status
 	if s == nil {
 		a.refreshCohereCUDA()
-		muted(c, locales.CohereCudaScanning()).FontSize(em(c, captionSize))
+		muted(locales.CohereCudaScanning()).Style(style.FontSize(em(captionSize)))
 		return
 	}
 	if len(s.Candidates) > 1 {
@@ -413,11 +414,11 @@ func (a *NativeApp) cohereCUDAView(c *ui.Context) {
 		if chosen == "" && s.Files.Complete() {
 			chosen = s.Files.Key()
 		}
-		designField(c, locales.CohereCudaLibrary(), func() ui.Element {
-			return idSelect(c, &chosen, options).Label(locales.CohereCudaLibrary()).
+		designField(locales.CohereCudaLibrary(), func() ui.Element {
+			return idSelect(&chosen, options).Label(locales.CohereCudaLibrary()).
 				Tooltip(strings.TrimSpace(strings.Join(s.Files.Paths(), "\n"))).
 				Disabled(a.busy || a.cudaScan.pending).
-				OnChange(func() { a.selectCohereCUDA(chosen) })
+				OnChange(viewAction(func() { a.selectCohereCUDA(chosen) }))
 		})
 	}
 	if active := s.activeLabel(); active != "" {
@@ -425,29 +426,29 @@ func (a *NativeApp) cohereCUDAView(c *ui.Context) {
 		if s.Ready {
 			label = locales.CohereCudaReuse(active)
 		}
-		muted(c, label).Tooltip(strings.TrimSpace(strings.Join(s.Files.Paths(), "\n"))).FontSize(em(c, captionSize))
+		muted(label).Tooltip(strings.TrimSpace(strings.Join(s.Files.Paths(), "\n"))).Style(style.FontSize(em(captionSize)))
 	}
 	if a.cudaScan.pending {
-		muted(c, locales.CohereCudaScanning()).FontSize(em(c, captionSize))
+		muted(locales.CohereCudaScanning()).Style(style.FontSize(em(captionSize)))
 	}
 	if s.Problem != "" {
-		muted(c, locales.CohereCudaFailed()).Tooltip(s.Problem).FontSize(em(c, captionSize))
+		muted(locales.CohereCudaFailed()).Tooltip(s.Problem).Style(style.FontSize(em(captionSize)))
 	}
 	if message := a.modelStates[cudaStateKey]; message != "" {
-		muted(c, message)
+		muted(message)
 	} else if s.Download > 0 {
-		muted(c, locales.CohereCudaSize(formatModelSize(s.Download))).FontSize(em(c, captionSize))
+		muted(locales.CohereCudaSize(formatModelSize(s.Download))).Style(style.FontSize(em(captionSize)))
 	}
-	ui.Row(c).Wrap().Gap(em(c, 8)).Children(func() {
+	ui.Row().Style(style.Wrap(true), style.Gap(em(8))).Children(func() {
 		if !s.Ready && (s.Download > 0 || s.Problem == "") {
 			label := locales.CohereCudaDownload()
 			if s.Download == 0 {
 				label = locales.CohereCudaRepair()
 			}
-			lobeButton(c, label).Disabled(a.busy || a.cudaScan.pending).OnClick(a.prepareCohereCUDA)
+			lobeButton(label).Disabled(a.busy || a.cudaScan.pending).OnClick(viewAction(a.prepareCohereCUDA))
 		}
-		lobeButton(c, locales.CohereCudaRescan()).Disabled(a.busy || a.cudaScan.pending).OnClick(a.refreshCohereCUDA)
-		lobeButton(c, locales.CohereCudaFolder()).Disabled(a.busy || a.cudaScan.pending).OnClick(a.pickCohereCUDAFolder)
+		lobeButton(locales.CohereCudaRescan()).Disabled(a.busy || a.cudaScan.pending).OnClick(viewAction(a.refreshCohereCUDA))
+		lobeButton(locales.CohereCudaFolder()).Disabled(a.busy || a.cudaScan.pending).OnClick(viewAction(a.pickCohereCUDAFolder))
 	})
 }
 
@@ -482,7 +483,7 @@ func (a *NativeApp) prepareCohereCUDA() {
 			} else {
 				err = transcribe.InstallCUDA(ctx, client, transcribe.CUDAPath(t.dataRoot), t.cohereCPU(), func(p models.Progress) {
 					if p.Total > 0 {
-						a.win.Update(func() {
+						a.update(func() {
 							a.modelStates[cudaStateKey] = locales.ModelProgress(modelStageLabel(p.Stage), float64(p.Done)*100/float64(p.Total))
 						})
 					}

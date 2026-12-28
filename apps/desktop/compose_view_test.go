@@ -9,7 +9,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestComposeDestinationAndDialogPreferences(t *testing.T) {
@@ -35,7 +34,7 @@ func TestComposeDestinationAndDialogPreferences(t *testing.T) {
 		inLocale(t, language, func() {
 			a := nativeForTest(t)
 			a.composeOpen = true
-			tt := settled(a.composeView, 900, 640)
+			tt := settled(t, a.composeView, 900, 640)
 			before, _ := tt.Find(locales.ComposeStart())
 			if err := tt.Click(locales.ComposeAskPath()); err != nil {
 				t.Fatal(err)
@@ -58,7 +57,7 @@ func TestBackgroundComposeReturnsPlaybackToPlayer(t *testing.T) {
 	a.busy, a.composeRunning = true, true
 	a.cancel = func() {}
 	a.composeProgress = media.ComposeProgress{Stage: media.StageEncode, Fraction: .42}
-	tt := settled(a.playerView, 900, 600)
+	tt := settled(t, a.playerView, 900, 600)
 	if !tt.HasText(locales.ComposeBackground()) || !tt.HasText(locales.ComposeCancel()) {
 		t.Fatal(tt.Texts())
 	}
@@ -88,7 +87,7 @@ func TestBackgroundComposeCanReturnFromTopBar(t *testing.T) {
 			a.mediaPath = "local-test-video"
 			a.busy, a.composeRunning, a.composeInBackground = true, true, true
 			a.composeProgress = media.ComposeProgress{Stage: media.StageEncode, Fraction: .42}
-			tt := settled(func(c *ui.Context) { a.topBar(c, applyStudioTheme(c)) }, 1800, 100)
+			tt := settled(t, func() { a.topBar(applyStudioTheme()) }, 1800, 100)
 			if !tt.HasText(locales.ComposeShowProgress()) || tt.HasText(locales.ActionCompose()) {
 				t.Fatal(tt.Texts())
 			}
@@ -98,7 +97,7 @@ func TestBackgroundComposeCanReturnFromTopBar(t *testing.T) {
 			if a.composeInBackground {
 				t.Fatal("top bar did not return to composition progress")
 			}
-			progress := settled(a.playerView, 900, 600)
+			progress := settled(t, a.playerView, 900, 600)
 			if !progress.HasText(locales.A11yComposeProgressArea()) {
 				t.Fatal("composition progress overlay did not return", progress.Texts())
 			}

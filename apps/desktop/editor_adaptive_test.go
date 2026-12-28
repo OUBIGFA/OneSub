@@ -17,7 +17,7 @@ func TestEditorDisclosurePreservesDraftAndOtherPanels(t *testing.T) {
 		inLocale(t, language, func() {
 			a := storeApp(t, subtitle.Cue{ID: "draft", Text: "Original subtitle", StartMs: 1000, EndMs: 3000})
 			a.subtitleSplit = 55
-			tt := settled(a.view, 1800, 1000)
+			tt := settled(t, a.view, 1800, 1000)
 			before, _ := tt.Find(locales.A11yEditorPanel())
 			player, _ := tt.Find(locales.A11yPlayer())
 			if err := tt.Click(locales.A11yCueText()); err != nil {
@@ -43,14 +43,14 @@ func TestEditorDisclosurePreservesDraftAndOtherPanels(t *testing.T) {
 				t.Fatal("folded editor did not retain the pending edit in the document")
 			}
 			// The native disclosure keeps keyboard and accessibility semantics.
-			if info, ok := tt.Access(locales.EditorExpand()); !ok || info.Role != ui.RoleDisclosure || info.Expanded {
+			if info, ok := tt.AccessNamed(locales.EditorExpand()); !ok || info.Role != ui.RoleDisclosure || info.Expanded {
 				t.Fatal("folded editor lacks a native disclosure", info)
 			}
 			tt.Key(0, ui.KeySpace)
 			if after, _ := tt.Find(locales.A11yEditorPanel()); after != before || !tt.HasText(locales.A11yCueText()) || a.draft != "Edited subtitle" {
 				t.Fatal("keyboard expansion did not restore the editor and draft", before, after)
 			}
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			firstFrameSettled(t, tt, "fold-editor", func() { a.settings.EditorPanelCollapsed = true })
 			firstFrameSettled(t, tt, "expand-editor", func() { a.settings.EditorPanelCollapsed = false })
 		})
@@ -63,9 +63,9 @@ func TestEditorTextUsesAvailableHeight(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			a := storeApp(t, subtitle.Cue{ID: "adaptive", Text: strings.Repeat("Editable subtitle line\n", 40), StartMs: 1000, EndMs: 3000})
-			tt := settled(a.editorView, 900, 260)
+			tt := settled(t, a.editorView, 900, 260)
 			for _, height := range []int{260, 800, 320, 640} {
-				tt.SetSize(900, height)
+				tt.Resize(900, float32(height))
 				body, ok := tt.Find(locales.A11yCueText())
 				if !ok || body.H <= 0 || body.Y+body.H > float32(height) || float32(height)-body.Y-body.H > 24 {
 					t.Fatal("text area does not fill the current editor viewport", height, body)
@@ -85,8 +85,9 @@ func TestEditorTextUsesAvailableHeight(t *testing.T) {
 func TestTimecodeLabelIsBesideInput(t *testing.T) {
 	value := 123456.789
 	var input ui.Rect
-	tt := settled(func(c *ui.Context) {
-		input = timecodeField(c, "开始", &value, .001, false, nil).Bounds()
+	tt := settled(t, func() {
+		field := timecodeField("开始", &value, .001, false, nil)
+		ui.AfterFrame(func() { input = field.Bounds() })
 	}, 500, 160)
 	label, ok := tt.Find("开始")
 	if !ok || math.Abs(float64(label.Y+label.H/2-input.Y-input.H/2)) > 2 {
@@ -96,8 +97,8 @@ func TestTimecodeLabelIsBesideInput(t *testing.T) {
 
 func TestTimecodeButtonsStepAndHonorReadOnly(t *testing.T) {
 	value, disabled, changes := 1.234, false, 0
-	tt := settled(func(c *ui.Context) {
-		timecodeField(c, "开始", &value, .001, disabled, func() { changes++ })
+	tt := settled(t, func() {
+		timecodeField("开始", &value, .001, disabled, func() { changes++ })
 	}, 500, 160)
 	if err := tt.Click("增加开始时间"); err != nil {
 		t.Fatal(err)
@@ -109,12 +110,14 @@ func TestTimecodeButtonsStepAndHonorReadOnly(t *testing.T) {
 		t.Fatal("decrease did not apply one millisecond", value, changes, err)
 	}
 	value = 0
+	publishTestEdit(tt)
 	tt.Frame()
 	_ = tt.Click("减少开始时间")
 	if value != 0 || changes != 2 {
 		t.Fatal("decrease crossed zero", value, changes)
 	}
 	disabled = true
+	publishTestEdit(tt)
 	tt.Frame()
 	_ = tt.Click("增加开始时间")
 	if value != 0 || changes != 2 {

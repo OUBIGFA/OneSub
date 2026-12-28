@@ -9,6 +9,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,7 +20,7 @@ func TestStatusBarCountsActualTracksAndSurvivesTasks(t *testing.T) {
 				subtitle.Cue{ID: "a", Text: "First complete subtitle", StartMs: 0, EndMs: 2000},
 				subtitle.Cue{ID: "b", Text: "Second complete subtitle", StartMs: 2000, EndMs: 4000},
 				subtitle.Cue{ID: "c", Text: "Third complete subtitle", StartMs: 4000, EndMs: 6000})
-			footer := settled(func(c *ui.Context) { a.statusBar(c, studioColors(c)) }, 900, 32)
+			footer := settled(t, func() { a.statusBar(studioColors()) }, 900, 32)
 			if !footer.HasText(locales.StatusOriginalCount(3)) || footer.HasText(locales.StatusOptimizedCount(3)) {
 				t.Fatal("counted the store mirror as an optimized result", footer.Texts())
 			}
@@ -42,6 +43,7 @@ func TestStatusBarCountsActualTracksAndSurvivesTasks(t *testing.T) {
 				a.busy, a.translationRunning, a.errorText, a.status = true, true, "Test error", "Previous result"
 				a.translationLive = newTranslationLive()
 				a.translationLive.units = []subtitle.Cue{{Text: "Pending preview"}}
+				publishTestEdit(footer)
 				footer.Frame()
 				if !footer.HasText(locales.StatusOriginalCount(3)) || !footer.HasText(locales.StatusOptimizedCount(2)) {
 					t.Fatal("task, error, tab or search hid the counts", footer.Texts())
@@ -55,11 +57,13 @@ func TestStatusBarCountsActualTracksAndSurvivesTasks(t *testing.T) {
 			a.query, a.status = "", ""
 			a.changeSubtitleTab(1)
 			a.deleteSubtitle(a.activeDocument().Cues[0].ID)
+			publishTestEdit(footer)
 			footer.Frame()
 			if !footer.HasText(locales.StatusOptimizedCount(1)) || !footer.HasText(locales.StatusOriginalCount(3)) {
 				t.Fatal("deletion did not refresh independent counts")
 			}
 			a.undo(false)
+			publishTestEdit(footer)
 			footer.Frame()
 			if !footer.HasText(locales.StatusOptimizedCount(2)) {
 				t.Fatal("undo did not refresh counts")
@@ -68,6 +72,7 @@ func TestStatusBarCountsActualTracksAndSurvivesTasks(t *testing.T) {
 				t.Fatal(err)
 			}
 			a.refreshAfterStructure(0)
+			publishTestEdit(footer)
 			footer.Frame()
 			if !footer.HasText(locales.StatusOptimizedCount(3)) || !footer.HasText(locales.StatusOriginalCount(3)) {
 				t.Fatal("insertion did not refresh counts")
@@ -84,11 +89,13 @@ func TestStatusBarCountsActualTracksAndSurvivesTasks(t *testing.T) {
 				t.Fatal(err)
 			}
 			a.setSnapshot(state)
+			publishTestEdit(footer)
 			footer.Frame()
 			if !footer.HasText(locales.StatusOriginalCount(3)) || !footer.HasText(locales.StatusOptimizedCount(3)) {
 				t.Fatal("reopen lost independent counts")
 			}
 			a.snapshot = nil
+			publishTestEdit(footer)
 			footer.Frame()
 			if footer.HasText(locales.StatusOriginalCount(3)) || footer.HasText(locales.StatusOptimizedCount(3)) || footer.HasText(locales.StatusOriginalCount(0)) {
 				t.Fatal("empty workbench kept stale counts")
@@ -111,8 +118,9 @@ func TestStatusBarCountsFitBeforeOutputInBothThemes(t *testing.T) {
 							a.query, a.errorText = "No matches", "A long transient error is separate from the permanent subtitle counts"
 							a.lastOutput = filepath.Join(a.dataRoot, "result.srt")
 							w, h := int(float32(width)*scale), int(statusBarSize*scale)
-							var danger ui.Color
-							tt := settled(func(c *ui.Context) {
+							var danger s.Color
+							tt := settled(t, func() {
+								c := ui.Current()
 								base := ui.LightTheme()
 								if dark {
 									base = ui.DarkTheme()
@@ -122,7 +130,7 @@ func TestStatusBarCountsFitBeforeOutputInBothThemes(t *testing.T) {
 								styled, look := studioTheme(&theme, false)
 								c.SetTheme(&styled)
 								danger = styled.Danger
-								a.statusBar(c, look)
+								a.statusBar(look)
 							}, w, h)
 							tt.SetPreferences(ui.Preferences{TextScale: scale})
 							for range 3 {
@@ -167,12 +175,13 @@ func TestStatusBarCountsFitBeforeOutputInBothThemes(t *testing.T) {
 func uiTextMeasureForCount(t *testing.T, label string, scale float32) (float32, float32) {
 	t.Helper()
 	var w, h float32
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newViewTester(t, func() {
+		c := ui.Current()
 		theme := *c.Theme()
 		theme.Font = uiFont
 		theme.FontSize = bodySize * scale
 		c.SetTheme(&theme)
-		w, h = c.MeasureText(0, ui.Span{Text: label, Size: em(c, captionSize)})
+		w, h = textExtent(0, ui.Span{Text: label, Style: s.FontSize(em(captionSize))})
 	}, 1000, 100)
 	tt.Frame()
 	return w, h

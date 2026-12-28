@@ -8,6 +8,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,7 +39,7 @@ func (a *NativeApp) refreshStorage() {
 	root, paths, protected := a.dataRoot, maps.Clone(a.settings.ModelPaths), a.protectedStorageProjects()
 	go func() {
 		groups, err := scanStorage(context.Background(), root, paths, protected)
-		a.win.Update(func() {
+		a.update(func() {
 			a.storage.groups, a.storage.reading = groups, false
 			if err != nil {
 				a.showError(locales.SettingsStorage(), err.Error())
@@ -67,48 +68,48 @@ func (a *NativeApp) storageUnavailable() bool {
 
 // Keep the controls in the existing settings grid. Sizes are data, never input
 // to layout; loading and completed scans therefore use the same native rows.
-func (a *NativeApp) storageSettingsView(c *ui.Context) {
-	ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(locales.SettingsStorage()).Gap(em(c, 12)).Children(func() {
-		ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-			ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
+func (a *NativeApp) storageSettingsView() {
+	ui.Column().Style(s.MinWidth(0), s.Gap(em(12))).Role(ui.RoleGroup).Label(locales.SettingsStorage()).Children(func() {
+		ui.Row().Style(s.Gap(em(12)), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(em(4)), s.Align(s.Center), s.Grow(1), s.MinWidth(0)).Children(func() {
 				// The sidebar names the page; the group says what it lists.
-				designHeading(c, locales.StorageLocalData(), headingSize, 2)
-				infoHint(c, locales.StoragePreserved()+"\n"+locales.StorageProjectProtection()+"\n"+locales.StorageRecycleNote())
+				designHeading(locales.StorageLocalData(), headingSize, 2)
+				infoHint(locales.StoragePreserved() + "\n" + locales.StorageProjectProtection() + "\n" + locales.StorageRecycleNote())
 			})
-			lobeButton(c, locales.StorageRefresh()).Disabled(a.storageUnavailable()).OnClick(a.refreshStorage)
+			lobeButton(locales.StorageRefresh()).Disabled(a.storageUnavailable()).OnClick(viewAction(a.refreshStorage))
 		})
-		settingsListSurface(c, func() {
+		settingsListSurface(func() {
 			rows := []struct{ kind, title string }{
 				{"worker", locales.StorageWorker()}, {"fonts", locales.StorageFonts()}, {"translation", locales.StorageTranslation()},
 				{"downloads", locales.StorageDownloads()}, {"logs", locales.StorageLogs()}, {"projects", locales.StorageProjects()},
 			}
 			for _, row := range rows {
 				group := a.storage.groups[row.kind]
-				ui.Row(c).Gap(em(c, 16)).Padding(em(c, 8), 0).MinHeight(em(c, 48)).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, row.title).FontWeight(500).Grow(1).MinWidth(0)
+				ui.Row().Style(s.Gap(em(16)), s.Padding(em(8), 0), s.MinHeight(em(48)), s.Align(s.Center)).Children(func() {
+					ui.Text(row.title).Style(s.FontWeight(500), s.Grow(1), s.MinWidth(0))
 					value := "—"
 					if a.storage.groups != nil {
 						value = storageBytes(group.Bytes)
 					}
-					muted(c, value).FontFeatures("tnum").NoWrap().Shrink(0)
-					lobeButton(c, locales.StorageClean()).Label(row.title + " / " + locales.StorageClean()).Shrink(0).Disabled(a.storageUnavailable() || len(group.Items) == 0).OnClick(func() {
+					muted(value).Style(s.FontFeatures("tnum"), s.NoWrap(true), s.NoShrink(true))
+					lobeButton(locales.StorageClean()).Label(row.title + " / " + locales.StorageClean()).Style(s.NoShrink(true)).Disabled(a.storageUnavailable() || len(group.Items) == 0).OnClick(viewAction(func() {
 						a.storage.confirm = row.kind
 						a.storage.items = append([]storageItem(nil), group.Items...)
-					})
+					}))
 				})
-				separator(c)
+				separator()
 			}
-			ui.Row(c).Gap(em(c, 16)).Padding(em(c, 8), 0).MinHeight(em(c, 48)).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.StoragePlayer()).FontWeight(500).Grow(1).MinWidth(0)
-				metaPill(c, locales.StorageManaged(), pillNeutral)
-				lobeButton(c, locales.StorageClean()).Label(locales.StoragePlayer() + " / " + locales.StorageClean()).Shrink(0).Disabled(a.storageUnavailable()).OnClick(func() { a.storage.confirm = "player"; a.storage.items = nil })
+			ui.Row().Style(s.Gap(em(16)), s.Padding(em(8), 0), s.MinHeight(em(48)), s.Align(s.Center)).Children(func() {
+				ui.Text(locales.StoragePlayer()).Style(s.FontWeight(500), s.Grow(1), s.MinWidth(0))
+				metaPill(locales.StorageManaged(), pillNeutral)
+				lobeButton(locales.StorageClean()).Label(locales.StoragePlayer() + " / " + locales.StorageClean()).Style(s.NoShrink(true)).Disabled(a.storageUnavailable()).OnClick(viewAction(func() { a.storage.confirm = "player"; a.storage.items = nil }))
 			})
 		})
-		stableDialogNote(c, a.storage.message, false, locales.StorageMoved("999", "999.9 GiB"), locales.StoragePlayerCleaned())
+		stableDialogNote(a.storage.message, false, locales.StorageMoved("999", "999.9 GiB"), locales.StoragePlayerCleaned())
 	})
 }
 
-func (a *NativeApp) storageConfirmView(c *ui.Context) {
+func (a *NativeApp) storageConfirmView() {
 	if a.storage.confirm == "" {
 		return
 	}
@@ -130,14 +131,15 @@ func (a *NativeApp) storageConfirmView(c *ui.Context) {
 		note += "\n\n" + locales.StorageSelection(fmt.Sprint(len(a.storage.items)), storageBytes(size))
 	}
 	open := true
-	choice := confirmationDialog(c, &open, locales.StorageClean(), note, locales.ActionCancel(), locales.StorageClean())
-	if !open {
-		a.storage.confirm = ""
-	}
-	if choice == 1 && !a.storageUnavailable() {
-		a.storage.confirm = ""
-		a.cleanStorage(kind, append([]storageItem(nil), a.storage.items...))
-	}
+	confirmationDialog(func(choice int) {
+		if !open {
+			a.storage.confirm = ""
+		}
+		if choice == 1 && !a.storageUnavailable() {
+			a.storage.confirm = ""
+			a.cleanStorage(kind, append([]storageItem(nil), a.storage.items...))
+		}
+	}, &open, locales.StorageClean(), note, locales.ActionCancel(), locales.StorageClean())
 }
 
 func (a *NativeApp) cleanStorage(kind string, items []storageItem) {

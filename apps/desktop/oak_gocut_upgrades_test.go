@@ -574,14 +574,17 @@ func TestInspectorNewControlsRenderInZHAndEN(t *testing.T) {
 			p.loudness = media.LoudnessOptions{Enabled: true, Preset: media.LoudnessPresetStreaming}
 			p.checkpoints = []project.WorkflowCheckpoint{{Name: "rough-cut", Revision: 1}}
 
-			tt := settled(a.view, 1280, 800)
+			tt := settled(t, a.view, 1280, 800)
 			p.edit.Select(-1)
+			publishTestEdit(tt)
 			tt.Frame()
 			p.edit.Select(0)
 			p.inspectorTab = 3
+			publishTestEdit(tt)
 			tt.Frame()
 			if len(p.clips) > 1 {
 				p.edit.Select(1)
+				publishTestEdit(tt)
 				tt.Frame()
 			}
 		})
@@ -908,7 +911,7 @@ func TestStartupRecoveryDialogRendersAndDismisses(t *testing.T) {
 			if !a.anyModalOpen() {
 				t.Fatal("startup recovery dialog must report modal open")
 			}
-			tt := ui.NewTester(a.view, 1280, 800)
+			tt := newViewTester(t, a.view, 1280, 800)
 			tt.Frame()
 			if !tt.HasText(locales.StartupRecoveryTitle()) || !tt.HasText(locales.StartupRecoveryContinue()) {
 				t.Fatalf("%s startup recovery dialog text missing", lang)
@@ -917,7 +920,7 @@ func TestStartupRecoveryDialogRendersAndDismisses(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s continue button not found", lang)
 			}
-			tt.ClickAt(btn.X+btn.W/2, btn.Y+btn.H/2)
+			tt.ClickAt(ui.Point{X: btn.X + btn.W/2, Y: btn.Y + btn.H/2})
 			tt.Frame()
 			if a.startup.dialogOpen || a.startup.previousCrash {
 				t.Fatalf("%s continue button did not dismiss recovery dialog", lang)

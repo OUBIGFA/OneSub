@@ -14,20 +14,21 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/videoencoding"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestEditableTimecodeDoubleClickBlurNeverDriftsTime(t *testing.T) {
 	current := 1.000
 	seekCalls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		applyStudioTheme(c)
-		ui.Column(c).Fill().Padding(20).Gap(20).Children(func() {
-			editableTimecode(c, "test-clock", current, 10, 13, 600, c.Theme().Text, false, func(target float64) {
+	tt := newViewTester(t, func() {
+		applyStudioTheme()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(20)).Children(func() {
+			editableTimecode("test-clock", current, 10, 13, 600, style.Palette.Text, false, func(target float64) {
 				seekCalls++
 				current = target
 			})
-			ui.Box(c).Size(200, 120).Label("blank-area")
+			ui.Box().Style(style.Width(200), style.Height(120)).Label("blank-area")
 		})
 	}, 400, 300)
 	tt.Frame()
@@ -38,8 +39,9 @@ func TestEditableTimecodeDoubleClickBlurNeverDriftsTime(t *testing.T) {
 			t.Fatalf("cycle %d: timecode text disappeared (current=%.6f, texts=%v)", cycle, current, tt.Texts())
 		}
 		cx, cy := tcRect.X+tcRect.W/2, tcRect.Y+tcRect.H/2
-		tt.ClickAt(cx, cy)
-		tt.ClickAt(cx, cy)
+		tt.ClickAt(ui.Point{X: cx, Y: cy})
+		tt.PressButton(ui.Point{X: cx, Y: cy}, 0, 2)
+		tt.ReleaseButton(ui.Point{X: cx, Y: cy}, 0)
 		if _, editing := tt.Find(locales.PlayerTimeSeekHint()); !editing {
 			t.Fatalf("cycle %d: double click did not enter edit mode", cycle)
 		}
@@ -49,7 +51,7 @@ func TestEditableTimecodeDoubleClickBlurNeverDriftsTime(t *testing.T) {
 			t.Fatal("missing blank area")
 		}
 		bx, by := blank.X+blank.W/2, blank.Y+blank.H/2
-		tt.ClickAt(bx, by)
+		tt.ClickAt(ui.Point{X: bx, Y: by})
 		if _, editing := tt.Find(locales.PlayerTimeSeekHint()); editing {
 			t.Fatalf("cycle %d: clicking blank area did not exit edit mode", cycle)
 		}
@@ -61,8 +63,9 @@ func TestEditableTimecodeDoubleClickBlurNeverDriftsTime(t *testing.T) {
 	// Entering an actual new value and pressing Enter must commit cleanly.
 	tcRect, _ := tt.Find("00:00:01.000")
 	cx, cy := tcRect.X+tcRect.W/2, tcRect.Y+tcRect.H/2
-	tt.ClickAt(cx, cy)
-	tt.ClickAt(cx, cy)
+	tt.ClickAt(ui.Point{X: cx, Y: cy})
+	tt.PressButton(ui.Point{X: cx, Y: cy}, 0, 2)
+	tt.ReleaseButton(ui.Point{X: cx, Y: cy}, 0)
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("00:00:03.250")
 	tt.Key(0, ui.KeyEnter)
@@ -78,7 +81,7 @@ func TestTimelineTrackResizeAndStyleCardCenterAlignment(t *testing.T) {
 	p := &a.production
 	defer p.closeProgram()
 
-	tt := ui.NewTester(a.view, 1440, 960)
+	tt := newViewTester(t, a.view, 1440, 960)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 
@@ -115,12 +118,12 @@ func TestTimelineTrackResizeAndStyleCardCenterAlignment(t *testing.T) {
 	borderY := playheadRect.Y + 28 + p.edit.LaneTop(3) + origV1 - p.edit.ScrollY()
 	dragX := playheadRect.X - 44
 
-	tt.Move(dragX, borderY)
+	tt.MoveTo(ui.Point{X: dragX, Y: borderY})
 	tt.Frame()
-	tt.Press(dragX, borderY)
-	tt.Move(dragX, borderY+17)
-	tt.Move(dragX, borderY+34)
-	tt.Release(dragX, borderY+34)
+	tt.Press(ui.Point{X: dragX, Y: borderY}, 0)
+	tt.MoveTo(ui.Point{X: dragX, Y: borderY + 17})
+	tt.MoveTo(ui.Point{X: dragX, Y: borderY + 34})
+	tt.Release(ui.Point{X: dragX, Y: borderY + 34})
 	tt.Frame()
 
 	newV1 := p.edit.TrackHeight(3)
@@ -137,8 +140,9 @@ func TestTimelineTrackResizeAndStyleCardCenterAlignment(t *testing.T) {
 
 	// Double-clicking the divider resets the track back to default height.
 	resetY := playheadRect.Y + 28 + p.edit.LaneTop(3) + newV1 - p.edit.ScrollY()
-	tt.ClickAt(dragX, resetY)
-	tt.ClickAt(dragX, resetY)
+	tt.ClickAt(ui.Point{X: dragX, Y: resetY})
+	tt.PressButton(ui.Point{X: dragX, Y: resetY}, 0, 2)
+	tt.ReleaseButton(ui.Point{X: dragX, Y: resetY}, 0)
 	if math.Abs(float64(p.edit.TrackHeight(3)-origV1)) > 1 {
 		t.Fatalf("double-clicking track divider did not reset V1 height: got %.1f, want %.1f", p.edit.TrackHeight(3), origV1)
 	}
@@ -152,7 +156,7 @@ func TestMonitorAndTimelineTimecodesStayIdentical(t *testing.T) {
 	defer p.closeProgram()
 
 	p.monitorMode = 1 // Start on Source view to verify scrubbing auto-switches to Timeline!
-	tt := ui.NewTester(a.view, 1440, 960)
+	tt := newViewTester(t, a.view, 1440, 960)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 
@@ -165,7 +169,7 @@ func TestMonitorAndTimelineTimecodesStayIdentical(t *testing.T) {
 	}
 	// Scrub far to the right on the ruler: playhead must clamp to MaxPlayhead and auto-switch monitorMode to 0 (Timeline).
 	rulerX, rulerY := playheadRect.X+playheadRect.W-16, playheadRect.Y+5
-	tt.ClickAt(rulerX, rulerY)
+	tt.ClickAt(ui.Point{X: rulerX, Y: rulerY})
 
 	if p.monitorMode != 0 {
 		t.Fatalf("scrubbing timeline did not switch monitor from Source back to Timeline (monitorMode=%d)", p.monitorMode)
@@ -175,6 +179,7 @@ func TestMonitorAndTimelineTimecodesStayIdentical(t *testing.T) {
 		t.Fatalf("timeline playhead %v exceeded sequence duration %v", p.playhead, maxDur)
 	}
 	a.seekProgram(1234 * time.Millisecond)
+	publishTestEdit(tt)
 	tt.Frame()
 	wantStamp := stamp(p.playhead.Seconds())
 	if got := p.edit.FormatPlayhead(p.playhead); got != wantStamp {

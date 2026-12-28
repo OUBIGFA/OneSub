@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-16",
+  "checkedAt": "2026-12-28",
   "scope": "Original notice file/fragment digests and source associations. Notice output uses UTF-8 and normalizes line endings; original byte digests remain listed.",
   "sources": [
     {
@@ -13615,9 +13615,16 @@
     {
       "group": "mygo-current",
       "noticeSha256": "f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4",
-      "archive": "v0.11.1.zip",
-      "member": "github.com/egoist/mygo@v0.11.1/LICENSE",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v0.11.1.zip"
+      "archive": "v1.0.0-beta.17.0.20261228043450-8635e86cfb1e.zip",
+      "member": "github.com/egoist/mygo@v1.0.0-beta.17.0.20261228043450-8635e86cfb1e/LICENSE",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.17.0.20261228043450-8635e86cfb1e.zip"
+    },
+    {
+      "group": "mygo-current",
+      "noticeSha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+      "archive": "v1.0.0-beta.17.0.20261228043450-8635e86cfb1e.zip",
+      "member": "github.com/egoist/mygo@v1.0.0-beta.17.0.20261228043450-8635e86cfb1e/internal/shader/LICENSE",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.17.0.20261228043450-8635e86cfb1e.zip"
     },
     {
       "group": "go",

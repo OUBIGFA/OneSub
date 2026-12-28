@@ -375,7 +375,7 @@ func (a *NativeApp) startNativeLiveIPC() {
 			err error
 		}
 		ch := make(chan reply, 1)
-		a.win.Update(func() {
+		a.update(func() {
 			v, err := fn()
 			ch <- reply{val: v, err: err}
 		})

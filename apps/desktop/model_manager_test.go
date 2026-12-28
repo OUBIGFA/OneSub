@@ -20,7 +20,7 @@ func TestSettingsAsrDisablesMissingModelsAndKeepsManagementCatalog(t *testing.T)
 			a.settings.AsrModel = models.FallbackModel
 			a.downloadedAsr = []option{{models.FallbackModel, "SenseVoiceSmall INT8"}}
 			a.settingsOpen, a.settingsTab = true, 1
-			tt := settled(a.view, 1400, 800)
+			tt := settled(t, a.view, 1400, 800)
 			if err := tt.Click(locales.A11yModelOf(locales.ModelKindAsr())); err != nil {
 				t.Fatal(err)
 			}
@@ -64,7 +64,7 @@ func TestDownloadedModelManagerStatesAndFixedLayout(t *testing.T) {
 					a := nativeForTest(t)
 					a.settings.ModelPaths[models.FallbackModel] = filepath.Join(root, models.FallbackModel)
 					a.modelSelection, a.modelOpen = models.FallbackModel, true
-					tt := settled(a.view, int(900*scale), int(640*scale))
+					tt := settled(t, a.view, int(900*scale), int(640*scale))
 					tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 					insideRedesign(t, tt, locales.ModelManageTitle(), "SenseVoiceSmall INT8", locales.ModelCatalog(), locales.A11yModelChooseFolder(), locales.ModelVerify(), locales.ModelDelete(), locales.ModelDownload(), locales.ActionClose())
 					if !tt.HasText(locales.ModelDownloaded()) {
@@ -100,9 +100,9 @@ func TestModelManagerShowsStructuredDetailsAndInlineFolder(t *testing.T) {
 					t.Run(fmt.Sprintf("%s/%d/dark%t", language, size[0], dark), func(t *testing.T) {
 						a := nativeForTest(t)
 						a.modelOpen, a.modelSelection = true, "Qwen3-ASR-0.6B-hf"
-						tt := settled(func(c *ui.Context) {
-							applyStudioTheme(c)
-							a.modelManagerView(c)
+						tt := settled(t, func() {
+							applyStudioTheme()
+							a.modelManagerView()
 						}, size[0], size[1])
 						tt.SetDark(dark)
 						tt.Frame()
@@ -131,6 +131,7 @@ func TestModelManagerShowsStructuredDetailsAndInlineFolder(t *testing.T) {
 							t.Fatalf("catalog click did not switch model details: sel=%q texts=%v", a.modelSelection, tt.Texts())
 						}
 						a.modelSelection = "htdemucs_ft"
+						publishTestEdit(tt)
 						tt.Frame()
 						if tt.HasText(locales.ModelLangShortQwen()) || !tt.HasText("htdemucs_ft_vocals.safetensors") {
 							t.Fatalf("aux model switch did not update details cleanly: sel=%q texts=%v", a.modelSelection, tt.Texts())

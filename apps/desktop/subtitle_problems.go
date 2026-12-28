@@ -8,6 +8,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -166,27 +167,27 @@ func subtitleProblemDetails(problems []subtitle.CueProblem) string {
 	return strings.Join(lines, "\n")
 }
 
-func (a *NativeApp) subtitleProblemToggle(c *ui.Context) {
-	toggle := lobeToggle(c, &a.problems.filter, "").Size(em(c, 32), em(c, 32)).Padding(0).
+func (a *NativeApp) subtitleProblemToggle() {
+	toggle := lobeToggle(&a.problems.filter, "").Style(s.Width(em(32)), s.Height(em(32)), s.Padding(0)).
 		Label(locales.SubtitleIssuesToggle()).Tooltip(locales.SubtitleIssuesToggle()).
 		Disabled(a.subtitleSelectionMode())
 	if a.problems.filter {
-		toggle.Background(studioColors(c).warningSoft).TextColor(c.Theme().Warning).Border(1, c.Theme().Warning.Alpha(0.45))
+		toggle.Style(s.Background(studioColors().warningSoft)).Style(s.TextColor(s.Palette.Warning)).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Warning.Alpha(0.45)))
 	} else {
-		toggle.Background(ui.Transparent).Border(1, ui.Transparent)
-		if toggle.Hovered() && !a.subtitleSelectionMode() {
-			toggle.Background(c.Theme().SurfaceHover)
+		toggle.Style(s.Background(s.Transparent)).Style(s.BorderWidth(1), s.BorderColor(s.Transparent))
+		if !a.subtitleSelectionMode() {
+			toggle.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 		}
 	}
-	toggle.Children(func() { icon(c, "triangle-alert") }).OnChange(func() {
+	toggle.Children(func() { icon("triangle-alert") }).OnChange(viewAction(func() {
 		a.query = ""
 		if a.problems.filter {
 			a.locateSubtitleProblem(1, true)
 		}
-	})
+	}))
 }
 
-func (a *NativeApp) subtitleProblemSummary(c *ui.Context) {
+func (a *NativeApp) subtitleProblemSummary() {
 	rows := a.subtitleProblems()
 	cues, count := 0, 0
 	for _, problems := range rows {
@@ -198,24 +199,24 @@ func (a *NativeApp) subtitleProblemSummary(c *ui.Context) {
 	if count == 0 && !a.problems.filter {
 		return
 	}
-	ui.Row(c).Padding(em(c, 6), em(c, 12)).Gap(em(c, 8)).Wrap().AlignItems(ui.Center).Shrink(0).Background(studioColors(c).warningSoft).Children(func() {
+	ui.Row().Style(s.Padding(em(6), em(12)), s.Gap(em(8)), s.Wrap(true), s.Align(s.Center), s.NoShrink(true), s.Background(studioColors().warningSoft)).Children(func() {
 		if a.showsTranslationProgress() {
-			a.subtitleProblemToggle(c)
+			a.subtitleProblemToggle()
 		}
 		label := locales.SubtitleIssuesNone()
 		if count > 0 {
 			label = locales.SubtitleIssuesSummary(cues, count)
 		}
-		ui.Text(c, label).TextColor(c.Theme().Warning).FontSize(em(c, captionSize)).Grow(1)
+		ui.Text(label).Style(s.TextColor(s.Palette.Warning), s.FontSize(em(captionSize)), s.Grow(1))
 		if a.problems.filter {
-			toolIcon(c, locales.SubtitleIssuesPrevious(), "chevron-left").Disabled(cues == 0).OnClick(func() { a.locateSubtitleProblem(-1, false) })
-			toolIcon(c, locales.SubtitleIssuesNext(), "chevron-right").Disabled(cues == 0).OnClick(func() { a.locateSubtitleProblem(1, false) })
+			toolIcon(locales.SubtitleIssuesPrevious(), "chevron-left").Disabled(cues == 0).OnClick(viewAction(func() { a.locateSubtitleProblem(-1, false) }))
+			toolIcon(locales.SubtitleIssuesNext(), "chevron-right").Disabled(cues == 0).OnClick(viewAction(func() { a.locateSubtitleProblem(1, false) }))
 		}
 	})
-	separator(c)
+	separator()
 }
 
-func (a *NativeApp) subtitleProblemDetail(c *ui.Context, index int, chosen bool) {
+func (a *NativeApp) subtitleProblemDetail(index int, chosen bool) {
 	rows := a.subtitleProblems()
 	if index < 0 || index >= len(rows) || len(rows[index]) == 0 || (!a.problems.filter && !chosen) {
 		return
@@ -226,9 +227,9 @@ func (a *NativeApp) subtitleProblemDetail(c *ui.Context, index int, chosen bool)
 	if detail == "" {
 		return
 	}
-	label := ui.Text(c, detail).FontSize(em(c, captionSize)).LineHeight(1.4)
+	label := ui.Text(detail).Style(s.FontSize(em(captionSize)), s.LineHeight(1.4))
 	if !chosen {
-		label.TextColor(c.Theme().Warning)
+		label.Style(s.TextColor(s.Palette.Warning))
 	}
 }
 

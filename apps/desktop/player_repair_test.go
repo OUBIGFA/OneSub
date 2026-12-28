@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/egoist/mygo/ui"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,7 +15,7 @@ func TestPlayerViewportSurvivesTasksAndResizing(t *testing.T) {
 	a := nativeForTest(t)
 	a.player = testNativePlayer(t)
 	a.frameAspect = 16.0 / 9
-	tt := settled(a.playerView, 900, 600)
+	tt := settled(t, a.playerView, 900, 600)
 	for _, state := range []string{"empty", "import", "video", "translate", "compose", "recognize", "done"} {
 		a.busy = state == "import" || state == "translate" || state == "compose" || state == "recognize"
 		a.composeRunning = state == "compose"
@@ -23,7 +24,7 @@ func TestPlayerViewportSurvivesTasksAndResizing(t *testing.T) {
 			a.mediaPath = "test-media"
 		}
 		for _, size := range [][2]int{{900, 600}, {550, 900}, {1200, 500}, {700, 650}} {
-			tt.SetSize(size[0], size[1])
+			tt.Resize(float32(size[0]), float32(size[1]))
 			tt.Frame()
 			tt.Frame()
 			viewport, ok := tt.Find(locales.A11yPlayerViewport())
@@ -34,7 +35,7 @@ func TestPlayerViewportSurvivesTasksAndResizing(t *testing.T) {
 			if viewport.X < area.X-1 || viewport.Y < area.Y-1 || viewport.X+viewport.W > area.X+area.W+1 || viewport.Y+viewport.H > area.Y+area.H+1 {
 				t.Fatal("viewport out of area", state, viewport, area)
 			}
-			if tt.WebViewAt(area.X+area.W*.2, area.Y+area.H*.2) != nil {
+			if tt.WebViewAt(ui.Point{X: area.X + area.W*.2, Y: area.Y + area.H*.2}) != nil {
 				t.Fatal("browser, not native import, receives the first drop", state)
 			}
 		}
@@ -43,12 +44,12 @@ func TestPlayerViewportSurvivesTasksAndResizing(t *testing.T) {
 
 func TestParameterContentCannotBlockDividerDrag(t *testing.T) {
 	a := withStyleCatalog(t)
-	tt := settled(a.view, 1800, 1000)
+	tt := settled(t, a.view, 1800, 1000)
 	before, _ := tt.Find(locales.A11yStylePanel())
 	x, y := float32(600), before.Y-workbenchInset-.5
-	tt.Press(x, y)
-	tt.Move(x, y+180)
-	tt.Release(x, y+180)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: y + 180})
+	tt.Release(ui.Point{X: x, Y: y + 180})
 	tt.Frame()
 	tt.Advance(time.Second)
 	after, _ := tt.Find(locales.A11yStylePanel())
@@ -64,7 +65,7 @@ func TestParameterContentCannotBlockDividerDrag(t *testing.T) {
 func TestMuteShowsZeroAndRestoresVolume(t *testing.T) {
 	a := nativeForTest(t)
 	a.settings.Volume = 37
-	tt := settled(a.playerView, 900, 600)
+	tt := settled(t, a.playerView, 900, 600)
 	if err := tt.Click(locales.PlayerMute()); err != nil {
 		t.Fatal(err)
 	}
@@ -124,12 +125,13 @@ func TestTranslationProgressShowsRealFractionAndStopsOnFailure(t *testing.T) {
 	if l.progress() != .3 {
 		t.Fatal(l.progress())
 	}
-	tt := settled(a.translationProgressView, 700, 500)
+	tt := settled(t, a.translationProgressView, 700, 500)
 	if !tt.HasText(locales.Percent(30)) {
 		t.Fatal("real percentage missing", tt.Texts())
 	}
 	l.stage = "analyze"
 	l.stopped = "network error"
+	publishTestEdit(tt)
 	tt.Frame()
 	if l.progress() != 0 {
 		t.Fatal("interrupted task still animates indefinite progress")

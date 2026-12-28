@@ -98,7 +98,7 @@ func TestProviderSettingsShowTheModelList(t *testing.T) {
 			a.settings.Provider().Catalog = []translator.ModelInfo{{ID: "model-visible"}, {ID: "model-other"}}
 			a.useProviderModel("model-visible")
 			a.settingsOpen, a.settingsTab = true, 2
-			tt := settled(a.view, 1100, 700)
+			tt := settled(t, a.view, 1100, 700)
 			for _, label := range []string{locales.TranslationModels(), "model-visible", "model-other", locales.TranslationModelInUse()} {
 				if !tt.HasText(label) {
 					t.Fatal("the model list is not shown", language, label)
@@ -113,7 +113,7 @@ func TestEditorAndStyleTitlesAreCentered(t *testing.T) {
 		inLocale(t, language, func() {
 			a := withStyleCatalog(t)
 			for _, width := range []int{900, 1500} {
-				tt := settled(a.view, width, 900)
+				tt := settled(t, a.view, width, 900)
 				for _, pair := range [][2]string{{locales.EditorTitle(), locales.A11yEditorPanel()}, {locales.StyleTitle(), locales.A11yStylePanel()}} {
 					title, ok := tt.Find(pair[0])
 					panel, found := tt.Find(pair[1])
@@ -131,13 +131,14 @@ func TestProviderSettingsKeepSizeAndVisibleControls(t *testing.T) {
 		inLocale(t, language, func() {
 			a := nativeForTest(t)
 			a.settingsOpen, a.settingsTab = true, 2
-			tt := settled(a.view, 900, 640)
+			tt := settled(t, a.view, 900, 640)
 			before, _ := tt.Find(locales.A11ySettingsContent())
 			a.addProvider()
 			a.settings.ProviderModel = "model"
 			a.settings.SyncProvider()
 			a.settings.ModelInfo().ContextWindow = 128000
 			a.modelsError = "service unavailable"
+			publishTestEdit(tt)
 			tt.Frame()
 			after, _ := tt.Find(locales.A11ySettingsContent())
 			if before != after {

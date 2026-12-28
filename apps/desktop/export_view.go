@@ -10,6 +10,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -51,15 +52,15 @@ func (a *NativeApp) outputModes() []option {
 
 // In dialogs, content spans the two-column grid; language order and priority
 // occupy the second row. In the inspector each field keeps its natural width.
-func (a *NativeApp) outputFields(c *ui.Context, keepRoom bool) []func() {
+func (a *NativeApp) outputFields(keepRoom bool) []func() {
 	o := a.settings.SubtitleOutput.Normalized()
 	mode := o.Mode
 	if mode == "source" && o.SourceTrack == "original" {
 		mode = "original"
 	}
 	cells := []func(){func() {
-		designField(c, locales.OutputContent(), func() ui.Element {
-			return idSelect(c, &mode, a.outputModes()).Label(locales.OutputContent()).OnChange(func() {
+		designField(locales.OutputContent(), func() ui.Element {
+			return idSelect(&mode, a.outputModes()).Label(locales.OutputContent()).OnChange(viewAction(func() {
 				o.Mode, o.SourceTrack = mode, ""
 				if mode == "original" {
 					o.Mode, o.SourceTrack = "source", "original"
@@ -67,7 +68,7 @@ func (a *NativeApp) outputFields(c *ui.Context, keepRoom bool) []func() {
 				a.settings.SubtitleOutput = o
 				a.exportSkipMissing = false
 				a.saveSettings()
-			})
+			}))
 		})
 	}}
 	bilingual := o.Mode == "bilingual"
@@ -79,27 +80,27 @@ func (a *NativeApp) outputFields(c *ui.Context, keepRoom bool) []func() {
 		order = "source-first"
 	}
 	return append(cells, func() {
-		designField(c, locales.OutputOrder(), func() ui.Element {
-			return idSelect(c, &order, []option{{"translation-first", locales.OutputTranslationFirst()}, {"source-first", locales.OutputSourceFirst()}}).Label(locales.OutputOrder()).Disabled(!bilingual).OnChange(func() {
+		designField(locales.OutputOrder(), func() ui.Element {
+			return idSelect(&order, []option{{"translation-first", locales.OutputTranslationFirst()}, {"source-first", locales.OutputSourceFirst()}}).Label(locales.OutputOrder()).Disabled(!bilingual).OnChange(viewAction(func() {
 				o.SourceFirst = order == "source-first"
 				a.settings.SubtitleOutput = o
 				a.saveSettings()
-			})
+			}))
 		})
 	}, func() {
-		designField(c, locales.OutputPrimary(), func() ui.Element {
-			return idSelect(c, &o.Primary, []option{{"translation", locales.TabTranslation()}, {"source", locales.TabSource()}}).Label(locales.OutputPrimary()).Disabled(!bilingual).OnChange(func() {
+		designField(locales.OutputPrimary(), func() ui.Element {
+			return idSelect(&o.Primary, []option{{"translation", locales.TabTranslation()}, {"source", locales.TabSource()}}).Label(locales.OutputPrimary()).Disabled(!bilingual).OnChange(viewAction(func() {
 				a.settings.SubtitleOutput = o
 				a.saveSettings()
-			})
+			}))
 		})
 	})
 }
 
-func (a *NativeApp) outputTrackFields(c *ui.Context) {
-	fields := a.outputFields(c, true)
+func (a *NativeApp) outputTrackFields() {
+	fields := a.outputFields(true)
 	fields[0]()
-	ui.Grid(c).Columns(2).GapX(em(c, 20)).GapY(em(c, fieldGap)).Children(func() {
+	ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.GapX(em(20)), s.GapY(em(fieldGap))).Children(func() {
 		fields[1]()
 		fields[2]()
 	})
@@ -107,7 +108,7 @@ func (a *NativeApp) outputTrackFields(c *ui.Context) {
 
 // exportView separates content, format and line selection, with an anchored
 // action row shared with video export. Disabled bilingual fields keep their room.
-func (a *NativeApp) exportView(c *ui.Context) {
+func (a *NativeApp) exportView() {
 	if a.exportLines == "" {
 		a.exportLines = "all"
 	}
@@ -119,7 +120,7 @@ func (a *NativeApp) exportView(c *ui.Context) {
 		document.TargetFormat = a.exportFormat
 		_, outputErr = subtitle.SelectOutput(document, options)
 	}
-	fixedDialog(c, &a.exportOpen, locales.MenuExportSubtitles(), 620, 0, func() {
+	fixedDialog(&a.exportOpen, locales.MenuExportSubtitles(), 620, 0, func() {
 		formatTip := ""
 		if a.exportFormat == "txt" {
 			formatTip = locales.ExportTextNote()
@@ -133,19 +134,19 @@ func (a *NativeApp) exportView(c *ui.Context) {
 		case a.exportSkipMissing && a.snapshot != nil && a.settings.SubtitleOutput.Normalized().Mode != "source":
 			note, warning = locales.TranslationSkipped(subtitle.MissingTranslations(a.snapshot.Document))+"\n"+locales.TranslationSkipNote(), true
 		}
-		dialogSection(c, locales.OutputTrackGroup(), nil, func() {
-			a.outputTrackFields(c)
-			inlineSwitch(c, &a.settings.SubtitleOutput.ShowSpeakers, locales.SpeakerShow()).OnChange(func() { a.saveSettings(); a.previewPending = true })
+		dialogSection(locales.OutputTrackGroup(), nil, func() {
+			a.outputTrackFields()
+			inlineSwitch(&a.settings.SubtitleOutput.ShowSpeakers, locales.SpeakerShow()).OnChange(viewAction(func() { a.saveSettings(); a.previewPending = true }))
 		})
 		var formatAction func()
 		if formatTip != "" {
-			formatAction = func() { infoHint(c, formatTip) }
+			formatAction = func() { infoHint(formatTip) }
 		}
-		dialogSection(c, locales.ExportFileOptions(), formatAction, func() {
+		dialogSection(locales.ExportFileOptions(), formatAction, func() {
 			// A segmented track and a select differ in height and shape, so
 			// they stack instead of sharing a row that cannot align.
-			ui.Column(c).Gap(em(c, fieldGap)).Children(func() {
-				designField(c, locales.ExportFormat(), func() ui.Element {
+			ui.Column().Style(s.Gap(em(fieldGap))).Children(func() {
+				designField(locales.ExportFormat(), func() ui.Element {
 					formats := []string{"srt", "vtt", "ass"}
 					if a.snapshot != nil && a.snapshot.Document.Format == "ssa" {
 						formats = append(formats, "ssa")
@@ -158,22 +159,22 @@ func (a *NativeApp) exportView(c *ui.Context) {
 							format = i
 						}
 					}
-					seg := segmentedFill(c, &format, labels...).Label(locales.ExportFormat())
-					if seg.Changed() {
+					seg := segmentedFill(&format, labels...).Label(locales.ExportFormat())
+					seg.OnChange(viewAction(func() {
 						a.exportFormat = formats[format]
-					}
+					}))
 					return seg
 				})
-				designField(c, locales.ExportLines(), func() ui.Element {
-					return idSelect(c, &a.exportLines, []option{{"all", locales.ExportAllLines()}, {"upper", locales.ExportUpperLine()}, {"lower", locales.ExportLowerLine()}}).Label(locales.ExportLines())
+				designField(locales.ExportLines(), func() ui.Element {
+					return idSelect(&a.exportLines, []option{{"all", locales.ExportAllLines()}, {"upper", locales.ExportUpperLine()}, {"lower", locales.ExportLowerLine()}}).Label(locales.ExportLines())
 				})
 			})
 		})
-		stableDialogNote(c, note, warning, a.outputNoteVariants("")...)
-		a.outputMissingActions(c, &a.exportSkipMissing, func() { a.exportOpen = false })
+		stableDialogNote(note, warning, a.outputNoteVariants("")...)
+		a.outputMissingActions(&a.exportSkipMissing, func() { a.exportOpen = false })
 	}, func() {
-		lobeButton(c, locales.ActionCancel()).OnClick(func() { a.exportOpen = false })
-		stylePrimaryDisabled(c, lobePrimaryButton(c, locales.ExportConfirm()), outputErr != nil || a.snapshot == nil || a.busy).OnClick(func() { a.exportOpen = false; a.exportSubtitle() })
+		lobeButton(locales.ActionCancel()).OnClick(viewAction(func() { a.exportOpen = false }))
+		stylePrimaryDisabled(lobePrimaryButton(locales.ExportConfirm()), outputErr != nil || a.snapshot == nil || a.busy).OnClick(viewAction(func() { a.exportOpen = false; a.exportSubtitle() }))
 	})
 }
 

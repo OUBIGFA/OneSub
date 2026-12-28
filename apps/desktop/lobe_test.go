@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/theme"
 )
@@ -15,9 +16,13 @@ import (
 func TestLobeThemeOwnsWorkbench(t *testing.T) {
 	var native ui.Theme
 	var tokens *theme.Tokens
-	tt := ui.NewTester(func(c *ui.Context) {
-		applyStudioTheme(c)
-		native, tokens = *c.Theme(), theme.TokensOf(c)
+	tt := newViewTester(t, func() {
+		c := ui.Current()
+		applyStudioTheme()
+		ui.DynamicOn(func() bool { return c.Theme().Dark }, func(bool) {
+			applyStudioTheme()
+			native, tokens = *c.Theme(), theme.TokensOf()
+		})
 	}, 200, 100)
 	for _, dark := range []bool{false, true} {
 		tt.SetDark(dark)
@@ -39,9 +44,9 @@ func TestLobeDarkControlsSwitchTogether(t *testing.T) {
 	inLocale(t, "zh-Hans", func() {
 		a := nativeForTest(t)
 		a.settingsOpen, a.settingsTab = true, 2
-		tt := settled(a.view, 1400, 800)
+		tt := settled(t, a.view, 1400, 800)
 		tt.SetDark(true)
-		tt.FrameOnce()
+		tt.Frame()
 		check := func(phase string) {
 			t.Helper()
 			for _, label := range []string{locales.ActionClose(), locales.TranslationSearchModels(), locales.TranslationMaxInput(), locales.TranslationMaxOutput()} {
@@ -65,12 +70,12 @@ func TestLobeDarkControlsSwitchTogether(t *testing.T) {
 func TestToggleSelectionAndButtonHoverFeedback(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		selected := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			applyStudioTheme(c)
-			ui.Column(c).Padding(20).Gap(20).Children(func() {
-				lobeToggle(c, &selected, "Toggle").Width(160)
-				iconButton(c, "Compose", "clapperboard")
-				toolIcon(c, "Clear workspace", "eraser")
+		tt := newViewTester(t, func() {
+			applyStudioTheme()
+			ui.Column().Style(s.Padding(20), s.Gap(20)).Children(func() {
+				lobeToggle(&selected, "Toggle").Style(s.Width(160))
+				iconButton("Compose", "clapperboard")
+				toolIcon("Clear workspace", "eraser")
 			})
 		}, 300, 240)
 		tt.SetDark(dark)
@@ -82,14 +87,14 @@ func TestToggleSelectionAndButtonHoverFeedback(t *testing.T) {
 		if err := tt.Click("Toggle"); err != nil {
 			t.Fatal(err)
 		}
-		tt.Move(290, 230)
+		tt.MoveTo(ui.Point{X: 290, Y: 230})
 		tt.Advance(time.Second)
 		if !selected || sample() <= before {
 			t.Fatalf("selected surface is not elevated: dark=%t before=%d after=%d", dark, before, sample())
 		}
 		for _, name := range []string{"Compose", "Clear workspace"} {
 			r, _ = tt.Find(name)
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tt.Advance(2 * time.Second)
 			shown := false
 			for _, node := range tt.AccessAll() {
@@ -106,10 +111,11 @@ func TestToggleSelectionAndButtonHoverFeedback(t *testing.T) {
 
 func TestElidedTextKeepsNaturalHeaderWidth(t *testing.T) {
 	var required float32
-	tt := settled(func(c *ui.Context) {
-		applyStudioTheme(c)
-		required, _ = c.MeasureText(0, ui.Span{Text: "test.mp4"})
-		panelHeader(c, nil, func() { elidedText(c, "test.mp4").Shrink(1) }, nil)
+	tt := settled(t, func() {
+
+		applyStudioTheme()
+		required, _ = textExtent(0, ui.Span{Text: "test.mp4"})
+		panelHeader(nil, func() { elidedText("test.mp4").Style(s.Shrink(1)) }, nil)
 	}, 700, 80)
 	r, ok := tt.Find("test.mp4")
 	if !ok || r.W < required-1 {
@@ -130,20 +136,20 @@ func TestInputValueTooltipOnlyWhenElided(t *testing.T) {
 			if mode == "instruction" {
 				hint = "Choose a model or enter its ID"
 			}
-			tt := settled(func(c *ui.Context) {
-				applyStudioTheme(c)
-				ui.Column(c).Padding(20).Children(func() {
+			tt := settled(t, func() {
+				applyStudioTheme()
+				ui.Column().Style(s.Padding(20)).Children(func() {
 					var input ui.Element
 					if combo {
-						input = lobeCombobox(c, &value, []string{value})
+						input = lobeCombobox(&value, []string{value})
 					} else {
-						input = lobeTextInput(c, &value)
+						input = lobeTextInput(&value)
 					}
 					input.Label("field").Tooltip(hint)
 				})
 			}, 240, 200)
 			r, _ := tt.Find("field")
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tt.Advance(2 * time.Second)
 			shown := false
 			for _, node := range tt.AccessAll() {

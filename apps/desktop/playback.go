@@ -7,7 +7,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
-	lobeField "github.com/lobehub/lobe-mygo/pkg/field"
 )
 
 // option is a stable value with the label said in the current language.
@@ -17,22 +16,22 @@ type option struct{ ID, Label string }
 // saved choices survive a change of the interface language.
 // An optional placeholder is shown only when the stored choice is absent;
 // it is not added to the selectable items.
-func idSelect(c *ui.Context, value *string, options []option, placeholder ...string) ui.Element {
+func idSelect(value *string, options []option, placeholder ...string) ui.Element {
 	hint := ""
 	if len(placeholder) > 0 {
 		hint = placeholder[0]
 	}
-	return idSelectWithProps(c, value, options, lobeField.SelectProps{Placeholder: hint})
+	return idSelectWithProps(value, options, pickerOptions{Placeholder: hint})
 }
 
 // Keep ID-to-label conversion shared when a caller configures popup sizing.
-func idSelectWithProps(c *ui.Context, value *string, options []option, props lobeField.SelectProps) ui.Element {
-	items := make([]lobeField.SelectOption, len(options))
+func idSelectWithProps(value *string, options []option, props pickerOptions) ui.Element {
+	items := make([]pickerOption, len(options))
 	for i, option := range options {
-		items[i] = lobeField.SelectOption{Value: option.ID, Label: option.Label}
+		items[i] = pickerOption{Value: option.ID, Label: option.Label}
 	}
 	props.Options = items
-	return lobeField.Select(c, value, props).MinWidth(0)
+	return optionPicker(value, props)
 }
 
 // Actions follow Subtitle Edit's separate single/double-click preferences.
@@ -45,9 +44,9 @@ func subtitleActions() []option {
 	}
 }
 
-func (a *NativeApp) playbackActionField(c *ui.Context, label string, value *string) {
-	designField(c, label, func() ui.Element {
-		return idSelect(c, value, subtitleActions()).Label(label).OnChange(a.saveSettings)
+func (a *NativeApp) playbackActionField(label string, value *string) {
+	designField(label, func() ui.Element {
+		return idSelect(value, subtitleActions()).Label(label).OnChange(viewAction(a.saveSettings))
 	})
 }
 

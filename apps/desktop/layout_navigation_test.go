@@ -11,6 +11,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,7 +21,7 @@ func TestUpdatedPaneOrderAndRatio(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			a := nativeForTest(t)
-			tt := settled(a.view, 2520, 1100)
+			tt := settled(t, a.view, 2520, 1100)
 			player, _ := tt.Find(locales.A11yPlayer())
 			style, _ := tt.Find(locales.A11yStylePanel())
 			editor, _ := tt.Find(locales.A11yEditorPanel())
@@ -52,17 +53,19 @@ func TestCompactWorkflowLabelsRemainWhole(t *testing.T) {
 					a := nativeForTest(t)
 					var titleWidth, commandWidth float32
 					label := locales.WorkflowStartRecognize()
-					tt := ui.NewTester(func(c *ui.Context) {
-						a.view(c)
-						titleWidth, _ = c.MeasureText(0, ui.Span{Text: locales.TranslationOptimizeTimeline(), Weight: 500})
-						commandWidth, _ = c.MeasureText(0, ui.Span{Text: label})
-					}, int(900*scale), int(720*scale))
+					tt := newViewTester(t, func() {
+
+						a.view()
+						titleWidth, _ = textExtent(0, ui.Span{Text: locales.TranslationOptimizeTimeline(), Style: s.FontWeight(500)})
+						commandWidth, _ = textExtent(0, ui.Span{Text: label})
+					}, float32(900*scale), float32(720*scale))
 					tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 					for tab := 0; tab < 2; tab++ {
 						a.workflowTab = tab
 						if tab == 1 {
 							label = locales.WorkflowStartTranslate()
 						}
+						publishTestEdit(tt)
 						tt.Frame()
 						command, ok := tt.Find(label)
 						if !ok || command.W+1 < commandWidth+56*scale {
@@ -86,10 +89,10 @@ func TestCompactWorkflowLabelsRemainWhole(t *testing.T) {
 // native dividers is independently draggable and persists its own share.
 func TestPaneRatiosSurviveWindowResize(t *testing.T) {
 	a := nativeForTest(t)
-	tt := settled(a.view, 2520, 1100)
+	tt := settled(t, a.view, 2520, 1100)
 	before := [4]float32{a.splitX, a.editorSplit, a.splitY, a.subtitleSplit}
-	tt.SetSize(900, 640)
-	tt.SetSize(2520, 1100)
+	tt.Resize(900, 640)
+	tt.Resize(2520, 1100)
 	tt.Advance(time.Second)
 	if got := [4]float32{a.splitX, a.editorSplit, a.splitY, a.subtitleSplit}; got != before {
 		t.Fatal("temporary viewport overwrote pane ratios", before, got)
@@ -109,9 +112,9 @@ func TestPaneRatiosSurviveWindowResize(t *testing.T) {
 			x, y, dx, dy = editor.X+editor.W/2, editor.Y-workbenchInset-.5, 0, -45
 		}
 		old := [4]float32{a.splitX, a.editorSplit, a.splitY, a.subtitleSplit}
-		tt.Press(x, y)
-		tt.Move(x+dx, y+dy)
-		tt.Release(x+dx, y+dy)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
+		tt.MoveTo(ui.Point{X: x + dx, Y: y + dy})
+		tt.Release(ui.Point{X: x + dx, Y: y + dy})
 		tt.Advance(time.Second)
 		got := [4]float32{a.splitX, a.editorSplit, a.splitY, a.subtitleSplit}
 		for i := range got {
@@ -136,15 +139,15 @@ func TestInspectorsFoldToTitleAndRestore(t *testing.T) {
 					t.Run(fmt.Sprintf("%s/%g/%s", language, scale, panel), func(t *testing.T) {
 						a := withStyleCatalog(t)
 						draft, style := a.draft, a.currentStyle
-						tt := settled(a.view, int(1800*scale), int(1000*scale))
+						tt := settled(t, a.view, int(1800*scale), int(1000*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						tt.Frame()
 						before, _ := tt.Find(panel)
 						edge := workbenchInset*scale + .5
 						x, y := before.X+before.W/2, before.Y-edge
-						tt.Press(x, y)
-						tt.Move(x, y+2000*scale)
-						tt.Release(x, y+2000*scale)
+						tt.Press(ui.Point{X: x, Y: y}, 0)
+						tt.MoveTo(ui.Point{X: x, Y: y + 2000*scale})
+						tt.Release(ui.Point{X: x, Y: y + 2000*scale})
 						folded, _ := tt.Find(panel)
 						if math.Abs(float64(folded.H-(headerSize*scale+1))) > 1 {
 							t.Fatal("inspector cannot fold to its title", folded)
@@ -170,9 +173,9 @@ func TestInspectorsFoldToTitleAndRestore(t *testing.T) {
 						}
 						firstFrameSettled(t, tt, "folded-inspector", func() {})
 						captureRedesign(t, tt, fmt.Sprintf("folded-%s-%s-%g", panel, language, scale))
-						tt.Press(x, folded.Y-edge)
-						tt.Move(x, before.Y-edge)
-						tt.Release(x, before.Y-edge)
+						tt.Press(ui.Point{X: x, Y: folded.Y - edge}, 0)
+						tt.MoveTo(ui.Point{X: x, Y: before.Y - edge})
+						tt.Release(ui.Point{X: x, Y: before.Y - edge})
 						if restored, _ := tt.Find(panel); math.Abs(float64(restored.H-before.H)) > 1 || a.draft != draft || !reflect.DeepEqual(a.currentStyle, style) {
 							t.Fatal("expanding changed inspector content or height", before, restored)
 						}
@@ -181,9 +184,9 @@ func TestInspectorsFoldToTitleAndRestore(t *testing.T) {
 						}
 						// Folding by drag and expanding by button share the same
 						// saved working height, not the collapsed percentage.
-						tt.Press(x, before.Y-edge)
-						tt.Move(x, before.Y-edge+2000*scale)
-						tt.Release(x, before.Y-edge+2000*scale)
+						tt.Press(ui.Point{X: x, Y: before.Y - edge}, 0)
+						tt.MoveTo(ui.Point{X: x, Y: before.Y - edge + 2000*scale})
+						tt.Release(ui.Point{X: x, Y: before.Y - edge + 2000*scale})
 						if err := tt.Click(expand); err != nil {
 							t.Fatal(err)
 						}
@@ -202,7 +205,7 @@ func TestInspectorsFoldToTitleAndRestore(t *testing.T) {
 func TestSavedTitleOnlyInspectorsCanExpand(t *testing.T) {
 	a := withStyleCatalog(t)
 	a.splitY, a.subtitleSplit = 95, 95
-	tt := settled(a.view, 1800, 1000)
+	tt := settled(t, a.view, 1800, 1000)
 	for _, action := range []string{locales.StyleExpand(), locales.EditorExpand()} {
 		if err := tt.Click(action); err != nil {
 			t.Fatal(err)
@@ -223,7 +226,7 @@ func TestOneClickActionStaysAboveWorkflowTabs(t *testing.T) {
 					inLocale(t, language, func() {
 						a := draftApp(t)
 						a.snapshot.Manifest.MediaPath = "test.mp4"
-						tt := settled(a.view, width, 1000)
+						tt := settled(t, a.view, width, 1000)
 						tt.SetDark(dark)
 						button, ok := tt.Find(label)
 						bar, _ := tt.Find(locales.A11yToolbar())
@@ -232,7 +235,7 @@ func TestOneClickActionStaysAboveWorkflowTabs(t *testing.T) {
 						if !ok || math.Abs(float64(button.X+button.W/2-column.X-column.W/2)) > 1 || button.Y < bar.Y+bar.H || button.Y+button.H >= tabs.Y {
 							t.Fatal("one-click action is not above the workflow tabs", label, button, column, tabs)
 						}
-						tt.Scroll(column.X+column.W/2, column.Y+column.H-50, 0, 2000)
+						tt.Scroll(ui.Point{X: column.X + column.W/2, Y: column.Y + column.H - 50}, 0, 2000)
 						if after, _ := tt.Find(label); after != button {
 							t.Fatal("one-click action scrolled with workflow fields", button, after)
 						}
@@ -308,7 +311,7 @@ func TestSubtitleScrollButtonsPreserveState(t *testing.T) {
 			a.position, a.paused = 30.2, true
 			a.loadDraft()
 			a.draft, a.editPending, a.editing = "Uncommitted draft", true, true
-			tt := settled(a.subtitlesView, 700, 500)
+			tt := settled(t, a.subtitlesView, 700, 500)
 			for _, label := range []string{"返回底部", "返回顶部"} {
 				if err := tt.Click(label); err != nil {
 					t.Fatal(err)
@@ -327,6 +330,7 @@ func TestSubtitleScrollButtonsPreserveState(t *testing.T) {
 				t.Fatal("scrolling wrote the project", err)
 			}
 			a.position = 31.2
+			publishTestEdit(tt)
 			tt.Frame()
 			if first, _ := a.list.Visible(); first != 0 {
 				t.Fatal("paused playback undid manual navigation", first)
@@ -339,7 +343,7 @@ func TestSubtitleNavigationUsesFilteredLongList(t *testing.T) {
 	a := nativeForTest(t)
 	a.snapshot = &project.Snapshot{Document: subtitle.Document{Format: "srt", Cues: navigationCues(20000)}}
 	a.query = "match"
-	tt := settled(a.subtitlesView, 640, 450)
+	tt := settled(t, a.subtitlesView, 640, 450)
 	if err := tt.Click("返回底部"); err != nil {
 		t.Fatal(err)
 	}
@@ -355,6 +359,7 @@ func TestSubtitleNavigationUsesFilteredLongList(t *testing.T) {
 		t.Fatal("top did not use filtered rows", first)
 	}
 	a.query = "no matches"
+	publishTestEdit(tt)
 	tt.Frame()
 	for _, label := range []string{"返回顶部", "返回底部"} {
 		if err := tt.Click(label); err != nil {
@@ -374,10 +379,9 @@ func TestSubtitleNavigationButtonsAtBottomAndStayFixed(t *testing.T) {
 					inLocale(t, language, func() {
 						a := nativeForTest(t)
 						a.snapshot = &project.Snapshot{Document: subtitle.Document{Format: "srt", Cues: navigationCues(120)}}
-						tt := settled(func(c *ui.Context) {
-							theme, _ := studioTheme(c.Theme(), false)
-							c.SetTheme(&theme)
-							a.subtitlesView(c)
+						tt := settled(t, func() {
+							applyStudioTheme()
+							a.subtitlesView()
 						}, int(float32(width)*scale), int(800*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale})
 						list, _ := tt.Find(locales.A11ySubtitleList())
@@ -413,7 +417,7 @@ func TestSubtitleNavigationButtonsAtBottomAndStayFixed(t *testing.T) {
 						}
 						// Resizing the viewport must anchor the group to the bottom, not retain
 						// a fixed vertical offset from the previous layout.
-						tt.SetSize(int(float32(width)*scale), int(1000*scale))
+						tt.Resize(float32(float32(width)*scale), float32(1000*scale))
 						list, _ = tt.Find(locales.A11ySubtitleList())
 						top, _ := tt.Find(labels[0])
 						bottom, _ := tt.Find(labels[1])
@@ -435,7 +439,7 @@ func TestTranslationProgressNavigation(t *testing.T) {
 	a.translationLive = newTranslationLive()
 	l := a.translationLive
 	l.units, l.latest, l.stage = navigationCues(120), 75, "translate"
-	tt := settled(a.subtitlesView, 700, 650)
+	tt := settled(t, a.subtitlesView, 700, 650)
 	list, _ := tt.Find(locales.TranslationLive())
 	top, _ := tt.Find(locales.ListTop())
 	bottom, _ := tt.Find(locales.ListBottom())

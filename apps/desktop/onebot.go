@@ -20,7 +20,6 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/security"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
-	"github.com/egoist/mygo/ui"
 	"github.com/google/uuid"
 	"github.com/weftbase/weft"
 )
@@ -31,8 +30,9 @@ import (
 // that the panel lists until the user applies or discards them, or until
 // the run ends when the user chose to apply changes at once.
 type oneBotState struct {
-	input   string
-	entries []oneBotEntry
+	planCollapsed bool
+	input         string
+	entries       []oneBotEntry
 	// history is the full model transcript for the active conversation.
 	history           []weft.Message
 	sessions          []oneBotSession
@@ -62,7 +62,7 @@ type oneBotState struct {
 	inputHeight       float32
 	inputHeightLoaded bool
 	focus             bool
-	scroll            ui.ScrollState
+	scroll            lazyScroll
 	onSendForTest     func(prompt string, mentions []oneBotMention)
 }
 
@@ -153,7 +153,7 @@ func (a *NativeApp) oneBotPost(fn func()) {
 		fn()
 		return
 	}
-	a.win.Update(fn)
+	a.update(fn)
 }
 
 // oneBotOnUI runs fn on the UI thread and waits for it.
@@ -163,7 +163,7 @@ func (a *NativeApp) oneBotOnUI(ctx context.Context, fn func()) error {
 		return nil
 	}
 	done := make(chan struct{})
-	a.win.Update(func() { defer close(done); fn() })
+	a.update(func() { defer close(done); fn() })
 	select {
 	case <-done:
 		return nil
@@ -428,7 +428,7 @@ func (a *NativeApp) submitOneBotChoiceCard(card *oneBotChoiceCard, useDefaults b
 		return
 	}
 	a.sendOneBotPrompt(summary, nil)
-	a.oneBot.scroll.Y = 1e9
+	a.oneBot.scroll.ScrollTo(0, 1e9)
 }
 
 func (a *NativeApp) sendOneBotPrompt(prompt string, mentions []oneBotMention) {
@@ -715,7 +715,7 @@ func (a *NativeApp) switchOneBotSession(id string) {
 	b.err = ""
 	b.drawerOpen = false
 	b.renamingSession = ""
-	b.scroll.Y = 1e9
+	b.scroll.ScrollTo(0, 1e9)
 }
 
 func (a *NativeApp) clearOneBotHistory() {

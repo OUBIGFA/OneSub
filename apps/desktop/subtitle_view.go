@@ -11,6 +11,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/google/uuid"
 )
@@ -56,26 +57,28 @@ func matchesSubtitleQuery(cue subtitle.Cue, track int, lowerQuery string) bool {
 	return lowerQuery == "" || strings.Contains(strings.ToLower(cueDisplayText(cue, track)+"\n"+cueDisplayText(cue, 0)), lowerQuery)
 }
 
-func (a *NativeApp) subtitlesView(c *ui.Context) {
-	width, _ := c.Size()
-	a.subtitlesViewAtWidth(c, width)
+func (a *NativeApp) subtitlesView() {
+	c := ui.Current()
+	width := c.Size().Get().Width
+	a.subtitlesViewAtWidth(width)
 }
 
-func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
-	compact := width < em(c, 680)
-	ui.Column(c).Fill().Background(studioColors(c).panel).Children(func() {
+func (a *NativeApp) subtitlesViewAtWidth(width float32) {
+	c := ui.Current()
+	compact := width < em(680)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(studioColors().panel)).Children(func() {
 		hasCues := len(a.activeDocument().Cues) > 0
 		// Keep the track switch centered, separate from editing and navigation.
-		panelHeaderRule(c, nil, func() {
+		panelHeaderRule(nil, func() {
 			if a.proofreading {
 				tab := 0
-				lobeTabs(c, &tab, locales.TabProofreading()).Label(locales.A11ySubtitleTabs())
+				lobeTabs(&tab, locales.TabProofreading()).Label(locales.A11ySubtitleTabs())
 				return
 			}
 			tab := a.subtitleTab
-			if lobeTabs(c, &tab, locales.TabOriginal(), a.translationTrackLabel()).Label(locales.A11ySubtitleTabs()).Changed() {
+			lobeTabs(&tab, locales.TabOriginal(), a.translationTrackLabel()).Label(locales.A11ySubtitleTabs()).OnChange(viewAction(func() {
 				a.changeSubtitleTab(tab)
-			}
+			}))
 		}, nil)
 		// An empty track has one useful next action. Avoid presenting a wall
 		// of disabled editing commands before there is anything to edit.
@@ -87,39 +90,44 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 					label = locales.ListTranslationEmpty()
 				}
 			}
-			empty := ui.Column(c).Grow(1).Center().Gap(em(c, 12)).Padding(em(c, 16))
-			if empty.FileDragOver() && !a.workbenchBusy() {
-				empty.Border(2, c.Theme().Accent).Background(c.Theme().SurfaceHover)
+			empty := ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(em(12)), s.Padding(em(16)))
+			if !a.workbenchBusy() {
+				over := ui.NewSignal(false)
+				empty.OnFileDragOver(over.Set)
+				empty.Style(s.When(over, s.BorderWidth(2), s.BorderColor(s.Palette.Accent), s.Background(s.Palette.SurfaceHover)))
 			}
 			empty.Children(func() {
-				ui.Icon(c, icons["scroll-text"]).Size(em(c, 28), em(c, 28)).TextColor(c.Theme().TextMuted)
-				muted(c, label)
-				ui.Row(c).Gap(em(c, 8)).Wrap().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+				ui.Icon(icons["scroll-text"]).Style(s.Width(em(28)), s.Height(em(28)), s.TextColor(s.Palette.TextMuted))
+				muted(label)
+				ui.Row().Style(s.Gap(em(8)), s.Wrap(true), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
 					if a.subtitleTab == 1 && a.snapshot != nil && len(a.snapshot.SourceDocument.Cues) > 0 {
-						stylePrimaryDisabled(c, primaryIconButton(c, a.translationActionLabel(), "languages"), a.workbenchBusy()).OnClick(a.translate)
+						stylePrimaryDisabled(primaryIconButton(a.translationActionLabel(), "languages"), a.workbenchBusy()).OnClick(viewAction(a.translate))
 					}
-					iconButton(c, locales.ListImport(), "folder-open").Disabled(a.workbenchBusy()).OnClick(a.pickSubtitle)
-					a.proofreadingButton(c, false, false)
+					iconButton(locales.ListImport(), "folder-open").Disabled(a.workbenchBusy()).OnClick(viewAction(a.pickSubtitle))
+					a.proofreadingButton(false, false)
 					if a.trackUnsaved(a.subtitleTab) || a.subtitleTab == 1 && a.trackUnsaved(2) {
-						a.subtitleSaveActions(c, true, false)
+						a.subtitleSaveActions(true, false)
 					}
 				})
 			})
-			a.subtitleContextMenu(c, empty, -1, -1, nil)
-			if paths := empty.DroppedFiles(); len(paths) > 0 && !a.workbenchBusy() {
-				a.acceptFiles(paths)
-			}
+			a.subtitleContextMenu(empty, -1, -1, nil)
+			empty.OnFileDrop(func(paths []string) {
+				defer refreshView()
+				if len(paths) > 0 && !a.workbenchBusy() {
+					a.acceptFiles(paths)
+				}
+			})
 			return
 		}
 		// Progress has its own actions. A second, inactive editing toolbar
 		// would push resume and cancellation outside a compact split.
 		if a.showsTranslationProgress() {
-			a.translationProgressViewAtWidth(c, width)
+			a.translationProgressViewAtWidth(width)
 			return
 		}
-		a.subtitleToolbar(c, width, hasCues)
-		separator(c)
-		a.subtitleProblemSummary(c)
+		a.subtitleToolbar(width, hasCues)
+		separator()
+		a.subtitleProblemSummary()
 		cues := a.activeDocument().Cues
 		problems := a.subtitleProblems()
 		rows := []int{}
@@ -142,8 +150,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 		}
 		selected := rowOf(a.selected)
 		a.list.Selected = &selected
-		a.list.Key = func(i int) any { return cues[rows[i]].ID }
-		a.list.KeepClickPosition = true
+
 		a.list.OnRowClick = func(row int, double bool) {
 			index := rows[row]
 			if a.subtitleSelectionMode() {
@@ -151,10 +158,12 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				// batch checks independent from the editing row and playback.
 				if !cues[index].ReadOnly {
 					a.setSubtitleChecked(cues[index].ID, !a.subtitleChecked[a.subtitleTab][cues[index].ID])
+					refreshView()
 				}
 				return
 			}
-			a.rowClick = &subtitleRowClick{index: index, double: double}
+			a.clickSubtitle(index, double, c.Now())
+			refreshView()
 		}
 		maximum := 1
 		maximumTime := int64(math.Max(a.start, a.end) * 1000)
@@ -163,42 +172,42 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 			maximumTime = max(maximumTime, cue.StartMs, cue.EndMs)
 		}
 		showChecks := a.subtitleSelectionMode()
-		numbers := numberColumn(c, maximum)
+		numbers := numberColumn(maximum)
 		// The left gutter always mirrors the fixed right navigation rail. Only
 		// its row controls are conditional, so enabling selection never shifts
 		// the subtitle columns under the reader.
-		cols := []ui.TableColumn{subtitleSelectionColumn(c), numbers, timeColumn(c, locales.ListColumnStart(), maximumTime), timeColumn(c, locales.ListColumnEnd(), maximumTime), {Title: locales.ListColumnText(), Fixed: true}}
+		cols := []ui.TableColumn{subtitleSelectionColumn(), numbers, timeColumn(locales.ListColumnStart(), maximumTime), timeColumn(locales.ListColumnEnd(), maximumTime), {Title: locales.ListColumnText(), Fixed: true}}
 		numberIndex, startIndex, endIndex := 1, 2, 3
 		if compact {
 			// Start and end remain explicit, but share a column so subtitle
 			// text can be read without scrolling horizontally in a small pane.
-			timing := timeColumn(c, locales.ListColumnStart()+" / "+locales.ListColumnEnd(), maximumTime)
+			timing := timeColumn(locales.ListColumnStart()+" / "+locales.ListColumnEnd(), maximumTime)
 			timing.ID = "timing-pair"
-			cols = []ui.TableColumn{subtitleSelectionColumn(c), numbers, timing, {Title: locales.ListColumnText(), Fixed: true}}
+			cols = []ui.TableColumn{subtitleSelectionColumn(), numbers, timing, {Title: locales.ListColumnText(), Fixed: true}}
 			endIndex = -1
 		}
 		loads := a.readingLoads()
 		outerTheme := c.Theme()
-		var emptyState func(*ui.Context)
+		var emptyState func()
 		if len(rows) == 0 && len(cues) > 0 {
-			emptyState = func(c *ui.Context) {
+			emptyState = func() {
 				glyph, message := "text-search", locales.ListNoMatches()
 				if a.query == "" && a.problems.filter {
 					glyph, message = "list-checks", locales.ListNoProblems()
 				}
-				ui.Icon(c, icons[glyph]).Size(em(c, 28), em(c, 28)).TextColor(c.Theme().TextMuted)
-				muted(c, message).TextAlign(ui.Center)
-				ui.Row(c).Gap(em(c, 8)).Wrap().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+				ui.Icon(icons[glyph]).Style(s.Width(em(28)), s.Height(em(28)), s.TextColor(s.Palette.TextMuted))
+				muted(message).Style(s.TextAlign(s.Center))
+				ui.Row().Style(s.Gap(em(8)), s.Wrap(true), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
 					if a.query != "" {
-						lobeButton(c, locales.ActionClearSearch()).OnClick(func() { a.query = "" })
+						lobeButton(locales.ActionClearSearch()).OnClick(viewAction(func() { a.query = "" }))
 					}
 					if a.problems.filter {
-						lobeButton(c, locales.ActionShowAllSubtitles()).OnClick(func() { a.problems.filter = false })
+						lobeButton(locales.ActionShowAllSubtitles()).OnClick(viewAction(func() { a.problems.filter = false }))
 					}
 				})
 			}
 		}
-		table := subtitleTableWithEmpty(c, &a.list, cols, len(rows), func(row, col int) {
+		table := subtitleTableWithEmpty(&a.list, cols, len(rows), func(row, col int) {
 			chosen := row == selected
 			index := rows[row]
 			cue := cues[index]
@@ -212,32 +221,32 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 				start, end = a.start, a.end
 			}
 			cell := func(value string) ui.Element {
-				return subtitleMetadata(c, value, chosen).Font(monoFont).FontSize(em(c, captionSize)).FontFeatures("tnum").NoWrap().Shrink(0)
+				return subtitleMetadata(value, chosen).Style(s.Font(monoFont), s.FontSize(em(captionSize)), s.FontFeatures("tnum"), s.NoWrap(true), s.NoShrink(true))
 			}
 			timestamp := func(seconds float64) {
-				cell(stamp(seconds)).FontWeight(subtitleTimeWeight)
+				cell(stamp(seconds)).Style(s.FontWeight(subtitleTimeWeight))
 			}
 			switch {
 			case col == 0:
 				if showChecks {
-					ui.Themed(c, outerTheme).Fill().Background(ui.Transparent).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+					ui.Themed(outerTheme).Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Transparent), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 						checked := a.subtitleChecked[a.subtitleTab][cue.ID]
 						eligible := !cue.ReadOnly
 						hint := locales.RetranslateCheckCue(cue.Position + 1)
 						if !eligible {
 							hint = locales.ErrEditProtected()
 						}
-						lobeCheckbox(c, &checked, "").Label(locales.RetranslateCheckCue(cue.Position + 1)).Tooltip(hint).Disabled(a.workbenchBusy() || a.translationLive != nil || !eligible).OnChange(func() { a.setSubtitleChecked(cue.ID, checked) })
+						lobeCheckbox(&checked, "").Label(locales.RetranslateCheckCue(cue.Position + 1)).Tooltip(hint).Disabled(a.workbenchBusy() || a.translationLive != nil || !eligible).OnChange(viewAction(func() { a.setSubtitleChecked(cue.ID, checked) }))
 					})
 				}
 			case col == numberIndex:
 				number := cell(fmt.Sprint(cue.Position + 1))
 				if !chosen && (len(problems[index]) > 0 || a.draftReading(cue, index, loads[index]).Problem()) {
-					number.TextColor(c.Theme().Danger)
+					number.Style(s.TextColor(s.Palette.Danger))
 				}
 			case col == startIndex:
 				if compact {
-					ui.Column(c).Gap(em(c, 4)).Children(func() {
+					ui.Column().Style(s.Gap(em(4))).Children(func() {
 						timestamp(start)
 						timestamp(end)
 					})
@@ -247,19 +256,19 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 			case col == endIndex:
 				timestamp(end)
 			default:
-				ui.Column(c).Gap(em(c, 4)).Padding(em(c, 12), em(c, 4)).Children(func() {
+				ui.Column().Style(s.Gap(em(4)), s.Padding(em(12), em(4))).Children(func() {
 					if label := speakerText(cue, a.activeDocument().Speakers); label != "" {
-						subtitleSecondary(c, label, chosen).FontSize(em(c, captionSize)).SingleLine().Tooltip(label)
+						subtitleSecondary(label, chosen).Style(s.FontSize(em(captionSize)), s.SingleLine(true)).Tooltip(label)
 					}
 					if a.subtitleTab == 1 {
 						source := cueDisplayText(cue, 0)
 						if index == a.selected && a.editPending && a.editRebuiltSource {
 							source = a.draft
 						}
-						subtitleSecondary(c, source, chosen).FontSize(em(c, captionSize)).LineHeight(1.5)
+						subtitleSecondary(source, chosen).Style(s.FontSize(em(captionSize)), s.LineHeight(1.5))
 					}
-					ui.Text(c, text).FontSize(em(c, subtitleSize)).LineHeight(1.5)
-					a.subtitleProblemDetail(c, index, chosen)
+					ui.Text(text).Style(s.FontSize(em(subtitleSize)), s.LineHeight(1.5))
+					a.subtitleProblemDetail(index, chosen)
 				})
 			}
 		}, func(bool) {
@@ -269,47 +278,44 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 			a.pendingClick = nil
 			a.browseHeld = true
 			a.locateCue = -1
-		}, func(c *ui.Context) {
-			a.subtitleLocateButton(c, hasCues)
+		}, func() {
+			a.subtitleLocateButton(hasCues)
 		}, a.subtitleActionsMenu, &a.subtitleGuide, width, emptyState, func(row int, target ui.Element) {
-			a.subtitleContextMenu(c, target, rows[row], row, &selected)
+			a.subtitleContextMenu(target, rows[row], row, &selected)
 		}).Label(locales.A11ySubtitleList())
+		if a.list.rows != nil {
+			a.list.rows.Label(locales.A11ySubtitleList())
+		}
 		// Blank space keeps the current selection; a cell prepares its own cue.
-		a.subtitleContextMenu(c, table, a.selected, rowOf(a.selected), &selected)
+		a.subtitleContextMenu(table, a.selected, rowOf(a.selected), &selected)
 		// The wheel and the touchpad scroll the list by the user's own hand.
 		// Only the locate button may return the viewport to playback.
-		table.HandleInput(func(ev ui.InputEvent) bool {
-			if ev.Kind == ui.InputScroll {
-				a.pendingClick = nil
-				a.browseHeld = true
-			} else if ev.Kind == ui.InputPointerDown {
-				// Stop following as soon as the first press begins, not just
-				// after release: the target row must stay under the pointer.
-				a.noteBrowse(ev.Time)
+		table.OnScroll(func(ev ui.ScrollEvent) bool { a.pendingClick = nil; a.browseHeld = true; return false })
+		table.ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerDown {
+				a.noteBrowse(c.Now())
 			}
-			return false
 		})
-		if click := a.rowClick; click != nil {
-			a.rowClick = nil
-			a.clickSubtitle(click.index, click.double, c.Now())
-		} else if !showChecks && (table.Changed() || table.Submitted()) && selected >= 0 && selected < len(rows) {
-			// Keyboard navigation selects without a mouse delay; Enter uses
-			// the explicit double-click action, as native lists activate rows.
-			a.pendingClick = nil
-			action := "none"
-			if table.Submitted() {
-				action = a.settings.DoubleClickAction
+		table.OnChange(viewAction(func() {
+			if !showChecks && selected >= 0 && selected < len(rows) {
+				a.pendingClick = nil
+				a.selectSubtitle(rows[selected], "none")
 			}
-			a.selectSubtitle(rows[selected], action)
-		}
+		}))
+		a.list.rows.OnActivate(func(i int) {
+			if !showChecks && i >= 0 && i < len(rows) {
+				a.pendingClick = nil
+				a.selectSubtitle(rows[i], a.settings.DoubleClickAction)
+			}
+		})
 		a.finishSubtitleClick(c.Now())
 		if a.pendingClick != nil {
-			c.After(a.pendingClick.due.Sub(c.Now()))
+			restartViewAfter(a.pendingClick.due.Sub(c.Now()))
 		}
 		locatedThisFrame := a.locateCue >= 0
 		if a.locateCue >= 0 {
 			if row := rowOf(a.locateCue); row >= 0 {
-				a.list.ScrollToAnimated(row, ui.Center, subtitleFollowAnimation)
+				a.list.ScrollTo(row, s.Center, subtitleFollowAnimation)
 				a.followRow = row
 			}
 			a.locateCue = -1
@@ -343,7 +349,7 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 						a.followPending = true
 						a.followRow = -1
 					} else {
-						a.list.ScrollToAnimated(row, ui.Center, subtitleFollowAnimation)
+						a.list.ScrollTo(row, s.Center, subtitleFollowAnimation)
 						a.followPending = false
 						a.followRow = row
 					}
@@ -353,16 +359,16 @@ func (a *NativeApp) subtitlesViewAtWidth(c *ui.Context, width float32) {
 		// Only transient input holds need a timer. A manual scroll has no
 		// scheduled return and must not queue a past-due frame repeatedly.
 		if !a.browseHeld && a.browsing(c.Now()) {
-			c.After(a.browseUntil.Sub(c.Now()))
+			restartViewAfter(a.browseUntil.Sub(c.Now()))
 		}
 	})
 }
 
-func (a *NativeApp) subtitleLocateButton(c *ui.Context, hasCues bool) {
+func (a *NativeApp) subtitleLocateButton(hasCues bool) {
 	disabled := !hasCues || a.subtitleSelectionMode()
-	subtitleNavButton(c, toolIcon(c, locales.ListLocate(), "locate-fixed")).
+	subtitleNavButton(toolIcon(locales.ListLocate(), "locate-fixed")).
 		Tooltip(actionTooltip(tooltipWithShortcut(locales.ListLocate(), "Ctrl+L"), locales.HintNeedsSubtitles(), !hasCues)).
-		Disabled(disabled).OnClick(a.locateCurrent)
+		Disabled(disabled).OnClick(viewAction(a.locateCurrent))
 }
 
 // locateCurrent chooses the cue at the playhead, shows it in the middle of
@@ -400,54 +406,60 @@ func (a *NativeApp) locateCurrent() {
 const subtitleTimeWeight = 300
 
 // timeColumn fits a timestamp in the active font, digits of one width.
-func timeColumn(c *ui.Context, title string, maximum ...int64) ui.TableColumn {
+func timeColumn(title string, maximum ...int64) ui.TableColumn {
+	c := ui.Current()
 	var longest int64
 	for _, value := range maximum {
 		longest = max(longest, value)
 	}
-	width, _ := c.MeasureText(0, ui.Span{
-		Text: stamp(float64(longest) / 1000), Font: monoFont, Size: em(c, captionSize), Weight: subtitleTimeWeight, Features: "tnum",
+	width, _ := textExtent(0, ui.Span{
+		Text: stamp(float64(longest) / 1000), Style: s.Of(s.Font(monoFont), s.FontSize(em(captionSize)), s.FontWeight(s.Weight(subtitleTimeWeight)), s.FontFeatures("tnum")),
 	})
 	width += 2*c.Theme().Space(2.5) + 4
 	return ui.TableColumn{Title: title, Width: width, MinWidth: width}
 }
 
-func (a *NativeApp) editorView(c *ui.Context) {
-	_, height := c.Size()
-	a.editorViewAtHeight(c, height)
+func (a *NativeApp) editorView() {
+	c := ui.Current()
+	height := c.Size().Get().Height
+	a.editorViewAtHeight(height)
 }
 
-func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
-	folded := a.settings.EditorPanelCollapsed || height <= em(c, headerSize)+1.01
+func (a *NativeApp) editorViewAtHeight(height float32) {
+	c := ui.Current()
+	folded := a.settings.EditorPanelCollapsed || height <= em(headerSize)+1.01
 	cues := a.activeDocument().Cues
 	valid := !a.showsTranslationProgress() && a.snapshot != nil && a.selected >= 0 && a.selected < len(cues)
-	ui.Column(c).Fill().Label(locales.A11yEditorPanel()).Children(func() {
-		panelHeader(c, nil, func() { panelTitle(c, locales.EditorTitle()) }, func() {
-			if !folded {
-				canUndo := !a.workbenchBusy() && a.snapshot != nil && (a.snapshot.CanUndo || a.editPending)
-				canRedo := !a.workbenchBusy() && a.snapshot != nil && a.snapshot.CanRedo
-				ui.Toolbar(c, func() {
-					toolIcon(c, locales.EditorUndo(), "undo-2").
-						Tooltip(actionTooltip(tooltipWithShortcut(locales.EditorUndo(), "Ctrl+Z"), locales.HintNothingToUndo(), !canUndo)).
-						Disabled(!canUndo).OnClick(func() { a.undo(false) })
-					toolIcon(c, locales.EditorRedo(), "redo-2").
-						Tooltip(actionTooltip(tooltipWithShortcut(locales.EditorRedo(), "Ctrl+Y"), locales.HintNothingToRedo(), !canRedo)).
-						Disabled(!canRedo).OnClick(func() { a.undo(true) })
-				}).Padding(0).Gap(em(c, 4))
-			}
-			a.panelDisclosure(c, &a.settings.EditorPanelCollapsed, height, locales.EditorCollapse(), locales.EditorExpand(), func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Label(locales.A11yEditorPanel()).Children(func() {
+		panelHeader(nil, func() { panelTitle(locales.EditorTitle()) }, func() {
+			// Keep the disclosure button at a stable child index so folding by
+			// keyboard retains focus on it across view rebuilds.
+			canUndo := !a.workbenchBusy() && a.snapshot != nil && (a.snapshot.CanUndo || a.editPending)
+			canRedo := !a.workbenchBusy() && a.snapshot != nil && a.snapshot.CanRedo
+			ui.Toolbar(func() {
+				if folded {
+					return
+				}
+				toolIcon(locales.EditorUndo(), "undo-2").
+					Tooltip(actionTooltip(tooltipWithShortcut(locales.EditorUndo(), "Ctrl+Z"), locales.HintNothingToUndo(), !canUndo)).
+					Disabled(!canUndo).OnClick(viewAction(func() { a.undo(false) }))
+				toolIcon(locales.EditorRedo(), "redo-2").
+					Tooltip(actionTooltip(tooltipWithShortcut(locales.EditorRedo(), "Ctrl+Y"), locales.HintNothingToRedo(), !canRedo)).
+					Disabled(!canRedo).OnClick(viewAction(func() { a.undo(true) }))
+			}).Hidden(folded).Style(s.Padding(0), s.Gap(em(4)))
+			a.panelDisclosure(&a.settings.EditorPanelCollapsed, height, locales.EditorCollapse(), locales.EditorExpand(), func() {
 				a.subtitleSplit = float32(settings.Default().SubtitleHeight)
 			})
 		})
-		separator(c)
+		separator()
 		if folded {
 			a.editing, a.composing = false, false
 			return
 		}
 		if !valid {
-			ui.Column(c).Grow(1).Center().Gap(em(c, 8)).Padding(em(c, 16)).Children(func() {
-				ui.Icon(c, icons["scroll-text"]).Size(em(c, 24), em(c, 24)).TextColor(c.Theme().TextMuted)
-				muted(c, locales.EditorNone()).TextAlign(ui.Center)
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(em(8)), s.Padding(em(16))).Children(func() {
+				ui.Icon(icons["scroll-text"]).Style(s.Width(em(24)), s.Height(em(24)), s.TextColor(s.Palette.TextMuted))
+				muted(locales.EditorNone()).Style(s.TextAlign(s.Center))
 			})
 			return
 		}
@@ -456,46 +468,49 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 		fixedTiming := readonly || a.snapshot.Document.Format == "ass" || a.snapshot.Document.Format == "ssa"
 		// On short screens the cue text must be reachable even if the time
 		// fields wrap. Keep timing controls in an inner scroll, not offscreen.
-		short := height < em(c, 190)
+		short := height < em(190)
 		var body ui.Element
 		if short {
-			body = ui.Scroll(c)
+			body = ui.ScrollView()
 		} else {
-			body = ui.Column(c)
+			body = ui.Column()
 		}
-		body.Grow(1).MinHeight(0).Padding(em(c, 6), em(c, 14), em(c, 10), em(c, 14)).Gap(em(c, 6)).Children(func() {
-			textField := func() ui.Element {
-				return lobeTextArea(c.Key(cue.ID), &a.draft).Grow(1).MinHeight(em(c, editSize*1.5+16)).Padding(em(c, 10), em(c, 12)).Radius(em(c, 8)).FontSize(em(c, editSize)).LineHeight(1.5).Background(studioColors(c).well).ReadOnly(readonly).Label(locales.A11yCueText())
+		body.Style(s.Grow(1)).Style(s.MinHeight(0)).Style(s.Padding(em(6), em(14), em(10), em(14))).Style(s.Gap(em(6))).Children(func() {
+			textField := func() *ui.TextAreaElement {
+				field := multilineField(&a.draft)
+				field.ReadOnly(readonly).Style(s.Grow(1), s.MinHeight(em(editSize*1.5+16)), s.Padding(em(10), em(12)), s.Radius(em(8)), s.FontSize(em(editSize)), s.LineHeight(1.5), s.Background(studioColors().well)).Label(locales.A11yCueText())
+				return field
 			}
-			var area ui.Element
+			var area *ui.TextAreaElement
 			if short {
-				area = textField().Height(em(c, editSize*3+16))
+				area = textField()
+				area.Style(s.Height(em(editSize*3 + 16)))
 			}
 			// Cue number and duration sit at opposite corners as compact
 			// capsules; speaker sits centered between them above timing.
-			ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Justify(ui.SpaceBetween).Shrink(0).Children(func() {
-				metaPill(c, locales.EditorCueNumber(cue.Position+1), pillNeutral).Label(locales.EditorCueNumber(cue.Position+1))
+			ui.Row().Style(s.Gap(em(8)), s.Align(s.Center), s.Justify(s.SpaceBetween), s.NoShrink(true)).Children(func() {
+				metaPill(locales.EditorCueNumber(cue.Position+1), pillNeutral).Label(locales.EditorCueNumber(cue.Position + 1))
 				if !cue.ReadOnly {
 					assigned := speakerText(cue, a.activeDocument().Speakers)
-					speaker := lobeQuietButton(c, locales.SpeakerTitle()).Height(em(c, 22)).Padding(0, em(c, 8)).Radius(em(c, 6)).FontSize(em(c, captionSize)).Disabled(a.workbenchBusy()).OnClick(a.openSpeakers).Tooltip(assigned)
+					speaker := lobeQuietButton(locales.SpeakerTitle()).Style(s.Height(em(22)), s.Padding(0, em(8)), s.Radius(em(6)), s.FontSize(em(captionSize))).Disabled(a.workbenchBusy()).OnClick(viewAction(a.openSpeakers)).Tooltip(assigned)
 					if assigned != "" {
-						speaker.Background(studioColors(c).selected).Border(1, c.Theme().Accent.Alpha(0.28)).TextColor(downloadedInk(c.Theme()))
-					} else if !speaker.Hovered() {
-						speaker.TextColor(c.Theme().TextMuted)
+						speaker.Style(s.Background(studioColors().selected)).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.28))).Style(s.TextColor(downloadedInk(c.Theme())))
+					} else {
+						speaker.Style(s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)))
 					}
 				}
-				metaPill(c, locales.EditorSeconds(math.Max(0, a.end-a.start)), pillNeutral).Label(locales.EditorDuration())
+				metaPill(locales.EditorSeconds(math.Max(0, a.end-a.start)), pillNeutral).Label(locales.EditorDuration())
 			})
 			timeFocused, timeComposing := false, false
 			// Start and end are peer fields. No connector sits between them: it
 			// pushed the pair past the pane width and stayed behind after a wrap.
-			ui.Row(c).GapX(em(c, 8)).GapY(em(c, 4)).Wrap().AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Label(locales.EditorTiming()).Children(func() {
+			ui.Row().Style(s.GapX(em(8)), s.GapY(em(4)), s.Wrap(true), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Label(locales.EditorTiming()).Children(func() {
 				for i, field := range []struct {
 					label string
 					value *float64
 				}{{locales.EditorStart(), &a.start}, {locales.EditorEnd(), &a.end}} {
-					ui.Row(c).Gap(em(c, 4)).AlignItems(ui.Center).Shrink(0).Children(func() {
-						input := timecodeField(c.Key(cue.ID), field.label, field.value, .001, fixedTiming, func() { a.changed(c.Now()) })
+					ui.Row().Style(s.Gap(em(4)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+						input := timecodeField(field.label, field.value, .001, fixedTiming, func() { a.changed(c.Now()) })
 						timeFocused = timeFocused || input.Focused()
 						timeComposing = timeComposing || input.Composing()
 						// Compare the live draft with real document neighbors, never
@@ -508,8 +523,8 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 							overlap = locales.EditorEndOverlap(cues[a.selected+1].Position + 1)
 						}
 						if overlap != "" {
-							input.TextColor(c.Theme().Danger).Tooltip(stamp(*field.value) + "\n" + overlap)
-							icon(c, "triangle-alert").TextColor(c.Theme().Danger).Shrink(0).Label(locales.A11yWarningIcon()).Tooltip(overlap)
+							input.Style(s.TextColor(s.Palette.Danger)).Tooltip(stamp(*field.value) + "\n" + overlap)
+							icon("triangle-alert").Style(s.TextColor(s.Palette.Danger), s.NoShrink(true)).Label(locales.A11yWarningIcon()).Tooltip(overlap)
 						}
 					})
 				}
@@ -517,10 +532,13 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 			// The text speaks for itself; the name is for assistive technology.
 			if a.subtitleTab == 1 {
 				textTrack := a.editorTextTrack()
-				if segmentedFill(c, &textTrack, locales.TabSource(), locales.TabTranslation()).Shrink(0).Changed() && a.commitEdit(true) {
+				segmentedFill(&textTrack, locales.TabSource(), locales.TabTranslation()).Style(s.NoShrink(true)).OnChange(viewAction(func() {
+					if !(a.commitEdit(true)) {
+						return
+					}
 					a.editRebuiltSource = textTrack == 0
 					a.loadDraft()
-				}
+				}))
 			}
 			// One full line of reading text always shows: line box plus the
 			// field's own padding. Extra lines scroll inside the native field.
@@ -529,9 +547,9 @@ func (a *NativeApp) editorViewAtHeight(c *ui.Context, height float32) {
 			}
 			a.composing = area.Composing() || timeComposing
 			a.editing = area.Focused() || timeFocused
-			if area.Changed() {
+			area.OnChange(viewAction(func() {
 				a.changed(c.Now())
-			}
+			}))
 		})
 	})
 }

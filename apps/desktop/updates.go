@@ -12,9 +12,9 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	lobeChoice "github.com/lobehub/lobe-mygo/pkg/choice"
-	lobeDisplay "github.com/lobehub/lobe-mygo/pkg/display"
 )
 
 const repositoryURL = "https://github.com/OUBIGFA/OneSub"
@@ -67,7 +67,7 @@ func (a *NativeApp) applyNetworkProxy() {
 	if err != nil {
 		client = settings.ErrorClient(err)
 	}
-	mygo.Updater.SetHTTPClient(client)
+	updater.SetHTTPClient(client)
 }
 
 func (a *NativeApp) startUpdates() {
@@ -83,7 +83,7 @@ func (a *NativeApp) startUpdates() {
 	// Only the UI thread reads preferences. Closing to tray keeps this timer;
 	// an actual exit cancels it, without a persistent updater or restart job.
 	go scheduleUpdateChecks(a.updates.ctx, 10*time.Second, 24*time.Hour, func() {
-		a.win.Update(func() {
+		a.update(func() {
 			if a.settings.AutoUpdate && !a.settingsError {
 				a.checkUpdates()
 			}
@@ -129,14 +129,14 @@ func (a *NativeApp) checkUpdates() {
 		if missingUpdateFeed(err) {
 			client, clientErr := proxySettings.HTTPClient(30 * time.Second)
 			if clientErr != nil {
-				a.win.Update(func() { a.completeInstallerCheck(nil, clientErr) })
+				a.update(func() { a.completeInstallerCheck(nil, clientErr) })
 				return
 			}
 			installer, checkErr := checkInstallerRelease(ctx, client, product)
-			a.win.Update(func() { a.completeInstallerCheck(installer, checkErr) })
+			a.update(func() { a.completeInstallerCheck(installer, checkErr) })
 			return
 		}
-		a.win.Update(func() { a.completeUpdateCheck(release, err) })
+		a.update(func() { a.completeUpdateCheck(release, err) })
 	}()
 }
 
@@ -201,10 +201,10 @@ func (a *NativeApp) installUpdate(automatic bool) {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
 		defer cancel()
 		err := release.Install(ctx, func(done, total int64) {
-			a.win.Update(func() { a.updates.downloaded, a.updates.total = done, total })
+			a.update(func() { a.updates.downloaded, a.updates.total = done, total })
 		})
 		if err != nil {
-			a.win.Update(func() {
+			a.update(func() {
 				a.updates.phase, a.updates.failure = updateFailed, err.Error()
 				if errors.Is(err, context.Canceled) {
 					a.updates.phase = updateCancelled
@@ -288,33 +288,34 @@ var aboutLogo = sync.OnceValue(func() *ui.Bitmap {
 // About uses the flat groups and full-width rows of every other settings
 // page: labels on the left, actions on the right, hairlines between rows and
 // no bordered cards. Update states share geometry.
-func (a *NativeApp) aboutSettingsView(c *ui.Context) {
-	ui.Column(c).Gap(em(c, sectionGap)).Children(func() {
-		settingsSurface(c, func() {
-			ui.Row(c).Gap(em(c, 16)).Wrap().AlignItems(ui.Center).Children(func() {
-				lobeDisplay.Image(c, aboutLogo(), lobeDisplay.ImageProps{Size: em(c, 48), Contain: true, Variant: lobeDisplay.ImageBorderless, NoPreview: true, Alt: "OneSub"})
-				ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
-					designHeading(c, "OneSub", titleSize, 2)
+func (a *NativeApp) aboutSettingsView() {
+	c := ui.Current()
+	ui.Column().Style(s.Gap(em(sectionGap))).Children(func() {
+		settingsSurface(func() {
+			ui.Row().Style(s.Gap(em(16)), s.Wrap(true), s.Align(s.Center)).Children(func() {
+				ui.Image(aboutLogo()).Fit(ui.Contain).Label("OneSub").Style(s.Width(em(48)), s.Height(em(48)))
+				ui.Row().Style(s.Gap(em(12)), s.Align(s.Center), s.Grow(1), s.MinWidth(0)).Children(func() {
+					designHeading("OneSub", titleSize, 2)
 					if version := a.updates.productVersion; version != "" {
-						metaPill(c, version, pillNeutral).Tooltip(locales.AboutVersion(version))
+						metaPill(version, pillNeutral).Label(locales.AboutVersion(version)).Tooltip(locales.AboutVersion(version))
 					}
 				})
-				ui.Row(c).Gap(em(c, 8)).AlignItems(ui.Center).Shrink(0).Children(func() {
-					icon(c, "github").TextColor(c.Theme().TextMuted).Shrink(0)
-					ui.Link(c, repositoryURL, repositoryURL).SingleLine().MinWidth(0)
+				ui.Row().Style(s.Gap(em(8)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+					icon("github").Style(s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+					ui.Link(repositoryURL, repositoryURL).Style(s.SingleLine(true), s.MinWidth(0))
 				})
 			})
 		})
-		settingsGroup(c, locales.AboutUpdates(), func() {
-			settingsListSurface(c, func() {
-				ui.Row(c).Gap(em(c, 24)).Padding(em(c, 8), 0).AlignItems(ui.Center).Children(func() {
-					ui.Column(c).Grow(1).MinWidth(0).MinHeight(em(c, 48)).Gap(em(c, 8)).Justify(ui.Center).Label(locales.AboutUpdateStatus()).Children(func() {
-						muted(c, a.updateStatus()).Tooltip(a.updates.failure)
+		settingsGroup(locales.AboutUpdates(), func() {
+			settingsListSurface(func() {
+				ui.Row().Style(s.Gap(em(24)), s.Padding(em(8), 0), s.Align(s.Center)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(em(48)), s.Gap(em(8)), s.Justify(s.Center)).Label(locales.AboutUpdateStatus()).Children(func() {
+						muted(a.updateStatus()).Tooltip(a.updates.failure)
 						if a.updates.phase == updateInstalling && a.updates.total > 0 && a.updates.downloaded < a.updates.total {
-							ui.Row(c).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+							ui.Row().Style(s.Gap(em(12)), s.Align(s.Center)).Children(func() {
 								fraction := float64(a.updates.downloaded) / float64(a.updates.total)
-								lobeProgress(c, fraction).Grow(1).Label(locales.AboutUpdateProgress())
-								ui.Text(c, locales.Percent(100*fraction)).FontFeatures("tnum").Shrink(0)
+								lobeProgress(fraction).Style(s.Grow(1)).Label(locales.AboutUpdateProgress())
+								ui.Text(locales.Percent(100*fraction)).Style(s.FontFeatures("tnum"), s.NoShrink(true))
 							})
 						}
 					})
@@ -325,20 +326,20 @@ func (a *NativeApp) aboutSettingsView(c *ui.Context) {
 					if a.updates.phase == updateInstallerAvailable {
 						selected = 2
 					}
-					stableVariants(c, selected, func() {
-						iconButton(c, locales.AboutCheckUpdates(), "rotate-cw").AlignSelf(ui.End).Disabled(!a.updates.enabled || a.settingsError || a.updates.phase == updateChecking || a.updates.phase == updateInstalling || a.updates.phase == updateInstalled).OnClick(a.checkUpdates)
+					stableVariants(selected, func() {
+						iconButton(locales.AboutCheckUpdates(), "rotate-cw").Style(s.AlignSelf(s.End)).Disabled(!a.updates.enabled || a.settingsError || a.updates.phase == updateChecking || a.updates.phase == updateInstalling || a.updates.phase == updateInstalled).OnClick(viewAction(a.checkUpdates))
 					}, func() {
-						stylePrimaryDisabled(c, primaryIconButton(c, locales.AboutInstallUpdate(), "download").AlignSelf(ui.End), a.busy || a.settingsError).OnClick(func() { a.installUpdate(false) })
+						stylePrimaryDisabled(primaryIconButton(locales.AboutInstallUpdate(), "download").Style(s.AlignSelf(s.End)), a.busy || a.settingsError).OnClick(viewAction(func() { a.installUpdate(false) }))
 					}, func() {
-						primaryIconButton(c, locales.AboutDownloadInstaller(), "download").AlignSelf(ui.End).OnClick(func() {
+						primaryIconButton(locales.AboutDownloadInstaller(), "download").Style(s.AlignSelf(s.End)).OnClick(viewAction(func() {
 							c.OpenURL(a.updates.installer.URL)
-						})
-					}).Shrink(0)
+						}))
+					}).Style(s.NoShrink(true))
 				})
-				separator(c)
-				ui.Field(c, locales.AboutAutoUpdate(), func() {
-					lobeChoice.Switch(c, &a.settings.AutoUpdate, lobeChoice.SwitchProps{}).Label(locales.AboutAutoUpdate()).Disabled(a.settingsError).OnChange(a.automaticUpdatesChanged)
-				}).Row().Justify(ui.SpaceBetween).Gap(em(c, 24)).Padding(em(c, 8), 0).MinHeight(em(c, 48)).AlignItems(ui.Center)
+				separator()
+				ui.Field(locales.AboutAutoUpdate(), func() {
+					switchControl(&a.settings.AutoUpdate).Label(locales.AboutAutoUpdate()).Disabled(a.settingsError).OnChange(viewAction(a.automaticUpdatesChanged))
+				}).Style(s.Direction(s.Horizontal), s.Justify(s.SpaceBetween), s.Gap(em(24)), s.Padding(em(8), 0), s.MinHeight(em(48)), s.Align(s.Center))
 			})
 		})
 	})

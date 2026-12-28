@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	lobeNav "github.com/lobehub/lobe-mygo/pkg/nav"
 )
 
 // Motion stays enabled: reduced-motion layout tests conceal the delayed
@@ -29,18 +29,18 @@ func TestSelectedTagsResizeInTheCurrentFrame(t *testing.T) {
 						labels = []string{locales.SettingsGeneral(), locales.SettingsRecognition(), locales.SettingsTranslation()}
 					}
 					selected, width := 0, float32(330)*scale
-					tt := settled(func(c *ui.Context) {
-						applyStudioTheme(c)
-						ui.Column(c).Fill().AlignItems(ui.Center).Children(func() {
-							ui.Column(c).Width(width).Children(func() {
+					tt := settled(t, func() {
+						applyStudioTheme()
+						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center)).Children(func() {
+							ui.Column().Style(s.Width(width)).Children(func() {
 								if kind == "settings" {
-									items := make([]lobeNav.TabItem, len(labels))
+									items := make([]settingsTab, len(labels))
 									for i, label := range labels {
-										items[i] = lobeNav.TabItem{Label: label}
+										items[i] = settingsTab{Label: label}
 									}
-									lobeNav.Tabs(c, &selected, lobeNav.TabsProps{Items: items, Vertical: true, Variant: lobeNav.TabsRounded}, nil).Width(width)
+									settingsTabs(&selected, items).Style(s.Width(width))
 								} else {
-									segmentedFill(c, &selected, labels...)
+									segmentedFill(&selected, labels...)
 								}
 							})
 						})
@@ -57,12 +57,14 @@ func TestSelectedTagsResizeInTheCurrentFrame(t *testing.T) {
 					}
 					for index := range labels {
 						selected = index
+						publishTestEdit(tt)
 						tt.Frame()
 						tt.Advance(time.Second)
 						for _, target := range []float32{510, 390, 330} {
 							before, _ := bounds(labels[selected])
 							width = target * scale
-							tt.FrameOnce()
+							publishTestEdit(tt)
+							tt.Frame()
 							first, ok := bounds(labels[selected])
 							if !ok || first.W == before.W {
 								t.Fatal("selected tag did not resize", before, first)
@@ -89,10 +91,9 @@ func TestPropertySegmentsFillTrackAndKeepNativeNavigation(t *testing.T) {
 				inLocale(t, lang, func() {
 					selected := 0
 					labels := []string{locales.StyleText(), locales.StyleAppearance(), locales.StyleLayout()}
-					tt := settled(func(c *ui.Context) {
-						theme, _ := studioTheme(c.Theme(), false)
-						c.SetTheme(&theme)
-						segmentedFill(c, &selected, labels...).Label("property choices")
+					tt := settled(t, func() {
+						applyStudioTheme()
+						segmentedFill(&selected, labels...).Label("property choices")
 					}, int(300*scale), int(80*scale))
 					tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 					track, _ := tt.Find("property choices")

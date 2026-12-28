@@ -3,7 +3,7 @@
   "version": "v0.0.0-20261204063053-301314e86855",
   "revision": "301314e8685532d0a8b8225930d120a20a6dd504",
   "repository": "https://github.com/lobehub/lobe-mygo",
-  "checkedAt": "2026-12-16",
+  "checkedAt": "2026-12-28",
   "download": "https://proxy.golang.org/github.com/lobehub/lobe-mygo/@v/v0.0.0-20261204063053-301314e86855.zip",
   "archiveBytes": 7704021,
   "archiveSha256": "d7aa749198d7975caf8f4f1c29ea2fbbeaa11b6c448b614e3984e445457d99c0",
@@ -14,27 +14,17 @@
   "license": "third_party/licenses/lobe-mygo.txt",
   "licenseSha256": "972e42b5227a1a538de65f9473b6b238a1d637bcb1486caed9caf3841164fe23",
   "usage": "Native UI components built on MyGo; no HTML/CSS workbench",
-  "transitive": "Selected UI packages use MyGo and Lobe Lucide resources; QR packages are not imported. Module graph is pinned in apps/desktop/go.sum.",
+  "transitive": "Native buttons, theme tokens and localization use MyGo 1.0. The linked graph is pinned in apps/desktop/go.sum.",
   "patch": "third_party/patches/lobe-mygo/native-integration.patch",
   "sourceHashes": {
-    "pkg/action/actionicon.go": "0bc298cd1275b1238fdfba1efb0ab15ba16e02078051d7fca898836220b8c3d7",
-    "pkg/action/button.go": "0c38f5040b1c7c3277a791c3962998c2df4d75aab48900d699ce162c804a36d1",
-    "pkg/action/segmented.go": "83bcc87f2d55ce8a6bd26fee0de9c234905cc3f46e77b3c497023e6cf734d492",
-    "pkg/choice/checkbox.go": "0604ba2747fd098a148a0dd83e278a2c0278d1c6f6dff39177135ded3a93b90f",
-    "pkg/choice/slider.go": "c36047c0589f8cceb462567d834b5604045e1c833d2760ca4770541246a5da3e",
-    "pkg/feedback/modal.go": "d3ed105a5ab9e1e9695718df3fefe25ad854a2dcef0bf135e3fafa07f0312b70",
-    "pkg/feedback/progress.go": "0ad60e3710cffcc5c5fdc645684375d89ae99d046b2ce568e66d6db870691ace",
-    "pkg/feedback/toast.go": "97b5e79fa0ae08f7159f97ae8a60db6bf11bfcab6afd45fd7169a484cf388cb5",
-    "pkg/field/autocomplete.go": "08a3b39c850dd1a7e30d821b7cfa8f8681144996fd6e7bfd8c542fde52623585",
-    "pkg/field/input.go": "9c59c69fe7197660c0916e57a51d74fdd3d6d4a77830210e56ca8f801ab1dc26",
-    "pkg/field/number.go": "3b08a289c3047a946357234f3ef7b6601653c20bf84601d6439b7cebf5b81933",
-    "pkg/field/searchbar.go": "16dbe253812c4553b5b21f6cb7dbd34aa8118418a7451105a64e18b55189b50a",
-    "pkg/field/select.go": "4a682058811c2dcbf7c54e06652b2360208c6409a3097f514ea547bc7bbd604b",
-    "pkg/form/group.go": "42244c160155e9043036144794882c271924024c5cd1ae1c6ecc0a4dfc845004",
-    "pkg/nav/tabs.go": "f1fa8aed504b056cfb8ee2627bb7b9a57c0be0adddd12db9b71d00c304db1b51",
-    "pkg/overlay/dropdown.go": "e3a38b50a196c0d01a4d0f1a1c52d062021313eecffac59f620065324bb2d9e3",
-    "pkg/overlay/tooltip.go": "9b8717003a9567b15e6417a4ac1ddce3841faf85900e6134cb19a7ee27a267a4",
-    "pkg/theme/apply.go": "2d1afc9d3cd97fbc0b91f7ad386ee72665c852f316e09af924de9d86278c5ed7"
+    "pkg/internal/l10n/l10n.go": "923ca8f3b34ebe9dcc1ec4dc1b8a47ae4eff0c2978e350b5fa3913370020c56b",
+    "pkg/theme/apply.go": "2d1afc9d3cd97fbc0b91f7ad386ee72665c852f316e09af924de9d86278c5ed7",
+    "pkg/theme/shadow.go": "36ef8e36ad37d2d4b9439b7b273592f5681c63f4cbc972f91f3c412b9900055a",
+    "pkg/theme/theme.go": "39bdb72aeb85031020ba8727e16349cd64b3dd8e22c5a2d534e5bfa1329f3a3a",
+    "pkg/theme/tokens_gen.go": "04e400b8873af778a67ac3605958ce3285257ba07198b1ee46ed5bfa9d4068de"
   },
-  "addedFiles": []
+  "addedFiles": [
+    "pkg/native/action/button.go",
+    "pkg/native/motion/easing.go"
+  ]
 }

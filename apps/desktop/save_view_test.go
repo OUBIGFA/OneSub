@@ -50,10 +50,14 @@ func TestSaveTracksKeepsCompletedSaveWhenLaterTrackFails(t *testing.T) {
 func TestCancelledTaskKeepsCompletedState(t *testing.T) {
 	a := nativeForTest(t)
 	a.busy, a.translationRunning = true, true
-	a.cancel = func() {}
+	a.cancel, a.translationCancel = func() {}, func() {}
 	a.finishTask("save", func() { a.lastOutput = "completed.srt"; a.status = "saved" }, context.Canceled)
-	if a.lastOutput != "completed.srt" || a.busy || a.translationRunning || a.cancel != nil || a.status != locales.StatusCancelled() || a.errorText != "" {
-		t.Fatal("cancellation discarded completed state or reported success", a.lastOutput, a.status, a.errorText)
+	if a.lastOutput != "completed.srt" || a.busy || !a.translationRunning || a.translationCancel == nil || a.cancel != nil || a.status != locales.StatusCancelled() || a.errorText != "" {
+		t.Fatal("cancellation discarded completed state or affected concurrent translation", a.lastOutput, a.status, a.errorText)
+	}
+	a.finishTranslation("translate", nil, context.Canceled)
+	if a.translationRunning || a.translationCancel != nil || a.status != locales.StatusCancelled() || a.lastOutput != "completed.srt" {
+		t.Fatal("translation cancellation did not settle its own task")
 	}
 }
 
@@ -114,7 +118,7 @@ func TestStorageFailureKeepsDraftAndBlocksLeaving(t *testing.T) {
 				a.locateCurrent()
 			case "playback":
 				a.position, a.paused = 2.5, false
-				settled(a.view, 1400, 900)
+				settled(t, a.view, 1400, 900)
 			}
 			if a.draft != "仍未写入的修改" || !a.editPending || a.selected != 0 || a.subtitleTab != 0 || a.clearOpen || a.exportOpen || a.errorText == "" {
 				t.Fatalf("failed write lost the draft: text=%q pending=%v selected=%d tab=%d clear=%v export=%v error=%q", a.draft, a.editPending, a.selected, a.subtitleTab, a.clearOpen, a.exportOpen, a.errorText)
@@ -178,7 +182,7 @@ func TestUnsavedFileGuardsClosingActionsOnly(t *testing.T) {
 			if !a.savePromptOpen || ran != 0 {
 				t.Fatal("closing action did not ask")
 			}
-			tt := settled(a.view, 1400, 900)
+			tt := settled(t, a.view, 1400, 900)
 			if !tt.HasText(locales.SavePromptTitle()) || !tt.HasText("原始字幕：覆盖 original.srt") {
 				t.Fatal(tt.Texts())
 			}
@@ -292,7 +296,7 @@ func TestSubtitleSaveStatusKeepsOneButtonWidth(t *testing.T) {
 					for _, width := range []int{320, 640} {
 						t.Run(fmt.Sprintf("%s/dark%t/%g/%d", language, dark, scale, width), func(t *testing.T) {
 							a := draftApp(t)
-							tt := settled(a.subtitlesView, int(float32(width)*scale), int(600*scale))
+							tt := settled(t, a.subtitlesView, int(float32(width)*scale), int(600*scale))
 							tt.SetDark(dark)
 							tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 							before, found := tt.Find(locales.ListSave())
@@ -302,6 +306,7 @@ func TestSubtitleSaveStatusKeepsOneButtonWidth(t *testing.T) {
 							}
 							a.draft = "手工校正"
 							a.changed(tt.Now())
+							publishTestEdit(tt)
 							tt.Frame()
 							after, _ := tt.Find(locales.ListSave())
 							afterAs, _ := tt.Find(locales.ListSaveAs())
@@ -309,6 +314,7 @@ func TestSubtitleSaveStatusKeepsOneButtonWidth(t *testing.T) {
 								t.Fatal("dirty state resized the save face or moved Save As", before, after, beforeAs, afterAs)
 							}
 							a.undo(false)
+							publishTestEdit(tt)
 							tt.Frame()
 							restored, _ := tt.Find(locales.ListSave())
 							if restored != before || a.trackUnsaved(0) || tt.HasText(locales.ListUnsaved()) {
@@ -327,7 +333,7 @@ func TestSubtitleSaveAsIconWithoutFileSeparator(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			a := draftApp(t)
-			tt := settled(a.subtitlesView, 1600, 600)
+			tt := settled(t, a.subtitlesView, 1600, 600)
 			group, found := tt.Find(locales.A11ySubtitleFileActions())
 			save, _ := tt.Find(locales.ListSave())
 			saveAs, _ := tt.Find(locales.ListSaveAs())
@@ -346,7 +352,7 @@ func TestSubtitleSaveAsIconWithoutFileSeparator(t *testing.T) {
 func TestClearWorkbenchConfirmsAndCloses(t *testing.T) {
 	a := draftApp(t)
 	a.requestClear()
-	tt := settled(a.view, 1400, 900)
+	tt := settled(t, a.view, 1400, 900)
 	if !a.clearOpen || !tt.HasText(locales.ClearTitle()) || !tt.HasText("清空") || tt.HasText("保存并清空") {
 		t.Fatal(tt.Texts())
 	}
@@ -354,6 +360,7 @@ func TestClearWorkbenchConfirmsAndCloses(t *testing.T) {
 	a.draft = "修改"
 	a.changed(time.Now())
 	a.requestClear()
+	publishTestEdit(tt)
 	tt.Frame()
 	if !tt.HasText("保存并清空") || !tt.HasText("不保存并清空") {
 		t.Fatal(tt.Texts())
@@ -380,7 +387,7 @@ func TestSaveChoiceButtonsStayOnOneRow(t *testing.T) {
 				a.draft = "修改"
 				a.changed(time.Now())
 				a.requestClear()
-				tt := settled(a.view, width, 600)
+				tt := settled(t, a.view, width, 600)
 				labels := []string{locales.ActionCancel(), locales.ClearDiscard(), locales.ClearSave()}
 				first, ok := tt.Find(labels[0])
 				if !ok {

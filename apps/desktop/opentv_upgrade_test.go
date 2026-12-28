@@ -43,7 +43,7 @@ func TestWorkspacesStayIndependentDuringComposeAndTasks(t *testing.T) {
 		t.Fatal("compose slot leaked busy state to Edit, Voice, or Nodes")
 	}
 
-	tt := ui.NewTester(a.view, 1440, 960)
+	tt := newViewTester(t, a.view, 1440, 960)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	for range 3 {
 		tt.Frame()
@@ -58,11 +58,11 @@ func TestWorkspacesStayIndependentDuringComposeAndTasks(t *testing.T) {
 	borderY := playheadRect.Y + 28 + p.edit.LaneTop(3) + origV1 - p.edit.ScrollY()
 	dragX := playheadRect.X - 44
 
-	tt.Move(dragX, borderY)
+	tt.MoveTo(ui.Point{X: dragX, Y: borderY})
 	tt.Frame()
-	tt.Press(dragX, borderY)
-	tt.Move(dragX, borderY+32)
-	tt.Release(dragX, borderY+32)
+	tt.Press(ui.Point{X: dragX, Y: borderY}, 0)
+	tt.MoveTo(ui.Point{X: dragX, Y: borderY + 32})
+	tt.Release(ui.Point{X: dragX, Y: borderY + 32})
 	tt.Frame()
 
 	resizedV1 := p.edit.TrackHeight(3)
@@ -80,6 +80,7 @@ func TestWorkspacesStayIndependentDuringComposeAndTasks(t *testing.T) {
 
 	// 3. Nodes workspace stays fully interactive while compose runs.
 	a.studioPage = 3
+	publishTestEdit(tt)
 	tt.Frame()
 	if a.composeShowsInWorkspace() {
 		t.Fatal("workbench compose erroneously claimed Nodes workspace")
@@ -126,7 +127,7 @@ func TestMonitorSourceAndTimelineUseSameTransportHeight(t *testing.T) {
 	a.studioPage = 1
 
 	measureTransport := func(label string, dark bool) ui.Rect {
-		tt := ui.NewTester(a.view, 1440, 900)
+		tt := newViewTester(t, a.view, 1440, 900)
 		tt.SetDark(dark)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		for range 3 {
@@ -173,7 +174,7 @@ func TestMonitorSourceAndTimelineUseSameTransportHeight(t *testing.T) {
 	// Split monitor mode: both Source and Timeline bars render side-by-side at identical Y & H.
 	p.splitMonitor = true
 	for _, dark := range []bool{true, false} {
-		tt := ui.NewTester(a.view, 1600, 960)
+		tt := newViewTester(t, a.view, 1600, 960)
 		tt.SetDark(dark)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		for range 3 {
@@ -201,7 +202,7 @@ func TestMonitorSourceAndTimelineUseSameTransportHeight(t *testing.T) {
 	// Also test Source mode capture in single view for visual inspection.
 	p.splitMonitor = false
 	p.monitorMode = 1
-	ttSrc := ui.NewTester(a.view, 1440, 900)
+	ttSrc := newViewTester(t, a.view, 1440, 900)
 	ttSrc.SetDark(true)
 	ttSrc.SetPreferences(ui.Preferences{ReduceMotion: true})
 	for range 3 {
@@ -369,7 +370,7 @@ func TestNodeCanvasOpenTVFeaturesAndPreflight(t *testing.T) {
 				p.nodeRailTab = 0
 				p.runReview.open = false
 				p.selectNode(directorID)
-				tt := ui.NewTester(a.view, 1600, 960)
+				tt := newViewTester(t, a.view, 1600, 960)
 				tt.SetDark(dark)
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 				for range 3 {
@@ -480,7 +481,7 @@ func TestOneBotAgentModesPlanChoiceCardQueueAndCanvasTools(t *testing.T) {
 
 	// 4. Visual audit of upgraded OneBot panel (LivePlan + PrepGroup + ChoiceCard + Staged GraphOps + Queue + Drawer).
 	a.oneBot.queued = []oneBotQueuedMessage{{ID: "q1", Text: "Also add narration voiceover"}}
-	a.oneBot.scroll.Y = 180
+	a.oneBot.scroll.ScrollTo(0, 180)
 	for _, lang := range []string{"zh-Hans", "en"} {
 		inLocale(t, lang, func() {
 			for _, dark := range []bool{true, false} {
@@ -489,8 +490,8 @@ func TestOneBotAgentModesPlanChoiceCardQueueAndCanvasTools(t *testing.T) {
 					mode = "dark"
 				}
 				a.oneBot.drawerOpen = false
-				a.oneBot.scroll.Y = 260
-				tt := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.oneBotPanel(c, studioColors(c)) }, 420, 920)
+				a.oneBot.scroll.ScrollTo(0, 260)
+				tt := newViewTester(t, func() { applyStudioTheme(); a.oneBotPanel(studioColors()) }, 420, 920)
 				tt.SetDark(dark)
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 				for range 3 {
@@ -511,7 +512,7 @@ func TestOneBotAgentModesPlanChoiceCardQueueAndCanvasTools(t *testing.T) {
 		a.oneBot.drawerOpen = true
 		a.oneBot.mentionOpen = true
 		a.oneBot.changesCollapsed = true
-		ttDrawer := ui.NewTester(func(c *ui.Context) { applyStudioTheme(c); a.oneBotPanel(c, studioColors(c)) }, 420, 920)
+		ttDrawer := newViewTester(t, func() { applyStudioTheme(); a.oneBotPanel(studioColors()) }, 420, 920)
 		ttDrawer.SetDark(true)
 		ttDrawer.SetPreferences(ui.Preferences{ReduceMotion: true})
 		for range 3 {

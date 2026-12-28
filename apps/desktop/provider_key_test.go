@@ -20,7 +20,7 @@ func TestProviderKeyCanBeRevealedRepeatedly(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { security.DeleteKey(scope) })
-		tt := settled(a.providerConnectionFields, 650, 650)
+		tt := settled(t, a.providerConnectionFields, 650, 650)
 		inputBounds, _ := tt.Find("API Key")
 		for range 3 {
 			button, ok := tt.Find("Show key")
@@ -44,6 +44,7 @@ func TestProviderKeyCanBeRevealedRepeatedly(t *testing.T) {
 			}
 		}
 		a.providerKey = "unsaved-test-key"
+		publishTestEdit(tt)
 		tt.Frame()
 		if err := tt.Click("Show key"); err != nil {
 			t.Fatal(err)
@@ -62,6 +63,7 @@ func TestProviderKeyCanBeRevealedRepeatedly(t *testing.T) {
 			t.Fatal("saved credential cannot be revealed again")
 		}
 		a.addProvider()
+		publishTestEdit(tt)
 		tt.Frame()
 		if a.providerKey != "" {
 			t.Fatal("credential crossed provider boundary")

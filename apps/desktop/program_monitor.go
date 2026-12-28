@@ -703,11 +703,12 @@ func (m *programMonitor) show(pic programPicture) {
 }
 
 // Present advances the picture to the sound and returns what to show.
-func (m *programMonitor) Present(c *ui.Context) *ui.Bitmap {
+func (m *programMonitor) Present() *ui.Bitmap {
+	c := ui.Current()
 	now := c.Now()
 	if m.pending >= 0 {
 		if wait := 40*time.Millisecond - now.Sub(m.started); wait > 0 && m.frames != nil {
-			c.After(wait)
+			restartViewAfter(wait)
 		} else {
 			m.startPicture(m.pending, now)
 			m.pending = -1
@@ -732,6 +733,9 @@ func (m *programMonitor) Present(c *ui.Context) *ui.Bitmap {
 		m.show(*m.next)
 		m.next = nil
 	}
+	if m.waiting && !m.Playing() {
+		restartViewAfter(15 * time.Millisecond)
+	}
 	if m.Playing() {
 		if m.rangeOut > m.rangeIn && pos >= m.rangeOut-m.fps.at(1) {
 			if m.loop {
@@ -750,7 +754,7 @@ func (m *programMonitor) Present(c *ui.Context) *ui.Bitmap {
 		if m.next != nil {
 			wait = min(max(m.next.at-pos, 4*time.Millisecond), wait)
 		}
-		c.After(wait)
+		restartViewAfter(wait)
 	}
 	return m.bitmap
 }

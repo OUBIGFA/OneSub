@@ -41,7 +41,7 @@ func TestRetranslationChecksDoNotSelectOrSeekAndSurviveFiltering(t *testing.T) {
 	a.mediaPath = "test-video"
 	a.settings.SingleClickAction = "seek-play"
 	selected, position := a.selected, a.position
-	tt := settled(a.subtitlesView, 850, 650)
+	tt := settled(t, a.subtitlesView, 850, 650)
 	if _, ok := tt.Find(locales.RetranslateCheckCue(1)); ok {
 		t.Fatal("unchecked list shows checkboxes")
 	}
@@ -55,6 +55,7 @@ func TestRetranslationChecksDoNotSelectOrSeekAndSurviveFiltering(t *testing.T) {
 		t.Fatal("checkbox selected/played a cue", a.selected, a.pendingClick, a.checkedRetranslationIDs())
 	}
 	a.query = "First"
+	publishTestEdit(tt)
 	tt.Frame()
 	if !slices.Equal(a.checkedRetranslationIDs(), []string{"a", "b"}) {
 		t.Fatal("search lost checks")
@@ -73,7 +74,7 @@ func TestSubtitleSelectionTogglesFromRowBody(t *testing.T) {
 	a := storeApp(t, subtitle.Cue{ID: "a", Text: "First source", StartMs: 0, EndMs: 4000}, subtitle.Cue{ID: "b", Text: "Second source", StartMs: 5000, EndMs: 9000})
 	a.subtitleChecked[0] = nil
 	selected, position := a.selected, a.position
-	tt := settled(a.subtitlesView, 900, 640)
+	tt := settled(t, a.subtitlesView, 900, 640)
 	if err := tt.Click(locales.RetranslateSelect()); err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +193,7 @@ func TestRetranslationWorkRetainsCandidatesAcrossRetryFailureAndCancel(t *testin
 		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%s}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", chunk)
 	}))
 	defer server.Close()
-	config := translator.Config{Endpoint: server.URL, Model: "protocol-test", TargetLanguage: "zh-CN", SkillRoot: os.Getenv("ONESUB_SKILL_ROOT"), Client: server.Client()}
+	config := translator.Config{Endpoint: server.URL, Model: "protocol-test", TargetLanguage: "zh-CN", SkillRoot: os.Getenv("ONESUB_SKILL_ROOT"), Client: server.Client(), AutoSpacing: r.config.AutoSpacing, Punctuation: r.config.Punctuation}
 	for range 2 {
 		apply, err := a.retranslationWork(r, []string{"a"}, config)(context.Background())
 		if err != nil {
@@ -241,7 +242,7 @@ func TestRetranslationDialogLayoutAndReopen(t *testing.T) {
 						r.open = false
 						// Use the application root so the production Lobe theme also
 						// participates in dark-mode and text-scale layout checks.
-						tt := settled(a.view, int(1000*scale), int(820*scale))
+						tt := settled(t, a.view, int(1000*scale), int(820*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						tt.SetDark(dark)
 						firstFrameSettled(t, tt, "retranslation", func() { r.open = true })
@@ -261,11 +262,11 @@ func TestRetranslationDialogLayoutAndReopen(t *testing.T) {
 						if r.open || a.retranslation != r || r.rows[0].result == nil {
 							t.Fatal("closing discarded the results")
 						}
-						tt.Move(0, 0) // Do not carry the Close button's hover into the new modal.
+						tt.MoveTo(ui.Point{X: 0, Y: 0}) // Do not carry the Close button's hover into the new modal.
 						firstFrameSettled(t, tt, "reopen", a.reopenRetranslation)
 						// The row with a result offers its use; the header names the column.
 						insideRedesign(t, tt, locales.RetranslateTitle(), locales.RetranslateApplyOne(), locales.RetranslateCandidate())
-						compact := settled(a.view, int(900*scale), int(640*scale))
+						compact := settled(t, a.view, int(900*scale), int(640*scale))
 						compact.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						compact.SetDark(dark)
 						compact.Frame()
@@ -275,6 +276,7 @@ func TestRetranslationDialogLayoutAndReopen(t *testing.T) {
 						}
 						apply, _ := compact.Find(locales.RetranslateApply())
 						r.errorText = strings.Repeat("Translation service unavailable. ", 30)
+						publishTestEdit(compact)
 						compact.Frame()
 						insideRedesign(t, compact, locales.RetranslateTitle(), locales.RetranslateChecks())
 						captureRedesign(t, compact, fmt.Sprintf("retranslation-error-%s-%g-%t", language, scale, dark))
@@ -282,6 +284,7 @@ func TestRetranslationDialogLayoutAndReopen(t *testing.T) {
 							t.Fatal("diagnostic moved the dialog actions", apply, next)
 						}
 						r.errorText = ""
+						publishTestEdit(compact)
 						compact.Frame()
 						comparison, ok := compact.Find(locales.RetranslateCompare())
 						if !ok || comparison.H < 75*scale {

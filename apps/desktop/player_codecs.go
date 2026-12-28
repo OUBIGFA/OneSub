@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -45,21 +46,22 @@ func missingPlaybackCodec(info media.Info, platform string, available func(strin
 	return nil, nil
 }
 
-func (a *NativeApp) playerCodecView(c *ui.Context) {
+func (a *NativeApp) playerCodecView() {
+	c := ui.Current()
 	extension := a.playerCodec
 	// The monitor stays black in either theme. Native text/buttons use an
 	// explicit readable foreground here, just like the empty import target.
-	ui.Column(c).WidthPercent(100).MaxWidth(em(c, 640)).MinWidth(0).Padding(em(c, 16)).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.PlayerCodecMissing(extension.name)).FontSize(em(c, bodySize)).TextColor(ui.Hex("#F0F2F5")).WidthPercent(100)
+	ui.Column().Style(s.Width(s.Percent(100)), s.MaxWidth(em(640)), s.MinWidth(0), s.Padding(em(16)), s.Gap(em(12)), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.PlayerCodecMissing(extension.name)).Style(s.FontSize(em(bodySize)), s.TextColor(s.Hex("#F0F2F5")), s.Width(s.Percent(100)))
 		if extension.name == "HEVC" {
-			ui.Text(c, locales.PlayerCodecHevcNote()).FontSize(em(c, captionSize)).TextColor(ui.Hex("#949BA8")).WidthPercent(100)
+			ui.Text(locales.PlayerCodecHevcNote()).Style(s.FontSize(em(captionSize)), s.TextColor(s.Hex("#949BA8")), s.Width(s.Percent(100)))
 		}
-		ui.Row(c).Wrap().Gap(em(c, 8)).Justify(ui.Center).Children(func() {
+		ui.Row().Style(s.Wrap(true), s.Gap(em(8)), s.Justify(s.Center)).Children(func() {
 			if extension.name == "HEVC" {
-				iconButton(c, locales.PlayerCodecHevcFree(), "download").OnClick(func() { c.OpenURL(hevcOEMURL) })
+				iconButton(locales.PlayerCodecHevcFree(), "download").OnClick(viewAction(func() { c.OpenURL(hevcOEMURL) }))
 			}
-			iconButton(c, locales.PlayerCodecDownload(extension.name), "download").OnClick(func() { c.OpenURL(extension.url) })
+			iconButton(locales.PlayerCodecDownload(extension.name), "download").OnClick(viewAction(func() { c.OpenURL(extension.url) }))
 		})
-		iconButton(c, locales.PlayerCodecRetry(), "rotate-cw").Disabled(a.busy).OnClick(a.loadVideo)
+		iconButton(locales.PlayerCodecRetry(), "rotate-cw").Disabled(a.busy).OnClick(viewAction(a.loadVideo))
 	})
 }

@@ -113,14 +113,10 @@ func main() {
 	// those paths must leave evidence for the next launch even when no window
 	// has been created yet.
 	a.startup = initStartupGuard(data, false)
-	a.speechModels = localSpeechModels(data)
 	a.applyNetworkProxy()
-	a.refreshDownloadedAsrModels()
 	if prefsErr != nil {
 		a.showError("settings", locales.ErrSettingsUnreadable())
 	}
-	a.restoreBatchSources()
-	a.restoreTranslationQueue()
 	if configured := os.Getenv("ONESUB_SUBTITLE_WORKER"); configured != "" {
 		a.worker.Executable = configured
 	}
@@ -138,13 +134,16 @@ func main() {
 		}
 	}
 	mygo.App.OnSecondInstance(func([]string, string) { a.activate() })
-	mygo.App.OnOpenFile(func(path string) {
-		if a.win == nil {
-			a.openOnReady = append(a.openOnReady, path)
+	ready := false
+	receiveFiles := func(paths []string) {
+		if !ready {
+			a.openOnReady = append(a.openOnReady, paths...)
 			return
 		}
-		a.acceptFiles([]string{path})
-	})
+		a.acceptFiles(paths)
+		a.refresh()
+	}
+	mygo.App.OnOpenFile(func(path string) { receiveFiles([]string{path}) })
 	mygo.App.OnLocaleChanged(func(string) {
 		if a.tray != nil {
 			a.tray.SetMenu(a.trayMenu())
@@ -156,14 +155,19 @@ func main() {
 		// The native media viewport and its letterboxing use a black surface.
 		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "OneSub", X: bounds.X, Y: bounds.Y, Width: bounds.Width, Height: bounds.Height, MinWidth: min(minimumWindowWidth, bounds.Width), MinHeight: min(640, bounds.Height), StateKey: "main", BackgroundColor: "#000000", Content: ui.View(a.view)})
 		a.win.OnLeaveFullScreen(func() {
-			a.win.Update(func() { a.playerFullscreen = false })
+			a.update(func() { a.playerFullscreen = false })
 		})
 		if err = a.makeTray(); err != nil {
 			a.showError("tray", locales.ErrTrayUnavailable())
 		}
-		a.win.OnFocus(a.refreshDownloadedAsrModels)
+		a.win.OnFocus(func() {
+			if ready {
+				a.refreshDownloadedAsrModels()
+				a.refresh()
+			}
+		})
 		a.win.OnFileDrop(func(e *mygo.FileDropEvent) {
-			a.acceptFiles(append([]string{}, e.Paths...))
+			receiveFiles(append([]string{}, e.Paths...))
 		})
 		a.win.OnClose(func(e *mygo.CloseEvent) {
 			e.PreventDefault()
@@ -171,29 +175,41 @@ func main() {
 				a.hideToTray()
 			} else {
 				a.requestExit()
+				a.refresh()
 			}
 		})
 		a.styleClient = styles.Client{Executable: filepath.Join(resources, "style-core", "OneSub.StyleCore.exe"), Scratch: scratch}
 		if value := os.Getenv("ONESUB_STYLE_WORKER"); value != "" {
 			a.styleClient.Executable = value
 		}
-		a.reloadTranslationProfiles()
-		a.reloadFonts()
-		a.startNativeLiveIPC()
-		a.win.Update(func() { a.startup.markHealthy() })
-		fontContext, stopFonts := context.WithCancel(context.Background())
-		mygo.App.OnQuit(stopFonts)
-		go styles.WatchFonts(fontContext, func() { a.win.Update(a.reloadFonts) })
-		if len(a.openOnReady) > 0 {
-			paths := a.openOnReady
-			a.openOnReady = nil
-			a.acceptFiles(paths)
-		} else if a.settings.TranslationRecovery != "" {
-			a.restoreTranslationProgress()
-		} else if a.settings.Processing != nil {
-			a.restoreProcessing()
-		}
-		a.startUpdates()
+		// MyGo posts this once the native surface has presented the first
+		// frame. Restore both queues before any launch import can save them.
+		a.win.OnReadyToShow(func() {
+			if a.downloadedAsr == nil {
+				a.refreshDownloadedAsrModels()
+			}
+			a.restoreBatchSources()
+			a.restoreTranslationQueue()
+			a.reloadTranslationProfiles()
+			a.reloadFonts()
+			a.startNativeLiveIPC()
+			fontContext, stopFonts := context.WithCancel(context.Background())
+			mygo.App.OnQuit(stopFonts)
+			go styles.WatchFonts(fontContext, func() { a.update(a.reloadFonts) })
+			ready = true
+			if len(a.openOnReady) > 0 {
+				paths := a.openOnReady
+				a.openOnReady = nil
+				a.acceptFiles(paths)
+			} else if a.settings.TranslationRecovery != "" {
+				a.restoreTranslationProgress()
+			} else if a.settings.Processing != nil {
+				a.restoreProcessing()
+			}
+			a.startUpdates()
+			a.startup.markHealthy()
+			a.refresh()
+		})
 	})
 	if err = mygo.App.Run(); err != nil {
 		log.Fatal(err)

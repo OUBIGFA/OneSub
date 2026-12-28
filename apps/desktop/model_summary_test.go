@@ -41,19 +41,18 @@ func TestModelSummariesCoverCatalogWithShortSentences(t *testing.T) {
 // A long model name may elide in the selector, but native hover must reveal
 // the full choice, including its precision, rather than only its field label.
 func TestModelChoiceHasFullNativeTooltip(t *testing.T) {
-	for _, width := range []int{220, 650} {
+	for _, width := range []int{160, 650} {
 		a := nativeForTest(t)
 		a.settings.AsrModel = "sherpa-parakeet-tdt-0.6b-v3-fp32"
-		tt := settled(func(c *ui.Context) {
-			theme, _ := studioTheme(c.Theme(), false)
-			c.SetTheme(&theme)
-			a.recognitionModelField(c, locales.ModelKindAsr(), "asr", &a.settings.AsrModel)
+		tt := settled(t, func() {
+			applyStudioTheme()
+			a.recognitionModelField(locales.ModelKindAsr(), "asr", &a.settings.AsrModel)
 		}, width, 400)
 		selectBox, found := tt.Find("Parakeet-TDT 0.6B v3 FP32")
 		if !found {
 			t.Fatal("model selector is missing")
 		}
-		tt.Move(selectBox.X+selectBox.W/2, selectBox.Y+selectBox.H/2)
+		tt.MoveTo(ui.Point{X: selectBox.X + selectBox.W/2, Y: selectBox.Y + selectBox.H/2})
 		tt.Advance(time.Second)
 		count := 0
 		for _, text := range tt.Texts() {
@@ -62,7 +61,7 @@ func TestModelChoiceHasFullNativeTooltip(t *testing.T) {
 			}
 		}
 		want := 1
-		if width == 220 {
+		if width == 160 {
 			want = 2
 		}
 		if count != want {
@@ -71,8 +70,8 @@ func TestModelChoiceHasFullNativeTooltip(t *testing.T) {
 	}
 }
 
-// Descriptions use the real settings fields. They wrap below the selector,
-// stay inside the fixed dialog and never move its close action or content box.
+// The info button stays beside the title. Model changes must keep the
+// entire hotword input inside the dialog without moving the close action.
 func TestModelSummariesFitFixedSettings(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		for _, width := range []int{900, 1400} {
@@ -81,7 +80,7 @@ func TestModelSummariesFitFixedSettings(t *testing.T) {
 					inLocale(t, language, func() {
 						a := nativeForTest(t)
 						a.settingsOpen, a.settingsTab = true, 1
-						tt := settled(a.view, int(float32(width)*scale), int(640*scale))
+						tt := settled(t, a.view, int(float32(width)*scale), int(640*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						area, _ := tt.Find(locales.A11ySettingsContent())
 						closeButton, _ := tt.Find(locales.ActionClose())
@@ -107,15 +106,17 @@ func TestModelSummariesFitFixedSettings(t *testing.T) {
 								case "lid":
 									a.settingsTab, title = 5, locales.ModelKindLid()
 								}
+								publishTestEdit(tt)
 								tt.Frame()
 								hint := modelSummary(model.ID)
 								tip := hint + "\n" + a.modelPath(model.ID)
 								insideRedesign(t, tt, locales.A11ySettingsContent(), tip, locales.A11yModelOf(title))
 								if a.settingsTab == 1 {
 									insideRedesign(t, tt, locales.A11ySettingsContent(), locales.SettingsHotwords(), locales.SettingsVocalSeparation(), locales.A11yModelOf(locales.ModelKindAligner()))
-									last, _ := tt.Find(locales.SettingsHotwords())
-									if last.Y+last.H+17*scale > area.Y+area.H+1 {
-										t.Fatal("auxiliary model panel crosses the settings footer", last, area)
+									field, ok := tt.AccessByRole(ui.RoleTextField, locales.SettingsHotwords())
+									last := field.UnclippedBounds
+									if !ok || last.H <= 0 || field.Bounds.H < last.H-1 || last.Y+last.H+17*scale > area.Y+area.H+1 {
+										t.Fatal("auxiliary model input crosses the settings footer", last, area)
 									}
 								}
 								hintBox, _ := tt.Find(tip)

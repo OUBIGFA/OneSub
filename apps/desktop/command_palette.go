@@ -7,6 +7,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,7 +15,7 @@ type commandPaletteState struct {
 	open     bool
 	query    string
 	selected int
-	list     ui.ListState
+	list     rowNavigation
 }
 
 type paletteCommand struct {
@@ -169,13 +170,13 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 			ID: "batch-queue", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.RecognitionFileQueue(),
 			Detail: "", Keywords: "batch queue files 批量 队列 识别",
 			Icon: "list-checks",
-			Run: func() { a.workflowTab, a.recognitionMode = 0, 1; a.workflowScroll.Y = 0 },
+			Run:  func() { a.workflowTab, a.recognitionMode = 0, 1; a.workflowScroll.ScrollTo(0, 0) },
 		},
 		{
 			ID: "translation-queue", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.TranslationQueueTitle(),
 			Detail: "", Keywords: "batch queue subtitles translate 批量 队列 翻译 字幕",
 			Icon: "list-checks",
-			Run: func() { a.workflowTab, a.translationMode = 1, 1; a.workflowScroll.Y = 0 },
+			Run:  func() { a.workflowTab, a.translationMode = 1, 1; a.workflowScroll.ScrollTo(0, 0) },
 		},
 		{
 			ID: "hide-fillers", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.SubtitleHideFillers(),
@@ -378,43 +379,43 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 			ID: "settings-recognition", Group: locales.CommandPaletteGroupSettings(), Label: locales.SettingsRecognition(),
 			Detail: "CUDA / Cohere / Qwen", Keywords: "cuda cohere gpu vulkan asr recognition settings 识别 设置 显卡",
 			Icon: "audio-lines",
-			Run: func() { a.settingsOpen, a.settingsTab = true, 1 },
+			Run:  func() { a.settingsOpen, a.settingsTab = true, 1 },
 		},
 		{
 			ID: "settings-routes", Group: locales.CommandPaletteGroupSettings(), Label: locales.SettingsLanguageRoutes(),
 			Detail: "", Keywords: "routing language models 语种 路由",
 			Icon: "route",
-			Run: func() { a.settingsOpen, a.settingsTab = true, 5 },
+			Run:  func() { a.settingsOpen, a.settingsTab = true, 5 },
 		},
 		{
 			ID: "settings-translation", Group: locales.CommandPaletteGroupSettings(), Label: locales.SettingsTranslation(),
 			Detail: "", Keywords: "api openai deepseek provider service model 翻译 服务 模型",
 			Icon: "languages",
-			Run: func() { a.reloadTranslationProfiles(); a.settingsOpen, a.settingsTab = true, 2 },
+			Run:  func() { a.reloadTranslationProfiles(); a.settingsOpen, a.settingsTab = true, 2 },
 		},
 		{
 			ID: "settings-mcp", Group: locales.CommandPaletteGroupSettings(), Label: locales.SettingsMcp(),
 			Detail: "", Keywords: "mcp claude cursor server config 配置",
 			Icon: "server",
-			Run: func() { a.settingsOpen, a.settingsTab = true, 4 },
+			Run:  func() { a.settingsOpen, a.settingsTab = true, 4 },
 		},
 		{
 			ID: "settings-storage", Group: locales.CommandPaletteGroupSettings(), Label: locales.SettingsStorage(),
 			Detail: "", Keywords: "storage disk cache cleanup models 存储 清理 空间",
 			Icon: "folder-open",
-			Run: func() { a.settingsOpen, a.settingsTab = true, 7; a.refreshStorage() },
+			Run:  func() { a.settingsOpen, a.settingsTab = true, 7; a.refreshStorage() },
 		},
 		{
 			ID: "toggle-style-panel", Group: locales.CommandPaletteGroupView(), Label: locales.StyleTitle(),
 			Detail: "", Keywords: "style panel collapse expand 样式 面板 折叠 展开",
 			Icon: "sliders-horizontal",
-			Run: func() { a.settings.StylePanelCollapsed = !a.settings.StylePanelCollapsed; a.saveSettings() },
+			Run:  func() { a.settings.StylePanelCollapsed = !a.settings.StylePanelCollapsed; a.saveSettings() },
 		},
 		{
 			ID: "toggle-editor-panel", Group: locales.CommandPaletteGroupView(), Label: locales.EditorTitle(),
 			Detail: "", Keywords: "editor panel collapse expand 编辑 面板 折叠 展开",
 			Icon: "scroll-text",
-			Run: func() { a.settings.EditorPanelCollapsed = !a.settings.EditorPanelCollapsed; a.saveSettings() },
+			Run:  func() { a.settings.EditorPanelCollapsed = !a.settings.EditorPanelCollapsed; a.saveSettings() },
 		},
 		{
 			ID: "cycle-appearance", Group: locales.CommandPaletteGroupView(), Label: locales.SettingsAppearance(),
@@ -536,11 +537,12 @@ func (a *NativeApp) runPaletteCommand(cmd paletteCommand) {
 	cmd.Run()
 }
 
-func (a *NativeApp) commandPaletteView(c *ui.Context) {
+func (a *NativeApp) commandPaletteView() {
+	c := ui.Current()
 	if !a.palette.open {
 		return
 	}
-	look := studioColors(c)
+	look := studioColors()
 	t := c.Theme()
 	filtered := filterPaletteCommands(a.paletteCommands(), a.palette.query)
 	if len(filtered) == 0 {
@@ -552,105 +554,91 @@ func (a *NativeApp) commandPaletteView(c *ui.Context) {
 			a.palette.selected = len(filtered) - 1
 		}
 	}
-	submitted := false
-	stepDelta := 0
-	runSelected := false
-	fixedDialog(c, &a.palette.open, locales.CommandPaletteTitle(), 580, 460, func() {
-		ui.Column(c).Fill().Padding(em(c, 16), em(c, formInset)).Gap(em(c, 12)).Children(func() {
-		search := lobeSearchField(c, &a.palette.query, func() {
-			a.palette.selected = 0
-			a.palette.list.StopScroll()
-		}).AutoFocus().Placeholder(locales.CommandPalettePlaceholder()).Label(locales.CommandPalettePlaceholder())
-		submitted = search.Submitted()
-		if len(filtered) > 0 {
-			if c.Shortcut(0, ui.KeyDown) {
-				stepDelta = 1
-			} else if c.Shortcut(0, ui.KeyUp) {
-				stepDelta = -1
-			} else if c.Shortcut(0, ui.KeyEnter) {
-				runSelected = true
-			}
+	step := func(delta int) {
+		if len(filtered) == 0 {
+			return
 		}
-
-		ui.Column(c).Grow(1).MinHeight(0).Background(look.well).Radius(em(c, 8)).Padding(em(c, 4)).Clip().Children(func() {
-			if len(filtered) == 0 {
-				ui.Column(c).Fill().Center().Gap(em(c, 12)).Padding(em(c, 16)).Children(func() {
-					ui.Icon(c, icons["text-search"]).Size(em(c, 28), em(c, 28)).TextColor(t.TextMuted)
-					muted(c, locales.CommandPaletteEmpty()).TextAlign(ui.Center)
-					lobeButton(c, locales.ActionClearSearch()).OnClick(func() {
-						a.palette.query = ""
-						a.palette.selected = 0
-					})
-				})
-				return
-			}
-			a.palette.list.Key = func(i int) any { return filtered[i].ID }
-			a.palette.list.Label = func(i int) string { return filtered[i].Label }
-			ui.List(c, &a.palette.list, len(filtered), func(i int) {
-				cmd := filtered[i]
-				selected := i == a.palette.selected
-				row := ui.ButtonBase(c.Key(cmd.ID)).Label(cmd.Label).Disabled(cmd.Disabled).
-					FillWidth().Padding(em(c, 8), em(c, 10)).Gap(em(c, 10)).Radius(em(c, 6)).AlignItems(ui.Center).Justify(ui.Start).
-					Cursor(ui.CursorPointer)
-				switch {
-				case selected:
-					row.Background(look.rowSelected)
-				case row.Hovered() && !cmd.Disabled:
-					row.Background(t.SurfaceHover)
-				default:
-					row.Background(ui.Transparent)
-				}
-				row.Children(func() {
-					glyph := cmd.Icon
-					if glyph == "" {
-						glyph = "sliders-horizontal"
-					}
-					ic := icon(c, glyph).Shrink(0)
-					if cmd.Disabled {
-						ic.TextColor(t.TextMuted)
-					} else if selected {
-						ic.TextColor(navigationInk(t))
-					} else {
-						ic.TextColor(t.TextMuted)
-					}
-					ui.Column(c).Grow(1).MinWidth(0).Gap(em(c, 2)).Children(func() {
-						title := ui.Text(c, cmd.Label).SingleLine().FontWeight(500)
-						if cmd.Disabled {
-							title.TextColor(t.TextMuted)
-						}
-						meta := cmd.Group
-						if cmd.Disabled && cmd.Detail != "" {
-							meta = cmd.Detail
-						} else if cmd.Detail != "" {
-							meta = cmd.Group + " · " + cmd.Detail
-						}
-						muted(c, meta).FontSize(em(c, captionSize)).SingleLine()
-					})
-					if cmd.Hotkey != "" {
-						ui.Text(c, formatPaletteHotkey(cmd.Hotkey)).Font(monoFont).FontSize(em(c, 12)).TextColor(t.TextMuted.Alpha(0.75)).NoWrap().Shrink(0)
-					}
-				}).OnClick(func() { a.runPaletteCommand(cmd) })
-			}).Fill().Padding(0, scrollbarLane(c), 0, 0).Label(locales.CommandPaletteTitle())
-		})
-		ui.Row(c).Gap(em(c, 16)).AlignItems(ui.Center).Shrink(0).Children(func() {
-			muted(c, "↑↓ "+locales.CommandPaletteNavigateHint()).FontSize(em(c, captionSize)).TextColor(t.TextMuted.Alpha(0.8))
-			muted(c, "Enter "+locales.CommandPaletteRunHint()).FontSize(em(c, captionSize)).TextColor(t.TextMuted.Alpha(0.8))
-			muted(c, "Esc "+locales.CommandPaletteCloseHint()).FontSize(em(c, captionSize)).TextColor(t.TextMuted.Alpha(0.8))
-		})
-		})
-	}, nil)
-
-	if !a.palette.open || len(filtered) == 0 {
-		return
+		a.palette.selected = (a.palette.selected + delta + len(filtered)) % len(filtered)
+		a.palette.list.ScrollTo(a.palette.selected, s.Center)
 	}
-	if stepDelta != 0 {
-		a.palette.selected = (a.palette.selected + stepDelta + len(filtered)) % len(filtered)
-		a.palette.list.ScrollTo(a.palette.selected, ui.Center)
-	} else if submitted || runSelected {
-		if a.palette.selected >= 0 && a.palette.selected < len(filtered) {
+	run := func() {
+		if a.palette.open && a.palette.selected >= 0 && a.palette.selected < len(filtered) {
 			a.runPaletteCommand(filtered[a.palette.selected])
 		}
 	}
+	fixedDialog(&a.palette.open, locales.CommandPaletteTitle(), 580, 460, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(em(16), em(formInset)), s.Gap(em(12))).Children(func() {
+			search := lobeSearchField(&a.palette.query, func() {
+				a.palette.selected = 0
+				a.palette.list.StopScroll()
+			}).AutoFocus().Placeholder(locales.CommandPalettePlaceholder()).Label(locales.CommandPalettePlaceholder())
+			search.OnShortcut(0, ui.KeyDown, viewAction(func() { step(1) })).OnShortcut(0, ui.KeyUp, viewAction(func() { step(-1) })).OnShortcut(0, ui.KeyEnter, viewAction(run))
+			ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Background(look.well), s.Radius(em(8)), s.Padding(em(4)), s.Overflow(s.Clip)).Children(func() {
+				if len(filtered) == 0 {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(em(12)), s.Padding(em(16))).Children(func() {
+						ui.Icon(icons["text-search"]).Style(s.Width(em(28)), s.Height(em(28)), s.TextColor(s.Palette.TextMuted))
+						muted(locales.CommandPaletteEmpty()).Style(s.TextAlign(s.Center))
+						lobeButton(locales.ActionClearSearch()).OnClick(viewAction(func() {
+							a.palette.query = ""
+							a.palette.selected = 0
+						}))
+					})
+					return
+				}
+
+				a.palette.list.Label = func(i int) string { return filtered[i].Label }
+				a.palette.list.list(len(filtered), func(i int) {
+					cmd := filtered[i]
+					selected := i == a.palette.selected
+					row := ui.ButtonBase().Key(cmd.ID).Label(cmd.Label).Disabled(cmd.Disabled).
+						Style(s.Width(s.Fill), s.Padding(em(8), em(10)), s.Gap(em(10)), s.Radius(em(6)), s.Align(s.Center), s.Justify(s.Start), s.Cursor(s.CursorPointer))
+					switch {
+					case selected:
+						row.Style(s.Background(look.rowSelected))
+					default:
+						row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
+						row.Style(s.Background(s.Transparent))
+					}
+					row.Children(func() {
+						glyph := cmd.Icon
+						if glyph == "" {
+							glyph = "sliders-horizontal"
+						}
+						ic := icon(glyph).Style(s.NoShrink(true))
+						if cmd.Disabled {
+							ic.Style(s.TextColor(s.Palette.TextMuted))
+						} else if selected {
+							ic.Style(s.TextColor(navigationInk(t)))
+						} else {
+							ic.Style(s.TextColor(s.Palette.TextMuted))
+						}
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(em(2))).Children(func() {
+							title := ui.Text(cmd.Label).Style(s.SingleLine(true), s.FontWeight(500))
+							if cmd.Disabled {
+								title.Style(s.TextColor(s.Palette.TextMuted))
+							}
+							meta := cmd.Group
+							if cmd.Disabled && cmd.Detail != "" {
+								meta = cmd.Detail
+							} else if cmd.Detail != "" {
+								meta = cmd.Group + " · " + cmd.Detail
+							}
+							muted(meta).Style(s.FontSize(em(captionSize)), s.SingleLine(true))
+						})
+						if cmd.Hotkey != "" {
+							ui.Text(formatPaletteHotkey(cmd.Hotkey)).Style(s.Font(monoFont), s.FontSize(em(12)), s.TextColor(s.Palette.TextMuted.Alpha(0.75)), s.NoWrap(true), s.NoShrink(true))
+						}
+					}).OnClick(viewAction(func() { a.runPaletteCommand(cmd) }))
+				}).Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, scrollbarLane(), 0, 0)).Label(locales.CommandPaletteTitle())
+			})
+			ui.Row().Style(s.Gap(em(16)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+				muted("↑↓ "+locales.CommandPaletteNavigateHint()).Style(s.FontSize(em(captionSize)), s.TextColor(s.Palette.TextMuted.Alpha(0.8)))
+				muted("Enter "+locales.CommandPaletteRunHint()).Style(s.FontSize(em(captionSize)), s.TextColor(s.Palette.TextMuted.Alpha(0.8)))
+				muted("Esc "+locales.CommandPaletteCloseHint()).Style(s.FontSize(em(captionSize)), s.TextColor(s.Palette.TextMuted.Alpha(0.8)))
+			})
+		})
+	}, nil)
+
 }
 
 func formatPaletteHotkey(spec string) string {

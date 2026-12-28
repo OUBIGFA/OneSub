@@ -20,7 +20,7 @@ func TestPlayerCueButtonsFollowVisibleTrackAndKeepPlaybackState(t *testing.T) {
 	a.loadDraft()
 	a.draft = "First target edited"
 	a.changed(time.Now())
-	tt := settled(a.playerView, 700, 500)
+	tt := settled(t, a.playerView, 700, 500)
 	if err := tt.Click(locales.PlayerNextCue()); err != nil || a.selected != 2 || a.locateCue != 2 || a.position != 0 || a.activeDocument().Cues[0].Text != "First target edited" {
 		t.Fatal("subtitle-only navigation lost the filter, draft, or target", err, a.selected, a.position)
 	}
@@ -28,6 +28,7 @@ func TestPlayerCueButtonsFollowVisibleTrackAndKeepPlaybackState(t *testing.T) {
 		t.Fatal("next should stop at the last matching cue")
 	}
 	a.mediaPath, a.duration, a.paused, a.loop = "test-media", 4, false, true
+	publishTestEdit(tt)
 	tt.Frame()
 	if err := tt.Click(locales.PlayerPreviousCue()); err != nil || a.selected != 0 || a.paused || a.position != 0 || a.query != "TARGET" {
 		t.Fatal("previous should keep playing the selected filtered cue", err, a.position, a.selected)
@@ -51,7 +52,7 @@ func TestPlayerCueButtonsFollowVisibleTrackAndKeepPlaybackState(t *testing.T) {
 func TestFullscreenPreviewRestoresWorkbench(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath, a.position, a.duration, a.rate = "test-media", 12, 30, 1.25
-	tt := settled(a.view, 1360, 800)
+	tt := settled(t, a.view, 1360, 800)
 	before, _ := tt.Find(locales.A11yPlayer())
 	if err := tt.Click(locales.PlayerFullscreen()); err != nil {
 		t.Fatal(err)
@@ -70,6 +71,7 @@ func TestFullscreenPreviewRestoresWorkbench(t *testing.T) {
 		t.Fatal("F11 and the exit button did not round trip", err)
 	}
 	a.mediaPath = ""
+	publishTestEdit(tt)
 	tt.Frame()
 	tt.Key(0, ui.KeyF11)
 	if a.playerFullscreen {
@@ -89,10 +91,9 @@ func TestPlayerTransportGroupsFitNarrowPanes(t *testing.T) {
 						a.position, a.duration = 123, 456
 						a.rate = 1.25
 						a.mediaPath = "http://127.0.0.1/video"
-						tt := settled(func(c *ui.Context) {
-							theme, _ := studioTheme(c.Theme(), false)
-							c.SetTheme(&theme)
-							a.playerView(c)
+						tt := settled(t, func() {
+							applyStudioTheme()
+							a.playerView()
 						}, int(float32(width)*scale), int(500*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale})
 						labels := []string{locales.PlayerStart(), locales.PlayerBack(), locales.PlayerPreviousCue(), locales.PlayerPlay(), locales.PlayerNextCue(), locales.PlayerForward(), locales.PlayerEnd(), locales.PlayerSpeed(), locales.PlayerLoop(), stamp(123), stamp(456), locales.PlayerPosition(), locales.PlayerMute(), locales.PlayerVolume(), locales.PlayerFullscreen()}
@@ -127,9 +128,9 @@ func TestPlayerPlayPauseHasNoBackgroundBlock(t *testing.T) {
 				}
 				a := nativeForTest(t)
 				a.mediaPath, a.duration, a.paused = mediaPath, 10, paused
-				tt := settled(func(c *ui.Context) {
-					applyStudioTheme(c)
-					a.playerView(c)
+				tt := settled(t, func() {
+					applyStudioTheme()
+					a.playerView()
 				}, 700, 500)
 				tt.SetDark(dark)
 				tt.Frame()

@@ -3,21 +3,20 @@ package main
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestSpaceRoutesToPlaybackWithoutTakingTextOrDialogKeys(t *testing.T) {
 	a := nativeForTest(t)
 	a.mediaPath = "local-test-video"
-	text := "subtitle"
-	open := false
+	text := ui.NewSignal("subtitle")
+	open := ui.NewSignal(false)
 	presses := 0
-	tt := settled(func(c *ui.Context) {
-		ui.TextArea(c, &text).Label("Editor").Width(200).Height(80)
-		ui.Modal(c, &open, func() { ui.Text(c, "Dialog") })
-		if a.playbackShortcut(c) {
-			presses++
-		}
+	tt := settled(t, func() {
+		ui.TextArea(text).Label("Editor").Style(s.Width(200), s.Height(80))
+		ui.Dialog(open, func(panel ui.Element) { ui.Text("Dialog") })
+		a.playbackShortcut(func() { presses++ })
 	}, 500, 400)
 	tt.Key(0, ui.KeySpace)
 	if presses != 1 {
@@ -27,18 +26,19 @@ func TestSpaceRoutesToPlaybackWithoutTakingTextOrDialogKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
-	tt.TypeKey(0, ui.KeySpace, " ")
-	if text != " " || presses != 1 {
+	tt.Key(0, ui.KeySpace)
+	tt.Type(" ")
+	if text.Peek() != " " || presses != 1 {
 		t.Fatal("Space interfered with text entry", text, presses)
 	}
-	tt.ClickAt(400, 350)
-	open = true
+	tt.ClickAt(ui.Point{X: 400, Y: 350})
+	open.Set(true)
 	tt.Frame()
 	tt.Key(0, ui.KeySpace)
 	if presses != 1 {
 		t.Fatal("playback changed behind a dialog")
 	}
-	open = false
+	open.Set(false)
 	for _, state := range []string{"no-media", "recognizing", "composing"} {
 		a.mediaPath = "local-test-video"
 		a.recognitionRunning, a.composeRunning, a.translationRunning = false, false, false
@@ -58,6 +58,7 @@ func TestSpaceRoutesToPlaybackWithoutTakingTextOrDialogKeys(t *testing.T) {
 	}
 	// A translation runs beside the workbench and leaves the media playable.
 	a.mediaPath, a.composeRunning, a.translationRunning = "local-test-video", false, true
+	publishTestEdit(tt)
 	tt.Frame()
 	tt.Key(0, ui.KeySpace)
 	if presses != 2 {

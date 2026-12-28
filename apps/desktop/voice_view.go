@@ -12,6 +12,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/audio"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/mygo-native-ui/ui/waveform"
 )
@@ -61,16 +62,16 @@ func (a *NativeApp) previewVoice(n flowNode, text, voice string, tuning voiceTun
 	})
 }
 
-func (a *NativeApp) voiceTuningFields(c *ui.Context, v voiceTuning, changed func(voiceTuning)) {
-	ui.Row(c).Wrap().Gap(em(c, 12)).Children(func() {
+func (a *NativeApp) voiceTuningFields(v voiceTuning, changed func(voiceTuning)) {
+	ui.Row().Style(style.Wrap(true), style.Gap(em(12))).Children(func() {
 		field := func(label string, value *int, low, high float64) {
-			designField(c, label, func() ui.Element {
+			designField(label, func() ui.Element {
 				number := float64(*value)
-				return lobeNumberInput(c, &number, low, high, 1, a.voiceActionBusy(), func() {
+				return lobeNumberInput(&number, low, high, 1, a.voiceActionBusy(), func() {
 					*value = int(number)
 					changed(v)
-				}).Label(label).FillWidth()
-			}).Basis(em(c, 124)).Grow(1)
+				}).Label(label).Style(style.Width(style.Fill))
+			}).Style(style.Basis(em(124)), style.Grow(1))
 		}
 		field(locales.StudioRate(), &v.Rate, -10, 10)
 		field(locales.StudioPitch(), &v.Pitch, -12, 12)
@@ -133,7 +134,7 @@ func (a *NativeApp) prepareWave() {
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		p.wavePath, p.waveCancel, p.wave, p.peaks = path, cancel, waveform.State{}, nil
-		win, ff := a.win, a.ffmpeg
+		ff := a.ffmpeg
 		go func() {
 			var peaks []waveform.Peak
 			var err error
@@ -145,7 +146,7 @@ func (a *NativeApp) prepareWave() {
 			if ctx.Err() != nil {
 				return
 			}
-			win.Update(func() {
+			a.update(func() {
 				if ctx.Err() != nil {
 					return
 				}
@@ -159,7 +160,8 @@ func (a *NativeApp) prepareWave() {
 	}
 }
 
-func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
+func (a *NativeApp) voiceStrip(look studio) {
+	c := ui.Current()
 	p := &a.production
 	duration, label := a.duration, locales.StudioWave()
 	pos := a.position
@@ -173,26 +175,26 @@ func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
 	if ready {
 		p.wave.Playhead = max(0, min(1, pos/duration))
 	}
-	ui.Column(c).Fill().PaddingX(em(c, 14)).Background(look.panel).Children(func() {
-		ui.Row(c).Height(em(c, headerSize)).Shrink(0).Gap(em(c, 12)).AlignItems(ui.Center).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(0, em(14), 0, em(14)), style.Background(look.panel)).Children(func() {
+		ui.Row().Style(style.Height(em(headerSize)), style.NoShrink(true), style.Gap(em(12)), style.Align(style.Center)).Children(func() {
 			action, angle := locales.StudioExpandWave(), float32(0)
 			if a.settings.WaveExpanded {
 				action, angle = locales.StudioCollapseWave(), 180
 			}
-			trigger := ui.CollapsibleBase(c, &a.settings.WaveExpanded).Trigger.Label(action).Tooltip(action).
-				Height(em(c, 32)).MinWidth(0).PaddingX(em(c, 8)).Radius(em(c, 6)).Gap(em(c, 8)).AlignItems(ui.Center).
-				OnChange(func() { a.prefsSaveDue = c.Now().Add(400 * time.Millisecond) })
-			if trigger.Hovered() {
-				trigger.Background(c.Theme().SurfaceHover)
+			trigger := disclosureControl(&a.settings.WaveExpanded).Trigger.Label(action).Tooltip(action).
+				Style(style.Height(em(32))).Style(style.MinWidth(0)).Style(style.PaddingX(em(8))).Style(style.Radius(em(6))).Style(style.Gap(em(8))).Style(style.Align(style.Center)).
+				OnChange(viewAction(func() { a.prefsSaveDue = c.Now().Add(400 * time.Millisecond) }))
+			{
+				trigger.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 			}
 			trigger.Children(func() {
-				icon(c, "chevron-down").Rotate(angle).Shrink(0)
-				elidedText(c, label).FontWeight(600).Tooltip(label)
+				icon("chevron-down").Style(style.Rotate(angle)).Style(style.NoShrink(true))
+				elidedText(label).Style(style.FontWeight(600)).Tooltip(label)
 			})
 			if ready {
-				ui.Text(c, stamp(pos)).Font(monoFont).FontSize(em(c, captionSize)).FontFeatures("tnum").FontWeight(600).TextColor(navigationInk(c.Theme()))
-				ui.Box(c).Grow(1)
-				muted(c, stamp(duration)).Font(monoFont).FontSize(em(c, captionSize)).FontFeatures("tnum")
+				ui.Text(stamp(pos)).Style(style.Font(monoFont), style.FontSize(em(captionSize)), style.FontFeatures("tnum"), style.FontWeight(600), style.TextColor(navigationInk(c.Theme())))
+				ui.Box().Style(style.Grow(1))
+				muted(stamp(duration)).Style(style.Font(monoFont), style.FontSize(em(captionSize)), style.FontFeatures("tnum"))
 			}
 		})
 		if !a.settings.WaveExpanded {
@@ -204,12 +206,12 @@ func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
 			if duration > 0 {
 				text = locales.StudioReadingAudio()
 			}
-			ui.Column(c).Grow(1).MinHeight(0).Center().Children(func() {
-				muted(c, text).FontSize(em(c, captionSize)).TextAlign(ui.Center)
+			ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				muted(text).Style(style.FontSize(em(captionSize)), style.TextAlign(style.Center))
 			})
 			return
 		}
-		if waveform.View(c, &p.wave, p.peaks).Grow(1).MinHeight(0).FillWidth().Label(label).Changed() {
+		waveform.View(&p.wave, p.peaks).Style(style.Grow(1)).Style(style.MinHeight(0)).Style(style.Width(style.Fill)).Label(label).OnChange(viewAction(func() {
 			at := p.wave.Playhead * duration
 			if a.showsProgram() {
 				a.seekProgram(time.Duration(at * float64(time.Second)))
@@ -218,6 +220,6 @@ func (a *NativeApp) voiceStrip(c *ui.Context, look studio) {
 			} else {
 				a.seekPlayback(at)
 			}
-		}
+		}))
 	})
 }
