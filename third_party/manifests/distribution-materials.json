@@ -5,11 +5,11 @@
   "buildInputs": [
     {
       "file": "apps/desktop/go.mod",
-      "sha256": "dbf2680c113f843fd6af4a50204ab5f7c7e7db09c6a81b574c10ba158f8c67a3"
+      "sha256": "8794120e442950408da221cf5aa8499b457beaaffd2224d66b345ab21c1622e3"
     },
     {
       "file": "apps/desktop/go.sum",
-      "sha256": "aa34afdaf2a3b038bcbdc18cff78b1490014f45cda0105de7d5764a63cd7bb55"
+      "sha256": "c263ae37fa68ceaa7b337839e7e1150cf75bad2fc6158942616240f8653f5502"
     },
     {
       "file": "third_party/manifests/media-runtime.json",
@@ -60,7 +60,7 @@
     {
       "path": "licenses/materials/mygo-current.txt",
       "file": "third_party/licenses/materials/mygo-current.txt",
-      "sha256": "2687d5e03da4312d499c562fe145f67081a9a0906ff5fb1745f2166281f5b0d1"
+      "sha256": "c4735cb53fc3608e5c6032fd9d50eccf12f7dd692a6f7a76e56d67227220f770"
     },
     {
       "path": "licenses/materials/onesub-cli-01.txt",
@@ -1477,6 +1477,17 @@
       },
       "license": "See source license",
       "purl": "pkg:generic/fireredvad@1d0d349464635f33123af18fd4d373efc4613f26"
+    },
+    {
+      "name": "fireredvad",
+      "version": "v1.1.0",
+      "repository": "https://github.com/eclipse005/FireRedVad",
+      "source": {
+        "url": "https://codeload.github.com/eclipse005/FireRedVad/zip/559820de03c14a1f872d3c482f6e13b387c9955a",
+        "sha256": "44a815fffece142a93288b339eed8540ca282c82885cd41f5937b3d5c08113e1"
+      },
+      "license": "Apache-2.0",
+      "purl": "pkg:generic/fireredvad@559820de03c14a1f872d3c482f6e13b387c9955a"
     },
     {
       "name": "flacenc",
@@ -4768,11 +4779,11 @@
     },
     {
       "name": "github.com/egoist/mygo",
-      "version": "v1.0.0-beta.18.0.20261229083201-cb336aaf69e1",
+      "version": "v1.0.0-beta.18.0.20261229093613-5b07cb05679f",
       "repository": "https://github.com/egoist/mygo",
       "source": {
-        "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.18.0.20261229083201-cb336aaf69e1.zip",
-        "sha256": "aaf7e70bca94aea4b95e69e17de5eae95b4ab5ad00ff00b5b10b0925e24c2693"
+        "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.18.0.20261229093613-5b07cb05679f.zip",
+        "sha256": "665bb867510f551d2145953597791a9717eabfc125f6787fa4f49cbb82bcd8fe"
       },
       "license": "MIT"
     },
@@ -13037,11 +13048,11 @@
       "group": "opencc-js-source"
     },
     {
-      "archive": "v1.0.0-beta.18.0.20261229083201-cb336aaf69e1.zip",
-      "file": ".local/gomodcache/cache/download/github.com/egoist/mygo/@v/v1.0.0-beta.18.0.20261229083201-cb336aaf69e1.zip",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.18.0.20261229083201-cb336aaf69e1.zip",
-      "sha256": "aaf7e70bca94aea4b95e69e17de5eae95b4ab5ad00ff00b5b10b0925e24c2693",
-      "bytes": 18646733,
+      "archive": "v1.0.0-beta.18.0.20261229093613-5b07cb05679f.zip",
+      "file": ".local/gomodcache/cache/download/github.com/egoist/mygo/@v/v1.0.0-beta.18.0.20261229093613-5b07cb05679f.zip",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.18.0.20261229093613-5b07cb05679f.zip",
+      "sha256": "665bb867510f551d2145953597791a9717eabfc125f6787fa4f49cbb82bcd8fe",
+      "bytes": 18647966,
       "group": "mygo-current"
     },
     {
@@ -13186,6 +13197,14 @@
       "url": "https://proxy.golang.org/golang.org/x/oauth2/@v/v0.36.0.zip",
       "sha256": "15bf65ff103e5dafc809d78cd037a1d1e88ccb8451824e851156002a13304504",
       "bytes": 155804,
+      "group": "runtime"
+    },
+    {
+      "archive": "FireRedVad-source-559820de03c14a1f872d3c482f6e13b387c9955a.zip",
+      "file": ".local/downloads/FireRedVad-source-559820de03c14a1f872d3c482f6e13b387c9955a.zip",
+      "url": "https://codeload.github.com/eclipse005/FireRedVad/zip/559820de03c14a1f872d3c482f6e13b387c9955a",
+      "sha256": "44a815fffece142a93288b339eed8540ca282c82885cd41f5937b3d5c08113e1",
+      "bytes": 6641583,
       "group": "runtime"
     }
   ],

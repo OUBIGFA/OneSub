@@ -8,7 +8,7 @@ Cohere Transcribe 2.0 与 Nano 使用 MIT 的 transcribe.cpp v0.6.0 原生 C API
 
 工作台组件与主题使用 MIT 的 [Lobe MyGo](patches/lobe-mygo/README.md)，底层窗口、布局、虚拟表格与媒体承载使用 MyGo。旧版 Fluent UI 设计参考记录保留用于追溯，不再作为当前界面的主题实现；已删除的旧版 WinOne 浅色主题代码及历史残留许可文件已移除。
 
-当前已引入 MyGo、官方 MCP Go SDK、libse worker、纯 Go 移植的 SmartSub 样式模块、本地语音识别运行时（`onesub-cli.exe`）、完整字幕技能快照、Lucide 图标以及 MyGo 原生播放器与 DirectWrite `libass` 字幕渲染。所有识别模型及自动语言检测共用 FireRedVAD `v1.0.0` 的 VAD 候选与 AED 说话确认，使用同一已打包二进制和默认模型参数，见 [集成登记](ports/onesub-cli/README.md)。SenseVoice、Paraformer 与 Parakeet-TDT 由 Apache-2.0 的 sherpa-onnx `v2.0.3` 官方 CPU 运行时执行，模型由用户按固定修订下载，不随安装器分发，见 [集成登记](ports/sherpa-onnx/README.md)。精确记录位于 `manifests/`，移植边界位于 `ports/`。
+当前已引入 MyGo、官方 MCP Go SDK、libse worker、纯 Go 移植的 SmartSub 样式模块、本地语音识别运行时（`onesub-cli.exe`）、完整字幕技能快照、Lucide 图标以及 MyGo 原生播放器与 DirectWrite `libass` 字幕渲染。所有识别模型及自动语言检测共用 FireRedVAD `v1.1.0` 的 VAD 候选与 AED 说话确认，使用同一已打包二进制和默认模型参数，见 [集成登记](ports/onesub-cli/README.md)。SenseVoice、Paraformer 与 Parakeet-TDT 由 Apache-2.0 的 sherpa-onnx `v2.0.3` 官方 CPU 运行时执行，模型由用户按固定修订下载，不随安装器分发，见 [集成登记](ports/sherpa-onnx/README.md)。精确记录位于 `manifests/`，移植边界位于 `ports/`。
 
 发行需保留传递许可、对应源码、构建材料、SBOM、摘要及真实签名状态。Windows 桌面、Windows 10、干净机器、安装、升级、失败回滚和卸载验收不作为构建或发布门槛，未实测的范围如实标注。
 
@@ -26,7 +26,7 @@ TXT 文稿导出直接调用固定 libse 的 `HtmlUtil.RemoveHtmlTags`、`HtmlUt
 
 翻译模型连接测试参考 [Cherry Studio 的模型检查](https://github.com/CherryHQ/cherry-studio/blob/563c1e8a8e4a1f5fc6f51fa4abbad5f9399e51d3/src/main/ai/AiService.ts)与[逐模型结果处理](https://github.com/CherryHQ/cherry-studio/blob/563c1e8a8e4a1f5fc6f51fa4abbad5f9399e51d3/src/renderer/pages/settings/ProviderSettings/ModelList/checkModelsHealth.ts)。实现直接复用 OneSub 既有 `translator.service.send`、Chat Completions／Responses 解析与凭据读取，不复制 Cherry Studio 代码或增加运行时依赖。测试只发送固定短句，等待完整非空文本，总时限 15 秒，不重试或重定向，不创建字幕或对话历史；结果与响应时间显示在原生 Lobe MyGo 模型表格中。
 
-2026-12-29 锁定 MyGo 主分支开发版 `v1.0.0-beta.18.0.20261229083201-cb336aaf69e1`，原生界面使用 MyGo 1.0 接口。Lobe MyGo 保持 `v0.0.0-20261204063053-301314e86855`。2026-12-29 媒体运行时切换为 FFmpeg-Builds 定时发布 `autobuild-2026-12-28-13-27` 的 `ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1.zip`（LGPL-3.0，无 GPL/nonfree 编码器）搭配本地 Windows DirectWrite 编译的 `libass-9.dll` 0.17.5 与 `fribidi-0.dll`。源码 ZIP 与许可校验见 [运行时清单](manifests/runtimes.json)，有限补丁与行为边界见 [补丁登记](patches/mygo/README.md)。
+2026-12-29 锁定 MyGo 主分支开发版 `v1.0.0-beta.18.0.20261229093613-5b07cb05679f`，原生界面使用 MyGo 1.0 接口。Lobe MyGo 保持 `v0.0.0-20261204063053-301314e86855`。2026-12-29 媒体运行时切换为 FFmpeg-Builds 定时发布 `autobuild-2026-12-28-13-27` 的 `ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1.zip`（LGPL-3.0，无 GPL/nonfree 编码器）搭配本地 Windows DirectWrite 编译的 `libass-9.dll` 0.17.5 与 `fribidi-0.dll`。源码 ZIP 与许可校验见 [运行时清单](manifests/runtimes.json)，有限补丁与行为边界见 [补丁登记](patches/mygo/README.md)。
 
 MyGo 的签名更新直接复用 `mygo.Updater.Check`／`Update.Install`，包括 HTTPS／系统代理、Ed25519 校验、解包与替换／回滚。签名清单返回 404 时，应用通过 MyGo 同一系统代理读取 GitHub 最新正式发布，按产品版本识别安装器，并提供浏览器下载入口；安装器须手动安装，不进入自动安装路径。没有引入另一套下载器或安装器。设置“关于”与任务协调由应用原生 UI 承担，产品版本以 `apps/desktop/mygo.json` 为准，用数值第四段区分内部构建。归档与签名由 MyGo 构建器生成，只调整清单中的内部构建号与不可变 Release URL，见 [构建与更新说明](../build/README.md)。新增 GitHub 和“关于”图标继续直接复用同一固定 Lucide 修订，原字节、大小和哈希见 [图标清单](manifests/lucide.json)。
 

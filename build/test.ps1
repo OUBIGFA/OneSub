@@ -53,7 +53,7 @@ if ($CoreOnly) {
             # test with a similar prefix. The design checks use software rendering only.
             $applicationTests = @(
                 'BusinessPackagesDoNotImportViews', 'VideoEncodingChoices',
-                'SpeechRegionsKeepPartiallyConfirmedDialogue', 'SpeechRegionsConfirmUnpaddedCandidatesBeforeJoining',
+                'SpeechRegionsKeepPartiallyConfirmedDialogue', 'SpeechRegionsConfirmUnpaddedCandidatesBeforeJoining', 'SpeechRegionsRecoverClippedSpeech',
                 'NativePlayerBuildExcludesWebView', 'NativePlayerControlsAndSubtitleSeek', 'NativePlayerRendersOpaqueVideoAndSubtitleLayer',
                 'VideoPlaybackDrivesSubtitleList', 'VideoPlaybackWithoutListFollow', 'VideoPlaybackKeepsControlsUsable', 'SingleClickStartsContinuousVideoFollow',
                 'PlaybackKeepsManualScrollUntilLocate', 'ManualScrollHoldOnBothSubtitleTracks', 'SourceMonitorFollowsWorkbenchVideo',

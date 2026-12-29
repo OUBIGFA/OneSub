@@ -76,20 +76,25 @@ func speechRegions(vadData, aedData []byte, maxMs int64) ([]speechRegion, error)
 			previousEnd = pair[1]
 		}
 	}
-	const pauseMs = 1000
+	const pauseMs, padMs = 1000, 250
 	confirmed, firstEvent := aed.Events.Speech, 0
 	strong := make([]bool, len(vad.Timestamps))
 	partial := make([]bool, len(vad.Timestamps))
+	edges := make([]speechRegion, len(vad.Timestamps))
 	for i, pair := range vad.Timestamps {
 		for firstEvent < len(confirmed) && confirmed[firstEvent][1] <= pair[0] {
 			firstEvent++
 		}
 		var overlap, longest float64
+		start, end := pair[0], pair[1]
 		for j := firstEvent; j < len(confirmed) && confirmed[j][0] < pair[1]; j++ {
 			span := min(pair[1], confirmed[j][1]) - max(pair[0], confirmed[j][0])
 			overlap += span
 			longest = max(longest, span)
+			start = min(start, confirmed[j][0])
+			end = max(end, confirmed[j][1])
 		}
+		edges[i] = speechRegion{int64(math.Round(start * 1000)), int64(math.Round(end * 1000))}
 		strong[i] = overlap*2 >= pair[1]-pair[0]
 		partial[i] = math.Round(longest*1000) >= 1000 && longest*3 >= pair[1]-pair[0]
 	}
@@ -107,9 +112,32 @@ func speechRegions(vadData, aedData []byte, maxMs int64) ([]speechRegion, error)
 			continue
 		}
 		region := speechRegion{StartMs: int64(math.Round(pair[0] * 1000)), EndMs: int64(math.Round(pair[1] * 1000))}
-		join := mayJoin
+		// Keep confirmation and pause decisions on the original VAD clock.
+		// Only recover continuous AED speech that ordinary padding would cut.
+		// Limit recovery to a sentence pause and reserve room for context
+		// before any neighbouring candidate, even one rejected as non-speech.
+		join := false
+		before, after := int64(pauseMs), int64(pauseMs)
+		if i > 0 {
+			gap := region.StartMs - int64(math.Round(vad.Timestamps[i-1][1]*1000))
+			join = mayJoin && gap <= pauseMs
+			before = min(before, gap-padMs)
+		}
+		if i+1 < len(vad.Timestamps) {
+			gap := int64(math.Round(vad.Timestamps[i+1][0]*1000)) - region.EndMs
+			after = min(after, gap-padMs)
+		}
+		if edges[i].StartMs < region.StartMs-padMs && before > 0 {
+			region.StartMs = max(edges[i].StartMs, region.StartMs-before)
+			if len(regions) > 0 {
+				region.StartMs = max(region.StartMs, regions[len(regions)-1].EndMs)
+			}
+		}
+		if edges[i].EndMs > region.EndMs+padMs && after > 0 {
+			region.EndMs = min(edges[i].EndMs, region.EndMs+after)
+		}
 		mayJoin = true
-		if n := len(regions); join && n > 0 && region.StartMs-regions[n-1].EndMs <= pauseMs && (maxMs <= 0 || region.EndMs-regions[n-1].StartMs <= maxMs) {
+		if n := len(regions); join && n > 0 && (maxMs <= 0 || region.EndMs-regions[n-1].StartMs <= maxMs) {
 			regions[n-1].EndMs = region.EndMs
 			continue
 		}
@@ -126,7 +154,7 @@ func speechRegions(vadData, aedData []byte, maxMs int64) ([]speechRegion, error)
 	duration := int64(math.Round(vad.Duration * 1000))
 	padded := append([]speechRegion{}, regions...)
 	for i := range padded {
-		before, after := int64(250), int64(250)
+		before, after := int64(padMs), int64(padMs)
 		if i > 0 {
 			before = min(before, (regions[i].StartMs-regions[i-1].EndMs)/2)
 		}
@@ -139,8 +167,8 @@ func speechRegions(vadData, aedData []byte, maxMs int64) ([]speechRegion, error)
 	return padded, nil
 }
 
-// detectSpeech applies the bundled FireRedVAD v1.0.0 VAD and AED, with their
-// defaults, before every recognizer and language probe. Each runs once over
+// detectSpeech runs both bundled FireRedVAD detectors with their defaults
+// before every recognizer and language probe. Each runs once over
 // the whole extracted WAV, including short recordings. A missing/broken
 // detector is an error; neither detector may silently replace the other.
 func detectSpeech(ctx context.Context, install, wav string, maxMs int64) ([]speechRegion, error) {

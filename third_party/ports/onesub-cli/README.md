@@ -5,9 +5,9 @@
 ## 固定来源
 
 - 本地识别 CLI（`onesub-cli.exe`）构建定义、补丁与校验见 [集成清单](../../manifests/onesub-cli.json) 与 [补丁说明](../../patches/onesub-cli/README.md)，实际二进制哈希见 [运行时清单](../../manifests/runtimes.json)，原始 MIT 版权通知保留于 `third_party/licenses/asr-engine.txt`。
-- 语音活动检测使用 FireRedVAD `v1.0.0`，修订 `1d0d349464635f33123af18fd4d373efc4613f26`，直接运行官方 Windows x64 CLI `fireredvad.exe`。
+- 语音活动检测使用 FireRedVAD `v1.1.0`，修订 `559820de03c14a1f872d3c482f6e13b387c9955a`，直接运行官方 Windows x64 CLI `fireredvad.exe`。
 - FireRedVAD 代码为 Apache-2.0，见 [许可](../../licenses/fireredvad.txt)。该版本 README 明确说明嵌入的 VAD、AED、Stream-VAD 权重来自 FireRedTeam/FireRedASR2S 并以 Apache-2.0 再分发；另保留 [权重来源许可](../../licenses/fireredvad-models.txt)。OneSub 调用同一二进制内的 VAD 和 AED，不另下载权重。
-- `fireredvad.exe` 为 9,353,216 字节；SHA-256 `ea991bb111efe7984c72fcaf31e21717a2ac8a08dbc8c26695a60d7b4ce2dd69`，已与 GitHub Release digest 核对。
+- `fireredvad.exe` 为 9,429,504 字节；SHA-256 `902080dd624f9d607ccffc5c9d04ee2f8e5603606f9d7bff090bca1603e39177`，已与 GitHub Release digest 核对。
 
 ## 已复用的参数和防护
 
@@ -21,7 +21,7 @@
 
 原版 `plan_chunks` 仍覆盖 `0..duration`，且短于分块目标的音频不执行该 VAD 路径。因此“上游已有 VAD”并不意味着无声区间已从识别输入中排除。
 
-VAD 的二类判断还会把歌声和类似人声的音乐当成候选语音。固定上游 [README](https://github.com/eclipse005/FireRedVad/blob/1d0d349464635f33123af18fd4d373efc4613f26/README.md) 推荐直接使用 AED 的 `speech`，或组合 VAD 和 AED。OneSub 参考其 [组合示例](https://github.com/eclipse005/FireRedVad/blob/1d0d349464635f33123af18fd4d373efc4613f26/examples/pipeline_vad_aed.rs) 和 [AED 实现](https://github.com/eclipse005/FireRedVad/blob/1d0d349464635f33123af18fd4d373efc4613f26/src/aed.rs)，采用后者以保留较弱的起始音。
+VAD 的二类判断还会把歌声和类似人声的音乐当成候选语音。固定上游 [README](https://github.com/eclipse005/FireRedVad/blob/559820de03c14a1f872d3c482f6e13b387c9955a/README.md) 推荐直接使用 AED 的 `speech`，或组合 VAD 和 AED。OneSub 参考其 [组合示例](https://github.com/eclipse005/FireRedVad/blob/559820de03c14a1f872d3c482f6e13b387c9955a/examples/pipeline_vad_aed.rs) 和 [AED 实现](https://github.com/eclipse005/FireRedVad/blob/559820de03c14a1f872d3c482f6e13b387c9955a/src/aed.rs)，采用后者以保留较弱的起始音。
 
 未补边的 VAD 候选有至少一半时长被 AED 标为说话时，保留完整边界。为防止 AED 把句中部分解说误判为歌声，另保留满足以下全部条件的单个候选：前后紧邻的候选各自达到一半，前后间隔均不超过 1 秒，候选内有一段连续说话至少 1 秒且占候选时长至少三分之一。此规则不连续扩展到相邻的弱候选。
 
@@ -32,7 +32,7 @@ VAD 的二类判断还会把歌声和类似人声的音乐当成候选语音。�
 实现位于 `apps/desktop/pipeline.go`、`recognition_audio.go`，词级文件的解析/序列化共用 `internal/subtitle/onesub_words.go`：
 
 1. 使用包内 FFmpeg 提取 16 kHz 单声道 PCM，全部输入先经过 FireRedVAD 的 VAD 和 AED，包括短音频。两个检测器分别对完整 WAV 运行一次。
-2. 使用上游默认检测参数。确认说话后，仅合并不超过 1 秒的句内停顿，并在片段前后保留最多 250 ms 的上下文；长静音保持为间隙。
+2. 使用上游默认检测参数。按原始 VAD 边界确认人声，只合并不超过 1 秒的句内停顿。如果 250 ms 的上下文仍会截断与候选相交的 AED 人声，先沿该端连续人声补回最多 1 秒，避开相邻候选。再按模型分块，前后各保留最多 250 ms 上下文。相邻片段按 [Silero VAD v6.3 的补边方式](https://github.com/snakers4/silero-vad/blob/v6.3/src/silero_vad/utils_vad.py) 平分不足的间隔。未引入额外模型。
 3. 每个通过过滤的片段仍单独提取，不拼接音频。一个进程先加载一次 ASR 处理全部片段，释放后再加载一次对齐模型处理全部片段；每段分别导出。字幕与词级时间沿用原有逻辑，只加一次片段偏移；修正零时长字幕时不延伸到片段外。
 4. 未确认说话的静音、音乐或其他声音显示“未检测到语音，未生成字幕”，不调用 ASR 或后续翻译。检测失败、缺失 `speech`、无效时间段、两份结果时长不一致和取消均停止，不回退成单个检测器或整段识别。
 5. CLI 子进程的 PATH 优先使用包内媒体工具，不修改用户的系统 PATH。

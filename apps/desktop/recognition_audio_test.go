@@ -118,6 +118,36 @@ func TestSpeechRegionsConfirmUnpaddedCandidatesBeforeJoining(t *testing.T) {
 	}
 }
 
+func TestSpeechRegionsRecoverClippedSpeech(t *testing.T) {
+	for _, tc := range []struct {
+		name, vad, speech string
+		want              []speechRegion
+	}{
+		{"quiet onset after long pause", `[[1,3],[85.48,86.14]]`, `[[1,3],[85,86.19]]`, []speechRegion{{750, 3250}, {84750, 86390}}},
+		{"quiet ending", `[[2,3]]`, `[[2.1,3.6]]`, []speechRegion{{1750, 3850}}},
+		{"already covered", `[[2,3]]`, `[[1.8,3.2]]`, []speechRegion{{1750, 3250}}},
+		{"disconnected events", `[[2,3]]`, `[[1,1.9],[2,3],[3.1,4]]`, []speechRegion{{1750, 3250}}},
+		{"unconfirmed candidate", `[[2,4]]`, `[[1,2.2]]`, nil},
+		{"rejected neighbour", `[[1,2],[2.8,3.6]]`, `[[1.9,3.6]]`, []speechRegion{{2000, 3850}}},
+		{"shared pause", `[[1,2],[3.4,4]]`, `[[1,2.6],[2.8,4]]`, []speechRegion{{750, 2700}, {2700, 4250}}},
+		{"bounded recovery", `[[40,42]]`, `[[35,50]]`, []speechRegion{{38750, 43250}}},
+		{"file limits", `[[0.6,89.4]]`, `[[0,90]]`, []speechRegion{{0, 90000}}},
+	} {
+		vad := []byte(`{"dur":90,"sample_rate_in":16000,"sample_rate_model":16000,"timestamps":` + tc.vad + `}`)
+		aed := []byte(`{"dur":90,"event2timestamps":{"speech":` + tc.speech + `}}`)
+		if got, err := speechRegions(vad, aed, 120000); err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %+v, %v; want %+v", tc.name, got, err, tc.want)
+		}
+	}
+	// Account for recovered speech before splitting long model inputs.
+	vad := []byte(`{"dur":30,"sample_rate_in":16000,"sample_rate_model":16000,"timestamps":[[5,25]]}`)
+	aed := []byte(`{"dur":30,"event2timestamps":{"speech":[[4.5,25.5]]}}`)
+	want := []speechRegion{{4250, 15000}, {15000, 25750}}
+	if got, err := speechRegions(vad, aed, 20000); err != nil || !slices.Equal(got, want) {
+		t.Errorf("limited regions: got %+v, %v; want %+v", got, err, want)
+	}
+}
+
 func TestSpeechRegionsKeepPartiallyConfirmedDialogue(t *testing.T) {
 	vad := []byte(`{"dur":10,"timestamps":[[1,2.16],[2.21,5.4],[5.73,8]],"sample_rate_in":16000,"sample_rate_model":16000}`)
 	for _, tc := range []struct {

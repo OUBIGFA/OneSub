@@ -5513,16 +5513,16 @@
     {
       "group": "mygo-current",
       "noticeSha256": "f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4",
-      "archive": "v1.0.0-beta.18.0.20261229083201-cb336aaf69e1.zip",
-      "member": "github.com/egoist/mygo@v1.0.0-beta.18.0.20261229083201-cb336aaf69e1/LICENSE",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.18.0.20261229083201-cb336aaf69e1.zip"
+      "archive": "v1.0.0-beta.18.0.20261229093613-5b07cb05679f.zip",
+      "member": "github.com/egoist/mygo@v1.0.0-beta.18.0.20261229093613-5b07cb05679f/LICENSE",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.18.0.20261229093613-5b07cb05679f.zip"
     },
     {
       "group": "mygo-current",
       "noticeSha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
-      "archive": "v1.0.0-beta.18.0.20261229083201-cb336aaf69e1.zip",
-      "member": "github.com/egoist/mygo@v1.0.0-beta.18.0.20261229083201-cb336aaf69e1/internal/shader/LICENSE",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.18.0.20261229083201-cb336aaf69e1.zip"
+      "archive": "v1.0.0-beta.18.0.20261229093613-5b07cb05679f.zip",
+      "member": "github.com/egoist/mygo@v1.0.0-beta.18.0.20261229093613-5b07cb05679f/internal/shader/LICENSE",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.18.0.20261229093613-5b07cb05679f.zip"
     },
     {
       "group": "go",
@@ -5631,6 +5631,13 @@
       "noticeSha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
       "archive": "go-golang_org-x-oauth2-v0.36.0.zip",
       "member": "LICENSE"
+    },
+    {
+      "group": "runtime",
+      "noticeSha256": "16a9ad7fa0974a08077dce25c9c17d100b0b5d75f050f068e1638a712e3a2499",
+      "archive": "FireRedVad-source-559820de03c14a1f872d3c482f6e13b387c9955a.zip",
+      "member": "FireRedVad-559820de03c14a1f872d3c482f6e13b387c9955a/LICENSE",
+      "url": "https://codeload.github.com/eclipse005/FireRedVad/zip/559820de03c14a1f872d3c482f6e13b387c9955a"
     }
   ]
 }
