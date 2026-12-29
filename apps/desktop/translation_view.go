@@ -276,17 +276,13 @@ func (a *NativeApp) styleSelect() ui.Element {
 	}))
 }
 
-// skillTools are the subtitle skill's files and its checker worker.
+// skillTools returns the subtitle skill's directory; subtitle checking runs in-process in Go.
 func (a *NativeApp) skillTools() (root, worker string) {
 	root = filepath.Join(a.resources, "srt-subtitle-translator")
 	if value := os.Getenv("ONESUB_SKILL_ROOT"); value != "" {
 		root = value
 	}
-	worker = filepath.Join(a.resources, "skill-tools", "OneSub.SkillTools.exe")
-	if value := os.Getenv("ONESUB_SKILL_WORKER"); value != "" {
-		worker = value
-	}
-	return root, worker
+	return root, ""
 }
 
 // translationFile is where a finished translation is saved: beside the

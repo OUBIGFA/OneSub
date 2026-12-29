@@ -59,10 +59,13 @@ func TestAnalyzeMediaAndExtractFrameWithFFmpeg(t *testing.T) {
 	dir := t.TempDir()
 	clip := filepath.Join(dir, "sample.mp4")
 	// 3s video + tone/silence/tone audio.
-	cmd := exec.Command(ff, "-nostdin", "-hide_banner", "-v", "error",
+	fixArgs := []string{"-nostdin", "-hide_banner", "-v", "error",
 		"-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=3",
 		"-f", "lavfi", "-i", "sine=frequency=440:duration=1[a0];anullsrc=r=48000:cl=stereo:d=1[a1];sine=frequency=660:duration=1[a2];[a0][a1][a2]concat=n=3:v=0:a=1",
-		"-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-y", clip)
+	}
+	fixArgs = append(fixArgs, H264EncodeArgs(context.Background(), ff, 23, true)...)
+	fixArgs = append(fixArgs, "-c:a", "aac", "-y", clip)
+	cmd := exec.Command(ff, fixArgs...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("create fixture failed: %v %s", err, string(out))
 	}

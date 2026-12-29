@@ -17,7 +17,7 @@ type readOnlyLink struct {
 	mode os.FileMode
 }
 
-// RuntimeRoot exposes selected directories under OneAsr's documented catalog
+// RuntimeRoot exposes selected directories under OneSub's documented catalog
 // layout, without copying multi-GB weights or changing users' model folders.
 // The original CLI/core remains the loader. Links are removed before the owned
 // empty layout, so cleanup never recursively visits external model directories.
@@ -25,7 +25,7 @@ func RuntimeRoot(ctx context.Context, scratch string, paths map[string]string) (
 	if err := ctx.Err(); err != nil {
 		return "", nil, err
 	}
-	root, err := os.MkdirTemp(scratch, "oneasr-models-")
+	root, err := os.MkdirTemp(scratch, "onesub-models-")
 	if err != nil {
 		return "", nil, err
 	}

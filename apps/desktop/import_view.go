@@ -84,7 +84,7 @@ func (a *NativeApp) importFilesEvidence(ctx context.Context, paths []string, wor
 	if len(wordEvidence) > 0 {
 		// Faulty word timings cost only finer splits later, never the
 		// recognized subtitles: they are left out, with a notice.
-		if attached, wordWarnings, attachErr := subtitle.AttachOneAsrWords(loaded.Document, wordEvidence[0]); attachErr != nil {
+		if attached, wordWarnings, attachErr := subtitle.AttachWords(loaded.Document, wordEvidence[0]); attachErr != nil {
 			loaded.Warnings = append(loaded.Warnings, locales.WarnWordsSkipped(attachErr.Error()))
 		} else {
 			loaded.Document = attached
@@ -140,7 +140,7 @@ func (a *NativeApp) importFilesEvidence(ctx context.Context, paths []string, wor
 	if len(wordEvidence) > 0 {
 		// Retain the unmodified aligner artifact independently of the safe
 		// split anchors attached to cues; zero-width tokens are not discarded.
-		if err = os.WriteFile(filepath.Join(state.Path, "originals", "oneasr-words.json"), wordEvidence[0], 0600); err != nil {
+		if err = os.WriteFile(filepath.Join(state.Path, "originals", "onesub-words.json"), wordEvidence[0], 0600); err != nil {
 			next.Close()
 			return nil, err
 		}

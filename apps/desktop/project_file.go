@@ -127,13 +127,11 @@ func (a *NativeApp) autosaveWorkflow() {
 		return
 	}
 	if now.Before(p.workflowCheck) {
-		if !p.workflowWake {
-			p.workflowWake = true
-			restartViewAfter(p.workflowCheck.Sub(now))
-		}
+		// Replacing the view cancels its timer. Re-arm the same deadline
+		// on each replacement, without delaying the save as edits arrive.
+		restartViewAfter(p.workflowCheck.Sub(now))
 		return
 	}
-	p.workflowWake = false
 	p.workflowCheck = now.Add(1500 * time.Millisecond)
 	if err := a.flushWorkflow(); err != nil {
 		a.showError("project-save", err.Error())

@@ -71,7 +71,7 @@ func modelLanguages(id string) []languageOption {
 
 // detectedLanguageName returns a localized display label for a detected or
 // routed language code (covering Qwen3-ASR and Parakeet-TDT languages beyond
-// the 11 manual OneAsr options).
+// the 11 manual OneSub options).
 func detectedLanguageName(code string) string {
 	normalized := models.NormalizeLanguageCode(code)
 	for _, o := range sourceLanguages() {

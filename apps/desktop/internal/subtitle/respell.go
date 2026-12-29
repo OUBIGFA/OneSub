@@ -25,7 +25,7 @@ func ReplaceTexts(doc Document, evidence []byte, texts map[int]string) (Document
 	if len(changed) == 0 || len(evidence) == 0 {
 		return out, evidence, nil
 	}
-	words, err := ParseOneAsrWords(evidence)
+	words, err := ParseWords(evidence)
 	if err != nil {
 		return Document{}, nil, err
 	}
@@ -39,7 +39,7 @@ func ReplaceTexts(doc Document, evidence []byte, texts map[int]string) (Document
 		kept = append(kept, cue.Words...)
 	}
 	slices.SortStableFunc(kept, func(a, b Word) int { return int(a.StartMs - b.StartMs) })
-	data, err := MarshalOneAsrWords(kept)
+	data, err := MarshalWords(kept)
 	return out, data, err
 }
 

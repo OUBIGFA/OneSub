@@ -10,12 +10,12 @@ import (
 )
 
 func TestPackagedSkillCheckerAndLibse(t *testing.T) {
-	worker, skill, root := os.Getenv("ONESUB_SUBTITLE_WORKER"), os.Getenv("ONESUB_SKILL_WORKER"), os.Getenv("ONESUB_SKILL_ROOT")
-	if worker == "" || skill == "" || root == "" {
+	worker, root := os.Getenv("ONESUB_SUBTITLE_WORKER"), os.Getenv("ONESUB_SKILL_ROOT")
+	if worker == "" || root == "" {
 		t.Fatal("Run build/test.ps1 with packaged workers")
 	}
 	client := subtitle.Client{Executable: worker, Scratch: t.TempDir()}
-	checker := Checker{Executable: skill, SkillRoot: root, Scratch: t.TempDir(), Subtitle: client}
+	checker := Checker{SkillRoot: root, Scratch: t.TempDir(), Subtitle: client}
 	path := filepath.Join(t.TempDir(), "source.srt")
 	os.WriteFile(path, []byte("1\n00:00:00,000 --> 00:00:03,000\n<i>Hello</i>\n\n2\n00:00:04,000 --> 00:00:07,000\nGoodbye\n"), 0600)
 	source, err := client.Read(context.Background(), path)

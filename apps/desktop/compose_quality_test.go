@@ -48,7 +48,7 @@ func TestComposeOffersEncoderQualitiesAndDailyRecommendation(t *testing.T) {
 			if err := tt.Click(locales.CompressQualityNearLossless()); err != nil {
 				t.Fatal(err)
 			}
-			if tt.HasText("原画质") || tt.HasText("CRF 18") || tt.HasText("CRF 20") || tt.HasText("CRF 23") {
+			if tt.HasText("原画质") || tt.HasText("QP 18") || tt.HasText("QP 20") || tt.HasText("QP 23") {
 				t.Fatal("retired quality is still offered")
 			}
 			for _, label := range []string{locales.CompressQualityNearLossless(), locales.CompressQualityHigh(), locales.CompressQualityCompact()} {
@@ -103,13 +103,13 @@ func TestComposeOffersEncoderQualitiesAndDailyRecommendation(t *testing.T) {
 			if err := tt.Click(locales.ComposeEncoderH264()); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.HasText("CRF 20") || !tt.HasText(locales.ComposeH264Note()+"\n"+locales.ComposeH264Recommendation()) {
+			if !tt.HasText("QP 20") || !tt.HasText(locales.ComposeH264Note()+"\n"+locales.ComposeH264Recommendation()) {
 				t.Fatal("H.264 choices or info hint tooltip missing")
 			}
 			if err := tt.Click(locales.ComposeQuality()); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.Click("CRF 18"); err != nil {
+			if err := tt.Click("QP 18"); err != nil {
 				t.Fatal(err)
 			}
 			prefs, err = settings.Load(filepath.Join(a.dataRoot, "settings.json"))

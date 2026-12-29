@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 )
 
@@ -54,7 +53,7 @@ func programSources(t *testing.T) (string, string, string) {
 	dir := t.TempDir()
 	red, blue := filepath.Join(dir, "red.mp4"), filepath.Join(dir, "blue.mp4")
 	for _, src := range []struct{ path, color, sound string }{{red, "red", "sine=frequency=440:duration=3"}, {blue, "blue", "anullsrc=r=48000:cl=stereo:d=3"}} {
-		if b, err := jobs.CommandContext(context.Background(), ff, "-v", "error", "-f", "lavfi", "-i", "color="+src.color+":s=320x180:r=30:d=3", "-f", "lavfi", "-i", src.sound, "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", src.path).CombinedOutput(); err != nil {
+		if b, err := testFFmpegH264(context.Background(), ff, 320, 180, []string{"-v", "error", "-f", "lavfi", "-i", "color=" + src.color + ":s=320x180:r=30:d=3", "-f", "lavfi", "-i", src.sound, "-shortest"}, []string{"-c:a", "aac", src.path}).CombinedOutput(); err != nil {
 			t.Fatal(err, string(b))
 		}
 	}
@@ -106,7 +105,7 @@ func TestProgramPicture(t *testing.T) {
 		}
 	}
 	colors := filepath.Join(t.TempDir(), "two-colors.mp4")
-	if output, err := jobs.CommandContext(context.Background(), ff, "-v", "error", "-f", "lavfi", "-i", "color=red:s=64x36:r=30:d=1[red];color=blue:s=64x36:r=30:d=1[blue];[red][blue]concat=n=2:v=1:a=0", "-c:v", "libx264", colors).CombinedOutput(); err != nil {
+	if output, err := testFFmpegH264(context.Background(), ff, 64, 36, []string{"-v", "error", "-f", "lavfi", "-i", "color=red:s=64x36:r=30:d=1[red];color=blue:s=64x36:r=30:d=1[blue];[red][blue]concat=n=2:v=1:a=0"}, []string{colors}).CombinedOutput(); err != nil {
 		t.Fatal(err, string(output))
 	}
 	if got := kind(frameAt([]programClip{{path: colors, track: 1, length: time.Second, reverse: true}}, 100*time.Millisecond)); got != "red" {

@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 )
 
@@ -30,7 +29,7 @@ func TestTimelineExportsGIF(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	video := filepath.Join(dir, "clip.mp4")
-	if b, err := jobs.CommandContext(ctx, ff, "-v", "error", "-f", "lavfi", "-i", "testsrc=s=1280x720:r=30:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", video).CombinedOutput(); err != nil {
+	if b, err := testFFmpegH264(ctx, ff, 1280, 720, []string{"-v", "error", "-f", "lavfi", "-i", "testsrc=s=1280x720:r=30:d=1"}, []string{video}).CombinedOutput(); err != nil {
 		t.Fatal(err, string(b))
 	}
 	gif := filepath.Join(dir, "clip.gif")

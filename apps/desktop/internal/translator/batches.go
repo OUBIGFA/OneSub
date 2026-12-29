@@ -92,7 +92,7 @@ func (e *engine) translateAll(ctx context.Context, units []subtitle.Cue, todo []
 
 // translateBatch translates one batch. Units an answer misses, leaves empty,
 // strips of markup or leaves in the source language are asked for again
-// with the problem named, as VideoCaptioner's correction loop does; what is
+// with the problem named; what is
 // still missing then is asked for one subtitle at a time, as SmartSub's
 // repair does. It returns the units that never got a valid translation.
 func (e *engine) translateBatch(ctx context.Context, units []subtitle.Cue, batch []int, shared any, contextKey string) ([]int, error) {

@@ -12,7 +12,7 @@ import (
 // cache keeps each validated model result, keyed by everything that shaped
 // it: service, model, rules, style, glossary, phase and the exact input.
 // A translation that stops (cancelled, a request limit, a failed batch)
-// resumes from it, as VideoCaptioner's translate cache does: finished
+// resumes from the persisted batch cache so finished
 // batches are not sent, nor paid for, again. It holds results only, never
 // keys or credentials.
 type cache struct{ dir string }

@@ -24,11 +24,6 @@ $env:GOTOOLCHAIN = 'local'
 $env:PATH = "$env:GOROOT/bin;$env:PATH"
 $env:GOMODCACHE = Join-Path $root '.local/gomodcache'
 $env:GOCACHE = Join-Path $root '.local/gocache'
-$materials = Get-Content -LiteralPath (Join-Path $root 'third_party/manifests/distribution-materials.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$bunCommand = Get-Command bun
-if ($bunCommand.CommandType -ne 'Application' -or (Get-FileHash -LiteralPath $bunCommand.Source -Algorithm SHA256).Hash.ToLowerInvariant() -ne $materials.bun.executableSha256) { throw 'Pinned Bun executable checksum differs' }
-$bunRevision = (& $bunCommand.Source --revision).Trim()
-if ($LASTEXITCODE -ne 0 -or $bunRevision -ne $materials.bun.cliRevision) { throw 'Pinned Bun CLI revision differs' }
 $patchedMod = & python (Join-Path $root 'tools/prepare_mygo.py')
 if ($LASTEXITCODE -ne 0) { throw 'MyGo menu patch preparation failed' }
 $env:GOFLAGS = "`"-modfile=$patchedMod`" -tags=mygo_nowebview"
@@ -36,14 +31,9 @@ $env:MYGO_LDFLAGS = "-X main.BuildNumber=$BuildNumber"
 Push-Location $root
 try {
     & (Join-Path $PSScriptRoot 'build-subtitle.ps1')
-    & (Join-Path $PSScriptRoot 'build-skill-tools.ps1')
-    Push-Location workers/style-core
-    try {
-        & bun install --frozen-lockfile --ignore-scripts
-        if ($LASTEXITCODE -ne 0) { throw 'Style dependencies failed' }
-        & bun run build
-        if ($LASTEXITCODE -ne 0) { throw 'Style worker build failed' }
-    } finally { Pop-Location }
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'build/output/libass-directwrite/libass-9.dll'))) {
+        & (Join-Path $PSScriptRoot 'build-libass.ps1')
+    }
     $media = Join-Path $root 'build/output/media-tools'
     & python (Join-Path $root 'tools/prepare_media.py')
     if ($LASTEXITCODE -ne 0) { throw 'Pinned media runtime preparation failed' }
@@ -52,16 +42,16 @@ try {
     # Keep the executable check tied to the reviewed lock when FFmpeg updates.
     $mediaManifest = Get-Content -LiteralPath (Join-Path $root 'third_party/manifests/media-runtime.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $expectedMediaVersion = ($mediaManifest.version -split '-', 2)[0]
-    $mediaVersionPattern = 'version ' + [regex]::Escape($expectedMediaVersion) + '(?:\s|$)'
+    $mediaVersionPattern = 'version ' + [regex]::Escape($expectedMediaVersion) + '(?:[-\s]|$)'
     foreach ($name in @('ffmpeg','ffprobe')) {
         $source = Join-Path $media "$name.exe"
         $mediaVersion = (& $source -version 2>$null) -join "`n"
-        if ($LASTEXITCODE -ne 0 -or $mediaVersion -notmatch $mediaVersionPattern -or $mediaVersion -match 'enable-nonfree') { throw "Unapproved media build: $name" }
+        if ($LASTEXITCODE -ne 0 -or $mediaVersion -notmatch $mediaVersionPattern -or $mediaVersion -match 'enable-nonfree' -or $mediaVersion -match 'enable-gpl') { throw "Unapproved media build: $name" }
     }
-    & (Join-Path $PSScriptRoot 'build-oneasr.ps1')
+    & (Join-Path $PSScriptRoot 'build-onesub-cli.ps1')
     $runtime = [IO.File]::ReadAllText((Join-Path $root 'third_party/manifests/runtimes.json')) | ConvertFrom-Json
-    if (-not (Test-Path 'build/output/oneasr/oneasr-cli.exe')) { throw 'Verified OneAsr region-batch runtime is required' }
-    if ((Get-FileHash 'build/output/oneasr/oneasr-cli.exe' -Algorithm SHA256).Hash.ToLowerInvariant() -ne $runtime.oneasr.sha256) { throw 'OneAsr hash differs from the recorded build' }
+    if (-not (Test-Path 'build/output/onesub/onesub-cli.exe')) { throw 'Verified onesub-cli region-batch runtime is required' }
+    if ((Get-FileHash 'build/output/onesub/onesub-cli.exe' -Algorithm SHA256).Hash.ToLowerInvariant() -ne $runtime.onesubCli.sha256) { throw 'onesub-cli hash differs from the recorded build' }
     & (Join-Path $PSScriptRoot 'prepare-vad.ps1')
     & (Join-Path $PSScriptRoot 'prepare-sherpa.ps1')
     & python (Join-Path $root 'tools/prepare_transcribe.py')

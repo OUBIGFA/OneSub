@@ -340,9 +340,9 @@ func makeStudioMedia(ctx context.Context, ff string) ([]string, error) {
 		name string
 		args []string
 	}{
-		{"Morning walk.mp4", []string{"-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=14", "-f", "lavfi", "-i", "sine=frequency=330:duration=14", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"}},
-		{"cafe.mp4", []string{"-f", "lavfi", "-i", "smptehdbars=size=640x360:rate=30:duration=5", "-f", "lavfi", "-i", "sine=frequency=550:duration=5", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"}},
-		{"river.mp4", []string{"-f", "lavfi", "-i", "mandelbrot=size=640x360:rate=30,trim=duration=4", "-c:v", "libx264", "-pix_fmt", "yuv420p"}},
+		{"Morning walk.mp4", append(append([]string{"-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=14", "-f", "lavfi", "-i", "sine=frequency=330:duration=14"}, testH264Args(ctx, ff, 640, 360)...), "-c:a", "aac", "-shortest")},
+		{"cafe.mp4", append(append([]string{"-f", "lavfi", "-i", "smptehdbars=size=640x360:rate=30:duration=5", "-f", "lavfi", "-i", "sine=frequency=550:duration=5"}, testH264Args(ctx, ff, 640, 360)...), "-c:a", "aac", "-shortest")},
+		{"river.mp4", append([]string{"-f", "lavfi", "-i", "mandelbrot=size=640x360:rate=30,trim=duration=4"}, testH264Args(ctx, ff, 640, 360)...)},
 		{"theme.wav", []string{"-f", "lavfi", "-i", "sine=frequency=220:duration=10,volume=0.6"}},
 	} {
 		path := filepath.Join(dir, m.name)

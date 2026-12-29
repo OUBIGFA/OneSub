@@ -191,7 +191,8 @@ func TestRealCompressionWithoutSubtitles(t *testing.T) {
 	source := filepath.Join(root, "source.mp4")
 	// A width not divisible by the decoder's row alignment exposes XPSNR's
 	// high-bit-depth stride bug; 320-wide fixtures alone can miss it.
-	args := []string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=318x178:rate=30:duration=2", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:v", "libx264", "-crf", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", source}
+	args := append([]string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=318x178:rate=30:duration=2", "-f", "lavfi", "-i", "sine=frequency=440:duration=2"}, H264EncodeArgs(context.Background(), ffmpeg, 6, true)...)
+	args = append(args, "-c:a", "aac", source)
 	if out, err := exec.Command(ffmpeg, args...).CombinedOutput(); err != nil {
 		t.Fatalf("fixture: %v %s", err, out)
 	}

@@ -17,7 +17,7 @@ func TestH264UsesOriginalFixedCRF(t *testing.T) {
 	for _, mode := range []string{"hard", "compress"} {
 		for _, quality := range []string{"crf18", "crf20", "crf23"} {
 			// A resolved value from another encoder must not override this choice.
-			opts := ComposeOptions{Source: "source.mp4", Destination: "out.mp4", Mode: mode, Encoder: "cpu-h264", Quality: quality, ResolvedCRF: 49}
+			opts := ComposeOptions{Source: "source.mp4", Destination: "out.mp4", Mode: mode, Encoder: "cpu-h264", Quality: quality, ResolvedCRF: 49, h264Encoder: &VideoEncoder{Name: "libx264", Codec: "h264", Kind: "x264"}}
 			args, err := ComposeArgs(opts, info, "render.ass", "partial.mp4")
 			if err != nil {
 				t.Fatal(mode, quality, err)
@@ -30,6 +30,17 @@ func TestH264UsesOriginalFixedCRF(t *testing.T) {
 			}
 			if strings.Contains(joined, "svtav1") || strings.Contains(joined, "nvenc") || strings.Contains(joined, "yuv420p10le") || strings.Contains(joined, "ass=") != (mode == "hard") {
 				t.Fatal("wrong encoder or subtitle filter", joined)
+			}
+			// Default LGPL software fallback uses libopenh264 without GPL libx264.
+			lgplOpts := ComposeOptions{Source: "source.mp4", Destination: "out.mp4", Mode: mode, Encoder: "cpu-h264", Quality: quality, ResolvedCRF: 49}
+			lgplArgs, err := ComposeArgs(lgplOpts, info, "render.ass", "partial.mp4")
+			if err != nil {
+				t.Fatal(mode, quality, err)
+			}
+			lgplJoined := strings.Join(lgplArgs, " ")
+			q := strings.TrimPrefix(quality, "crf")
+			if !strings.Contains(lgplJoined, "-c:v:0 libopenh264") || !strings.Contains(lgplJoined, "-qmin "+q+" -qmax "+q) || strings.Contains(lgplJoined, "libx264") {
+				t.Fatalf("expected LGPL libopenh264 fallback: %s", lgplJoined)
 			}
 		}
 	}
@@ -46,6 +57,9 @@ func TestH264ExportsWithoutQualitySearch(t *testing.T) {
 	ffmpeg, probe := os.Getenv("ONESUB_FFMPEG"), os.Getenv("ONESUB_FFPROBE")
 	if ffmpeg == "" || probe == "" {
 		t.Skip("build/test.ps1 -CoreOnly supplies the media runtime")
+	}
+	if enc := softwareH264Encoder(context.Background(), ffmpeg); enc.Kind != "openh264" && enc.Kind != "x264" {
+		t.Fatalf("CPU selection used hardware: %+v", enc)
 	}
 	root := t.TempDir()
 	source := chapterMediaFixture(t, ffmpeg, root)

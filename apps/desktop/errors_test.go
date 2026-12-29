@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
@@ -49,6 +50,31 @@ func TestTranslationRetryNoteClearsOnProgress(t *testing.T) {
 	l.apply(translator.Event{Stage: "translate", Done: 1, Total: 4})
 	if l.retry != "" {
 		t.Fatal("retry note kept after progress")
+	}
+}
+
+func TestWorkflowAutosavesAfterConsecutiveEdits(t *testing.T) {
+	a := storeApp(t, subtitle.Cue{ID: "1", StartMs: 0, EndMs: 1000, Text: "Hello"})
+	a.initProduction()
+	p := &a.production
+	tt := settled(t, a.autosaveWorkflow, 900, 640)
+	before := p.revision
+	for _, edit := range []func(){
+		func() { p.node("cut").FPS = 24 },
+		func() { p.node("script").Text = "New script" },
+		func() { p.add("text") },
+		func() { p.graph.Targets = []string{"cut", "dub"} },
+	} {
+		edit()
+		publishTestEdit(tt)
+		tt.Frame()
+	}
+	want := string(a.workflowJSON())
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	rev, raw, err := a.store.Workflow(0)
+	if err != nil || rev != before+1 || string(raw) != want {
+		t.Fatalf("edits not saved together after idle: revision %d -> %d, error %v", before, rev, err)
 	}
 }
 

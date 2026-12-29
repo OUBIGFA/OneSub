@@ -14,9 +14,9 @@ import (
 // Sense groups (意群). The skill repairs seams before it translates: an
 // orphan tail, a stranded connector or a split term joins the subtitle it
 // belongs to, and a long sentence divides where a natural phrase boundary
-// and timing evidence allow. As VideoCaptioner's LLM split does, the model
-// re-breaks the source text into subtitle lines, and OneSub maps the lines
-// back onto the source atoms. So every word and every time of the result
+// and timing evidence allow. The model re-breaks the source text into subtitle
+// lines, and OneSub maps those lines back onto the source atoms in an
+// independent Go implementation. So every word and every time of the result
 // is the source's: a line the model reworded or dropped cannot change the
 // text, only fail to move a boundary.
 
@@ -24,9 +24,9 @@ const (
 	// windowMs is the source duration one segmentation request covers: a
 	// 30-minute video is one batch, an hour at most two.
 	windowMs      = int64(30 * 60 * 1000)
-	minSimilarity = 0.96 // VideoCaptioner's bar for "only line breaks changed"
+	minSimilarity = 0.96 // Minimum character similarity confirming only line breaks changed
 	// maxJoinGap is the longest pause a joined subtitle may span, in ms. A
-	// longer one is a real pause, cut as VideoCaptioner's MAX_GAP cuts it:
+	// longer one is a real pause and stays split across the silence:
 	// the subtitle would otherwise stand through the silence.
 	maxJoinGap = 1500
 	// maxJoined is the longest subtitle joining may make, in ms: past it,
@@ -157,8 +157,7 @@ func (e *engine) rebuild(ctx context.Context, doc subtitle.Document, summary any
 // about windowMs of the timeline each: a 30-minute video is one batch, an
 // hour at most two. A run is cut into round(duration/windowMs) windows
 // whose boundaries land at the cue boundary nearest its target time — the
-// largest pause when several are equally near, as VideoCaptioner chooses
-// its split points.
+// largest pause when several boundaries are equally near.
 func segmentWindows(atoms []subtitle.Atom, spans []cueSpan) [][]cueSpan {
 	windows := [][]cueSpan{}
 	run := []cueSpan{}
@@ -211,7 +210,7 @@ func segmentWindows(atoms []subtitle.Atom, spans []cueSpan) [][]cueSpan {
 
 // segmentWindow asks for one window's lines and returns the atoms that
 // start a subtitle in it, its first excepted. An answer that changed the
-// words gets one correction request, as VideoCaptioner's split loop does;
+// words gets one correction request before falling back;
 // a second leaves the window's source boundaries in place, with a warning.
 func (e *engine) segmentWindow(ctx context.Context, atoms []subtitle.Atom, window []cueSpan, summary any) ([]int, error) {
 	first, last := window[0].first, window[len(window)-1].last

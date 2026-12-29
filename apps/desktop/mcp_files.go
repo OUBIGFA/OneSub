@@ -78,7 +78,7 @@ func (s mcpServer) capabilities(ctx context.Context, req *mcp.CallToolRequest, _
 		return nil, capabilitiesOut{}, err
 	}
 	available := func(path string) bool { info, err := os.Stat(path); return err == nil && info.Mode().IsRegular() }
-	out := capabilitiesOut{SubtitleWorker: available(s.tools.worker.Executable), StyleWorker: available(s.tools.styles.Executable), MediaTools: available(s.tools.ffmpeg) && available(s.probePath()), TranslationConfigured: prefs.ProviderURL != "" && prefs.ProviderModel != "", TranslationModel: prefs.ProviderModel, TargetLanguage: prefs.TargetLanguage, RecognitionMode: prefs.RecognitionMode, RecognitionModel: prefs.AsrModel, Models: []mcpModel{}, SubtitleFormats: []string{"srt", "vtt", "ass", "ssa"}, ComposeModes: []string{"soft", "hard"}}
+	out := capabilitiesOut{SubtitleWorker: available(s.tools.worker.Executable), StyleWorker: true, MediaTools: available(s.tools.ffmpeg) && available(s.probePath()), TranslationConfigured: prefs.ProviderURL != "" && prefs.ProviderModel != "", TranslationModel: prefs.ProviderModel, TargetLanguage: prefs.TargetLanguage, RecognitionMode: prefs.RecognitionMode, RecognitionModel: prefs.AsrModel, Models: []mcpModel{}, SubtitleFormats: []string{"srt", "vtt", "ass", "ssa"}, ComposeModes: []string{"soft", "hard"}}
 	speech := localSpeechModels(s.tools.dataRoot)
 	out.SpeechModels = []string{"windows", mossModel, qwenLarge, qwenSmall, dotsModel}
 	out.MossVoices, out.QwenVoices = speech.moss, qwenVoices
@@ -463,7 +463,7 @@ type composeVideoIn struct {
 	OutputPath      string `json:"output_path" jsonschema:"absolute new mp4 or mkv path"`
 	Mode            string `json:"mode" jsonschema:"soft for selectable subtitles or hard for burned-in captions"`
 	Quality         string `json:"quality,omitempty" jsonschema:"hard mode: cpu/gpu use near-lossless (default), high or compact; cpu-h264 uses crf18, crf20 (default) or crf23"`
-	Encoder         string `json:"encoder,omitempty" jsonschema:"hard mode only: cpu (SVT-AV1, default), cpu-h264 (fixed CRF H.264) or gpu (hardware acceleration)"`
+	Encoder         string `json:"encoder,omitempty" jsonschema:"hard mode only: cpu (SVT-AV1, default), cpu-h264 (software H.264 at fixed quality) or gpu (hardware acceleration)"`
 	Language        string `json:"language,omitempty" jsonschema:"subtitle language ID; omitted means und (undetermined)"`
 	Sample          bool   `json:"sample,omitempty" jsonschema:"true creates a five-second sample before a full export"`
 	maxHeight       int

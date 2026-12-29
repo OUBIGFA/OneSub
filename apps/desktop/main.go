@@ -178,10 +178,7 @@ func main() {
 				a.refresh()
 			}
 		})
-		a.styleClient = styles.Client{Executable: filepath.Join(resources, "style-core", "OneSub.StyleCore.exe"), Scratch: scratch}
-		if value := os.Getenv("ONESUB_STYLE_WORKER"); value != "" {
-			a.styleClient.Executable = value
-		}
+		a.styleClient = styles.Client{Scratch: scratch}
 		// MyGo posts this once the native surface has presented the first
 		// frame. Restore both queues before any launch import can save them.
 		a.win.OnReadyToShow(func() {

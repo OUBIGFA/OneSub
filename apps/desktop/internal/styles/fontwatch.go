@@ -5,9 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
@@ -15,15 +13,7 @@ import (
 // Poll metadata only, not font bytes. These are the same system/user locations
 // scanned by SmartSub. New per-user Fonts directories are detected as well.
 func fontDirectories() []string {
-	home, _ := os.UserHomeDir()
-	switch runtime.GOOS {
-	case "windows":
-		return []string{filepath.Join(os.Getenv("WINDIR"), "Fonts"), filepath.Join(os.Getenv("LOCALAPPDATA"), "Microsoft", "Windows", "Fonts")}
-	case "darwin":
-		return []string{"/System/Library/Fonts", "/Library/Fonts", filepath.Join(home, "Library", "Fonts")}
-	default:
-		return []string{"/usr/share/fonts", "/usr/local/share/fonts", filepath.Join(home, ".fonts"), filepath.Join(home, ".local", "share", "fonts")}
-	}
+	return fontRoots()
 }
 
 func fontSignature(roots []string) [32]byte {
@@ -66,6 +56,7 @@ func WatchFonts(ctx context.Context, changed func()) {
 			next := fontSignature(roots)
 			if next != last {
 				last = next
+				globalFonts.prepare(true)
 				changed()
 			}
 		}

@@ -194,11 +194,9 @@ func (a *NativeApp) workbench() {
 			a.setPlayerFullscreen(!a.playerFullscreen)
 		}
 	}))
-	ui.Shortcut(0, ui.KeyEscape, viewAction(func() {
-		if a.playerFullscreen {
-			a.setPlayerFullscreen(false)
-		}
-	}))
+	if a.playerFullscreen {
+		ui.Shortcut(0, ui.KeyEscape, viewAction(func() { a.setPlayerFullscreen(false) }))
+	}
 	if a.studioPage != 0 && !a.playerFullscreen && !a.anyModalOpen() {
 		if a.studioPage != 1 {
 			a.production.timelineHovered = false

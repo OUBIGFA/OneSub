@@ -6,7 +6,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-555555" alt="Windows 10/11 x64">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-2563eb" alt="AGPL-3.0-or-later"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2563eb" alt="MIT"></a>
 </p>
 
 <p align="center">
@@ -126,4 +126,4 @@ OneSub 是一款免费的开源字幕工具。拖入视频或录音，就能在�
 
 ## 来源与许可
 
-OneSub 采用 [AGPL-3.0-or-later](LICENSE) 许可。感谢 OneAsr 和 SmartSub 等开源项目。第三方软件、字体和模型各自遵循其许可。[第三方来源与许可](third_party/README.md)
+OneSub 自有源码采用 [MIT](LICENSE) 许可。感谢 SmartSub、MyGo 等开源项目。第三方软件、图标、字体和模型各自遵循其许可。[第三方来源与许可](third_party/README.md)

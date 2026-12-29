@@ -25,7 +25,7 @@ if($env:XDG_RUNTIME_DIR.Length -gt 65){throw 'Use a shorter isolated IPC path'}
 New-Item -ItemType Directory $env:ONESUB_DATA_ROOT,$env:XDG_RUNTIME_DIR | Out-Null
 $prefs=@{version=5;uiLanguage='zh-Hans';appearance=$Appearance;closeToTray=$false;providerUrl=$Endpoint;providerModel='local-subtitle-tools';optimizeTimeline=$false;stripPunctuation=$false;replacePeriods=$false}
 [IO.File]::WriteAllText((Join-Path $env:ONESUB_DATA_ROOT 'settings.json'),($prefs|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
-foreach($name in @('ONESUB_FFPROBE','ONESUB_FFMPEG','ONESUB_SUBTITLE_WORKER','ONESUB_STYLE_WORKER','ONESUB_SKILL_WORKER','ONESUB_SKILL_ROOT')){Remove-Item "Env:$name" -ErrorAction SilentlyContinue}
+foreach($name in @('ONESUB_FFPROBE','ONESUB_FFMPEG','ONESUB_SUBTITLE_WORKER','ONESUB_SKILL_ROOT')){Remove-Item "Env:$name" -ErrorAction SilentlyContinue}
 $p=Start-Process -FilePath ([IO.Path]::GetFullPath($Exe)) -ArgumentList ('"'+$source+'"') -PassThru -RedirectStandardError (Join-Path $workPath 'stderr.log')
 function Root {$p.Refresh();if($p.HasExited -or $p.MainWindowHandle -eq 0){return $null};return [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)}
 function Find-UI($name){$root=Root;if(-not $root){return $null};return $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,$name))}

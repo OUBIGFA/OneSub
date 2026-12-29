@@ -42,11 +42,11 @@ func TestRecognitionRevisionKeepsTimingAndEvidence(t *testing.T) {
 	}))
 	defer server.Close()
 	words := []subtitle.Word{{Text: "我们", StartMs: 0, EndMs: 300}, {Text: "再这里,", StartMs: 300, EndMs: 900}, {Text: "OK.", StartMs: 1000, EndMs: 1500}}
-	evidence, err := subtitle.MarshalOneAsrWords(words)
+	evidence, err := subtitle.MarshalWords(words)
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, _, err := subtitle.AttachOneAsrWords(subtitle.Document{Format: "srt", Cues: []subtitle.Cue{{ID: "a", StartMs: 0, EndMs: 900, Text: "我们再这里,"}, {ID: "b", StartMs: 1000, EndMs: 1500, Text: "OK."}}}, evidence)
+	doc, _, err := subtitle.AttachWords(subtitle.Document{Format: "srt", Cues: []subtitle.Cue{{ID: "a", StartMs: 0, EndMs: 900, Text: "我们再这里,"}, {ID: "b", StartMs: 1000, EndMs: 1500, Text: "OK."}}}, evidence)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestRecognitionRevisionKeepsTimingAndEvidence(t *testing.T) {
 	if got[0].StartMs != 0 || got[0].EndMs != 900 || got[1].StartMs != 1000 || len(got) != 2 {
 		t.Fatal("revision changed timing or cue count", got)
 	}
-	again, warnings, err := subtitle.AttachOneAsrWords(subtitle.Document{Format: "srt", Cues: []subtitle.Cue{{ID: "a", StartMs: 0, EndMs: 900, Text: got[0].Text}, {ID: "b", StartMs: 1000, EndMs: 1500, Text: got[1].Text}}}, result.Words)
+	again, warnings, err := subtitle.AttachWords(subtitle.Document{Format: "srt", Cues: []subtitle.Cue{{ID: "a", StartMs: 0, EndMs: 900, Text: got[0].Text}, {ID: "b", StartMs: 1000, EndMs: 1500, Text: got[1].Text}}}, result.Words)
 	if err != nil || len(warnings) != 0 || len(again.Cues[0].Words) != 2 {
 		t.Fatal("the word sidecar no longer matches the revised text", err, warnings, again.Cues[0].Words)
 	}

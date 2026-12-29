@@ -3,10 +3,9 @@ package translator
 import "unicode"
 
 // The model re-segments text; OneSub keeps the source's words and times.
-// Like VideoCaptioner's split alignment, the model's lines are matched back
-// onto the source, here with one character-level Myers diff over letters
-// and digits, so a changed space, punctuation mark or capital letter never
-// moves a boundary.
+// The model's lines are matched back onto the source using an independent
+// character-level Myers diff over letters and digits, so a changed space,
+// punctuation mark or capital letter never moves a boundary.
 
 // alignment is where the model's lines start in the source atoms.
 type alignment struct {

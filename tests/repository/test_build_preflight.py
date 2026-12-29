@@ -31,20 +31,10 @@ class BuildPreflightTests(unittest.TestCase):
         (self.root / "bin").mkdir()
         (self.root / "third_party/manifests").mkdir(parents=True)
         (self.root / "third_party/manifests/media-runtime.json").write_text(
-            json.dumps({"version": "9.1-1"}), encoding="utf-8")
-        self.prepare_bun()
+            json.dumps({"version": "n9.1-68-g08fe207199"}), encoding="utf-8")
         (self.root / "source.go").write_text("package fixture\n", encoding="utf-8")
         subprocess.run(["git", "init", "-q", str(self.root)], check=True, capture_output=True)
         subprocess.run(["git", "-C", str(self.root), "add", "."], check=True, capture_output=True)
-
-    def prepare_bun(self, revision="1.3.9+fixture"):
-        executable = self.root / "bin/bun.cmd"
-        executable.write_text("@echo off\necho " + revision + "\n", encoding="utf-8")
-        manifest = {"bun": {"executableSha256": hashlib.sha256(executable.read_bytes()).hexdigest(),
-                            "cliRevision": "1.3.9+fixture"}}
-        (self.root / "third_party/manifests/distribution-materials.json").write_text(
-            json.dumps(manifest), encoding="utf-8",
-        )
 
     def build(self, *arguments, signing_key=None):
         env = os.environ.copy()
@@ -95,20 +85,6 @@ class BuildPreflightTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((self.root / "exposed-key.txt").read_text("utf-8"), "")
 
-    def test_changed_bun_is_rejected_before_preparation(self):
-        (self.root / "bin/bun.cmd").write_text("@echo off\necho changed\n", encoding="utf-8")
-        subprocess.run(["git", "-C", str(self.root), "add", "."], check=True, capture_output=True)
-        result = self.build(signing_key="fixture-signing-key")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Pinned Bun executable checksum differs", result.stderr)
-
-    def test_wrong_bun_revision_is_rejected_even_with_matching_checksum(self):
-        self.prepare_bun("1.3.9+different")
-        subprocess.run(["git", "-C", str(self.root), "add", "."], check=True, capture_output=True)
-        result = self.build(signing_key="fixture-signing-key")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Pinned Bun CLI revision differs", result.stderr)
-
     def test_preparation_uses_only_the_local_go_toolchain(self):
         (self.root / "tools").mkdir()
         (self.root / "tools/prepare_mygo.py").write_text(
@@ -123,14 +99,15 @@ class BuildPreflightTests(unittest.TestCase):
 
     def test_media_version_does_not_replace_the_product_build_receipt(self):
         (self.root / "tools").mkdir()
-        (self.root / "workers/style-core").mkdir(parents=True)
-        (self.root / "build/output/oneasr").mkdir(parents=True)
+        (self.root / "build/output/libass-directwrite").mkdir(parents=True)
+        (self.root / "build/output/libass-directwrite/libass-9.dll").write_bytes(b"fixture-libass")
+        (self.root / "build/output/onesub").mkdir(parents=True)
         (self.root / ".gitignore").write_text("/build/output/\n", encoding="utf-8")
         (self.root / "tools/prepare_mygo.py").write_text("print('fixture.mod')\n", encoding="utf-8")
         (self.root / "tools/prepare_transcribe.py").write_text("", encoding="utf-8")
         media_program = self.root / "media.cs"
         media_program.write_text(
-            'class FixtureMedia { static void Main() { System.Console.WriteLine("ffmpeg version 9.1"); '
+            'class FixtureMedia { static void Main() { System.Console.WriteLine("ffmpeg version n9.1-68-g08fe207199"); '
             'for (int lineIndex = 0; lineIndex < 8; lineIndex++) { '
             'System.Threading.Thread.Sleep(40); System.Console.WriteLine("version details"); } } }',
             encoding="utf-8",
@@ -150,11 +127,11 @@ class BuildPreflightTests(unittest.TestCase):
         for name in ("ffmpeg", "ffprobe"):
             tool = self.root / f"bin/{name}.exe"
             media.append({"file": f"{name}.exe", "sha256": hashlib.sha256(tool.read_bytes()).hexdigest()})
-        runtime = self.root / "build/output/oneasr/oneasr-cli.exe"
+        runtime = self.root / "build/output/onesub/onesub-cli.exe"
         runtime.write_bytes(b"fixture-runtime")
-        manifest = {"media": media, "oneasr": {"sha256": hashlib.sha256(runtime.read_bytes()).hexdigest()}}
+        manifest = {"media": media, "onesubCli": {"sha256": hashlib.sha256(runtime.read_bytes()).hexdigest()}}
         (self.root / "third_party/manifests/runtimes.json").write_text(json.dumps(manifest), encoding="utf-8")
-        for name in ("build-subtitle", "build-skill-tools", "build-oneasr", "prepare-vad", "prepare-sherpa"):
+        for name in ("build-subtitle", "build-onesub-cli", "prepare-vad", "prepare-sherpa"):
             (self.root / f"build/{name}.ps1").write_text("", encoding="utf-8")
         (self.root / "build/test.ps1").write_text("throw 'fixture-stop-after-build-info'\n", encoding="utf-8")
         subprocess.run(["git", "-C", str(self.root), "add", "."], check=True, capture_output=True)

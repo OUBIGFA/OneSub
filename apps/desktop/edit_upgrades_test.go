@@ -67,6 +67,15 @@ func TestEditWorkspaceActionsAndShortcuts(t *testing.T) {
 		t.Fatalf("undo tooltip missing action name: %q", p.undoTooltip())
 	}
 
+	// Escape belongs to the timeline while the player is not fullscreen.
+	p.edit.Select(0)
+	publishTestEdit(tt)
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if _, selected := p.edit.Chosen(); selected {
+		t.Fatal("Escape did not clear the timeline selection")
+	}
+
 	// Select first V1 clip and duplicate it (Ctrl+D).
 	p.edit.Select(0)
 	publishTestEdit(tt)
@@ -483,7 +492,7 @@ func TestStudioExportLayerEffects(t *testing.T) {
 	for index, shade := range []string{"0x405080", "0xb0b0b0"} {
 		id := sequence.Inputs[index]
 		path := filepath.Join(dir, id+".mp4")
-		if output, err := jobs.CommandContext(ctx, ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color="+shade+":s=96x64:r=30:d=6", "-c:v", "libx264", path).CombinedOutput(); err != nil {
+		if output, err := testFFmpegH264(ctx, ffmpeg, 96, 64, []string{"-v", "error", "-f", "lavfi", "-i", "color=" + shade + ":s=96x64:r=30:d=6"}, []string{path}).CombinedOutput(); err != nil {
 			t.Fatal(err, string(output))
 		}
 		input.Nodes = append(input.Nodes, flowNode{ID: id, Kind: "media", Path: path})
@@ -529,7 +538,7 @@ func TestSequenceAdvancedFeaturesExportAndPreview(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "clip.mp4")
 	ctx := context.Background()
-	if b, err := jobs.CommandContext(ctx, ff, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=4", "-f", "lavfi", "-i", "sine=frequency=440:duration=4", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", src).CombinedOutput(); err != nil {
+	if b, err := testFFmpegH264(ctx, ff, 320, 180, []string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=4", "-f", "lavfi", "-i", "sine=frequency=440:duration=4", "-shortest"}, []string{"-c:a", "aac", src}).CombinedOutput(); err != nil {
 		t.Fatal(err, string(b))
 	}
 	half := 0.5
@@ -593,7 +602,7 @@ func TestSequenceAdvancedFeaturesExportAndPreview(t *testing.T) {
 	// Verify live program monitor V2 semi-transparent compositing over V1.
 	red, blue := filepath.Join(dir, "red.mp4"), filepath.Join(dir, "blue.mp4")
 	for _, item := range []struct{ p, c string }{{red, "red"}, {blue, "blue"}} {
-		if b, err := jobs.CommandContext(ctx, ff, "-v", "error", "-f", "lavfi", "-i", "color="+item.c+":s=64x36:r=30:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", item.p).CombinedOutput(); err != nil {
+		if b, err := testFFmpegH264(ctx, ff, 64, 36, []string{"-v", "error", "-f", "lavfi", "-i", "color=" + item.c + ":s=64x36:r=30:d=1"}, []string{item.p}).CombinedOutput(); err != nil {
 			t.Fatal(err, string(b))
 		}
 	}

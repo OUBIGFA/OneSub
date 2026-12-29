@@ -29,7 +29,8 @@ func chapterMediaFixture(t *testing.T, ffmpeg, root string) string {
 	// Use a fixture that can reach the actual quality target. At 160x90 the
 	// corrected metric cannot reach 42 dB even at the highest allowed quality;
 	// accepting it previously concealed an unsuccessful CRF search.
-	args := []string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=6", "-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-f", "ffmetadata", "-i", path, "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map_chapters", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=jpn", source}
+	args := append([]string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=6", "-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-f", "ffmetadata", "-i", path, "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map_chapters", "2"}, H264EncodeArgs(context.Background(), ffmpeg, 20, true)...)
+	args = append(args, "-c:a", "aac", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=jpn", source)
 	if out, err := exec.Command(ffmpeg, args...).CombinedOutput(); err != nil {
 		t.Fatalf("chapter fixture: %v %s", err, out)
 	}
@@ -38,15 +39,11 @@ func chapterMediaFixture(t *testing.T, ffmpeg, root string) string {
 
 func compositionTestTools(t *testing.T) (string, string, string) {
 	t.Helper()
-	worker := os.Getenv("ONESUB_STYLE_WORKER")
-	if worker == "" {
-		t.Skip("build/test.ps1 enables the real style worker and FFmpeg")
-	}
 	ffmpeg, probe := os.Getenv("ONESUB_FFMPEG"), os.Getenv("ONESUB_FFPROBE")
 	if ffmpeg == "" || probe == "" {
-		t.Fatal("missing media tools")
+		t.Skip("build/test.ps1 enables FFmpeg and FFprobe")
 	}
-	return worker, ffmpeg, probe
+	return "", ffmpeg, probe
 }
 
 func compositionTestDocument(t *testing.T, worker, root string, aspect float64) styles.Document {

@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
@@ -335,7 +334,7 @@ func TestNativePlayerOpensAndSeeksH264File(t *testing.T) {
 		t.Fatal("use the prepared media runtime")
 	}
 	path := filepath.Join(t.TempDir(), "原生播放.mp4")
-	cmd := jobs.CommandContext(context.Background(), ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=red:s=160x90:r=24:d=1", "-f", "lavfi", "-i", "color=blue:s=160x90:r=24:d=1", "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]", "-c:v", "libx264", "-pix_fmt", "yuv420p", path)
+	cmd := testFFmpegH264(context.Background(), ffmpeg, 160, 90, []string{"-v", "error", "-f", "lavfi", "-i", "color=red:s=160x90:r=24:d=1", "-f", "lavfi", "-i", "color=blue:s=160x90:r=24:d=1", "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]"}, []string{path})
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("video fixture: %v %s", err, out)
 	}

@@ -234,6 +234,7 @@
   "outputWorkingSource": "Source text",
   "listTranslationEmpty": "No translation yet",
   "errSizeValue": "Enter a size in KB, MB or GB, using whole bytes and no more than 1000 GB",
+  "errSizeDimensions": "The video dimensions do not match the requested size, so the file was not saved",
   "errSizeOptions": "Invalid size export options",
   "errSizeMp4Subtitles": "Choose MKV to preserve these subtitle tracks, or remove subtitles",
   "errSizeBudget": "Increase the size limit or change the audio and subtitle options to fit the selected tracks",
@@ -987,9 +988,9 @@
   "composeQuality": "Encoding quality",
   "composeEncoder": "Encoding engine",
   "composeEncoderH264": "CPU (H.264)",
-  "composeH264Note": "Encode hard subtitles as H.264 with fixed CRF, without sample analysis",
-  "composeH264Recommendation": "Use CRF 20 for everyday work; lower values preserve more detail and produce larger files",
-  "compressH264Note": "Encode H.264 with fixed CRF, without sample analysis; keep audio tracks and chapters\nUse CRF 23 for compression; lower values produce larger files",
+  "composeH264Note": "Encode hard subtitles as H.264 with fixed QP, without sample analysis",
+  "composeH264Recommendation": "Use QP 20 for everyday work; lower values preserve more detail and produce larger files",
+  "compressH264Note": "Encode H.264 with fixed QP, without sample analysis; keep audio tracks and chapters\nUse QP 23 for compression; lower values produce larger files",
   "composeEncoderCpu": "CPU (SVT-AV1)",
   "composeEncoderGpu": "GPU (Hardware)",
   "composeCrfNote": "Hard subtitles encode 10-bit SVT-AV1 with XPSNR-guided CRF search",
@@ -1114,7 +1115,7 @@
       }
     }
   },
-  "errRecognition": "OneAsr transcription failed: {detail}; {log}",
+  "errRecognition": "OneSub transcription failed: {detail}; {log}",
   "@errRecognition": {
     "placeholders": {
       "detail": {
@@ -1125,7 +1126,7 @@
       }
     }
   },
-  "errWordTimingMissing": "OneAsr word timing is missing: {detail}",
+  "errWordTimingMissing": "OneSub word timing is missing: {detail}",
   "errSpeechDetection": "Speech detection failed: {detail}",
   "errSpeechRegions": "Invalid speech detection result; Recognition was not started",
   "errPunctuation": "Punctuation restoration failed: {detail}",
@@ -1307,9 +1308,9 @@
   "errSubtitleProtocol": "Invalid subtitle worker request",
   "errSubtitleOutputExists": "The worker output file already exists",
   "errWordsSize": "Word timing exceeds 64 MiB",
-  "errWordsProtocol": "Invalid OneAsr word timing",
-  "errWordsTiming": "Invalid OneAsr word times",
-  "errWordsOrder": "OneAsr word times are out of order",
+  "errWordsProtocol": "Invalid OneSub word timing",
+  "errWordsTiming": "Invalid OneSub word times",
+  "errWordsOrder": "OneSub word times are out of order",
   "warnWordsUnmatched": "{count} cues have no matching word evidence; their boundaries are kept",
   "@warnWordsUnmatched": {
     "placeholders": {
@@ -1446,7 +1447,7 @@
   "translationDraftNote": "Unfinished text is for reference only",
   "tabOriginal": "Original subtitles",
   "tabRebuilt": "Optimized subtitles",
-  "recognitionProvider": "OneAsr (local)",
+  "recognitionProvider": "OneSub (local)",
   "outputRebuiltSource": "Optimized subtitles",
   "translationModelsFailed": "Could not load models",
   "a11yEditorPanel": "Subtitle editor panel",

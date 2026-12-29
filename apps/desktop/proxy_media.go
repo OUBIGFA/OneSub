@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 )
 
 type proxyState string
@@ -106,11 +107,14 @@ func generateProxyFile(ctx context.Context, ffmpeg, cacheRoot, sourcePath string
 		"-i", sourcePath,
 		"-map", "0:V:0", "-map", "0:a:0?",
 		"-vf", "scale=-2:'min(720,ih)',format=yuv420p",
-		"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-g", "30",
+	}
+	args = append(args, media.H264EncodeArgs(ctx, ffmpeg, 23, true)...)
+	args = append(args,
+		"-g", "30",
 		"-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "128k",
 		"-movflags", "+faststart",
 		"-f", "mp4", "-y", working,
-	}
+	)
 	if err := jobs.Run(ctx, exec.Command(ffmpeg, args...), nil); err != nil {
 		return "", err
 	}

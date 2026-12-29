@@ -92,7 +92,7 @@ $env:XDG_RUNTIME_DIR="$workPath/ipc"
 if($env:XDG_RUNTIME_DIR.Length -gt 65){throw 'Use a shorter isolated IPC path'}
 [IO.File]::WriteAllText("$workPath/data/settings.json",'{"version":5,"uiLanguage":"zh-Hans","closeToTray":false,"appearance":"light","topHeight":55}',[Text.UTF8Encoding]::new($false))
 if($Packaged){
- foreach($name in @('ONESUB_FFMPEG','ONESUB_FFPROBE','ONESUB_SUBTITLE_WORKER','ONESUB_STYLE_WORKER','ONESUB_SKILL_WORKER','ONESUB_SKILL_ROOT')){Remove-Item "Env:$name" -ErrorAction SilentlyContinue}
+ foreach($name in @('ONESUB_FFMPEG','ONESUB_FFPROBE','ONESUB_SUBTITLE_WORKER','ONESUB_SKILL_ROOT')){Remove-Item "Env:$name" -ErrorAction SilentlyContinue}
 }
 $video=Join-Path $workPath 'input/picture.mp4';$subtitle=Join-Path $workPath 'input/different.srt'
 & ffmpeg -v error -f lavfi -i 'color=c=green:size=640x360:rate=30:duration=10' -c:v libx264 -pix_fmt yuv420p $video

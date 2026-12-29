@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/videoencoding"
@@ -206,7 +205,7 @@ func TestUnifiedComposePipelineExportsEditAndDeliverBySpecAndSize(t *testing.T) 
 		{srcA, "testsrc2=s=640x360:r=30:d=3", "sine=frequency=440:duration=3"},
 		{srcB, "testsrc2=s=640x360:r=30:d=3", "sine=frequency=660:duration=3"},
 	} {
-		if b, err := jobs.CommandContext(ctx, ff, "-v", "error", "-f", "lavfi", "-i", item.pattern, "-f", "lavfi", "-i", item.freq, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", item.path).CombinedOutput(); err != nil {
+		if b, err := testFFmpegH264(ctx, ff, 320, 180, []string{"-v", "error", "-f", "lavfi", "-i", item.pattern, "-f", "lavfi", "-i", item.freq}, []string{"-c:a", "aac", item.path}).CombinedOutput(); err != nil {
 			t.Fatal(err, string(b))
 		}
 	}

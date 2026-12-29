@@ -51,7 +51,7 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 	if asr, err = models.ByID(prefs.AsrModel); err != nil {
 		return
 	}
-	if !asr.OneAsr() {
+	if !asr.OneSub() {
 		switch {
 		case !asr.Supports(prefs.Language):
 			return asr, aligner, errors.New(locales.ErrLanguageUnsupported(asr.Label))
@@ -89,7 +89,7 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 	if strings.TrimSpace(prefs.Hotwords) != "" {
 		// The upstream phonetic recall stage supports Qwen Chinese/English
 		// only. Reject unsupported routes instead of silently losing the words.
-		if !asr.OneAsr() || (prefs.Language != "zh" && prefs.Language != "en") {
+		if !asr.OneSub() || (prefs.Language != "zh" && prefs.Language != "en") {
 			return asr, aligner, errors.New(locales.ErrHotwordsUnsupported())
 		}
 		if info, statErr := os.Stat(t.modelPath(prefs, "SenseVoiceSmall")); statErr != nil || !info.IsDir() {
@@ -140,7 +140,7 @@ func (t toolset) recognizeDocument(ctx context.Context, prefs settings.Settings,
 	if err != nil {
 		return
 	}
-	result.Document, _, err = subtitle.AttachOneAsrWords(result.Document, result.Words)
+	result.Document, _, err = subtitle.AttachWords(result.Document, result.Words)
 	if err != nil {
 		return
 	}
@@ -160,7 +160,7 @@ func (t toolset) recognizeDocument(ctx context.Context, prefs settings.Settings,
 					cue.Words[j].EndMs += state.OffsetMs
 				}
 			}
-			evidence, parseErr := subtitle.ParseOneAsrWords(result.Words)
+			evidence, parseErr := subtitle.ParseWords(result.Words)
 			if parseErr != nil {
 				err = parseErr
 				return
@@ -169,7 +169,7 @@ func (t toolset) recognizeDocument(ctx context.Context, prefs settings.Settings,
 				evidence[i].StartMs += state.OffsetMs
 				evidence[i].EndMs += state.OffsetMs
 			}
-			result.Words, err = subtitle.MarshalOneAsrWords(evidence)
+			result.Words, err = subtitle.MarshalWords(evidence)
 			if err != nil {
 				return
 			}
@@ -278,7 +278,7 @@ func (t toolset) segmentRecognition(ctx context.Context, srt string, words []byt
 	if err != nil {
 		return err
 	}
-	doc, _, err = subtitle.AttachOneAsrWords(doc, words)
+	doc, _, err = subtitle.AttachWords(doc, words)
 	if err != nil {
 		return err
 	}
@@ -335,8 +335,8 @@ func (t toolset) recognizeNative(ctx context.Context, prefs settings.Settings, s
 			return "", nil, nil, err
 		}
 	}
-	install := filepath.Join(t.resources, "oneasr")
-	if value := os.Getenv("ONESUB_ONEASR_ROOT"); value != "" {
+	install := filepath.Join(t.resources, "onesub")
+	if value := os.Getenv("ONESUB_ASR_ROOT"); value != "" {
 		install = value
 	}
 	if asr.Sherpa() {
@@ -388,7 +388,7 @@ func (t toolset) recognizeNative(ctx context.Context, prefs settings.Settings, s
 	}
 	inputs := make([]recognitionRegionInput, len(regions))
 	for i, region := range regions {
-		// OneAsr's own VAD plans continuous chunks; it does not remove silence.
+		// OneSub's own VAD plans continuous chunks; it does not remove silence.
 		// Give it only this speech region, then map both artifacts back to the
 		// original recording. Its models, decoder and chunk settings stay intact.
 		regionStep := func(s recognitionStep) {
@@ -423,17 +423,17 @@ func (t toolset) recognizeNative(ctx context.Context, prefs settings.Settings, s
 		args = append(args, "--vocal-separation", "--demucs-model-dir", t.modelPath(prefs, "htdemucs_ft"))
 	}
 	step(recognitionStep{Stage: "infer", Regions: len(regions)})
-	command := jobs.CommandContext(ctx, filepath.Join(install, "oneasr-cli.exe"), args...)
+	command := jobs.CommandContext(ctx, filepath.Join(install, "onesub-cli.exe"), args...)
 	command.Env = append(command.Environ(), "PATH="+filepath.Dir(t.ffmpeg)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	currentRegion := 0
 	if err = jobs.RunLines(ctx, command, nil, func(line string) {
-		if progress, ok := parseOneAsrRegion(line); ok {
+		if progress, ok := parseCLIRegion(line); ok {
 			if progress.Regions == len(regions) {
 				currentRegion = progress.Region
 			}
 			return
 		}
-		if progress, ok := parseOneAsrStage(line); ok {
+		if progress, ok := parseCLIStage(line); ok {
 			progress.Region, progress.Regions = currentRegion, len(regions)
 			step(progress)
 		}
@@ -456,7 +456,7 @@ func (t toolset) recognizeNative(ctx context.Context, prefs settings.Settings, s
 		if readErr != nil {
 			return "", nil, nil, apperr.Wrap(locales.ErrWordTimingMissing(readErr.Error()), readErr)
 		}
-		partWords, readErr := subtitle.ParseOneAsrWords(raw)
+		partWords, readErr := subtitle.ParseWords(raw)
 		if readErr != nil {
 			return "", nil, nil, readErr
 		}
@@ -471,7 +471,7 @@ func (t toolset) recognizeNative(ctx context.Context, prefs settings.Settings, s
 	if err = os.WriteFile(srt, data, 0600); err != nil {
 		return "", nil, nil, err
 	}
-	if words, err = subtitle.MarshalOneAsrWords(allWords); err != nil {
+	if words, err = subtitle.MarshalWords(allWords); err != nil {
 		return "", nil, nil, err
 	}
 	return srt, words, cleanup, nil

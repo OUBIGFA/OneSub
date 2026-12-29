@@ -34,7 +34,9 @@ func TestRealNonzeroStartComposition(t *testing.T) {
 				// instead of a fixture whose video timestamps were lost at mux.
 				args = append(args, "-itsoffset", "0.3")
 			}
-			args = append(args, "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=3", "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-itsoffset", "0.4", "-f", "lavfi", "-i", "sine=frequency=880:duration=3", "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "libx264", "-c:a", "aac", "-output_ts_offset", offset, "-avoid_negative_ts", "disabled", source)
+			args = append(args, "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=3", "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-itsoffset", "0.4", "-f", "lavfi", "-i", "sine=frequency=880:duration=3", "-map", "0:v", "-map", "1:a", "-map", "2:a")
+			args = append(args, H264EncodeArgs(context.Background(), ffmpeg, 20, true)...)
+			args = append(args, "-c:a", "aac", "-output_ts_offset", offset, "-avoid_negative_ts", "disabled", source)
 			if out, err := exec.Command(ffmpeg, args...).CombinedOutput(); err != nil {
 				t.Fatalf("timing fixture: %v %s", err, out)
 			}
@@ -242,7 +244,9 @@ func TestNonzeroStartBurnTiming(t *testing.T) {
 	worker, ffmpeg, probe := compositionTestTools(t)
 	root := t.TempDir()
 	source := filepath.Join(root, "offset.mp4")
-	if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=3", "-c:v", "libx264", "-output_ts_offset", "2", source).CombinedOutput(); err != nil {
+	trimArgs := append([]string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=3"}, H264EncodeArgs(context.Background(), ffmpeg, 20, true)...)
+	trimArgs = append(trimArgs, "-output_ts_offset", "2", source)
+	if out, err := exec.Command(ffmpeg, trimArgs...).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
 	document := compositionTestDocument(t, worker, root, 16.0/9)

@@ -45,11 +45,7 @@ func (t toolset) translationTools() (string, translator.Checker) {
 	if v := os.Getenv("ONESUB_SKILL_ROOT"); v != "" {
 		root = v
 	}
-	executable := filepath.Join(t.resources, "skill-tools", "OneSub.SkillTools.exe")
-	if v := os.Getenv("ONESUB_SKILL_WORKER"); v != "" {
-		executable = v
-	}
-	return root, translator.Checker{Executable: executable, SkillRoot: root, Scratch: t.worker.Scratch, Subtitle: t.worker}
+	return root, translator.Checker{SkillRoot: root, Scratch: t.worker.Scratch, Subtitle: t.worker}
 }
 
 // translationReady checks, before any request, what every file of a run

@@ -9,7 +9,7 @@ func TestCohereCatalogAndCapabilities(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !m.Cohere() || m.Sherpa() || m.OneAsr() || m.Kind != "asr" || len(m.Files) != 1 {
+			if !m.Cohere() || m.Sherpa() || m.OneSub() || m.Kind != "asr" || len(m.Files) != 1 {
 				t.Fatal(m)
 			}
 			for _, lang := range []string{"auto", "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"} {

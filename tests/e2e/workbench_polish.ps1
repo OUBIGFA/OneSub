@@ -34,7 +34,7 @@ New-Item -ItemType Directory $env:ONESUB_DATA_ROOT | Out-Null
 [IO.File]::WriteAllText((Join-Path $env:ONESUB_DATA_ROOT 'settings.json'),'{"version":1,"uiLanguage":"zh-Hans","composeAskPath":true}',[Text.UTF8Encoding]::new($false))
 $env:ONESUB_FFMPEG=(Get-Command ffmpeg).Source
 $env:ONESUB_FFPROBE=(Get-Command ffprobe).Source
-if($Packaged){foreach($name in @('ONESUB_FFPROBE','ONESUB_FFMPEG','ONESUB_SUBTITLE_WORKER','ONESUB_STYLE_WORKER','ONESUB_SKILL_WORKER','ONESUB_SKILL_ROOT')){Remove-Item "Env:$name" -ErrorAction SilentlyContinue}}
+if($Packaged){foreach($name in @('ONESUB_FFPROBE','ONESUB_FFMPEG','ONESUB_SUBTITLE_WORKER','ONESUB_SKILL_ROOT')){Remove-Item "Env:$name" -ErrorAction SilentlyContinue}}
 $exePath=[IO.Path]::GetFullPath($Exe)
 $p=Start-Process -FilePath $exePath -ArgumentList ('"'+$video+'"') -PassThru -RedirectStandardError (Join-Path $workPath 'stderr.log')
 $hwnd=[IntPtr]::Zero

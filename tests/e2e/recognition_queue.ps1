@@ -68,15 +68,13 @@ $prefs = @{
 $settingsPath = Join-Path $env:ONESUB_DATA_ROOT 'settings.json'
 [IO.File]::WriteAllText($settingsPath,($prefs|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
 if ($Packaged) {
-    foreach($name in @('ONESUB_FFPROBE','ONESUB_FFMPEG','ONESUB_SUBTITLE_WORKER','ONESUB_STYLE_WORKER','ONESUB_SKILL_WORKER','ONESUB_SKILL_ROOT','ONESUB_ONEASR_ROOT')) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+    foreach($name in @('ONESUB_FFPROBE','ONESUB_FFMPEG','ONESUB_SUBTITLE_WORKER','ONESUB_SKILL_ROOT','ONESUB_ASR_ROOT')) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
 } else {
     $env:ONESUB_FFMPEG=(Get-Command ffmpeg).Source
     $env:ONESUB_FFPROBE=(Get-Command ffprobe).Source
     $env:ONESUB_SUBTITLE_WORKER=Join-Path $root 'build/output/subtitle-core/OneSub.SubtitleCore.exe'
-    $env:ONESUB_STYLE_WORKER=Join-Path $root 'build/output/style-core/OneSub.StyleCore.exe'
-    $env:ONESUB_SKILL_WORKER=Join-Path $root 'build/output/skill-tools/OneSub.SkillTools.exe'
     $env:ONESUB_SKILL_ROOT=Join-Path $root 'third_party/skills/srt-subtitle-translator'
-    $env:ONESUB_ONEASR_ROOT=Join-Path $root 'build/output/oneasr'
+    $env:ONESUB_ASR_ROOT=Join-Path $root 'build/output/onesub'
 }
 $p=Start-Process -FilePath ([IO.Path]::GetFullPath($Exe)) -ArgumentList ('"'+$current+'"') -PassThru -RedirectStandardError (Join-Path $workPath 'stderr.log')
 function Find-UI($name) {

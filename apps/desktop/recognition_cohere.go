@@ -76,7 +76,7 @@ func (t toolset) recognizeWithCohere(ctx context.Context, prefs settings.Setting
 	if err = os.WriteFile(srt, data, 0600); err != nil {
 		return
 	}
-	words, err = subtitle.MarshalOneAsrWords(all)
+	words, err = subtitle.MarshalWords(all)
 	return
 }
 
@@ -177,7 +177,7 @@ func (t toolset) recognizeCohere(ctx context.Context, prefs settings.Settings, m
 	return cues, nil
 }
 
-// OneAsr's align command is explicitly CTC-only. Keep the original transcript
+// OneSub's align command is explicitly CTC-only. Keep the original transcript
 // and consume only its versioned timeline; the shared validator rejects changed
 // or missing words instead of replacing text with the aligner's rendered SRT.
 func (t toolset) realignCohere(ctx context.Context, prefs settings.Settings, result transcribe.Result, wav, scratch string, region speechRegion, index int) (transcribe.Result, error) {
@@ -198,18 +198,18 @@ func (t toolset) realignCohere(ctx context.Context, prefs settings.Settings, res
 	if err = os.WriteFile(text, []byte(result.Text), 0600); err != nil {
 		return result, err
 	}
-	install := filepath.Join(t.resources, "oneasr")
-	if override := os.Getenv("ONESUB_ONEASR_ROOT"); override != "" {
+	install := filepath.Join(t.resources, "onesub")
+	if override := os.Getenv("ONESUB_ASR_ROOT"); override != "" {
 		install = override
 	}
 	// CTC uses its multilingual vocabulary directly; auto is not mapped to a
-	// Qwen language. The language flag only selects OneAsr's text layout rules.
+	// Qwen language. The language flag only selects OneSub's text layout rules.
 	language := prefs.Language
 	if language == "auto" {
 		language = "en"
 	}
 	args := []string{"align", "--audio", audio, "--text", text, "--aligner-model-dir", t.modelPath(prefs, "omniASR-CTC-300M-v2-hf"), "--app-root", install, "--data-root", dir, "--output-dir", dir, "--language", language, "--backend", prefs.Backend, "--script", "original"}
-	if err = jobs.Run(ctx, jobs.CommandContext(ctx, filepath.Join(install, "oneasr-cli.exe"), args...), nil); err != nil {
+	if err = jobs.Run(ctx, jobs.CommandContext(ctx, filepath.Join(install, "onesub-cli.exe"), args...), nil); err != nil {
 		return result, err
 	}
 	paths, err := filepath.Glob(filepath.Join(dir, "*.timeline.json"))
@@ -238,7 +238,7 @@ func (t toolset) realignCohere(ctx context.Context, prefs settings.Settings, res
 	if err != nil {
 		return result, err
 	}
-	words, err := subtitle.ParseOneAsrWords(encoded)
+	words, err := subtitle.ParseWords(encoded)
 	if err != nil {
 		return result, err
 	}

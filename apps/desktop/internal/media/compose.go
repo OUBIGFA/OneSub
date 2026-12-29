@@ -68,6 +68,8 @@ type ComposeOptions struct {
 	Loudness    *LoudnessOptions   `json:"loudness,omitempty"`    // optional EBU R128 loudness normalization
 	// hardware is the detected GPU encoder; set by Compose, never by callers.
 	hardware *hardwareEncoder
+	// h264Encoder is the detected H.264 encoder for EncoderCPUH264; set by Compose.
+	h264Encoder *VideoEncoder
 	Sample   bool   `json:"sample"`
 	Language string `json:"language"`
 	Revision int64  `json:"revision"`
@@ -297,7 +299,7 @@ func ComposeArgs(options ComposeOptions, info Info, assPath, partial string) ([]
 	args = append(args, "-map_metadata", "0", "-map_chapters", "0", "-c", "copy")
 	if options.Mode != "soft" {
 		// All encoders share stream mapping and validation. H.264 restores
-		// fixed CRF without a perceptual search. Burn-in adds ASS using local
+		// fixed quality without a perceptual search. Burn-in adds ASS using local
 		// fixed names, never shell-escaped user filenames.
 		if options.Encoder != "" && !videoencoding.ValidEncoder(options.Encoder) {
 			return nil, errors.New(locales.ErrComposeMode())
@@ -326,7 +328,11 @@ func ComposeArgs(options ComposeOptions, info Info, assPath, partial string) ([]
 		filters = append(filters, "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0")
 		args = append(args, "-filter:v:0", strings.Join(filters, ","))
 		if options.Encoder == videoencoding.EncoderCPUH264 {
-			args = append(args, "-c:v:0", "libx264", "-preset", "medium", "-crf", formatCRF(crf), "-pix_fmt:v:0", "yuv420p")
+			enc := VideoEncoder{Name: "libopenh264", Codec: "h264", Kind: "openh264"}
+			if options.h264Encoder != nil {
+				enc = *options.h264Encoder
+			}
+			args = append(args, enc.streamArgs(crf, false, "0")...)
 		} else if options.hardware != nil {
 			args = append(args, options.hardware.videoArgs(crf, (plan.mainVideo.Width&^1)*(plan.mainVideo.Height&^1))...)
 			if plan.ext == ".mp4" && options.hardware.Codec == "hevc" {
@@ -547,6 +553,10 @@ func Compose(ctx context.Context, ffmpeg, probe, scratchRoot string, options Com
 		}
 	}
 	if !isSize && (options.Mode == "compress" || options.Mode == "hard") {
+		if options.Encoder == videoencoding.EncoderCPUH264 {
+			enc := softwareH264Encoder(ctx, ffmpeg)
+			options.h264Encoder = &enc
+		}
 		if options.Encoder == videoencoding.EncoderGPU {
 			encoder, detectErr := DetectGPUEncoder(ctx, ffmpeg)
 			if detectErr != nil {
@@ -661,7 +671,10 @@ func Compose(ctx context.Context, ffmpeg, probe, scratchRoot string, options Com
 	populateComposeReceipt(ctx, ffmpeg, partial, output, &report)
 	report.Checks = []string{"streams", "duration", "chapter titles and timings", "full audiovisual decode", "sha256"}
 	if report.SizeExport != nil {
-		report.Checks = append(report.Checks, "strict byte limit", "sampled xpsnr floor")
+		if report.Width != report.SizeExport.width || report.Height != report.SizeExport.height {
+			return report, errors.New(locales.ErrSizeDimensions())
+		}
+		report.Checks = append(report.Checks, "strict byte limit", "sampled xpsnr floor", "video dimensions")
 	}
 	if (options.Mode == "compress" || options.Mode == "hard") && report.Compression != nil {
 		checkName := "xpsnr crf search"
@@ -707,7 +720,11 @@ func filterVideoEncoderArgs(options ComposeOptions, ext string, width, height in
 	}
 	var args []string
 	if options.Encoder == videoencoding.EncoderCPUH264 {
-		args = append(args, "-c:v:0", "libx264", "-preset", "medium", "-crf", formatCRF(crf), "-pix_fmt:v:0", "yuv420p")
+		enc := VideoEncoder{Name: "libopenh264", Codec: "h264", Kind: "openh264"}
+		if options.h264Encoder != nil {
+			enc = *options.h264Encoder
+		}
+		args = append(args, enc.streamArgs(crf, false, "0")...)
 	} else if options.hardware != nil {
 		pixels := max(2, width&^1) * max(2, height&^1)
 		if pixels <= 4 {
@@ -841,7 +858,7 @@ func composeFiltered(ctx context.Context, ffmpeg, probe, scratchRoot string, opt
 		if sf := resolutionScaleFilter(s.MaxHeight); sf != "" && f.ScriptPath == "" && f.Inline == "" {
 			mArgs = append(mArgs, "-filter:v:0", sf)
 		}
-		mArgs = append(mArgs, "-c:v:0", "libx264", "-preset", "ultrafast", "-crf", "12", "-pix_fmt:v:0", "yuv420p")
+		mArgs = append(mArgs, "-c:v:0", "ffv1", "-level", "1", "-slicecrc", "0", "-pix_fmt:v:0", "yuv420p")
 		if wantAudio {
 			if applyLoudnormSimple {
 				mArgs = append(mArgs, "-filter:a:0", LoudnormFilter(*options.Loudness, nil))
@@ -865,7 +882,7 @@ func composeFiltered(ctx context.Context, ffmpeg, probe, scratchRoot string, opt
 		if err != nil {
 			return report, err
 		}
-		// Audio was already rendered to AAC (or dropped if none); keep maxHeight for two-pass scaling if graph did not pre-scale.
+		// Audio was already rendered to AAC (or dropped if none); keep maxHeight for size scaling if graph did not pre-scale.
 		sPass := s
 		if wantAudio {
 			sPass.Audio = "copy"
@@ -890,6 +907,10 @@ func composeFiltered(ctx context.Context, ffmpeg, probe, scratchRoot string, opt
 		report.SizeExport.SizeExportOptions = s
 		duration = report.SizeExport.DurationMs
 	} else {
+		if options.Encoder == videoencoding.EncoderCPUH264 && !(f.CopyVideo && options.MaxHeight <= 0 && !options.Sample) {
+			enc := softwareH264Encoder(ctx, ffmpeg)
+			options.h264Encoder = &enc
+		}
 		if options.Encoder == videoencoding.EncoderGPU && !(f.CopyVideo && options.MaxHeight <= 0 && !options.Sample) {
 			encoder, detectErr := DetectGPUEncoder(ctx, ffmpeg)
 			if detectErr != nil {
@@ -979,7 +1000,10 @@ func composeFiltered(ctx context.Context, ffmpeg, probe, scratchRoot string, opt
 		report.Checks = append(report.Checks, "loudness normalization")
 	}
 	if report.SizeExport != nil {
-		report.Checks = append(report.Checks, "strict byte limit", "sampled xpsnr floor")
+		if report.Width != report.SizeExport.width || report.Height != report.SizeExport.height {
+			return report, errors.New(locales.ErrSizeDimensions())
+		}
+		report.Checks = append(report.Checks, "strict byte limit", "sampled xpsnr floor", "video dimensions")
 	}
 	if err = ctx.Err(); err != nil {
 		return report, err

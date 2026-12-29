@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -155,7 +154,7 @@ func TestMCPFileWorkflow(t *testing.T) {
 	// The same agent can inspect media, compose either subtitle mode and
 	// inspect the resulting streams, without access to the desktop state.
 	video := filepath.Join(data, "source.mp4")
-	if out, err := exec.Command(os.Getenv("ONESUB_FFMPEG"), "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=10:duration=5", "-f", "lavfi", "-i", "sine=frequency=440:duration=5", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", video).CombinedOutput(); err != nil {
+	if out, err := testFFmpegH264(context.Background(), os.Getenv("ONESUB_FFMPEG"), 320, 180, []string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=10:duration=5", "-f", "lavfi", "-i", "sine=frequency=440:duration=5"}, []string{"-c:a", "aac", video}).CombinedOutput(); err != nil {
 		t.Fatalf("media fixture: %v %s", err, out)
 	}
 	info := call("inspect_media", map[string]any{"media_path": video}, false)

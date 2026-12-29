@@ -3,8 +3,8 @@
 // (srt-subtitle-translator) is its core: the skill's own files are the
 // rules, its repair-translate-divide approach rebuilds the timeline by sense
 // groups, and its checker verifies the result. How a model is asked, and
-// how its answers are read, checked and asked again, follows VideoCaptioner
-// and SmartSub: batches with their context, streamed answers, structured
+// how its answers are read, checked and asked again, uses an independent Go
+// batch pipeline: batches with their context, streamed answers, structured
 // output, tolerant parsing, correction requests and repair of single
 // subtitles. The model never writes a time: every time comes from the
 // source.

@@ -22,7 +22,7 @@ class DXCTests(unittest.TestCase):
             with zipfile.ZipFile(archive, 'w') as package:
                 package.writestr('bin/x64/dxcompiler.dll', b'verified compiler')
             pin = {'archive': {'file': archive.name, 'url': 'https://example.invalid/dxc', 'sha256': hashlib.sha256(archive.read_bytes()).hexdigest()},
-                   'files': [{'member': 'bin/x64/dxcompiler.dll', 'target': 'build/output/oneasr/dxcompiler.dll', 'bytes': 17, 'sha256': hashlib.sha256(b'verified compiler').hexdigest()}]}
+                   'files': [{'member': 'bin/x64/dxcompiler.dll', 'target': 'build/output/onesub/dxcompiler.dll', 'bytes': 17, 'sha256': hashlib.sha256(b'verified compiler').hexdigest()}]}
             manifest = root / 'third_party/manifests/dxc.json'
             manifest.parent.mkdir(parents=True)
             manifest.write_text(json.dumps(pin), encoding='utf-8')

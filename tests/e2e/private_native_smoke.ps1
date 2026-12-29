@@ -38,10 +38,8 @@ if($Development){
     $repoRoot=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
     $runtimeOverrides=@{
         ONESUB_SUBTITLE_WORKER='build/output/subtitle-core/OneSub.SubtitleCore.exe'
-        ONESUB_STYLE_WORKER='build/output/style-core/OneSub.StyleCore.exe'
-        ONESUB_SKILL_WORKER='build/output/skill-tools/OneSub.SkillTools.exe'
         ONESUB_SKILL_ROOT='third_party/skills/srt-subtitle-translator'
-        ONESUB_ONEASR_ROOT='build/output/oneasr'
+        ONESUB_ASR_ROOT='build/output/onesub'
         ONESUB_SHERPA_ROOT='build/output/sherpa-onnx'
     }
     $setup=''

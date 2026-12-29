@@ -121,8 +121,8 @@ def material_components(package, manifest):
 
 
 def verified_declarations(package):
-    """Verify packaged native runtimes and the remaining style worker inputs."""
-    components = javascript_components(ROOT / 'workers/style-core')
+    """Verify packaged native runtimes and registered distribution materials."""
+    components = []
     runtime = json.loads((ROOT / 'third_party/manifests/runtimes.json').read_text('utf-8'))
     for key in ('mygo', 'lobeMygo'):
         entry = runtime[key]

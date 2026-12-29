@@ -76,7 +76,7 @@ func TestValidateCubeLUTValidAndCorrupt(t *testing.T) {
 		if _, err := os.Stat(ff); err == nil {
 			f1 := CubeLUTFilterTagged(swapPath, 0.5, "v1_0")
 			f2 := CubeLUTFilterTagged(swapPath, 0.25, "adj_1")
-			graph := "[0:v]" + f1 + ",eq=brightness=0.05,format=yuv420p[s0];[s0]" + f2 + ",format=yuv420p[out]"
+			graph := "[0:v]" + f1 + ",lutyuv=y='clip(val+13,0,255)',format=yuv420p[s0];[s0]" + f2 + ",format=yuv420p[out]"
 			cmd := exec.CommandContext(context.Background(), ff, "-nostdin", "-hide_banner", "-v", "error",
 				"-f", "lavfi", "-i", "color=c=red:s=32x32:d=0.1",
 				"-filter_complex", graph, "-map", "[out]", "-f", "null", "-")

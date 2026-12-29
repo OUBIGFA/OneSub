@@ -273,14 +273,14 @@ func (a *NativeApp) recognizeTab() {
 	a.recognitionCorrectionGroup()
 	separator()
 	a.textCleanupGroup()
-	// Backend, chunks and tokens are OneAsr's options; a sherpa-onnx model
+	// Backend, chunks and tokens are OneSub's options; a sherpa-onnx model
 	// runs on the CPU in inputs of its own length. Smart routing may choose
 	// either, so they stay on.
-	oneAsr := true
+	onesubModel := true
 	if model, err := models.ByID(a.settings.AsrModel); err == nil && !routed {
-		oneAsr = model.OneAsr()
+		onesubModel = model.OneSub()
 	}
-	if oneAsr {
+	if onesubModel {
 		separator()
 		parameterGroup(locales.WorkflowRecognitionAdvanced(), nil, func() {
 			parameterGrid(170, 3, func() {

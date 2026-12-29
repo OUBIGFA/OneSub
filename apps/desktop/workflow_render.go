@@ -256,7 +256,7 @@ func (s mcpServer) renderNode(ctx context.Context, n flowNode, paths []string, b
 			if f.CopyVideo {
 				args = append(args, "-c:v", "copy")
 			} else {
-				args = append(args, "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p")
+				args = append(args, media.H264EncodeArgsForSize(ctx, s.tools.ffmpeg, f.Width, f.Height, 18, false, "")...)
 			}
 			if f.AudioMap != "" {
 				args = append(args, "-c:a", "aac")
@@ -310,7 +310,9 @@ func (s mcpServer) editArgs(ctx context.Context, dir string, paths []string, spa
 		return nil, 0, err
 	}
 	args := append([]string{}, f.Inputs...)
-	args = append(args, "-/filter_complex", f.ScriptPath, "-map", f.VideoMap, "-map", f.AudioMap, "-c:v", "libx264", "-crf", "18", "-c:a", "aac")
+	args = append(args, "-/filter_complex", f.ScriptPath, "-map", f.VideoMap, "-map", f.AudioMap)
+	args = append(args, media.H264EncodeArgsForSize(ctx, s.tools.ffmpeg, f.Width, f.Height, 18, false, "")...)
+	args = append(args, "-c:a", "aac")
 	return args, f.DurationMs, nil
 }
 

@@ -50,7 +50,8 @@ func TestRealAudioExtraction(t *testing.T) {
 	}
 	root := t.TempDir()
 	source := filepath.Join(root, "source.mkv")
-	args := []string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10:duration=4", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-f", "lavfi", "-i", "sine=frequency=880:duration=4", "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "libx264", "-c:a", "pcm_s16le", source}
+	args := append([]string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10:duration=4", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-f", "lavfi", "-i", "sine=frequency=880:duration=4", "-map", "0:v", "-map", "1:a", "-map", "2:a"}, H264EncodeArgs(context.Background(), ffmpeg, 23, true)...)
+	args = append(args, "-c:a", "pcm_s16le", source)
 	if out, err := exec.Command(ffmpeg, args...).CombinedOutput(); err != nil {
 		t.Fatalf("fixture: %v %s", err, out)
 	}
@@ -115,7 +116,8 @@ func TestRealAudioExtractionRejectsSilentVideoAndChecksLongAAC(t *testing.T) {
 		if audio {
 			args = append(args, "-f", "lavfi", "-i", "aevalsrc=if(lt(t\\,15)\\,0\\,sin(440*2*PI*t)):s=48000:d=30", "-c:a", "pcm_s16le")
 		}
-		args = append(args, "-c:v", "libx264", source)
+		args = append(args, H264EncodeArgs(context.Background(), ffmpeg, 23, true)...)
+		args = append(args, source)
 		if out, err := exec.Command(ffmpeg, args...).CombinedOutput(); err != nil {
 			t.Fatalf("fixture: %v %s", err, out)
 		}

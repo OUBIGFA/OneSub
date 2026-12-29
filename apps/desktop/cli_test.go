@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
@@ -25,7 +24,7 @@ func TestCommandLineValidatesExportsCaptionsAndRendersProjects(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	clip := filepath.Join(dir, "clip.mp4")
-	if b, err := jobs.CommandContext(ctx, ff, "-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:r=30:d=2", "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", clip).CombinedOutput(); err != nil {
+	if b, err := testFFmpegH264(ctx, ff, 320, 180, []string{"-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:r=30:d=2", "-f", "lavfi", "-i", "sine=duration=2"}, []string{"-c:a", "aac", "-shortest", clip}).CombinedOutput(); err != nil {
 		t.Fatal(err, string(b))
 	}
 	store, err := project.Create(filepath.Join(dir, "lesson.onesub"), clip, "", subtitle.Document{Format: "srt", Cues: []subtitle.Cue{{ID: "a", Text: "Hello", OriginalText: "Hello", StartMs: 200, EndMs: 1500}}})

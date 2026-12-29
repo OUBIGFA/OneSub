@@ -67,7 +67,6 @@ type productionState struct {
 	voiceMonitor           float32   // the dubbing page's monitor height above the voice settings
 	savedGraph             string    // the graph as last written to the project
 	workflowCheck          time.Time // when the graph is next compared with savedGraph
-	workflowWake           bool      // a check is scheduled after the current wait
 	files                  map[string]string
 	line                   int
 	voiceNode              string

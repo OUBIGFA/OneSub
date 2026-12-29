@@ -157,9 +157,11 @@ func TestRealGPUCompressionAndHardComposition(t *testing.T) {
 		"-itsoffset", "0.4", "-f", "lavfi", "-i", "sine=frequency=880:duration=3",
 		"-f", "ffmetadata", "-i", metaPath,
 		"-map", "0:v", "-map", "1:a", "-map", "2:a", "-map_chapters", "3",
-		"-c:v", "libx264", "-crf", "0", "-pix_fmt", "yuv420p", "-c:a", "aac",
-		"-output_ts_offset", "0.5", "-avoid_negative_ts", "disabled", source,
 	}
+	srcArgs = append(srcArgs, H264EncodeArgs(context.Background(), ffmpeg, 6, true)...)
+	srcArgs = append(srcArgs, "-c:a", "aac",
+		"-output_ts_offset", "0.5", "-avoid_negative_ts", "disabled", source,
+	)
 	if out, err := exec.Command(ffmpeg, srcArgs...).CombinedOutput(); err != nil {
 		t.Fatalf("fixture: %v %s", err, out)
 	}
@@ -255,8 +257,8 @@ func TestRealGPUCompressionAndHardComposition(t *testing.T) {
 	}
 
 	// Hard subtitle burn-in with real SmartSub fonts on nonzero start source.
-	if worker := os.Getenv("ONESUB_STYLE_WORKER"); worker != "" {
-		client := styles.Client{Executable: worker, Scratch: root}
+	{
+		client := styles.Client{Scratch: root}
 		catalog, err := client.Catalog(context.Background())
 		if err != nil {
 			t.Fatal(err)

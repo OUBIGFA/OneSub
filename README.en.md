@@ -6,7 +6,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-555555" alt="Windows 10/11 x64">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-2563eb" alt="AGPL-3.0-or-later"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2563eb" alt="MIT"></a>
 </p>
 
 <p align="center">
@@ -126,4 +126,4 @@ Open **Media tools** to compress a video or extract its audio.
 
 ## Credits and license
 
-OneSub is available under [AGPL-3.0-or-later](LICENSE). Thanks to OneAsr, SmartSub, and the other open-source projects that make OneSub possible. Third-party software, fonts, and models have their own licenses. [Third-party credits and licenses](third_party/README.md)
+OneSub's own source code is available under the [MIT License](LICENSE). Thanks to SmartSub, MyGo, and the other open-source projects that make OneSub possible. Third-party software, icons, fonts, and models retain their own licenses. [Third-party credits and licenses](third_party/README.md)

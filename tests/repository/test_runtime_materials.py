@@ -43,10 +43,10 @@ class RuntimeMaterialsTests(unittest.TestCase):
             for name in ("ffmpeg", "ffprobe"):
                 path = put(f"build/output/media-tools/{name}.exe", "pinned " + name)
                 media_files.append({"path": name + ".exe", "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
-            put("third_party/manifests/media-runtime.json", json.dumps({"licenseFile": "third_party/licenses/fixture-media.txt", "packages": [{"name": "fixture-media", "version": "9.0.2-4", "files": media_files}]}))
-            put("build/output/oneasr/oneasr-cli.exe", "OneAsr fixture")
+            put("third_party/manifests/media-runtime.json", json.dumps({"sourceUrl": "https://example.invalid/ffmpeg-lgpl", "licenseFile": "third_party/licenses/fixture-media.txt", "packages": [{"name": "fixture-media", "version": "n9.1-68", "files": media_files}]}))
+            put("build/output/onesub/onesub-cli.exe", "onesub-cli fixture")
             before = json.loads(manifest_path.read_text(encoding="utf-8"))
-            version = "ffmpeg version 9.0.2\ncompiler\nconfiguration: --enable-gpl"
+            version = "ffmpeg version n9.1-68\ncompiler\nconfiguration: --enable-version3 --enable-shared"
             with patch.object(RECORDER, "ROOT", root), patch.object(RECORDER, "LICENSES", root / "third_party/licenses"), \
                     patch.object(RECORDER.subprocess, "check_output", return_value=version):
                 try:
@@ -61,7 +61,8 @@ class RuntimeMaterialsTests(unittest.TestCase):
             self.assertEqual((root / "third_party/licenses/mygo.txt").read_text(encoding="utf-8"), "Current MyGo license")
             self.assertEqual(after["media"][0]["bytes"], len("pinned ffmpeg"))
             self.assertEqual(after["mediaManifest"], "third_party/manifests/media-runtime.json")
-            self.assertEqual(after["mediaSource"], "https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg")
+            self.assertEqual(after["mediaSource"], "https://example.invalid/ffmpeg-lgpl")
+            self.assertEqual(after["onesubCli"]["file"], "onesub-cli.exe")
             self.assertEqual(after["player"], [])
             self.assertEqual(after["wasm"], [])
 

@@ -43,21 +43,18 @@ func TestComposeMappingAndGuards(t *testing.T) {
 }
 
 func TestRealSmartSubComposition(t *testing.T) {
-	worker := os.Getenv("ONESUB_STYLE_WORKER")
-	if worker == "" {
-		t.Skip("build/test.ps1 enables real SmartSub/FFmpeg integration")
-	}
 	ffmpeg, probe := os.Getenv("ONESUB_FFMPEG"), os.Getenv("ONESUB_FFPROBE")
 	if ffmpeg == "" || probe == "" {
-		t.Fatal("missing media tools")
+		t.Skip("build/test.ps1 enables real SmartSub/FFmpeg integration")
 	}
 	root := t.TempDir()
 	source := filepath.Join(root, "source.mp4")
-	args := []string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=10:duration=2", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-map", "0:v", "-map", "1:a", "-map", "1:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", source}
+	args := append([]string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=10:duration=2", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-map", "0:v", "-map", "1:a", "-map", "1:a"}, H264EncodeArgs(context.Background(), ffmpeg, 20, true)...)
+	args = append(args, "-c:a", "aac", source)
 	if out, err := exec.Command(ffmpeg, args...).CombinedOutput(); err != nil {
 		t.Fatalf("fixture: %v %s", err, out)
 	}
-	client := styles.Client{Executable: worker, Scratch: root}
+	client := styles.Client{Scratch: root}
 	catalog, err := client.Catalog(context.Background())
 	if err != nil {
 		t.Fatal(err)

@@ -43,7 +43,8 @@ func TestSizeExportRealMediaAndFailurePublication(t *testing.T) {
 	if err := os.WriteFile(subs, []byte("1\n00:00:00,100 --> 00:00:02,000\nKeep this subtitle\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=12:duration=3", "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-i", subs, "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map", "2:s", "-c:v", "libx264", "-crf", "12", "-c:a", "aac", "-c:s", "srt", source}
+	args := append([]string{"-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=12:duration=3", "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-i", subs, "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map", "2:s"}, H264EncodeArgs(ctx, ffmpeg, 12, true)...)
+	args = append(args, "-c:a", "aac", "-c:s", "srt", source)
 	if output, err := exec.CommandContext(ctx, ffmpeg, args...).CombinedOutput(); err != nil {
 		t.Fatalf("fixture: %v %s", err, output)
 	}
@@ -79,6 +80,9 @@ func TestSizeExportRealMediaAndFailurePublication(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if report.Width != 320 || report.Height != 180 {
+				t.Fatalf("export lost picture area: %dx%d", report.Width, report.Height)
+			}
 			st, err := os.Stat(dest)
 			if err != nil || st.Size() > tc.limit || report.SizeExport.OutputBytes != st.Size() || report.SizeExport.MeasuredXPSNR < report.SizeExport.TargetXPSNR {
 				t.Fatal(st, report, err)
@@ -104,7 +108,7 @@ func TestSizeExportRealMediaAndFailurePublication(t *testing.T) {
 		dest := filepath.Join(root, name+".mkv")
 		opts := ComposeOptions{Source: source, Destination: dest, Mode: "size", Size: &SizeExportOptions{TargetBytes: 350000, Codec: "h264", Audio: "copy", Subtitles: "copy", Quality: "compact"}}
 		_, err := Compose(cancelCtx, ffmpeg, probe, root, opts, styles.Document{}, func(p ComposeProgress) {
-			if p.Stage == StageSizePass1 {
+			if p.Stage == StageSizePass1 || p.Stage == StageSizePass2 {
 				stop()
 			}
 		})
@@ -166,12 +170,16 @@ func TestSizeExportBudgetAndStrictRetry(t *testing.T) {
 func TestSizeExportArgsPreserveTimingAndSelectCodec(t *testing.T) {
 	for _, codec := range []string{"h264", "h265"} {
 		opts := ComposeOptions{Source: "input.mkv", Destination: "out.mkv", Mode: "size", Size: &SizeExportOptions{TargetBytes: 20000000, Codec: codec, Audio: "copy", Subtitles: "copy", Quality: "compact"}}
-		args, err := sizeEncodeArgs(opts, sizeTestInfo(), "partial.mkv", "passlog", 2, 2000)
+		enc := VideoEncoder{Name: "libopenh264", Codec: "h264", Kind: "openh264"}
+		if codec == "h265" {
+			enc = VideoEncoder{Name: "libkvazaar", Codec: "hevc", Kind: "kvazaar"}
+		}
+		args, err := sizeEncodeArgs(opts, sizeTestInfo(), "partial.mkv", "passlog", 1, 2000, enc, 1920, 1080)
 		if err != nil {
 			t.Fatal(err)
 		}
 		joined := strings.Join(args, " ")
-		for _, want := range []string{"-map 0:1", "-map 0:2", "-map 0:3", "-c copy", "-pass 2", "-b:v:0 2000k", "-fps_mode:v:0 passthrough"} {
+		for _, want := range []string{"-map 0:1", "-map 0:2", "-map 0:3", "-c copy", "-b:v:0 2000k", "-fps_mode:v:0 passthrough"} {
 			if !strings.Contains(joined, want) {
 				t.Errorf("missing %s: %s", want, joined)
 			}
@@ -191,7 +199,7 @@ func TestSizeExportRejectsHDRAndKeepsPortraitScaleBounded(t *testing.T) {
 	}
 	info.Streams[0].ColorTransfer = ""
 	info.Streams[0].Width, info.Streams[0].Height = 1080, 1920
-	args, err := sizeEncodeArgs(opts, info, "out.mkv", "pass", 2, 2000)
+	args, err := sizeEncodeArgs(opts, info, "out.mkv", "pass", 1, 2000, VideoEncoder{Name: "libopenh264", Codec: "h264", Kind: "openh264"}, 720, 1280)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +228,8 @@ func TestSizeExportPreservesChaptersAttachmentsAndOffsets(t *testing.T) {
 		t.Fatal(err)
 	}
 	source = filepath.Join(root, "offset-portrait.mkv")
-	args := []string{"-v", "error", "-f", "lavfi", "-i", "color=red:size=640x960:rate=12:duration=3", "-itsoffset", "0.4", "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-c:a", "aac", "-output_ts_offset", "2", "-avoid_negative_ts", "disabled", "-attach", attachment, "-metadata:s:t", "mimetype=text/plain", source}
+	args := append([]string{"-v", "error", "-f", "lavfi", "-i", "color=red:size=640x960:rate=12:duration=3", "-itsoffset", "0.4", "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-map", "0:v", "-map", "1:a"}, H264EncodeArgs(ctx, ffmpeg, 20, true)...)
+	args = append(args, "-c:a", "aac", "-output_ts_offset", "2", "-avoid_negative_ts", "disabled", "-attach", attachment, "-metadata:s:t", "mimetype=text/plain", source)
 	if output, err := exec.CommandContext(ctx, ffmpeg, args...).CombinedOutput(); err != nil {
 		t.Fatalf("fixture: %v %s", err, output)
 	}
@@ -254,5 +263,51 @@ func TestSizeExportPreservesChaptersAttachmentsAndOffsets(t *testing.T) {
 	opts.Destination, opts.Size.Audio = filepath.Join(root, "portrait-no-audio.mkv"), "none"
 	if _, err := Compose(ctx, ffmpeg, probe, root, opts, styles.Document{}, func(ComposeProgress) {}); err != nil {
 		t.Fatal("removed audio tail invalidated video export", err)
+	}
+}
+
+func TestSizeExportSoftwareHEVCKeepsVisibleFrame(t *testing.T) {
+	ffmpeg, probe := os.Getenv("ONESUB_FFMPEG"), os.Getenv("ONESUB_FFPROBE")
+	if ffmpeg == "" || probe == "" {
+		t.Fatal("run through build/test.ps1 -CoreOnly")
+	}
+	ctx := context.Background()
+	for _, tc := range []struct {
+		size, ext string
+		w, h      int
+	}{
+		{"320x180", ".mkv", 320, 180}, {"854x478", ".mp4", 854, 478},
+	} {
+		root := t.TempDir()
+		src := filepath.Join(root, "input.mkv")
+		cmd := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc2=size="+tc.size+":rate=12:duration=1", "-c:v", "ffv1", src)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		info, err := Probe(ctx, probe, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dest := filepath.Join(root, "out"+tc.ext)
+		opts := ComposeOptions{Source: src, Destination: dest, Mode: "size", Size: &SizeExportOptions{Codec: "h265", Audio: "none", Subtitles: "none"}}
+		enc := VideoEncoder{Name: "libkvazaar", Codec: "hevc", Kind: "kvazaar"}
+		w, h, err := sizeFrameDimensions(ctx, ffmpeg, src, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		args, err := sizeEncodeArgs(opts, info, dest, "", 1, 1200, enc, w, h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.CommandContext(ctx, ffmpeg, args...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		out, err := Probe(ctx, probe, dest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v := out.Streams[0]; v.CodecName != "hevc" || v.Width != tc.w || v.Height != tc.h {
+			t.Fatalf("expected %s, got %+v", tc.size, v)
+		}
 	}
 }

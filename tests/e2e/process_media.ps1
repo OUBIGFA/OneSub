@@ -55,7 +55,7 @@ if($env:XDG_RUNTIME_DIR.Length -gt 65){throw 'Use a shorter test directory for t
 New-Item -ItemType Directory -Path $env:ONESUB_DATA_ROOT,$env:XDG_RUNTIME_DIR | Out-Null
 $prefs=@{version=5;uiLanguage='zh-Hans';closeToTray=$false;recognitionMode='manual';asrModel=$AsrModel;aligner='Qwen3-ForcedAligner-0.6B-hf';language='en';backend='auto';providerUrl=$TranslationEndpoint;providerModel='local-protocol-test';targetLanguage='zh-CN';optimizeTimeline=$false;translationConcurrency=2;translationBatchSize=20;modelPaths=@{$AsrModel=(Join-Path $ModelsRoot $AsrModel);'Qwen3-ForcedAligner-0.6B-hf'=(Join-Path $ModelsRoot 'Qwen3-ForcedAligner-0.6B-hf')}}
 [IO.File]::WriteAllText((Join-Path $env:ONESUB_DATA_ROOT 'settings.json'),($prefs|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
-if($Packaged){foreach($name in @('ONESUB_FFPROBE','ONESUB_FFMPEG','ONESUB_SUBTITLE_WORKER','ONESUB_STYLE_WORKER','ONESUB_SKILL_WORKER','ONESUB_SKILL_ROOT','ONESUB_ONEASR_ROOT')){Remove-Item "Env:$name" -ErrorAction SilentlyContinue}}
+if($Packaged){foreach($name in @('ONESUB_FFPROBE','ONESUB_FFMPEG','ONESUB_SUBTITLE_WORKER','ONESUB_SKILL_ROOT','ONESUB_ASR_ROOT')){Remove-Item "Env:$name" -ErrorAction SilentlyContinue}}
 else {$env:ONESUB_FFPROBE=(Get-Command ffprobe).Source;$env:ONESUB_FFMPEG=(Get-Command ffmpeg).Source}
 $p=Start-Process -FilePath ([IO.Path]::GetFullPath($Exe)) -ArgumentList ('"'+$video+'"') -WindowStyle Normal -PassThru -RedirectStandardError (Join-Path $workPath 'stderr.log')
 function Find-UI($name) {

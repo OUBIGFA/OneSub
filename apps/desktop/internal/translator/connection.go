@@ -12,7 +12,7 @@ import (
 )
 
 // CheckModel probes the selected model through the translation transport.
-// Like Cherry Studio's model check, it consumes a complete short answer and
+// It sends a short health probe, consumes a complete non-empty answer and
 // bounds the whole request. No subtitle, history, retry or redirect is involved.
 func CheckModel(ctx context.Context, endpointURL, api, model, key string, client *http.Client) (time.Duration, error) {
 	base, err := endpoint(endpointURL)

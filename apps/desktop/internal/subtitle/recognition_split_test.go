@@ -72,7 +72,7 @@ func TestSegmentRecognitionKeepsReadableAndUnalignedCues(t *testing.T) {
 	}
 }
 
-func TestAttachOneAsrGroupsCollapsedAndOverlappingTokens(t *testing.T) {
+func TestAttachWordsGroupsCollapsedAndOverlappingTokens(t *testing.T) {
 	for _, words := range [][]Word{
 		{{"I'", 0, 300}, {"m", 300, 300}, {" ready.", 500, 1000}},
 		{{"I", 0, 0}, {" am", 100, 300}, {" ready.", 500, 1000}},
@@ -82,8 +82,8 @@ func TestAttachOneAsrGroupsCollapsedAndOverlappingTokens(t *testing.T) {
 		for _, word := range words {
 			text += word.Text
 		}
-		raw, _ := MarshalOneAsrWords(words)
-		out, warnings, err := AttachOneAsrWords(Document{Cues: []Cue{{Text: text, StartMs: 0, EndMs: 1100}}}, raw)
+		raw, _ := MarshalWords(words)
+		out, warnings, err := AttachWords(Document{Cues: []Cue{{Text: text, StartMs: 0, EndMs: 1100}}}, raw)
 		if err != nil || len(warnings) != 0 || len(out.Cues[0].Words) != 2 {
 			t.Fatal(out, warnings, err)
 		}
@@ -93,8 +93,8 @@ func TestAttachOneAsrGroupsCollapsedAndOverlappingTokens(t *testing.T) {
 		}
 	}
 	// Different collapsed timestamps must not manufacture a timed group.
-	raw, _ := MarshalOneAsrWords([]Word{{"Unknown", 0, 0}, {" time", 500, 500}})
-	out, warnings, err := AttachOneAsrWords(Document{Cues: []Cue{{Text: "Unknown time", StartMs: 0, EndMs: 1000}}}, raw)
+	raw, _ := MarshalWords([]Word{{"Unknown", 0, 0}, {" time", 500, 500}})
+	out, warnings, err := AttachWords(Document{Cues: []Cue{{Text: "Unknown time", StartMs: 0, EndMs: 1000}}}, raw)
 	if err != nil || len(warnings) != 1 || len(out.Cues[0].Words) != 0 {
 		t.Fatal(out, warnings, err)
 	}

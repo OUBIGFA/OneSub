@@ -49,7 +49,7 @@ func TestStillPicturesKeepTransparencyInExportAndPreview(t *testing.T) {
 		t.Fatal("the still clip lost its alpha or length", err, info.Streams)
 	}
 	red := filepath.Join(dir, "red.mp4")
-	if b, err := jobs.CommandContext(ctx, ff, "-v", "error", "-f", "lavfi", "-i", "color=red:s=64x36:r=30:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", red).CombinedOutput(); err != nil {
+	if b, err := testFFmpegH264(ctx, ff, 64, 36, []string{"-v", "error", "-f", "lavfi", "-i", "color=red:s=64x36:r=30:d=1"}, []string{red}).CombinedOutput(); err != nil {
 		t.Fatal(err, string(b))
 	}
 	n := flowNode{ID: "seq", Kind: "sequence", Inputs: []string{"red", "still"}, Clips: []sequenceClip{

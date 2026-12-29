@@ -215,7 +215,9 @@ func lobeNumberInput(value *float64, low, high, step float64, disabled bool, cha
 }
 
 func lobeSelect(selected *string, options []string) ui.Element {
-	return bindControl(selected, func(v *ui.Signal[string]) ui.Element { return ui.Select(v, options) }).Style(style.MinWidth(0))
+	trigger := bindControl(selected, func(v *ui.Signal[string]) ui.Element { return ui.Select(v, options) })
+	holdViewWhile(trigger.PopupOpen)
+	return trigger.Style(style.MinWidth(0))
 }
 func stableSelectWidth(labels []string, floor float32) float32 {
 	var widest float32
@@ -230,6 +232,7 @@ func stableSelectWidth(labels []string, floor float32) float32 {
 func lobeCombobox(selected *string, options []string, frame ...func(ui.Element)) ui.Element {
 	v := ui.NewSignal(*selected)
 	input := ui.Autocomplete(v, options, ui.AutocompleteOptions{OpenOnClick: true}).OnChange(viewAction(func() { *selected = v.Peek() }))
+	holdViewWhile(input.PopupOpen)
 	if len(frame) > 0 {
 		frame[0](input.Element)
 	}
@@ -536,7 +539,9 @@ func metaPillStrip(pills ...specPill) ui.Element {
 }
 
 func lobeColorPicker(color *style.Color) ui.Element {
-	return bindControl(color, ui.ColorWell)
+	well := bindControl(color, ui.ColorWell)
+	holdViewWhile(well.PopupOpen)
+	return well
 }
 
 // panelHeader is the row every panel starts with, the same height in each,

@@ -193,11 +193,11 @@ func TestResegmentCrossCuePreservesAlignedWordEvidenceForSmartSplit(t *testing.T
 	}
 }
 
-func TestOneAsrWordsExactMappingAndFallback(t *testing.T) {
+func TestWordsExactMappingAndFallback(t *testing.T) {
 	doc := timelineFixture()
 	doc.Cues[0].Words = nil
 	raw := []byte(`{"unit":"aligner_token","word_count":3,"words":[{"text":"Hello","start":0.2,"end":0.8},{"text":"world","start":1.1,"end":1.8},{"text":"different","start":2.4,"end":3.8}]}`)
-	out, warnings, err := AttachOneAsrWords(doc, raw)
+	out, warnings, err := AttachWords(doc, raw)
 	if err != nil || len(warnings) != 1 || !reflect.DeepEqual(out.Cues[0].Words, timelineFixture().Cues[0].Words) || len(out.Cues[1].Words) != 0 {
 		t.Fatal(out, warnings, err)
 	}

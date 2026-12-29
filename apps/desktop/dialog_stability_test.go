@@ -110,7 +110,7 @@ func TestMediaToolsKeepGeometryAcrossModes(t *testing.T) {
 							if err != nil || prefs.CompressionEncoder != enc.id {
 								t.Fatalf("compression encoder %s not persisted: %v (%q)", enc.id, err, prefs.CompressionEncoder)
 							}
-							if enc.id == "cpu-h264" && (!tt.HasText("CRF 23") || prefs.CompressionH264Quality != "crf23") {
+							if enc.id == "cpu-h264" && (!tt.HasText("QP 23") || prefs.CompressionH264Quality != "crf23") {
 								t.Fatal("compression did not restore its H.264 default")
 							}
 						}

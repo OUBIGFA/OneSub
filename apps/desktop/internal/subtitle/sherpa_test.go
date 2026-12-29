@@ -127,7 +127,7 @@ func TestSherpaResultsRejectMismatchedTokens(t *testing.T) {
 }
 
 // attachCheck runs the cues and their words through the same attachment
-// used for OneAsr artifacts, so a recognized cue stays splittable.
+// used for OneSub artifacts, so a recognized cue stays splittable.
 func attachCheck(cues []Cue) (Document, []string, error) {
 	all := []Word{}
 	doc := Document{Format: "srt"}
@@ -137,11 +137,11 @@ func attachCheck(cues []Cue) (Document, []string, error) {
 		cue.ID = "c" + string(rune('a'+i))
 		doc.Cues = append(doc.Cues, cue)
 	}
-	data, err := MarshalOneAsrWords(all)
+	data, err := MarshalWords(all)
 	if err != nil {
 		return Document{}, nil, err
 	}
-	out, warnings, err := AttachOneAsrWords(doc, data)
+	out, warnings, err := AttachWords(doc, data)
 	if err == nil && len(warnings) > 0 {
 		return out, warnings, errNotAttached
 	}

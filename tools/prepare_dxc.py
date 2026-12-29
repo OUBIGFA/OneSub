@@ -1,4 +1,4 @@
-"""Verify the pinned Microsoft redistributables before staging them for OneAsr."""
+"""Verify the pinned Microsoft redistributables before staging them for onesub-cli."""
 
 import hashlib
 import json

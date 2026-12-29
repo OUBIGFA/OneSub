@@ -30,7 +30,7 @@ $mode='manual'
 if($Language -eq 'route'){$mode='route';$Language='zh'}
 $prefs=@{version=4;uiLanguage='zh-Hans';recognitionMode=$mode;asrModel=$AsrModel;language=$Language;recognitionFormat='srt';closeToTray=$false;modelPaths=$paths}
 [IO.File]::WriteAllText((Join-Path $env:ONESUB_DATA_ROOT 'settings.json'),($prefs|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
-if($Packaged){foreach($name in @('ONESUB_FFPROBE','ONESUB_FFMPEG','ONESUB_SUBTITLE_WORKER','ONESUB_STYLE_WORKER','ONESUB_SKILL_WORKER','ONESUB_SKILL_ROOT','ONESUB_ONEASR_ROOT','ONESUB_SHERPA_ROOT')){Remove-Item "Env:$name" -ErrorAction SilentlyContinue}}
+if($Packaged){foreach($name in @('ONESUB_FFPROBE','ONESUB_FFMPEG','ONESUB_SUBTITLE_WORKER','ONESUB_SKILL_ROOT','ONESUB_ASR_ROOT','ONESUB_SHERPA_ROOT')){Remove-Item "Env:$name" -ErrorAction SilentlyContinue}}
 $p=Start-Process -FilePath ([IO.Path]::GetFullPath($Exe)) -ArgumentList ('"'+$video+'"') -PassThru -RedirectStandardError (Join-Path $workPath 'stderr.log')
 function Find-UI($name) {
  $p.Refresh()

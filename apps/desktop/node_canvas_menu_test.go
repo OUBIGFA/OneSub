@@ -129,6 +129,14 @@ func TestNodeCanvasMenusLeftAlignedAndDismissOutside(t *testing.T) {
 			if math.Abs(float64(movedRect.X-menuRect.X)) < 40 {
 				t.Fatalf("lang=%s: context menu did not move to new right-click point: old=%v new=%v", lang, menuRect, movedRect)
 			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if a.production.canvasCtx.open {
+				t.Fatal("Escape did not dismiss the canvas menu")
+			}
+			tt.RightClickAt(ui.Point{X: reopenX, Y: reopenY})
+			tt.Frame()
+			assertMenuLeftAligned(locales.NodeContextMenu())
 
 			// 4. Left-clicking blank canvas outside the menu dismisses it immediately.
 			blankX, blankY := float32(360), float32(720)

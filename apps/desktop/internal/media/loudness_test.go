@@ -80,10 +80,13 @@ func TestComposeFilteredWithLoudnessNormalizesInsideFilterComplex(t *testing.T) 
 	}
 	dir := t.TempDir()
 	src := filepath.Join(dir, "input.mp4")
-	cmd := exec.Command(ff, "-nostdin", "-hide_banner", "-v", "error",
+	fixArgs := []string{"-nostdin", "-hide_banner", "-v", "error",
 		"-f", "lavfi", "-i", "color=c=black:s=160x90:r=25:d=1",
 		"-f", "lavfi", "-i", "sine=frequency=440:duration=1",
-		"-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-y", src)
+	}
+	fixArgs = append(fixArgs, H264EncodeArgs(context.Background(), ff, 23, true)...)
+	fixArgs = append(fixArgs, "-c:a", "aac", "-y", src)
+	cmd := exec.Command(ff, fixArgs...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("create fixture failed: %v %s", err, string(out))
 	}

@@ -66,14 +66,15 @@ def main():
         "mygo": {**registered["mygo"], "license": mygo_license},
         "libse": {**registered.get("libse", {}), "revision": "e316223ca1cfe8861acb4da4cd0e4ef5cce634f9", "license": libse_license},
         "media": media,
-        "mediaSource": "https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg",
+        "mediaSource": media_manifest.get("sourceUrl", "https://github.com/FFmpeg-Builds/FFmpeg-Builds"),
         "mediaManifest": media_manifest_path.relative_to(ROOT).as_posix(),
         "mediaLicense": ffmpeg_license,
-        "oneasr": {**registered.get("oneasr", {}), **artifact(ROOT / "build/output/oneasr/oneasr-cli.exe")},
+        "onesubCli": {**registered.get("onesubCli", {}), **artifact(ROOT / "build/output/onesub/onesub-cli.exe")},
         "player": [],
         "wasm": [],
         "fontRedistribution": "No system font files are copied into the installer. Native libass preview reads only the hash-verified SmartSub-resolved fonts."
     }
+    manifest.pop("oneasr", None)
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 

@@ -1,21 +1,13 @@
-// Package styles calls SmartSub's font and ASS modules (with the registered
-// font-alias fix) through a one-shot worker. There is deliberately no second ASS builder in Go.
+// Package styles implements SmartSub's MIT font resolver, ASS builder, and
+// Apache-2.0 OpenCC Chinese converter directly in pure Go.
 package styles
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/apperr"
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 )
@@ -73,10 +65,15 @@ type Document struct {
 }
 type Client struct{ Executable, Scratch string }
 
-// ConvertChinese uses the bundled OpenCC dictionaries in one batch process.
+// ConvertChinese uses the embedded Apache-2.0 OpenCC dictionaries directly in Go.
 func (c Client) ConvertChinese(ctx context.Context, direction string, texts []string) ([]string, error) {
-	var result []string
-	err := c.call(ctx, "chinese", map[string]any{"direction": direction, "texts": texts}, &result)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	result, err := convertChineseTexts(direction, texts)
+	if err != nil {
+		return nil, errors.New(locales.ErrStyle(workerMessage(err.Error())))
+	}
 	if err == nil && len(result) != len(texts) {
 		err = errors.New(locales.ErrChineseResult())
 	}
@@ -84,18 +81,28 @@ func (c Client) ConvertChinese(ctx context.Context, direction string, texts []st
 }
 
 func (c Client) Catalog(ctx context.Context) (Catalog, error) {
-	var result Catalog
-	err := c.call(ctx, "catalog", nil, &result)
-	return result, err
+	if err := ctx.Err(); err != nil {
+		return Catalog{}, err
+	}
+	return Catalog{
+		Presets:      builtinStylePresets(),
+		DefaultStyle: defaultCatalogStyle(),
+		Fonts:        listSubtitleFonts(),
+	}, nil
 }
 
 // Build turns cues into SmartSub's ASS. frameAspect is the video's display
 // width / height (0 when unknown): libass scales horizontal borders with
 // the frame width, so the box padding is corrected to be equal on all sides.
 func (c Client) Build(ctx context.Context, cues []subtitle.Cue, style Style, frameAspect float64) (Document, error) {
-	var result Document
-	err := c.call(ctx, "build", map[string]any{"cues": cues, "style": style, "frameAspect": frameAspect}, &result)
-	return result, err
+	if err := ctx.Err(); err != nil {
+		return Document{}, err
+	}
+	sc := make([]styleCue, len(cues))
+	for i, cue := range cues {
+		sc[i] = styleCue{Cue: cue}
+	}
+	return c.buildOrResolve(sc, "", style, nil, frameAspect)
 }
 
 // BuildOutput delegates both language layers to the same SmartSub generator.
@@ -108,11 +115,7 @@ func (c Client) BuildOutput(ctx context.Context, doc subtitle.Document, style, s
 	if o.Mode != "bilingual" {
 		return c.Build(ctx, selected.Cues, style, frameAspect)
 	}
-	type bilingualCue struct {
-		subtitle.Cue
-		SecondaryText string `json:"secondaryText"`
-	}
-	cues := make([]bilingualCue, 0, len(selected.Cues))
+	cues := make([]styleCue, 0, len(selected.Cues))
 	for _, cue := range doc.Cues {
 		if o.SkipMissing && cue.MissingTranslation() {
 			continue
@@ -137,83 +140,103 @@ func (c Client) BuildOutput(ctx context.Context, doc subtitle.Document, style, s
 			}
 		}
 		cue.Text = primary
-		cues = append(cues, bilingualCue{cue, second})
+		cues = append(cues, styleCue{Cue: cue, SecondaryText: second, HasSecondaryText: true})
 	}
-	var result Document
-	err = c.call(ctx, "build", map[string]any{"cues": cues, "style": style, "frameAspect": frameAspect, "bilingual": map[string]any{"secondaryStyle": secondary, "secondaryFirst": o.SourceFirst != (o.Primary == "source")}}, &result)
-	return result, err
+	if err := ctx.Err(); err != nil {
+		return Document{}, err
+	}
+	return c.buildOrResolve(cues, "", style, &bilingualOptions{
+		SecondaryStyle: secondary,
+		SecondaryFirst: o.SourceFirst != (o.Primary == "source"),
+	}, frameAspect)
 }
 
 func (c Client) Resolve(ctx context.Context, ass string, style Style) (Document, error) {
-	var result Document
-	err := c.call(ctx, "resolve", map[string]any{"ass": ass, "style": style}, &result)
-	return result, err
+	if err := ctx.Err(); err != nil {
+		return Document{}, err
+	}
+	if strings.TrimSpace(ass) == "" {
+		return Document{}, errors.New(locales.ErrStyle(workerMessage("E_NO_ASS")))
+	}
+	return c.buildOrResolve(nil, ass, style, nil, 0)
 }
-func (c Client) call(ctx context.Context, operation string, input any, result any) error {
-	dir, err := os.MkdirTemp(c.Scratch, "style-")
-	if err != nil {
-		return err
+
+func (c Client) buildOrResolve(cues []styleCue, importedASS string, style Style, bilingual *bilingualOptions, frameAspect float64) (Document, error) {
+	globalFonts.prepare(false)
+	if importedASS == "" {
+		plainCues := make([]subtitle.Cue, len(cues))
+		for i, cue := range cues {
+			plainCues[i] = cue.Cue
+		}
+		if err := validateStyleCues(plainCues); err != nil {
+			return Document{}, errors.New(locales.ErrStyle(workerMessage(err.Error())))
+		}
 	}
-	defer os.RemoveAll(dir)
-	inputPath, outputPath := filepath.Join(dir, "input.json"), filepath.Join(dir, "output.json")
-	if input != nil {
-		data, err := json.Marshal(input)
+	resolvedFont, err := resolveBurnFontName(style.FontName)
+	if err != nil {
+		return Document{}, errors.New(locales.ErrStyle(workerMessage(err.Error())))
+	}
+	style.FontName = resolvedFont
+	var biCopy *bilingualOptions
+	if bilingual != nil {
+		secCues := make([]subtitle.Cue, len(cues))
+		for i, cue := range cues {
+			secCues[i] = cue.Cue
+			secCues[i].Text = cue.SecondaryText
+		}
+		if err := validateStyleCues(secCues); err != nil {
+			return Document{}, errors.New(locales.ErrStyle(workerMessage(err.Error())))
+		}
+		secFont, err := resolveBurnFontName(bilingual.SecondaryStyle.FontName)
 		if err != nil {
-			return err
+			return Document{}, errors.New(locales.ErrStyle(workerMessage(err.Error())))
 		}
-		if err = os.WriteFile(inputPath, data, 0600); err != nil {
-			return err
+		cp := *bilingual
+		cp.SecondaryStyle.FontName = secFont
+		biCopy = &cp
+	}
+	assText := importedASS
+	if assText == "" {
+		assText, err = buildAssDocument(cues, style, biCopy, measureStyleFont, frameAspect)
+		if err != nil {
+			return Document{}, errors.New(locales.ErrStyle(workerMessage(err.Error())))
 		}
 	}
-	request, err := json.Marshal(map[string]any{"protocol": 1, "requestId": filepath.Base(dir), "operation": operation, "inputPath": inputPath, "outputPath": outputPath, "fontsPath": filepath.Join(c.Scratch, "fonts")})
+	report := newFontFallbackReport()
+	resolvedASS, fontNames, err := resolveAssFonts(assText, style.FontName, report)
 	if err != nil {
-		return err
+		return Document{}, errors.New(locales.ErrStyle(workerMessage(err.Error())))
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	cmd := jobs.CommandContext(ctx, c.Executable)
-	cmd.Stdin = bytes.NewReader(request)
-	stdout := &jobs.BoundedBuffer{Limit: 1024 * 1024}
-	stderr := &jobs.BoundedBuffer{Limit: 64 * 1024}
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	runErr := cmd.Run()
-	var reply struct {
-		Protocol  int
-		RequestID string
-		OK        bool
-		Error     string
+	if importedASS != "" && resolvedASS != importedASS {
+		return Document{}, errors.New(locales.ErrStyle(workerMessage("E_ASS_FONT")))
 	}
-	if err = json.Unmarshal(stdout.Bytes(), &reply); err != nil || reply.Protocol != 1 || reply.RequestID != filepath.Base(dir) {
-		return apperr.Wrap(locales.ErrStyleWorker(fmt.Sprint(runErr)), runErr)
+	fontsDir := filepath.Join(c.Scratch, "fonts")
+	if c.Scratch == "" {
+		fontsDir = ""
 	}
-	if !reply.OK {
-		return errors.New(locales.ErrStyle(workerMessage(reply.Error)))
-	}
-	if runErr != nil {
-		return runErr
-	}
-	output, err := os.Open(outputPath)
+	collected, err := collectFonts(fontNames, fontsDir)
 	if err != nil {
-		return err
+		return Document{}, errors.New(locales.ErrStyle(workerMessage(err.Error())))
 	}
-	defer output.Close()
-	info, err := output.Stat()
-	if err != nil {
-		return err
+	var doc Document
+	doc.ASS = resolvedASS
+	doc.Style = style
+	doc.Fonts = make([]struct {
+		Name   string `json:"name"`
+		Path   string `json:"path"`
+		SHA256 string `json:"sha256"`
+	}, len(collected))
+	for i, f := range collected {
+		doc.Fonts[i].Name = f.Name
+		doc.Fonts[i].Path = f.Path
+		doc.Fonts[i].SHA256 = f.SHA256
 	}
-	if info.Size() > 64*1024*1024 {
-		return errors.New(locales.ErrStyleSize())
+	doc.Report.MissingGlyphs = append([]string{}, report.missingOrder...)
+	for _, key := range report.fallbackOrder {
+		e := report.fallbacks[key]
+		doc.Report.Fallbacks = append(doc.Report.Fallbacks, struct{ From, To, Sample string }{From: e.From, To: e.To, Sample: e.Sample})
 	}
-	// Read the checked file through a limit as well, so growth after Stat
-	// cannot bypass the artifact bound.
-	data, err := io.ReadAll(io.LimitReader(output, 64*1024*1024+1))
-	if err != nil {
-		return err
-	}
-	if len(data) > 64*1024*1024 {
-		return errors.New(locales.ErrStyleSize())
-	}
-	return json.Unmarshal(data, result)
+	return doc, nil
 }
 
 // workerMessage says the style worker's stable E_ codes in the app's

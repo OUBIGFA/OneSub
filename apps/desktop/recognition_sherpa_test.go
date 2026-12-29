@@ -69,9 +69,9 @@ func TestSherpaArgsUseRelativeModelFiles(t *testing.T) {
 		if !m.Sherpa() || m.Kind != "asr" {
 			continue
 		}
-		args := strings.Join(sherpaArgs(m, `oneasr-models-1\models\`+m.ID, "zh"), " ")
+		args := strings.Join(sherpaArgs(m, `onesub-models-1\models\`+m.ID, "zh"), " ")
 		for _, f := range m.Files {
-			if strings.HasSuffix(f.Name, ".onnx") && f.Name != "punct.onnx" && !strings.Contains(args, "oneasr-models-1/models/"+m.ID+"/"+f.Name) {
+			if strings.HasSuffix(f.Name, ".onnx") && f.Name != "punct.onnx" && !strings.Contains(args, "onesub-models-1/models/"+m.ID+"/"+f.Name) {
 				t.Fatal(m.ID, args)
 			}
 		}
@@ -158,7 +158,7 @@ func TestSherpaEnginesRecognizeRealSpeech(t *testing.T) {
 // stops before the model runs.
 func TestSherpaRecognitionSpeechGapIntegration(t *testing.T) {
 	modelsRoot := os.Getenv("ONESUB_SHERPA_TEST_MODELS")
-	if modelsRoot == "" || os.Getenv("ONESUB_ONEASR_ROOT") == "" || os.Getenv("ONESUB_SUBTITLE_WORKER") == "" {
+	if modelsRoot == "" || os.Getenv("ONESUB_ASR_ROOT") == "" || os.Getenv("ONESUB_SUBTITLE_WORKER") == "" {
 		t.Skip("set ONESUB_SHERPA_TEST_MODELS and run build/test.ps1")
 	}
 	for _, c := range []struct{ model, language, wav string }{
@@ -204,7 +204,7 @@ func TestSherpaRecognitionSpeechGapIntegration(t *testing.T) {
 			if !first || !last {
 				t.Fatalf("speech missing: %+v", doc.Cues)
 			}
-			attached, warnings, err := subtitle.AttachOneAsrWords(doc, evidence)
+			attached, warnings, err := subtitle.AttachWords(doc, evidence)
 			if err != nil || len(warnings) > 0 {
 				t.Fatal(warnings, err)
 			}
@@ -227,7 +227,7 @@ func TestSherpaRecognitionSpeechGapIntegration(t *testing.T) {
 }
 
 // Choosing a sherpa-onnx model lists only its languages, moves an
-// unsupported language to its first one, and turns off OneAsr's options;
+// unsupported language to its first one, and turns off OneSub's options;
 // the model's name stays whole beside the language in narrow panels.
 func TestWorkflowSherpaModelLanguagesAndOptions(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
@@ -259,7 +259,7 @@ func TestWorkflowSherpaModelLanguagesAndOptions(t *testing.T) {
 					a.settings.AsrModel = "Qwen3-ASR-0.6B-hf"
 					a.asrModelChanged()
 					if a.settings.Language != "en" || len(modelLanguages(a.settings.AsrModel)) != len(sourceLanguages())-1 {
-						t.Fatal("OneAsr languages changed")
+						t.Fatal("OneSub languages changed")
 					}
 				})
 			})
@@ -329,7 +329,7 @@ func TestRouteModelKeepsValidChoices(t *testing.T) {
 // Cantonese through SenseVoiceSmall's confirmation.
 func TestRouteRecognitionDetectsRealSpeech(t *testing.T) {
 	modelsRoot := os.Getenv("ONESUB_SHERPA_TEST_MODELS")
-	if modelsRoot == "" || os.Getenv("ONESUB_ONEASR_ROOT") == "" || os.Getenv("ONESUB_FFMPEG") == "" {
+	if modelsRoot == "" || os.Getenv("ONESUB_ASR_ROOT") == "" || os.Getenv("ONESUB_FFMPEG") == "" {
 		t.Skip("set ONESUB_SHERPA_TEST_MODELS and run build/test.ps1")
 	}
 	root := t.TempDir()
@@ -400,6 +400,6 @@ func TestWorkflowRecognitionModes(t *testing.T) {
 	a.settings.AsrModel = "Qwen3-ASR-0.6B-hf"
 	a.asrModelChanged()
 	if a.settings.Language != "zh" {
-		t.Fatal("OneAsr kept auto", a.settings.Language)
+		t.Fatal("OneSub kept auto", a.settings.Language)
 	}
 }

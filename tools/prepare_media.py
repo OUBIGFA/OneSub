@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,23 +53,53 @@ def cached_archive(entry, cache):
 def prepare_runtime(manifest, cache, output):
     verified = {}
     for package in manifest['packages']:
-        archive = cached_archive(package, cache)
-        for entry in package['files']:
-            # Windows resolves tar to tar.exe; Unix CI uses the same CLI name.
-            data = subprocess.check_output(['tar', '-xOf', str(archive), entry['member']])
-            if hashlib.sha256(data).hexdigest() != entry['sha256']:
-                raise ValueError('Media member checksum differs from its lock: ' + entry['member'])
-            verified[entry['path']] = data
+        if package.get('localDirectory'):
+            local_dir = ROOT / package['localDirectory']
+            for entry in package['files']:
+                source = local_dir / entry['member']
+                if not source.is_file():
+                    raise FileNotFoundError('Missing locally built media artifact: ' + str(source))
+                data = source.read_bytes()
+                if hashlib.sha256(data).hexdigest() != entry['sha256']:
+                    raise ValueError('Media member checksum differs from its lock: ' + entry['member'])
+                verified[entry['path']] = data
+        else:
+            archive = cached_archive(package, cache)
+            if archive.suffix.lower() == '.zip':
+                with zipfile.ZipFile(archive) as bundle:
+                    for entry in package['files']:
+                        data = bundle.read(entry['member'])
+                        if hashlib.sha256(data).hexdigest() != entry['sha256']:
+                            raise ValueError('Media member checksum differs from its lock: ' + entry['member'])
+                        verified[entry['path']] = data
+            else:
+                for entry in package['files']:
+                    # Windows resolves tar to tar.exe; Unix CI uses the same CLI name.
+                    data = subprocess.check_output(['tar', '-xOf', str(archive), entry['member']])
+                    if hashlib.sha256(data).hexdigest() != entry['sha256']:
+                        raise ValueError('Media member checksum differs from its lock: ' + entry['member'])
+                    verified[entry['path']] = data
     for entry in manifest.get('notices', []):
         data = (ROOT / entry['file']).read_bytes()
         if hashlib.sha256(data).hexdigest() != entry['sha256']:
             raise ValueError('Media source notice checksum differs from its lock: ' + entry['file'])
         verified[entry['path']] = data
+    expected_paths = set()
     for name, data in verified.items():
         path = output / name
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.is_file() or path.read_bytes() != data:
             path.write_bytes(data)
+        expected_paths.add(path.resolve())
+    if output.is_dir():
+        for existing in sorted(output.rglob('*'), reverse=True):
+            if existing.is_file() and existing.resolve() not in expected_paths:
+                existing.unlink()
+            elif existing.is_dir():
+                try:
+                    existing.rmdir()
+                except OSError:
+                    pass
     return len(verified)
 
 

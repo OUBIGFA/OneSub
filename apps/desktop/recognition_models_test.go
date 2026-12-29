@@ -197,7 +197,7 @@ func TestLanguageRoutesWithoutDownloadsKeepManagementAvailable(t *testing.T) {
 }
 
 // When local inference assets are provided, discovery itself reads their real
-// catalog filenames and lengths. No OneAsr, aligner or LID asset leaks into the
+// catalog filenames and lengths. No OneSub, aligner or LID asset leaks into the
 // ASR menu, and an external file change is reflected on the next refresh.
 func TestDownloadedAsrDiscoveryUsesRealAssets(t *testing.T) {
 	root := os.Getenv("ONESUB_SHERPA_TEST_MODELS")

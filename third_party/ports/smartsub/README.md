@@ -47,9 +47,9 @@
 - `frameAspect` 校正水平边距：`\xbord = 边距 × (384 / 288) / 画面宽高比`。
 - 与其它字幕时间重叠或字体无法测量时，保留 libass 的原生背景框。
 
-适配器：`workers/style-core/main.ts` 的 `measureStyle` 用 fontkit 读取 SmartSub 交给 libass 的同一份字体字节（粗体取同族粗体字面），按 `Fontsize / (winAscent + winDescent)` 换算字宽与字形墨迹。
+适配器：已完整移植为纯 Go 实现，位于 `apps/desktop/internal/styles/`（`ass.go`、`fonts.go`、`chinese.go`），使用 `golang.org/x/image/font/sfnt` 直接读取交给 libass 的同一份字体字节，按 `Fontsize / (winAscent + winDescent)` 换算字宽与字形墨迹，移除了旧 `workers/style-core` 与 Bun 运行时。
 
-验证：`workers/style-core/box.test.ts` 固定事件结构。1920×1080 画面、Microsoft YaHei 24、FFmpeg 8.1（libass）烧录后逐像素测量：
+验证：`apps/desktop/internal/styles/styles_test.go` 固定事件与度量结构。1920×1080 画面、Microsoft YaHei 24、libass 烧录后逐像素测量：
 
 | 边距 | 上 / 下 / 左 / 右（像素） | 上游输出 |
 | --- | --- | --- |

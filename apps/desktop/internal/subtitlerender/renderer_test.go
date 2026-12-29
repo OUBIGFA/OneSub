@@ -138,10 +138,7 @@ func TestNativeASSMatchesFFmpegAlphaComposition(t *testing.T) {
 }
 
 func TestNativeASSSmartSubFontAndEditedText(t *testing.T) {
-	client := styles.Client{Executable: os.Getenv("ONESUB_STYLE_WORKER"), Scratch: t.TempDir()}
-	if client.Executable == "" {
-		t.Fatal("use the prepared SmartSub worker")
-	}
+	client := styles.Client{Scratch: t.TempDir()}
 	catalog, err := client.Catalog(context.Background())
 	if err != nil {
 		t.Fatal(err)

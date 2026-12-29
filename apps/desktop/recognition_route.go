@@ -121,7 +121,7 @@ func pickAligner(prefs settings.Settings, language string, downloaded func(model
 	return models.Model{}, false, neededID, unsupported, false
 }
 
-// resolveRoute picks an available ASR model and (for OneAsr models) compatible
+// resolveRoute picks an available ASR model and (for OneSub models) compatible
 // forced aligner for the detected language, or returns a missingRouteModelError.
 func resolveRoute(prefs settings.Settings, language string, decided bool, downloaded func(models.Model) bool) (settings.Settings, recognitionRoute, error) {
 	out := prefs
@@ -194,7 +194,7 @@ func resolveRoute(prefs settings.Settings, language string, decided bool, downlo
 		}
 		var missingAlignerID, missingAlignerLabel string
 		var alignerUnsupported bool
-		if targetAsr.OneAsr() {
+		if targetAsr.OneSub() {
 			if _, _, neededID, unsupported, ok := pickAligner(prefs, language, downloaded); !ok && neededID != "" {
 				missingAlignerID = neededID
 				alignerUnsupported = unsupported
@@ -219,7 +219,7 @@ func resolveRoute(prefs settings.Settings, language string, decided bool, downlo
 	}
 
 	route := recognitionRoute{Language: language, Model: chosenAsr.Label, Fallback: fallbackUsed}
-	if chosenAsr.OneAsr() {
+	if chosenAsr.OneSub() {
 		aligner, switched, neededID, unsupported, ok := pickAligner(prefs, language, downloaded)
 		if !ok {
 			needed, err := models.ByID(neededID)
@@ -322,8 +322,8 @@ func (t toolset) routeRecognition(ctx context.Context, prefs settings.Settings, 
 // of it: the first, middle and last regions, each at most probeWindowMs,
 // on the clock of the returned WAV.
 func (t toolset) probeWindows(ctx context.Context, source, scratch string) ([]speechRegion, string, error) {
-	install := filepath.Join(t.resources, "oneasr")
-	if value := os.Getenv("ONESUB_ONEASR_ROOT"); value != "" {
+	install := filepath.Join(t.resources, "onesub")
+	if value := os.Getenv("ONESUB_ASR_ROOT"); value != "" {
 		install = value
 	}
 	wav := filepath.Join(scratch, "probe.wav")

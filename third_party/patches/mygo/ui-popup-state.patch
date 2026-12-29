@@ -1,0 +1,34 @@
+diff --git a/ui/node.go b/ui/node.go
+--- a/ui/node.go
++++ b/ui/node.go
+@@ -369,4 +369,5 @@
+ // focus, inline text, themes and rare layout metadata (lazily allocated).
+ type moreExt struct {
++	popupOpen func() bool
+ 	// run is what a run of a RichText holds besides its text (kindRun).
+ 	run   *runExt
+diff --git a/ui/overlay.go b/ui/overlay.go
+--- a/ui/overlay.go
++++ b/ui/overlay.go
+@@ -120,4 +120,15 @@
+ }
+ 
++// PopupOpen follows the same expanded state as assistive technology.
++// This lets a view defer replacing a native picker until it closes.
++func (el Element) PopupOpen() bool {
++	if id := el.node(); id != 0 {
++		if x := el.c.e.ext[id]; x != nil && x.more.popupOpen != nil {
++			return x.more.popupOpen()
++		}
++	}
++	return false
++}
++
+ // expands tells assistive technology that el opens a popup, expanded
+ // while open reports true.
+@@ -128,4 +139,5 @@
+ 	}
+ 	e := el.c.e
++	e.x(id).moreOf().popupOpen = open
+ 	bindBool(open, func(on bool) {
+ 		if e.n(id).flags&flagRemoved != 0 {

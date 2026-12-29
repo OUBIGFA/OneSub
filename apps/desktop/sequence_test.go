@@ -671,7 +671,7 @@ func TestStudioSequence(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "original.mp4")
 	ctx := context.Background()
-	if b, err := jobs.CommandContext(ctx, ff, "-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:d=2", "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "libx264", "-c:a", "aac", src).CombinedOutput(); err != nil {
+	if b, err := testFFmpegH264(ctx, ff, 320, 180, []string{"-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:d=2", "-f", "lavfi", "-i", "sine=duration=2"}, []string{"-c:a", "aac", src}).CombinedOutput(); err != nil {
 		t.Fatal(err, string(b))
 	}
 	s := mcpServer{tools: toolset{ffmpeg: ff, dataRoot: dir}}
@@ -731,7 +731,7 @@ func TestStudioSequenceFormat(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "original.mp4")
 	ctx := context.Background()
-	if b, err := jobs.CommandContext(ctx, ff, "-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:d=2", "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "libx264", "-c:a", "aac", src).CombinedOutput(); err != nil {
+	if b, err := testFFmpegH264(ctx, ff, 320, 180, []string{"-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:d=2", "-f", "lavfi", "-i", "sine=duration=2"}, []string{"-c:a", "aac", src}).CombinedOutput(); err != nil {
 		t.Fatal(err, string(b))
 	}
 	sub := filepath.Join(dir, "captions.srt")

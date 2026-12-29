@@ -35,7 +35,7 @@ func TestRecognitionLocalSegmentationFile(t *testing.T) {
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	evidence, _ := subtitle.MarshalOneAsrWords(words)
+	evidence, _ := subtitle.MarshalWords(words)
 	if err := tools.segmentRecognition(ctx, path, evidence); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestRecognitionLocalSegmentationFile(t *testing.T) {
 	if len(out.Cues) < 2 {
 		t.Fatal("long engine output was not segmented")
 	}
-	out, warnings, err := subtitle.AttachOneAsrWords(out, evidence)
+	out, warnings, err := subtitle.AttachWords(out, evidence)
 	if err != nil || len(warnings) != 0 {
 		t.Fatal(warnings, err)
 	}
@@ -99,7 +99,7 @@ func TestCohereNativeWordsSurviveSubtitleSegmentation(t *testing.T) {
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	evidence, err := subtitle.MarshalOneAsrWords(words)
+	evidence, err := subtitle.MarshalWords(words)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestCohereNativeWordsSurviveSubtitleSegmentation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, warnings, err := subtitle.AttachOneAsrWords(out, evidence)
+	out, warnings, err := subtitle.AttachWords(out, evidence)
 	if err != nil || len(warnings) != 0 || len(out.Cues) != 2 {
 		t.Fatalf("native Cohere evidence lost after splitting: cues=%+v warnings=%v err=%v", out.Cues, warnings, err)
 	}

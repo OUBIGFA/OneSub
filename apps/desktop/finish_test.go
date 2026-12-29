@@ -14,9 +14,9 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 )
 
-// The pinned OneAsr CLI's stage lines, in either system language, become
+// The pinned OneSub CLI's stage lines, in either system language, become
 // the app's stages with their chunks; nothing else is read as one.
-func TestOneAsrStageLines(t *testing.T) {
+func TestCLIStageLines(t *testing.T) {
 	for line, want := range map[string]recognitionStep{
 		"[阶段] 转码音频":                     {Stage: "convert"},
 		"[stage] Converting audio":      {Stage: "convert"},
@@ -27,12 +27,12 @@ func TestOneAsrStageLines(t *testing.T) {
 		"[stage] Loading aligner model": {Stage: "load-aligner"},
 		"[阶段] 导出字幕":                     {Stage: "export"},
 	} {
-		if got, ok := parseOneAsrStage(line); !ok || got != want {
+		if got, ok := parseCLIStage(line); !ok || got != want {
 			t.Errorf("%q = %+v, %v; want %+v", line, got, ok, want)
 		}
 	}
 	for _, line := range []string{"", "[警告] 人声分离已改用 CPU", "[stage] Dancing", "转写 3/12", "[stage] Transcribing 13/12", "[stage] Transcribing 0/12"} {
-		if step, ok := parseOneAsrStage(line); ok {
+		if step, ok := parseCLIStage(line); ok {
 			t.Errorf("%q read as %+v", line, step)
 		}
 	}

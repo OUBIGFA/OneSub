@@ -20,7 +20,7 @@ New-Item -ItemType Directory $env:ONESUB_DATA_ROOT,$env:XDG_RUNTIME_DIR | Out-Nu
 $prefs=@{version=5;uiLanguage='zh-Hans';appearance='light';closeToTray=$false;providerUrl=$Endpoint;providerModel='local-retranslation-test';optimizeTimeline=$false;stripPunctuation=$false;replacePeriods=$false}
 [IO.File]::WriteAllText((Join-Path $env:ONESUB_DATA_ROOT 'settings.json'),($prefs|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
 $root=(Get-Location).Path
-$overrides=@{ONESUB_SUBTITLE_WORKER='build/output/subtitle-core/OneSub.SubtitleCore.exe';ONESUB_STYLE_WORKER='build/output/style-core/OneSub.StyleCore.exe';ONESUB_SKILL_WORKER='build/output/skill-tools/OneSub.SkillTools.exe';ONESUB_SKILL_ROOT='third_party/skills/srt-subtitle-translator'}
+$overrides=@{ONESUB_SUBTITLE_WORKER='build/output/subtitle-core/OneSub.SubtitleCore.exe';ONESUB_SKILL_ROOT='third_party/skills/srt-subtitle-translator'}
 foreach($name in $overrides.Keys){if($Packaged){Remove-Item "Env:$name" -ErrorAction SilentlyContinue}else{Set-Item "Env:$name" (Join-Path $root $overrides[$name])}}
 $p=Start-Process -FilePath ([IO.Path]::GetFullPath($Exe)) -ArgumentList ('"'+$source+'"') -PassThru -RedirectStandardError (Join-Path $workPath 'stderr.log')
 function Root {$p.Refresh();if($p.HasExited -or $p.MainWindowHandle -eq 0){return $null};return [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)}

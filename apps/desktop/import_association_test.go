@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -28,7 +27,7 @@ func associationFixture(t *testing.T) (*NativeApp, string, string) {
 	})
 	folder := t.TempDir()
 	video, file := filepath.Join(folder, "picture.mp4"), filepath.Join(folder, "different.srt")
-	if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=size=320x180:rate=24:duration=2", "-c:v", "libx264", video).CombinedOutput(); err != nil {
+	if out, err := testFFmpegH264(context.Background(), ffmpeg, 320, 180, []string{"-v", "error", "-f", "lavfi", "-i", "color=size=320x180:rate=24:duration=2"}, []string{video}).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
 	if err := os.WriteFile(file, []byte("1\n00:00:00,100 --> 00:00:01,900\nSource subtitle\n"), 0600); err != nil {

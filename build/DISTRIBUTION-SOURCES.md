@@ -27,11 +27,11 @@ offer. Do not claim the installer-only Release includes these archives.
 3. Use `third_party/manifests/` and the dependency lock files, not floating
    latest versions, when preparing a build.
 
-The media archive contains pinned MSYS2 source packages. Each package retains
-its PKGBUILD, upstream source and patches. Use the recorded UCRT64 package
-versions and original MSYS2 recipes for FFmpeg and its library dependencies.
-The 0.1.0 runtime archive contains the pinned Go module, npm, Bun, JSCOnly WebKit,
-JASSUB, subtitle library, .NET, Skia and Python source/build material.
+Media binaries use the pinned LGPL-3.0 FFmpeg shared release (`win64-lgpl-shared`,
+without GPL or nonfree components) paired with the locally built Windows DirectWrite
+`libass-9.dll` (ISC, dynamically linking only LGPL-2.1 `fribidi-0.dll`). Style generation,
+font resolution, OpenCC conversion and subtitle rule checking are implemented directly
+in Go; Bun, WebKit/JSCOnly, npm `style-core` and PyInstaller `skill-tools` are removed.
 
 For that historical build, JASSUB's fixed Dockerfile uses Emscripten 6.0.12. Restore its five library
 submodules to the recorded revisions, then use its original build scripts
@@ -43,17 +43,17 @@ CMake recipes and the corresponding JSCOnly source export. Hardcoded Bun
 version strings are not treated as proof of actual binary linkage.
 
 libse's 784 production source files match the fixed upstream archive. Its
-license is MIT; UTF.Unknown 2.8.0 declares MPL-1.1. The original Python Windows
-license, Microsoft distributable-code terms, .NET and SkiaSharp native notices,
-and PyInstaller's GPL terms with bootloader exception are retained with the
-application's license material. OneAsr uses the registered region-batch patch
-and locked Cargo inputs; its source/patch definitions remain in the checkout.
+license is MIT; UTF.Unknown 2.8.0 declares MPL-1.1. Microsoft distributable-code
+terms, .NET and SkiaSharp native notices are retained with the application's
+license material. `onesub-cli.exe` uses the registered region-batch and
+TinySegmenter Japanese tokenizer patch (`third_party/patches/onesub-cli/region-batch.patch`)
+with locked Cargo inputs; its manifest and license notices remain in the checkout.
 
 ## Build boundary
 
 Use `build/build-windows.ps1` for a local build after preparing the recorded
-toolchains and staging the reviewed source. The entry verifies the fixed Bun
-executable/revision, uses the local Go toolchain and records the staged Git tree.
+toolchains and staging the reviewed source. The entry uses the local Go toolchain,
+verifies the LGPL media runtime (rejecting GPL/nonfree builds) and records the staged Git tree.
 The product update signing secret is not part of source material; a local
 rebuild must use its own key rather than the product's private key.
 

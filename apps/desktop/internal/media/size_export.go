@@ -21,7 +21,7 @@ import (
 // Track removal and resizing require explicit choices; no retry changes them.
 type SizeExportOptions struct {
 	TargetBytes int64  `json:"targetBytes"`
-	Codec       string `json:"codec"`     // h264 or h265, two-pass software encoding
+	Codec       string `json:"codec"`     // h264 or h265
 	MaxHeight   int    `json:"maxHeight"` // 0 keeps dimensions; portrait uses the transposed box
 	Audio       string `json:"audio"`     // copy, aac (all tracks and channels), none
 	Subtitles   string `json:"subtitles"` // copy or none, embedded tracks only
@@ -30,6 +30,7 @@ type SizeExportOptions struct {
 
 // SizeExportReport records actual bytes and sampled quality, not a whole-film guarantee.
 type SizeExportReport struct {
+	width, height int // expected visible frame after auto-rotation and optional scaling
 	SizeExportOptions
 	OutputBytes   int64   `json:"outputBytes"`
 	Attempts      int     `json:"attempts"`
@@ -193,18 +194,41 @@ func sizeFixedBytes(ctx context.Context, probe, source string, info Info, option
 	return fixed, durationMs, videoMs, nil
 }
 
-func sizeEncodeArgs(options ComposeOptions, info Info, output, passlog string, pass, bitrate int) ([]string, error) {
+// Ask the same FFmpeg filter chain for the visible dimensions. Rotation and
+// rounding during proportional scaling can both change the coded frame size.
+func sizeFrameDimensions(ctx context.Context, ffmpeg, source string, index, maxHeight int) (int, int, error) {
+	filter := "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0"
+	if sf := resolutionScaleFilter(maxHeight); sf != "" {
+		filter = sf + "," + filter
+	}
+	out, err := jobs.CommandContext(ctx, ffmpeg, "-nostdin", "-v", "error", "-i", source,
+		"-map", fmt.Sprintf("0:%d", index), "-vf", filter, "-frames:v", "1",
+		"-c:v", "wrapped_avframe", "-f", "framecrc", "-").Output()
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		var w, h int
+		if n, _ := fmt.Sscanf(line, "#dimensions 0: %dx%d", &w, &h); n == 2 && w > 0 && h > 0 {
+			return w, h, nil
+		}
+	}
+	return 0, 0, errors.New(locales.ErrSizeDimensions())
+}
+
+func sizeEncodeArgs(options ComposeOptions, info Info, output, passlog string, pass, bitrate int, enc VideoEncoder, width, height int) ([]string, error) {
 	plan, err := planCompositionStreams(options, info)
 	if err != nil {
 		return nil, err
 	}
 	s := options.Size
+	twoPass := enc.supportsTwoPass()
 	args := []string{"-hide_banner", "-nostdin", "-v", "error", "-i", options.Source}
-	if pass == 2 && options.Mode == "soft" {
+	if (!twoPass || pass == 2) && options.Mode == "soft" {
 		args = append(args, "-i", "render.ass")
 	}
 	args = append(args, "-map", fmt.Sprintf("0:%d", plan.mainVideo.Index))
-	if pass == 2 {
+	if !twoPass || pass == 2 {
 		for _, streams := range [][]Stream{plan.covers, plan.audio} {
 			for _, stream := range streams {
 				args = append(args, "-map", fmt.Sprintf("0:%d", stream.Index))
@@ -228,16 +252,16 @@ func sizeEncodeArgs(options ComposeOptions, info Info, output, passlog string, p
 		filters = append(filters, "ass=render.ass:fontsdir=fonts")
 	}
 	filters = append(filters, "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0")
+	if enc.Kind == "kvazaar" && (width%8 != 0 || height%8 != 0) {
+		// Kvazaar requires multiples of eight. Hide only the added padding
+		// with the HEVC conformance window, preserving every source pixel.
+		filters = append(filters, "pad=ceil(iw/8)*8:ceil(ih/8)*8:0:0")
+		args = append(args, "-bsf:v:0", fmt.Sprintf("hevc_metadata=crop_right=%d:crop_bottom=%d", (8-width%8)%8, (8-height%8)%8))
+	}
 	filter := strings.Join(filters, ",")
-	encoder := "libx264"
-	if s.Codec == "h265" {
-		encoder = "libx265"
-	}
-	args = append(args, "-c", "copy", "-filter:v:0", filter, "-c:v:0", encoder, "-preset:v:0", "medium", "-b:v:0", strconv.Itoa(bitrate)+"k", "-pix_fmt:v:0", "yuv420p", "-fps_mode:v:0", "passthrough", "-pass", strconv.Itoa(pass), "-passlogfile", passlog)
-	if s.Codec == "h265" {
-		args = append(args, "-x265-params", "log-level=error", "-tag:v:0", "hvc1")
-	}
-	if pass == 1 {
+	args = append(args, "-c", "copy", "-filter:v:0", filter)
+	args = append(args, enc.sizeBitrateArgs(bitrate, pass, passlog)...)
+	if twoPass && pass == 1 {
 		args = append(args, "-an", "-sn", "-dn", "-f", "null")
 	} else {
 		if s.Audio == "aac" {
@@ -283,21 +307,40 @@ func encodeSizeExport(ctx context.Context, ffmpeg, probe, scratch, partial strin
 	if err != nil {
 		return report, err
 	}
+	plan, err := planCompositionStreams(options, info)
+	if err != nil {
+		return report, err
+	}
+	vw, vh, err := sizeFrameDimensions(ctx, ffmpeg, options.Source, plan.mainVideo.Index, s.MaxHeight)
+	if err != nil {
+		return report, err
+	}
+	report.width, report.height = vw, vh
+	var enc VideoEncoder
+	if s.Codec == "h265" {
+		enc = DetectHEVCEncoderForSize(ctx, ffmpeg, vw, vh)
+	} else {
+		enc = DetectH264EncoderForSize(ctx, ffmpeg, vw, vh)
+	}
+	passes := 1
+	if enc.supportsTwoPass() {
+		passes = 2
+	}
 	for attempt := 1; attempt <= 3; attempt++ {
 		report.Attempts, report.VideoKbps = attempt, bitrate
-		for pass := 1; pass <= 2; pass++ {
+		for pass := 1; pass <= passes; pass++ {
 			out := partial
-			if pass == 1 {
+			if passes == 2 && pass == 1 {
 				out = os.DevNull
 			}
-			args, err := sizeEncodeArgs(options, info, out, filepath.Join(scratch, "size-pass"), pass, bitrate)
+			args, err := sizeEncodeArgs(options, info, out, filepath.Join(scratch, "size-pass"), pass, bitrate, enc, vw, vh)
 			if err != nil {
 				return report, err
 			}
 			cmd := exec.Command(ffmpeg, args...)
 			cmd.Dir = scratch
 			stage := StageSizePass1
-			if pass == 2 {
+			if pass == passes {
 				stage = StageSizePass2
 			}
 			progress(ComposeProgress{Stage: stage, Fraction: 0})

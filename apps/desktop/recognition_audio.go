@@ -32,7 +32,7 @@ type recognitionRegionInput struct {
 // overrule speech. See the upstream pipeline_vad_aed example and port notes.
 // Keep sentence pauses up to one second together and 250 ms of context on
 // either side, but never join across a long silence. This is input selection,
-// not another VAD implementation or a rewrite of OneAsr's chunk planner.
+// not another VAD implementation or a rewrite of OneSub's chunk planner.
 // With maxMs above 0, no region lasts longer: speech is joined only while
 // it fits, and a longer stretch of speech is cut into equal parts. Context
 // never reaches past the middle of the pause to the next region, so no

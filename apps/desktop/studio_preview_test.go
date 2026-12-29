@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 )
 
 // Contact frames come from seeks to key frames, in the source's order, with
@@ -16,9 +15,9 @@ func TestStudioPreviewsSeekAndCache(t *testing.T) {
 	ff, _, _ := programSources(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "halves.mp4")
-	if b, err := jobs.CommandContext(context.Background(), ff, "-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:r=30:d=1.5", "-f", "lavfi", "-i", "color=blue:s=320x180:r=30:d=1.5",
-		"-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]", "-map", "2:a",
-		"-c:v", "libx264", "-g", "5", "-pix_fmt", "yuv420p", "-c:a", "aac", path).CombinedOutput(); err != nil {
+	if b, err := testFFmpegH264(context.Background(), ff, 320, 180, []string{"-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:r=30:d=1.5", "-f", "lavfi", "-i", "color=blue:s=320x180:r=30:d=1.5",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]", "-map", "2:a"},
+		[]string{"-g", "5", "-c:a", "aac", path}).CombinedOutput(); err != nil {
 		t.Fatal(err, string(b))
 	}
 	key := filepath.Join(dir, "cache", "entry")

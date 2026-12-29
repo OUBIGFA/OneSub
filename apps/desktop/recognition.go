@@ -68,11 +68,11 @@ type recognitionStep struct {
 	Route recognitionRoute
 }
 
-// oneAsrStages are the stage names the pinned OneAsr v1.3.0 CLI writes to
+// cliStages are the stage names the pinned OneSub v1.3.0 CLI writes to
 // stderr, as "[阶段] 转写 3/12" or "[stage] Transcribing 3/12" in the
 // language of the system; the chunk count only when a stage has more than
 // one. The names are its AsrStage labels, by stage.
-var oneAsrStages = map[string]string{
+var cliStages = map[string]string{
 	"转码音频": "convert", "Converting audio": "convert",
 	"人声分离": "separate", "Separating vocals": "separate",
 	"分段规划": "plan", "Planning segments": "plan",
@@ -85,7 +85,7 @@ var oneAsrStages = map[string]string{
 }
 
 // Region zero identifies the shared model-loading stages, not an input file.
-func parseOneAsrRegion(line string) (recognitionStep, bool) {
+func parseCLIRegion(line string) (recognitionStep, bool) {
 	rest, found := strings.CutPrefix(line, "[region] ")
 	if !found {
 		return recognitionStep{}, false
@@ -102,8 +102,8 @@ func parseOneAsrRegion(line string) (recognitionStep, bool) {
 	return recognitionStep{Region: region, Regions: regions}, true
 }
 
-// parseOneAsrStage reads a stage line of the CLI; other lines are not.
-func parseOneAsrStage(line string) (recognitionStep, bool) {
+// parseCLIStage reads a stage line of the CLI; other lines are not.
+func parseCLIStage(line string) (recognitionStep, bool) {
 	rest, ok := strings.CutPrefix(line, "[阶段] ")
 	if !ok {
 		if rest, ok = strings.CutPrefix(line, "[stage] "); !ok {
@@ -120,7 +120,7 @@ func parseOneAsrStage(line string) (recognitionStep, bool) {
 			}
 		}
 	}
-	if step.Stage, ok = oneAsrStages[rest]; !ok {
+	if step.Stage, ok = cliStages[rest]; !ok {
 		return recognitionStep{}, false
 	}
 	return step, true

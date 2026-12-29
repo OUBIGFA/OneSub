@@ -107,15 +107,12 @@ func newHeadless(resources, dataRoot, ffmpeg string) (mcpServer, error) {
 		tools: toolset{
 			resources: resources, dataRoot: dataRoot, ffmpeg: ffmpeg,
 			worker: subtitle.Client{Executable: filepath.Join(resources, "subtitle-core", "OneSub.SubtitleCore.exe"), Scratch: scratch},
-			styles: styles.Client{Executable: filepath.Join(resources, "style-core", "OneSub.StyleCore.exe"), Scratch: scratch},
+			styles: styles.Client{Scratch: scratch},
 		},
 		settings: filepath.Join(dataRoot, "settings.json"),
 	}
 	if v := os.Getenv("ONESUB_SUBTITLE_WORKER"); v != "" {
 		s.tools.worker.Executable = v
-	}
-	if v := os.Getenv("ONESUB_STYLE_WORKER"); v != "" {
-		s.tools.styles.Executable = v
 	}
 	return s, nil
 }
@@ -248,7 +245,7 @@ func (s mcpServer) transcribe(ctx context.Context, req *mcp.CallToolRequest, in 
 			prefs.RecognitionMode = recognitionRouted
 		} else if group := models.RouteGroup(in.Language); group != "" {
 			prefs.AsrModel = routeModel(prefs, group)
-			if asr, err := models.ByID(prefs.AsrModel); err == nil && asr.OneAsr() {
+			if asr, err := models.ByID(prefs.AsrModel); err == nil && asr.OneSub() {
 				if aligner, _, _, _, ok := pickAligner(prefs, in.Language, func(m models.Model) bool {
 					return m.FilesPresent(s.tools.modelPath(prefs, m.ID))
 				}); ok {

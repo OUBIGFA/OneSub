@@ -15,11 +15,9 @@
   "out": "build",
   "resources": [
     "../../build/output/subtitle-core",
-    "../../build/output/style-core",
-    "../../build/output/skill-tools",
     "../../build/output/media-tools",
     "../../build/output/fonts",
-    "../../build/output/oneasr",
+    "../../build/output/onesub",
     "../../build/output/sherpa-onnx",
     "../../build/output/transcribe-bundled/transcribe",
     "../../third_party/skills/srt-subtitle-translator",

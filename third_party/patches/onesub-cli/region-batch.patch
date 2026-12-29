@@ -1,0 +1,2582 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 4565ed0..1eac9a5 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -4444,15 +4444,6 @@ dependencies = [
+ [[package]]
+ name = "nagisa_rs"
+ version = "0.1.0"
+-source = "git+https://github.com/eclipse005/nagisa-rs.git?rev=cd7726e78ede8451c72cc0fabfd55d2c4ed62442#cd7726e78ede8451c72cc0fabfd55d2c4ed62442"
+-dependencies = [
+- "anyhow",
+- "ndarray",
+- "safetensors",
+- "serde",
+- "serde_json",
+- "unicode-normalization",
+-]
+ 
+ [[package]]
+ name = "nanorand"
+@@ -6505,9 +6496,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "rustls-webpki"
+-version = "0.103.15"
++version = "0.103.16"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f3c3cf1d8b1e7d4927e2d154c3fcb02979afb9939629c62cd9048d4f07b60ac2"
++checksum = "4443b1b6d39d7c663139942cc4558262562d2c84123bb6282ef177009ca8b281"
+ dependencies = [
+  "ring",
+  "rustls-pki-types",
+@@ -7523,7 +7514,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
+ dependencies = [
+  "fastrand 2.5.0",
+- "getrandom 0.4.3",
++ "getrandom 0.3.4",
+  "once_cell",
+  "rustix 1.1.5",
+  "windows-sys 0.59.0",
+@@ -7709,9 +7700,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "tokio"
+-version = "1.53.2"
++version = "1.53.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e95f91fcc7a621e8b030f6aa23c71fe9838ae2fb4d8118b75602a328f5144044"
++checksum = "ce3335fa71841cda333a58d7615b03901380ecf09d59b3296d21f8bbac0dde4e"
+ dependencies = [
+  "bytes",
+  "libc",
+@@ -8065,15 +8056,6 @@ version = "0.1.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3b09c83c3c29d37506a3e260c08c03743a6bb66a9cd432c6934ab501a190571f"
+ 
+-[[package]]
+-name = "unicode-normalization"
+-version = "0.1.25"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "5fd4f6878c9cb28d874b009da9e8d183b5abc80117c40bbd187a1fde336be6e8"
+-dependencies = [
+- "tinyvec",
+-]
+-
+ [[package]]
+ name = "unicode-normalization-alignments"
+ version = "0.1.12"
+@@ -8515,9 +8497,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "webpki-roots"
+-version = "1.0.9"
++version = "1.0.10"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "7dcd9d09a39985f5344844e66b0c530a33843579125f23e21e9f0f220850f22a"
++checksum = "1c1c8e20c8a38fc7d65abfe74eb7280e4aa667e8eec8bc84996d2874810748d9"
+ dependencies = [
+  "rustls-pki-types",
+ ]
+@@ -9925,27 +9907,27 @@ dependencies = [
+ 
+ [[package]]
+ name = "zstd"
+-version = "0.13.3"
++version = "0.13.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e91ee311a569c327171651566e07972200e76fcfe2242a4fa446149a3881c08a"
++checksum = "cdb02c3132d251ab1606e9fc913a7da6c6ed08cc263df15edf082e1dc497d157"
+ dependencies = [
+  "zstd-safe",
+ ]
+ 
+ [[package]]
+ name = "zstd-safe"
+-version = "7.3.0"
++version = "7.4.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "64d80649ab6db9d9f6f9c80a40becd948eda4714a0a5ac8c4d157a32231c7882"
++checksum = "1c8ea04668f5de8d8d51051714ba560c9536519cadcdb8829bba4fe2ad159b03"
+ dependencies = [
+  "zstd-sys",
+ ]
+ 
+ [[package]]
+ name = "zstd-sys"
+-version = "2.1.0+zstd.1.5.7"
++version = "2.1.2+zstd.1.5.7"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0ef0a8027ec3ee71300ab3bcbcd0393f434aa72b91ca6d635a39941deae8eea0"
++checksum = "481ada9c543b2323cbb7bbdbb5249177fbf0188ed959ed2c15e4b22421c84ed3"
+ dependencies = [
+  "cc",
+  "pkg-config",
+diff --git a/Cargo.toml b/Cargo.toml
+index acca17a..4554223 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -33,3 +33,8 @@ gpui = { path = "vendor/gpui" }
+ # Force windows 0.62 so gpu-allocator matches wgpu-hal 30 DX12 types (sysinfo
+ # 0.31 via optional zed-scap would otherwise unify gpu-allocator onto 0.57).
+ gpu-allocator = { path = "vendor/gpu-allocator" }
++
++# Replace the unlicensed upstream nagisa-rs crate with an MIT-licensed
++# TinySegmenter shim so OneAsr's Rust dependency graph has explicit licenses.
++[patch."https://github.com/eclipse005/nagisa-rs.git"]
++nagisa_rs = { path = "vendor/nagisa-shim" }
+diff --git a/crates/oneasr-core/src/asr/batch.rs b/crates/oneasr-core/src/asr/batch.rs
+new file mode 100644
+index 0000000..bfbab68
+--- /dev/null
++++ b/crates/oneasr-core/src/asr/batch.rs
+@@ -0,0 +1,171 @@
++use std::path::{Path, PathBuf};
++use std::sync::Arc;
++use std::sync::atomic::{AtomicUsize, Ordering};
++
++use super::{
++    AsrError, AsrStage, ConvertedAudio, ExportInput, Pipeline, ProcessExportOptions, StageUpdate,
++    VadPlan, check_aligner_model_dir, check_asr_model_dir, needs_alignment,
++};
++use crate::engine::EngineProvider;
++use crate::{Settings, i18n};
++
++/// A separately filtered input. Its subtitle and word clocks remain local to this file.
++pub struct BatchInput {
++    pub input: PathBuf,
++    pub media_name: String,
++    pub export: ProcessExportOptions,
++}
++
++struct PreparedInput {
++    converted: ConvertedAudio,
++    vad: VadPlan,
++    contexts: Option<Vec<String>>,
++}
++
++/// Process independent speech regions without joining their audio or retaining both GPU models.
++/// Region zero reports shared model loading; other progress uses one-based input indices.
++pub fn process_media_batch_with_export<'a>(
++    inputs: &[BatchInput],
++    settings: &Settings,
++    data_root: &Path,
++    mut on_stage: impl FnMut(usize, usize, StageUpdate) + Send + 'a,
++) -> Result<Vec<PathBuf>, AsrError> {
++    // Preserve the upstream one-time CPU retry and its visible warning for
++    // the whole batch; separate region clocks and export paths stay intact.
++    let active = AtomicUsize::new(0);
++    let last_stage = std::sync::Mutex::new(AsrStage::Converting);
++    let mut forward = |update: StageUpdate| {
++        *last_stage.lock().unwrap_or_else(|e| e.into_inner()) = update.stage;
++        on_stage(active.load(Ordering::Relaxed), inputs.len(), update);
++    };
++    super::run_local_with_device_loss_retry(
++        settings,
++        &mut forward,
++        &last_stage,
++        |settings, on_stage| {
++            active.store(0, Ordering::Relaxed);
++            let provider = crate::engine::local::LocalEngineProvider::from_settings(settings)
++                .map_err(|error| AsrError::Other(error.message().to_string()))?;
++            process_media_batch_with_provider(
++                inputs,
++                settings,
++                data_root,
++                &provider,
++                |region, _, update| {
++                    active.store(region, Ordering::Relaxed);
++                    on_stage(update);
++                },
++            )
++        },
++    )
++}
++
++/// The batch pipeline with an explicit provider for lifecycle and output regression tests.
++pub fn process_media_batch_with_provider<'a>(
++    inputs: &[BatchInput],
++    settings: &Settings,
++    data_root: &Path,
++    provider: &dyn EngineProvider,
++    mut on_stage: impl FnMut(usize, usize, StageUpdate) + Send + 'a,
++) -> Result<Vec<PathBuf>, AsrError> {
++    if inputs.is_empty() {
++        return Err(AsrError::Other(
++            i18n::t(i18n::ERR_REGION_BATCH_EMPTY).into(),
++        ));
++    }
++    check_asr_model_dir(&settings.asr_model_dir)?;
++    let align_needed = inputs
++        .iter()
++        .any(|input| needs_alignment(settings, &input.export));
++    if align_needed {
++        check_aligner_model_dir(&settings.aligner_model_dir)?;
++    }
++    let active = Arc::new(AtomicUsize::new(0));
++    let progress_active = Arc::clone(&active);
++    let total = inputs.len();
++    let pipeline = Pipeline::new(settings, provider, move |update| {
++        on_stage(progress_active.load(Ordering::Relaxed), total, update);
++    });
++    let mut prepared = Vec::with_capacity(total);
++    let mut rough = None;
++    for (index, input) in inputs.iter().enumerate() {
++        active.store(index + 1, Ordering::Relaxed);
++        let converted = pipeline.stage_prepare(&input.input, data_root)?;
++        let vad = pipeline.stage_vad_plan(&converted)?;
++        let contexts = pipeline.rough_transcribe_with(&converted, &vad, &mut rough)?;
++        prepared.push(PreparedInput {
++            converted,
++            vad,
++            contexts,
++        });
++    }
++    drop(rough);
++    let transcripts = {
++        active.store(0, Ordering::Relaxed);
++        pipeline.emit(StageUpdate::new(AsrStage::LoadingAsr));
++        let engine = provider
++            .load_asr()
++            .map_err(|error| AsrError::LoadAsr(error.message().to_string()))?;
++        let mut transcripts = Vec::with_capacity(total);
++        for (index, input) in prepared.iter().enumerate() {
++            active.store(index + 1, Ordering::Relaxed);
++            transcripts.push(pipeline.transcribe_with(
++                engine.as_ref(),
++                &input.converted,
++                &input.vad,
++                input.contexts.as_deref(),
++            )?);
++        }
++        transcripts
++    };
++    if !align_needed {
++        return inputs
++            .iter()
++            .zip(&transcripts)
++            .enumerate()
++            .map(|(index, (input, transcript))| {
++                active.store(index + 1, Ordering::Relaxed);
++                pipeline.stage_export_txt_only(
++                    &input.input,
++                    &input.media_name,
++                    pipeline.txt_body(transcript),
++                )
++            })
++            .collect();
++    }
++    let aligned = {
++        active.store(0, Ordering::Relaxed);
++        pipeline.emit(StageUpdate::new(AsrStage::LoadingAligner));
++        let engine = provider
++            .load_aligner()
++            .map_err(|error| AsrError::LoadAligner(error.message().to_string()))?;
++        let mut aligned = Vec::with_capacity(total);
++        for (index, (input, transcript)) in prepared.iter().zip(&transcripts).enumerate() {
++            active.store(index + 1, Ordering::Relaxed);
++            aligned.push(pipeline.align_with(
++                engine.as_ref(),
++                &input.converted,
++                &input.vad,
++                transcript,
++            )?);
++        }
++        aligned
++    };
++    let mut outputs = Vec::with_capacity(total);
++    for (index, alignment) in aligned.into_iter().enumerate() {
++        active.store(index + 1, Ordering::Relaxed);
++        let input = &inputs[index];
++        outputs.push(pipeline.stage_export(
++            ExportInput {
++                input: &input.input,
++                media_name: &input.media_name,
++                speech_segments: prepared[index].vad.speech_segments.clone(),
++                transcript: None,
++                txt_body: pipeline.txt_body(&transcripts[index]),
++            },
++            alignment,
++            input.export.clone(),
++        )?);
++    }
++    Ok(outputs)
++}
+diff --git a/crates/oneasr-core/src/asr.rs b/crates/oneasr-core/src/asr.rs
+index ab9141e..7d9b51b 100644
+--- a/crates/oneasr-core/src/asr.rs
++++ b/crates/oneasr-core/src/asr.rs
+@@ -36,6 +36,9 @@ pub use model_check::{
+     is_model_ready,
+ };
+ 
++mod batch;
++pub use batch::{BatchInput, process_media_batch_with_export, process_media_batch_with_provider};
++
+ use std::fmt;
+ use std::path::{Path, PathBuf};
+ use std::time::Instant;
+@@ -1135,6 +1138,17 @@ impl<'a> Pipeline<'a> {
+         &self,
+         conv: &ConvertedAudio,
+         vad: &VadPlan,
++    ) -> Result<Option<Vec<String>>, AsrError> {
++        self.rough_transcribe_with(conv, vad, &mut None)
++    }
++
++    // A region batch retains only the rough model between regions, then drops
++    // it before loading Qwen. Single-file callers keep their original lifetime.
++    fn rough_transcribe_with(
++        &self,
++        conv: &ConvertedAudio,
++        vad: &VadPlan,
++        rough: &mut Option<Box<dyn crate::engine::RoughAsr>>,
+     ) -> Result<Option<Vec<String>>, AsrError> {
+         // 语言门禁：热词只接中文与英文（见 [`crate::lang::supports_hotwords`]）。
+         // 其他语言的任务**整趟不跑**——粗转模型不加载、context 不注入。
+@@ -1159,19 +1173,23 @@ impl<'a> Pipeline<'a> {
+             return Ok(None);
+         }
+         self.emit(StageUpdate::new(AsrStage::RoughTranscribing));
+-        let mut rough = self
+-            .provider
+-            .load_rough_asr()
+-            .map_err(|e| AsrError::LoadRoughAsr(e.message().to_string()))?;
++        if rough.is_none() {
++            *rough = Some(
++                self.provider
++                    .load_rough_asr()
++                    .map_err(|e| AsrError::LoadRoughAsr(e.message().to_string()))?,
++            );
++        }
+         let chunks: Vec<(f32, f32)> = vad
+             .chunks
+             .iter()
+             .map(|chunk| (chunk.start, chunk.end))
+             .collect();
+         let texts = rough
++            .as_mut()
++            .expect("rough model loaded")
+             .transcribe_chunks(&conv.wav_path, &chunks)
+             .map_err(|e| AsrError::Other(e.message().to_string()))?;
+-        drop(rough);
+ 
+         let top_k = run.top_k;
+         let contexts: Vec<String> = texts
+@@ -1207,6 +1225,16 @@ impl<'a> Pipeline<'a> {
+             "asr model loaded in {} ms",
+             load_start.elapsed().as_millis()
+         ));
++        self.transcribe_with(asr.as_ref(), conv, vad, hotword_contexts)
++    }
++
++    fn transcribe_with(
++        &self,
++        asr: &dyn crate::engine::AsrEngine,
++        conv: &ConvertedAudio,
++        vad: &VadPlan,
++        hotword_contexts: Option<&[String]>,
++    ) -> Result<AsrOutput, AsrError> {
+         let force_lang = to_qwen_language_label(&self.settings.language);
+         let chunk_tmp = conv.chunk_tmp();
+ 
+@@ -1404,6 +1432,16 @@ impl<'a> Pipeline<'a> {
+             load_start.elapsed().as_millis()
+         ));
+ 
++        self.align_with(aligner.as_ref(), conv, vad, asr)
++    }
++
++    fn align_with(
++        &self,
++        aligner: &dyn crate::engine::Aligner,
++        conv: &ConvertedAudio,
++        vad: &VadPlan,
++        asr: &AsrOutput,
++    ) -> Result<AlignOutput, AsrError> {
+         let mut all_words: Vec<WordToken> = Vec::new();
+         for (i, seg) in asr.transcripts.iter().enumerate() {
+             self.emit(StageUpdate::with_chunk(
+diff --git a/crates/oneasr-core/src/bin/oneasr-cli.rs b/crates/oneasr-core/src/bin/oneasr-cli.rs
+index fff7fda..1eb30c3 100644
+--- a/crates/oneasr-core/src/bin/oneasr-cli.rs
++++ b/crates/oneasr-core/src/bin/oneasr-cli.rs
+@@ -81,6 +81,9 @@ fn main() -> ExitCode {
+ 
+     let result = match cmd {
+         "transcribe" | "run" | "pipeline" => cmd_transcribe(rest),
++        "transcribe-regions" => {
++            require_arg(rest, "--regions-json").and_then(|_| cmd_transcribe(rest))
++        }
+         "asr-chunk" | "chunk" => cmd_asr_chunk(rest),
+         "align" => cmd_align(rest),
+         "transcript" => cmd_transcript(rest),
+@@ -164,6 +167,7 @@ fn cmd_transcribe(args: &[String]) -> Result<(), i32> {
+     // 没有配置文件时才退回安装布局扫描 —— 这两种情况不能混：空目录表也是
+     // 一份合法配置，不能用“表为空”去猜“没配置过”。
+     let (saved, settings_found) = load_model_settings();
++    let raw_language = language.clone();
+ 
+     let mut settings = Settings {
+         language,
+@@ -249,6 +253,9 @@ fn cmd_transcribe(args: &[String]) -> Result<(), i32> {
+         )?;
+     }
+     settings.normalize();
++    if let Some(code) = resolve_qwen_cli_language(&raw_language) {
++        settings.language = code.to_string();
++    }
+     if settings_found {
+         // `normalize` 会把不存在的自定义目录修回安装布局；配置里的原样路径
+         // 才是用户的选择，恢复它，让门禁按那个目录报缺失。
+@@ -324,6 +331,10 @@ fn cmd_transcribe(args: &[String]) -> Result<(), i32> {
+         ),
+     );
+ 
++    if let Some(regions_json) = arg(args, "--regions-json") {
++        return cmd_region_batch(Path::new(&regions_json), &settings, &data_root);
++    }
++
+     let media_name = input_path
+         .file_name()
+         .map(|s| s.to_string_lossy().into_owned())
+@@ -1136,6 +1147,130 @@ fn probe_info(path: &Path) -> Result<ProbeInfo, String> {
+ 
+ // ─── asr-chunk ────────────────────────────────────────────────────
+ 
++#[derive(serde::Deserialize)]
++#[serde(deny_unknown_fields)]
++struct RegionBatch {
++    version: u32,
++    regions: Vec<RegionFile>,
++}
++
++#[derive(serde::Deserialize)]
++#[serde(deny_unknown_fields)]
++struct RegionFile {
++    input: PathBuf,
++    output: PathBuf,
++    words_json: PathBuf,
++}
++
++fn cmd_region_batch(path: &Path, settings: &Settings, data_root: &Path) -> Result<(), i32> {
++    let fail = |detail: String| {
++        eprintln!("{}", i18n::cli_region_batch_error(detail));
++        1
++    };
++    let metadata = std::fs::metadata(path).map_err(|error| fail(error.to_string()))?;
++    if metadata.len() > 8 * 1024 * 1024 {
++        return Err(fail(i18n::t(i18n::ERR_REGION_BATCH_INVALID).into()));
++    }
++    let raw = std::fs::read(path).map_err(|error| fail(error.to_string()))?;
++    let batch: RegionBatch =
++        serde_json::from_slice(&raw).map_err(|error| fail(error.to_string()))?;
++    if batch.version != 1
++        || batch.regions.is_empty()
++        || !settings.output_srt
++        || settings.output_txt
++        || settings.output_ass
++    {
++        return Err(fail(i18n::t(i18n::ERR_REGION_BATCH_INVALID).into()));
++    }
++    let mut stems = std::collections::HashSet::new();
++    let mut inputs = Vec::with_capacity(batch.regions.len());
++    for region in &batch.regions {
++        let name = region
++            .input
++            .file_name()
++            .ok_or_else(|| fail(i18n::t(i18n::ERR_REGION_BATCH_INVALID).into()))?;
++        let stem = region
++            .input
++            .file_stem()
++            .ok_or_else(|| fail(i18n::t(i18n::ERR_REGION_BATCH_INVALID).into()))?;
++        if !region.input.is_file() || !stems.insert(stem.to_owned()) {
++            return Err(fail(i18n::t(i18n::ERR_REGION_BATCH_INVALID).into()));
++        }
++        inputs.push(oneasr_core::BatchInput {
++            input: region.input.clone(),
++            media_name: name.to_string_lossy().into_owned(),
++            export: ProcessExportOptions {
++                words_json: Some(region.words_json.clone()),
++                timeline_json: false,
++            },
++        });
++    }
++    let started = Instant::now();
++    let outputs = oneasr_core::process_media_batch_with_export(
++        &inputs,
++        settings,
++        data_root,
++        |region, total, update| {
++            eprintln!("[region] {region}/{total}");
++            if let Some(warning) = &update.warning {
++                eprintln!("{}", i18n::cli_warn(warning));
++            }
++            eprintln!("{}", i18n::cli_stage(&update.label(i18n::ui_lang())));
++        },
++    )
++    .map_err(|error| fail(error.to_string()))?;
++    for (region, output) in batch.regions.iter().zip(outputs) {
++        if !region.words_json.is_file() {
++            return Err(fail(i18n::cli_input_not_found(&region.words_json)));
++        }
++        if region.output != output {
++            std::fs::copy(&output, &region.output).map_err(|error| fail(error.to_string()))?;
++        }
++    }
++    eprintln!(
++        "[region-batch] completed={} elapsed_ms={}",
++        batch.regions.len(),
++        started.elapsed().as_millis()
++    );
++    Ok(())
++}
++
++fn resolve_qwen_cli_language(raw: &str) -> Option<&'static str> {
++    match raw.trim().to_ascii_lowercase().as_str() {
++        "ar" | "arabic" => Some("ar"),
++        "yue" | "cantonese" => Some("yue"),
++        "zh" | "chinese" | "cmn" | "mandarin" => Some("zh"),
++        "cs" | "czech" => Some("cs"),
++        "da" | "danish" => Some("da"),
++        "nl" | "dutch" => Some("nl"),
++        "en" | "english" => Some("en"),
++        "fil" | "filipino" | "tl" | "tagalog" => Some("fil"),
++        "fi" | "finnish" => Some("fi"),
++        "fr" | "french" => Some("fr"),
++        "de" | "german" => Some("de"),
++        "el" | "greek" => Some("el"),
++        "hi" | "hindi" => Some("hi"),
++        "hu" | "hungarian" => Some("hu"),
++        "id" | "indonesian" => Some("id"),
++        "it" | "italian" => Some("it"),
++        "ja" | "japanese" => Some("ja"),
++        "ko" | "korean" => Some("ko"),
++        "mk" | "macedonian" => Some("mk"),
++        "ms" | "malay" => Some("ms"),
++        "fa" | "persian" => Some("fa"),
++        "pl" | "polish" => Some("pl"),
++        "pt" | "portuguese" => Some("pt"),
++        "ro" | "romanian" => Some("ro"),
++        "ru" | "russian" => Some("ru"),
++        "es" | "spanish" => Some("es"),
++        "sv" | "swedish" => Some("sv"),
++        "th" | "thai" => Some("th"),
++        "tr" | "turkish" => Some("tr"),
++        "vi" | "vietnamese" => Some("vi"),
++        _ => None,
++    }
++}
++
+ fn cmd_asr_chunk(args: &[String]) -> Result<(), i32> {
+     if flag(args, "--help") || flag(args, "-h") {
+         print_help();
+@@ -4143,4 +4278,13 @@ mod tests {
+         );
+         let _ = std::fs::remove_dir_all(&root);
+     }
++
++    #[test]
++    fn resolves_all_qwen_cli_languages() {
++        assert_eq!(resolve_qwen_cli_language("ar"), Some("ar"));
++        assert_eq!(resolve_qwen_cli_language("Arabic"), Some("ar"));
++        assert_eq!(resolve_qwen_cli_language("fil"), Some("fil"));
++        assert_eq!(resolve_qwen_cli_language("tl"), Some("fil"));
++        assert_eq!(resolve_qwen_cli_language("nope"), None);
++    }
+ }
+diff --git a/crates/oneasr-core/src/engine/testing.rs b/crates/oneasr-core/src/engine/testing.rs
+index 2ea4931..4690ddb 100644
+--- a/crates/oneasr-core/src/engine/testing.rs
++++ b/crates/oneasr-core/src/engine/testing.rs
+@@ -205,6 +205,12 @@ struct FakeRough {
+     text: String,
+ }
+ 
++impl Drop for FakeRough {
++    fn drop(&mut self) {
++        self.log.push("rough.drop");
++    }
++}
++
+ impl crate::engine::RoughAsr for FakeRough {
+     fn transcribe_chunks(
+         &mut self,
+diff --git a/crates/oneasr-core/src/i18n.rs b/crates/oneasr-core/src/i18n.rs
+index b3832e8..9f71515 100644
+--- a/crates/oneasr-core/src/i18n.rs
++++ b/crates/oneasr-core/src/i18n.rs
+@@ -13,6 +13,23 @@
+ 
+ use std::sync::atomic::{AtomicU8, Ordering};
+ 
++pub const ERR_REGION_BATCH_EMPTY: Str = Str {
++    zh: "语音片段列表为空",
++    en: "The speech region list is empty",
++};
++
++pub const ERR_REGION_BATCH_INVALID: Str = Str {
++    zh: "语音片段列表无效，请重新运行识别",
++    en: "Invalid speech region list; run recognition again",
++};
++
++pub fn cli_region_batch_error(detail: impl std::fmt::Display) -> String {
++    match ui_lang() {
++        UiLang::Zh => format!("语音片段处理失败：{detail}"),
++        UiLang::En => format!("Speech region processing failed: {detail}"),
++    }
++}
++
+ /// `Settings::ui_language`：跟随系统。
+ pub const UI_LANGUAGE_SYSTEM: &str = "system";
+ /// `Settings::ui_language`：中文。
+diff --git a/crates/oneasr-core/src/lib.rs b/crates/oneasr-core/src/lib.rs
+index 452fdcd..779ac1d 100644
+--- a/crates/oneasr-core/src/lib.rs
++++ b/crates/oneasr-core/src/lib.rs
+@@ -28,10 +28,11 @@ pub mod txt;
+ pub mod vad;
+ 
+ pub use asr::{
+-    AsrStage, ProcessExportOptions, StageClock, StageTiming, StageUpdate, TaskTiming,
++    AsrStage, BatchInput, ProcessExportOptions, StageClock, StageTiming, StageUpdate, TaskTiming,
+     TranscriptInput, check_aligner_model_dir, check_asr_model_dir, check_demucs_model_dir,
+     check_sensevoice_model_dir, format_process_ms, invalidate_all_model_checks,
+-    invalidate_model_check, is_model_ready, needs_alignment, process_media_file_with_export,
++    invalidate_model_check, is_model_ready, needs_alignment, process_media_batch_with_export,
++    process_media_batch_with_provider, process_media_file_with_export,
+     process_media_file_with_progress, process_media_file_with_provider,
+     process_media_file_with_transcript, process_media_file_with_transcript_export,
+ };
+diff --git a/crates/oneasr-core/tests/pipeline_behaviour.rs b/crates/oneasr-core/tests/pipeline_behaviour.rs
+index faf2266..6c431ce 100644
+--- a/crates/oneasr-core/tests/pipeline_behaviour.rs
++++ b/crates/oneasr-core/tests/pipeline_behaviour.rs
+@@ -947,3 +947,148 @@ fn a_hotword_row_without_usable_words_runs_as_if_there_were_none() {
+ fn missing_sensevoice_dir(app_root: &Path) -> std::path::PathBuf {
+     app_root.join("models").join("sensevoice-absent")
+ }
++
++#[test]
++fn region_batch_loads_once_and_preserves_independent_outputs() {
++    let run = Run::new("region_batch", false);
++    let second = run.app_root.join("second.wav");
++    write_master_wav(&second, 4.0);
++    let inputs: Vec<_> = [&run.input, &second]
++        .into_iter()
++        .map(|input| oneasr_core::BatchInput {
++            input: input.clone(),
++            media_name: input.file_name().unwrap().to_string_lossy().into_owned(),
++            export: ProcessExportOptions {
++                words_json: Some(input.with_extension("words.json")),
++                ..ProcessExportOptions::default()
++            },
++        })
++        .collect();
++    let provider = FakeProvider::new("你好世界。", tokens());
++    let mut progress = Vec::new();
++    let outputs = oneasr_core::process_media_batch_with_provider(
++        &inputs,
++        &run.settings,
++        &run.app_root,
++        &provider,
++        |region, total, update| progress.push((region, total, update.stage)),
++    )
++    .unwrap();
++    assert_eq!(outputs.len(), 2);
++    assert_eq!(
++        provider.log().entries(),
++        vec![
++            "asr.load",
++            "asr.transcribe",
++            "asr.transcribe",
++            "asr.drop",
++            "aligner.load",
++            "aligner.align",
++            "aligner.align",
++            "aligner.drop",
++        ]
++    );
++    let first_srt = std::fs::read_to_string(&outputs[0]).unwrap();
++    assert_eq!(first_srt, std::fs::read_to_string(&outputs[1]).unwrap());
++    for input in &inputs {
++        let words: serde_json::Value = serde_json::from_str(
++            &std::fs::read_to_string(input.export.words_json.as_ref().unwrap()).unwrap(),
++        )
++        .unwrap();
++        assert!(words["word_count"].as_u64().unwrap() > 0);
++        for word in words["words"].as_array().unwrap() {
++            assert!(word["start"].as_f64().unwrap() >= 0.0);
++            assert!(word["end"].as_f64().unwrap() <= 4.0);
++        }
++    }
++    assert!(progress.contains(&(2, 2, oneasr_core::AsrStage::Aligning)));
++}
++
++#[test]
++fn empty_region_batch_never_loads_a_model() {
++    let run = Run::new("empty_region_batch", false);
++    let provider = FakeProvider::new("你好世界。", tokens());
++    assert!(
++        oneasr_core::process_media_batch_with_provider(
++            &[],
++            &run.settings,
++            &run.app_root,
++            &provider,
++            |_, _, _| {},
++        )
++        .is_err()
++    );
++    assert!(provider.log().entries().is_empty());
++}
++
++#[test]
++fn failed_region_batch_releases_asr_without_loading_aligner() {
++    let run = Run::new("failed_region_batch", false);
++    let provider = FakeProvider::new("", tokens());
++    let input = oneasr_core::BatchInput {
++        input: run.input.clone(),
++        media_name: "sample.wav".into(),
++        export: ProcessExportOptions::default(),
++    };
++    assert!(
++        oneasr_core::process_media_batch_with_provider(
++            &[input],
++            &run.settings,
++            &run.app_root,
++            &provider,
++            |_, _, _| {},
++        )
++        .is_err()
++    );
++    assert_eq!(
++        provider.log().entries(),
++        vec!["asr.load", "asr.transcribe", "asr.drop"]
++    );
++    assert!(!run.settings.output_dir.join("sample.srt").exists());
++}
++
++#[test]
++fn region_batch_hotwords_load_rough_model_once_before_asr() {
++    let mut run = Run::new("region_batch_hotwords", false);
++    run.settings.hotword_run = Some(oneasr_core::hotword::HotwordRun {
++        text: "你好\n世界".into(),
++        group_id: "test".into(),
++        group_name: "test".into(),
++        top_k: 8,
++        threshold: 0.1,
++    });
++    let second = run.app_root.join("second.wav");
++    write_master_wav(&second, 4.0);
++    let inputs: Vec<_> = [&run.input, &second]
++        .into_iter()
++        .map(|input| oneasr_core::BatchInput {
++            input: input.clone(),
++            media_name: input.file_name().unwrap().to_string_lossy().into_owned(),
++            export: ProcessExportOptions::default(),
++        })
++        .collect();
++    let provider = FakeProvider::new("你好世界。", tokens());
++    oneasr_core::process_media_batch_with_provider(
++        &inputs,
++        &run.settings,
++        &run.app_root,
++        &provider,
++        |_, _, _| {},
++    )
++    .unwrap();
++    let log = provider.log().entries();
++    assert_eq!(
++        log.iter().filter(|v| *v == "rough.load").count(),
++        1,
++        "{log:?}"
++    );
++    assert_eq!(
++        log.iter().filter(|v| *v == "rough.drop").count(),
++        1,
++        "{log:?}"
++    );
++    assert!(
++        log.iter().position(|v| v == "rough.drop").unwrap()
++            < log.iter().position(|v| v == "asr.load").unwrap()
++    );
++}
+diff --git a/vendor/nagisa-shim/Cargo.toml b/vendor/nagisa-shim/Cargo.toml
+new file mode 100644
+index 0000000..1f14572
+--- /dev/null
++++ b/vendor/nagisa-shim/Cargo.toml
+@@ -0,0 +1,10 @@
++[package]
++name = "nagisa_rs"
++version = "0.1.0"
++edition = "2024"
++license = "MIT AND BSD-3-Clause"
++description = "Safe pure-Rust Japanese word segmentation shim derived from TinySegmenter (BSD-3-Clause / MIT)"
++
++[dependencies]
++
++[workspace]
+diff --git a/vendor/nagisa-shim/src/lib.rs b/vendor/nagisa-shim/src/lib.rs
+new file mode 100644
+index 0000000..0e50ad4
+--- /dev/null
++++ b/vendor/nagisa-shim/src/lib.rs
+@@ -0,0 +1,152 @@
++//! Safe pure-Rust Japanese word segmentation shim replacing the unlicensed
++//! upstream `nagisa-rs` crate.
++//!
++//! Algorithm and scoring weights are derived from TinySegmenter by Taku Kudo
++//! (BSD-3-Clause) and `rust-tinysegmenter` by woxtu (MIT), rewritten without
++//! `unsafe` code or runtime map initialization.
++
++#![forbid(unsafe_code)]
++
++mod weights;
++
++use weights::*;
++
++/// Tokenization result matching the `words` field consumed by `qwen3-aligner-wgpu`.
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct TagResult {
++    pub words: Vec<String>,
++}
++
++/// Stateless Japanese tokenizer backed by embedded TinySegmenter weights.
++#[derive(Debug, Clone, Copy, Default)]
++pub struct Tagger;
++
++impl Tagger {
++    /// Construct a tokenizer with embedded TinySegmenter model weights.
++    pub fn embedded() -> Result<Self, std::convert::Infallible> {
++        Ok(Self)
++    }
++
++    /// Segment Japanese text into word-level tokens without altering characters.
++    pub fn tagging(&self, text: &str) -> TagResult {
++        TagResult {
++            words: tokenize(text),
++        }
++    }
++}
++
++fn ctype(c: char) -> char {
++    match c as u32 {
++        0x4E00 | 0x4E8C | 0x4E09 | 0x56DB | 0x4E94 | 0x516D | 0x4E03 | 0x516B | 0x4E5D
++        | 0x5341 | 0x767E | 0x5343 | 0x4E07 | 0x5104 | 0x5146 => 'M',
++        0x4E00..=0x9FA0 | 0x3005 | 0x3006 | 0x30F5 | 0x30F6 => 'H',
++        0x3041..=0x3093 => 'I',
++        0x30A1..=0x30F4 | 0x30FC | 0xFF71..=0xFF9D | 0xFF9E | 0xFF70 => 'K',
++        0x0061..=0x007A | 0x0041..=0x005A | 0xFF41..=0xFF5A | 0xFF21..=0xFF3A => 'A',
++        0x0030..=0x003A | 0xFF10..=0xFF19 => 'N',
++        _ => 'O',
++    }
++}
++
++/// Segment Japanese text into morpheme-like word tokens.
++pub fn tokenize(text: &str) -> Vec<String> {
++    let chars: Vec<char> = text.chars().collect();
++    if chars.is_empty() {
++        return Vec::new();
++    }
++
++    let mut syms = Vec::with_capacity(chars.len() + 6);
++    syms.extend_from_slice(&[B3, B2, B1]);
++    syms.extend(chars.iter().map(|&c| c as u32));
++    syms.extend_from_slice(&[E1, E2, E3]);
++
++    let mut ctypes = Vec::with_capacity(chars.len() + 6);
++    ctypes.extend_from_slice(&['O', 'O', 'O']);
++    ctypes.extend(chars.iter().map(|&c| ctype(c)));
++    ctypes.extend_from_slice(&['O', 'O', 'O']);
++
++    let mut result = Vec::with_capacity(chars.len());
++    let mut word = String::new();
++    word.push(chars[0]);
++    let mut p = ['U', 'U', 'U'];
++
++    for idx in 1..chars.len() {
++        let i = idx + 3;
++        let w = &syms[i - 3..i + 3];
++        let c = &ctypes[i - 3..i + 3];
++
++        let score = BIAS
++            + up1(p[0])
++            + up2(p[1])
++            + up3(p[2])
++            + bp1((p[0], p[1]))
++            + bp2((p[1], p[2]))
++            + uw1(w[0])
++            + uw2(w[1])
++            + uw3(w[2])
++            + uw4(w[3])
++            + uw5(w[4])
++            + uw6(w[5])
++            + bw1((w[1], w[2]))
++            + bw2((w[2], w[3]))
++            + bw3((w[3], w[4]))
++            + tw1((w[0], w[1], w[2]))
++            + tw2((w[1], w[2], w[3]))
++            + tw3((w[2], w[3], w[4]))
++            + tw4((w[3], w[4], w[5]))
++            + uc1(c[0])
++            + uc2(c[1])
++            + uc3(c[2])
++            + uc4(c[3])
++            + uc5(c[4])
++            + uc6(c[5])
++            + bc1((c[1], c[2]))
++            + bc2((c[2], c[3]))
++            + bc3((c[3], c[4]))
++            + tc1((c[0], c[1], c[2]))
++            + tc2((c[1], c[2], c[3]))
++            + tc3((c[2], c[3], c[4]))
++            + tc4((c[3], c[4], c[5]))
++            + uq1((p[0], c[0]))
++            + uq2((p[1], c[1]))
++            + uq3((p[2], c[2]))
++            + bq1((p[1], c[1], c[2]))
++            + bq2((p[1], c[2], c[3]))
++            + bq3((p[2], c[1], c[2]))
++            + bq4((p[2], c[2], c[3]))
++            + tq1((p[1], c[0], c[1], c[2]))
++            + tq2((p[1], c[1], c[2], c[3]))
++            + tq3((p[2], c[0], c[1], c[2]))
++            + tq4((p[2], c[1], c[2], c[3]));
++
++        p[0] = p[1];
++        p[1] = p[2];
++        p[2] = if score < 0 { 'O' } else { 'B' };
++
++        if score > 0 {
++            result.push(std::mem::take(&mut word));
++        }
++        word.push(chars[idx]);
++    }
++
++    result.push(word);
++    result
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn segments_japanese_losslessly() {
++        let input = "私は学校に行きます。";
++        let words = Tagger::embedded().unwrap().tagging(input).words;
++        assert!(words.len() > 1 && words.len() < input.chars().count());
++        assert_eq!(words.concat(), input);
++    }
++
++    #[test]
++    fn empty_input_returns_empty() {
++        assert!(tokenize("").is_empty());
++    }
++}
+diff --git a/vendor/nagisa-shim/src/weights.rs b/vendor/nagisa-shim/src/weights.rs
+new file mode 100644
+index 0000000..9f75909
+--- /dev/null
++++ b/vendor/nagisa-shim/src/weights.rs
+@@ -0,0 +1,1598 @@
++// Model weights derived from TinySegmenter by Taku Kudo (BSD-3-Clause)
++// and rust-tinysegmenter by woxtu (MIT). Zero unsafe code, zero runtime init.
++
++pub const BIAS: i32 = -332;
++pub const B1: u32 = 0x110001;
++pub const B2: u32 = 0x110002;
++pub const B3: u32 = 0x110003;
++pub const E1: u32 = 0x110004;
++pub const E2: u32 = 0x110005;
++pub const E3: u32 = 0x110006;
++
++pub const fn bc1(k: (char, char)) -> i32 {
++    match k {
++        ('H', 'H') => 6,
++        ('I', 'I') => 2461,
++        ('K', 'H') => 406,
++        ('O', 'H') => -1378,
++        _ => 0,
++    }
++}
++
++pub const fn bc2(k: (char, char)) -> i32 {
++    match k {
++        ('A', 'A') => -3267,
++        ('A', 'I') => 2744,
++        ('A', 'N') => -878,
++        ('H', 'H') => -4070,
++        ('H', 'M') => -1711,
++        ('H', 'N') => 4012,
++        ('H', 'O') => 3761,
++        ('I', 'A') => 1327,
++        ('I', 'H') => -1184,
++        ('I', 'I') => -1332,
++        ('I', 'K') => 1721,
++        ('I', 'O') => 5492,
++        ('K', 'I') => 3831,
++        ('K', 'K') => -8741,
++        ('M', 'H') => -3132,
++        ('M', 'K') => 3334,
++        ('O', 'O') => -2920,
++        _ => 0,
++    }
++}
++
++pub const fn bc3(k: (char, char)) -> i32 {
++    match k {
++        ('H', 'H') => 996,
++        ('H', 'I') => 626,
++        ('H', 'K') => -721,
++        ('H', 'N') => -1307,
++        ('H', 'O') => -836,
++        ('I', 'H') => -301,
++        ('K', 'K') => 2762,
++        ('M', 'K') => 1079,
++        ('M', 'M') => 4034,
++        ('O', 'A') => -1652,
++        ('O', 'H') => 266,
++        _ => 0,
++    }
++}
++
++pub const fn bp1(k: (char, char)) -> i32 {
++    match k {
++        ('B', 'B') => 295,
++        ('O', 'B') => 304,
++        ('O', 'O') => -125,
++        ('U', 'B') => 352,
++        _ => 0,
++    }
++}
++
++pub const fn bp2(k: (char, char)) -> i32 {
++    match k {
++        ('B', 'O') => 60,
++        ('O', 'O') => -1762,
++        _ => 0,
++    }
++}
++
++pub const fn bq1(k: (char, char, char)) -> i32 {
++    match k {
++        ('B', 'H', 'H') => 1150,
++        ('B', 'H', 'M') => 1521,
++        ('B', 'I', 'I') => -1158,
++        ('B', 'I', 'M') => 886,
++        ('B', 'M', 'H') => 1208,
++        ('B', 'N', 'H') => 449,
++        ('B', 'O', 'H') => -91,
++        ('B', 'O', 'O') => -2597,
++        ('O', 'H', 'I') => 451,
++        ('O', 'I', 'H') => -296,
++        ('O', 'K', 'A') => 1851,
++        ('O', 'K', 'H') => -1020,
++        ('O', 'K', 'K') => 904,
++        ('O', 'O', 'O') => 2965,
++        _ => 0,
++    }
++}
++
++pub const fn bq2(k: (char, char, char)) -> i32 {
++    match k {
++        ('B', 'H', 'H') => 118,
++        ('B', 'H', 'I') => -1159,
++        ('B', 'H', 'M') => 466,
++        ('B', 'I', 'H') => -919,
++        ('B', 'K', 'K') => -1720,
++        ('B', 'K', 'O') => 864,
++        ('O', 'H', 'H') => -1139,
++        ('O', 'H', 'M') => -181,
++        ('O', 'I', 'H') => 153,
++        ('U', 'H', 'I') => -1146,
++        _ => 0,
++    }
++}
++
++pub const fn bq3(k: (char, char, char)) -> i32 {
++    match k {
++        ('B', 'H', 'H') => -792,
++        ('B', 'H', 'I') => 2664,
++        ('B', 'I', 'I') => -299,
++        ('B', 'K', 'I') => 419,
++        ('B', 'M', 'H') => 937,
++        ('B', 'M', 'M') => 8335,
++        ('B', 'N', 'N') => 998,
++        ('B', 'O', 'H') => 775,
++        ('O', 'H', 'H') => 2174,
++        ('O', 'H', 'M') => 439,
++        ('O', 'I', 'I') => 280,
++        ('O', 'K', 'H') => 1798,
++        ('O', 'K', 'I') => -793,
++        ('O', 'K', 'O') => -2242,
++        ('O', 'M', 'H') => -2402,
++        ('O', 'O', 'O') => 11699,
++        _ => 0,
++    }
++}
++
++pub const fn bq4(k: (char, char, char)) -> i32 {
++    match k {
++        ('B', 'H', 'H') => -3895,
++        ('B', 'I', 'H') => 3761,
++        ('B', 'I', 'I') => -4654,
++        ('B', 'I', 'K') => 1348,
++        ('B', 'K', 'K') => -1806,
++        ('B', 'M', 'I') => -3385,
++        ('B', 'O', 'O') => -12396,
++        ('O', 'A', 'H') => 926,
++        ('O', 'H', 'H') => 266,
++        ('O', 'H', 'K') => -2036,
++        ('O', 'N', 'N') => -973,
++        _ => 0,
++    }
++}
++
++pub const fn bw1(k: (u32, u32)) -> i32 {
++    match k {
++        (0x002C, 0x3068) => 660,
++        (0x002C, 0x540C) => 727,
++        (B1, 0x3042) => 1404,
++        (B1, 0x540C) => 542,
++        (0x3001, 0x3068) => 660,
++        (0x3001, 0x540C) => 727,
++        (0x300D, 0x3068) => 1682,
++        (0x3042, 0x3063) => 1505,
++        (0x3044, 0x3046) => 1743,
++        (0x3044, 0x3063) => -2055,
++        (0x3044, 0x308B) => 672,
++        (0x3046, 0x3057) => -4817,
++        (0x3046, 0x3093) => 665,
++        (0x304B, 0x3089) => 3472,
++        (0x304C, 0x3089) => 600,
++        (0x3053, 0x3046) => -790,
++        (0x3053, 0x3068) => 2083,
++        (0x3053, 0x3093) => -1262,
++        (0x3055, 0x3089) => -4143,
++        (0x3055, 0x3093) => 4573,
++        (0x3057, 0x305F) => 2641,
++        (0x3057, 0x3066) => 1104,
++        (0x3059, 0x3067) => -3399,
++        (0x305D, 0x3053) => 1977,
++        (0x305D, 0x308C) => -871,
++        (0x305F, 0x3061) => 1122,
++        (0x305F, 0x3081) => 601,
++        (0x3063, 0x305F) => 3463,
++        (0x3064, 0x3044) => -802,
++        (0x3066, 0x3044) => 805,
++        (0x3066, 0x304D) => 1249,
++        (0x3067, 0x304D) => 1127,
++        (0x3067, 0x3059) => 3445,
++        (0x3067, 0x306F) => 844,
++        (0x3068, 0x3044) => -4915,
++        (0x3068, 0x307F) => 1922,
++        (0x3069, 0x3053) => 3887,
++        (0x306A, 0x3044) => 5713,
++        (0x306A, 0x3063) => 3015,
++        (0x306A, 0x3069) => 7379,
++        (0x306A, 0x3093) => -1113,
++        (0x306B, 0x3057) => 2468,
++        (0x306B, 0x306F) => 1498,
++        (0x306B, 0x3082) => 1671,
++        (0x306B, 0x5BFE) => -912,
++        (0x306E, 0x4E00) => -501,
++        (0x306E, 0x4E2D) => 741,
++        (0x307E, 0x305B) => 2448,
++        (0x307E, 0x3067) => 1711,
++        (0x307E, 0x307E) => 2600,
++        (0x307E, 0x308B) => -2155,
++        (0x3084, 0x3080) => -1947,
++        (0x3088, 0x3063) => -2565,
++        (0x308C, 0x305F) => 2369,
++        (0x308C, 0x3067) => -913,
++        (0x3092, 0x3057) => 1860,
++        (0x3092, 0x898B) => 731,
++        (0x4EA1, 0x304F) => -1886,
++        (0x4EAC, 0x90FD) => 2558,
++        (0x53D6, 0x308A) => -2784,
++        (0x5927, 0x304D) => -2604,
++        (0x5927, 0x962A) => 1497,
++        (0x5E73, 0x65B9) => -2314,
++        (0x5F15, 0x304D) => -1336,
++        (0x65E5, 0x672C) => -195,
++        (0x672C, 0x5F53) => -2423,
++        (0x6BCE, 0x65E5) => -2113,
++        (0x76EE, 0x6307) => -724,
++        (0xFF63, 0x3068) => 1682,
++        _ => 0,
++    }
++}
++
++pub const fn bw2(k: (u32, u32)) -> i32 {
++    match k {
++        (0x002E, 0x002E) => -11822,
++        (0x0031, 0x0031) => -669,
++        (0x2015, 0x2015) => -5730,
++        (0x2212, 0x2212) => -13175,
++        (0x3044, 0x3046) => -1609,
++        (0x3046, 0x304B) => 2490,
++        (0x304B, 0x3057) => -1350,
++        (0x304B, 0x3082) => -602,
++        (0x304B, 0x3089) => -7194,
++        (0x304B, 0x308C) => 4612,
++        (0x304C, 0x3044) => 853,
++        (0x304C, 0x3089) => -3198,
++        (0x304D, 0x305F) => 1941,
++        (0x304F, 0x306A) => -1597,
++        (0x3053, 0x3068) => -8392,
++        (0x3053, 0x306E) => -4193,
++        (0x3055, 0x305B) => 4533,
++        (0x3055, 0x308C) => 13168,
++        (0x3055, 0x3093) => -3977,
++        (0x3057, 0x3044) => -1819,
++        (0x3057, 0x304B) => -545,
++        (0x3057, 0x305F) => 5078,
++        (0x3057, 0x3066) => 972,
++        (0x3057, 0x306A) => 939,
++        (0x305D, 0x306E) => -3744,
++        (0x305F, 0x3044) => -1253,
++        (0x305F, 0x305F) => -662,
++        (0x305F, 0x3060) => -3857,
++        (0x305F, 0x3061) => -786,
++        (0x305F, 0x3068) => 1224,
++        (0x305F, 0x306F) => -939,
++        (0x3063, 0x305F) => 4589,
++        (0x3063, 0x3066) => 1647,
++        (0x3063, 0x3068) => -2094,
++        (0x3066, 0x3044) => 6144,
++        (0x3066, 0x304D) => 3640,
++        (0x3066, 0x304F) => 2551,
++        (0x3066, 0x306F) => -3110,
++        (0x3066, 0x3082) => -3065,
++        (0x3067, 0x3044) => 2666,
++        (0x3067, 0x304D) => -1528,
++        (0x3067, 0x3057) => -3828,
++        (0x3067, 0x3059) => -4761,
++        (0x3067, 0x3082) => -4203,
++        (0x3068, 0x3044) => 1890,
++        (0x3068, 0x3053) => -1746,
++        (0x3068, 0x3068) => -2279,
++        (0x3068, 0x306E) => 720,
++        (0x3068, 0x307F) => 5168,
++        (0x3068, 0x3082) => -3941,
++        (0x306A, 0x3044) => -2488,
++        (0x306A, 0x304C) => -1313,
++        (0x306A, 0x3069) => -6509,
++        (0x306A, 0x306E) => 2614,
++        (0x306A, 0x3093) => 3099,
++        (0x306B, 0x304A) => -1615,
++        (0x306B, 0x3057) => 2748,
++        (0x306B, 0x306A) => 2454,
++        (0x306B, 0x3088) => -7236,
++        (0x306B, 0x5BFE) => -14943,
++        (0x306B, 0x5F93) => -4688,
++        (0x306B, 0x95A2) => -11388,
++        (0x306E, 0x304B) => 2093,
++        (0x306E, 0x3067) => -7059,
++        (0x306E, 0x306B) => -6041,
++        (0x306E, 0x306E) => -6125,
++        (0x306F, 0x3044) => 1073,
++        (0x306F, 0x304C) => -1033,
++        (0x306F, 0x305A) => -2532,
++        (0x3070, 0x308C) => 1813,
++        (0x307E, 0x3057) => -1316,
++        (0x307E, 0x3067) => -6621,
++        (0x307E, 0x308C) => 5409,
++        (0x3081, 0x3066) => -3153,
++        (0x3082, 0x3044) => 2230,
++        (0x3082, 0x306E) => -10713,
++        (0x3089, 0x304B) => -944,
++        (0x3089, 0x3057) => -1611,
++        (0x3089, 0x306B) => -1897,
++        (0x308A, 0x3057) => 651,
++        (0x308A, 0x307E) => 1620,
++        (0x308C, 0x305F) => 4270,
++        (0x308C, 0x3066) => 849,
++        (0x308C, 0x3070) => 4114,
++        (0x308D, 0x3046) => 6067,
++        (0x308F, 0x308C) => 7901,
++        (0x3092, 0x901A) => -11877,
++        (0x3093, 0x3060) => 728,
++        (0x3093, 0x306A) => -4115,
++        (0x4E00, 0x4EBA) => 602,
++        (0x4E00, 0x65B9) => -1375,
++        (0x4E00, 0x65E5) => 970,
++        (0x4E00, 0x90E8) => -1051,
++        (0x4E0A, 0x304C) => -4479,
++        (0x4F1A, 0x793E) => -1116,
++        (0x51FA, 0x3066) => 2163,
++        (0x5206, 0x306E) => -7758,
++        (0x540C, 0x515A) => 970,
++        (0x540C, 0x65E5) => -913,
++        (0x5927, 0x962A) => -2471,
++        (0x59D4, 0x54E1) => -1250,
++        (0x5C11, 0x306A) => -1050,
++        (0x5E74, 0x5EA6) => -8669,
++        (0x5E74, 0x9593) => -1626,
++        (0x5E9C, 0x770C) => -2363,
++        (0x624B, 0x6A29) => -1982,
++        (0x65B0, 0x805E) => -4066,
++        (0x65E5, 0x65B0) => -722,
++        (0x65E5, 0x672C) => -7068,
++        (0x65E5, 0x7C73) => 3372,
++        (0x66DC, 0x65E5) => -601,
++        (0x671D, 0x9BAE) => -2355,
++        (0x672C, 0x4EBA) => -2697,
++        (0x6771, 0x4EAC) => -1543,
++        (0x7136, 0x3068) => -1384,
++        (0x793E, 0x4F1A) => -1276,
++        (0x7ACB, 0x3066) => -990,
++        (0x7B2C, 0x306B) => -1612,
++        (0x7C73, 0x56FD) => -4268,
++        (0xFF11, 0xFF11) => -669,
++        (0xFF78, 0xFF9E) => 1319,
++        _ => 0,
++    }
++}
++
++pub const fn bw3(k: (u32, u32)) -> i32 {
++    match k {
++        (0x3042, 0x305F) => -2194,
++        (0x3042, 0x308A) => 719,
++        (0x3042, 0x308B) => 3846,
++        (0x3044, 0x002E) => -1185,
++        (0x3044, 0x3002) => -1185,
++        (0x3044, 0x3044) => 5308,
++        (0x3044, 0x3048) => 2079,
++        (0x3044, 0x304F) => 3029,
++        (0x3044, 0x305F) => 2056,
++        (0x3044, 0x3063) => 1883,
++        (0x3044, 0x308B) => 5600,
++        (0x3044, 0x308F) => 1527,
++        (0x3046, 0x3061) => 1117,
++        (0x3046, 0x3068) => 4798,
++        (0x3048, 0x3068) => 1454,
++        (0x304B, 0x002E) => 2857,
++        (0x304B, 0x3002) => 2857,
++        (0x304B, 0x3051) => -743,
++        (0x304B, 0x3063) => -4098,
++        (0x304B, 0x306B) => -669,
++        (0x304B, 0x3089) => 6520,
++        (0x304B, 0x308A) => -2670,
++        (0x304C, 0x002C) => 1816,
++        (0x304C, 0x3001) => 1816,
++        (0x304C, 0x304D) => -4855,
++        (0x304C, 0x3051) => -1127,
++        (0x304C, 0x3063) => -913,
++        (0x304C, 0x3089) => -4977,
++        (0x304C, 0x308A) => -2064,
++        (0x304D, 0x305F) => 1645,
++        (0x3051, 0x3069) => 1374,
++        (0x3053, 0x3068) => 7397,
++        (0x3053, 0x306E) => 1542,
++        (0x3053, 0x308D) => -2757,
++        (0x3055, 0x3044) => -714,
++        (0x3055, 0x3092) => 976,
++        (0x3057, 0x002C) => 1557,
++        (0x3057, 0x3001) => 1557,
++        (0x3057, 0x3044) => -3714,
++        (0x3057, 0x305F) => 3562,
++        (0x3057, 0x3066) => 1449,
++        (0x3057, 0x306A) => 2608,
++        (0x3057, 0x307E) => 1200,
++        (0x3059, 0x002E) => -1310,
++        (0x3059, 0x3002) => -1310,
++        (0x3059, 0x308B) => 6521,
++        (0x305A, 0x002C) => 3426,
++        (0x305A, 0x3001) => 3426,
++        (0x305A, 0x306B) => 841,
++        (0x305D, 0x3046) => 428,
++        (0x305F, 0x002E) => 8875,
++        (0x305F, 0x3002) => 8875,
++        (0x305F, 0x3044) => -594,
++        (0x305F, 0x306E) => 812,
++        (0x305F, 0x308A) => -1183,
++        (0x305F, 0x308B) => -853,
++        (0x3060, 0x002E) => 4098,
++        (0x3060, 0x3002) => 4098,
++        (0x3060, 0x3063) => 1004,
++        (0x3063, 0x305F) => -4748,
++        (0x3063, 0x3066) => 300,
++        (0x3066, 0x3044) => 6240,
++        (0x3066, 0x304A) => 855,
++        (0x3066, 0x3082) => 302,
++        (0x3067, 0x3059) => 1437,
++        (0x3067, 0x306B) => -1482,
++        (0x3067, 0x306F) => 2295,
++        (0x3068, 0x3046) => -1387,
++        (0x3068, 0x3057) => 2266,
++        (0x3068, 0x306E) => 541,
++        (0x3068, 0x3082) => -3543,
++        (0x3069, 0x3046) => 4664,
++        (0x306A, 0x3044) => 1796,
++        (0x306A, 0x304F) => -903,
++        (0x306A, 0x3069) => 2135,
++        (0x306B, 0x002C) => -1021,
++        (0x306B, 0x3001) => -1021,
++        (0x306B, 0x3057) => 1771,
++        (0x306B, 0x306A) => 1906,
++        (0x306B, 0x306F) => 2644,
++        (0x306E, 0x002C) => -724,
++        (0x306E, 0x3001) => -724,
++        (0x306E, 0x5B50) => -1000,
++        (0x306F, 0x002C) => 1337,
++        (0x306F, 0x3001) => 1337,
++        (0x3079, 0x304D) => 2181,
++        (0x307E, 0x3057) => 1113,
++        (0x307E, 0x3059) => 6943,
++        (0x307E, 0x3063) => -1549,
++        (0x307E, 0x3067) => 6154,
++        (0x307E, 0x308C) => -793,
++        (0x3089, 0x3057) => 1479,
++        (0x3089, 0x308C) => 6820,
++        (0x308B, 0x308B) => 3818,
++        (0x308C, 0x002C) => 854,
++        (0x308C, 0x3001) => 854,
++        (0x308C, 0x305F) => 1850,
++        (0x308C, 0x3066) => 1375,
++        (0x308C, 0x3070) => -3246,
++        (0x308C, 0x308B) => 1091,
++        (0x308F, 0x308C) => -605,
++        (0x3093, 0x3060) => 606,
++        (0x3093, 0x3067) => 798,
++        (0x30AB, 0x6708) => 990,
++        (0x4F1A, 0x8B70) => 860,
++        (0x5165, 0x308A) => 1232,
++        (0x5927, 0x4F1A) => 2217,
++        (0x59CB, 0x3081) => 1681,
++        (0x5E02, 0x0020) => 965,
++        (0x65B0, 0x805E) => -5055,
++        (0x65E5, 0x002C) => 974,
++        (0x65E5, 0x3001) => 974,
++        (0x793E, 0x4F1A) => 2024,
++        (0xFF76, 0x6708) => 990,
++        _ => 0,
++    }
++}
++
++pub const fn tc1(k: (char, char, char)) -> i32 {
++    match k {
++        ('A', 'A', 'A') => 1093,
++        ('H', 'H', 'H') => 1029,
++        ('H', 'H', 'M') => 580,
++        ('H', 'I', 'I') => 998,
++        ('H', 'O', 'H') => -390,
++        ('H', 'O', 'M') => -331,
++        ('I', 'H', 'I') => 1169,
++        ('I', 'O', 'H') => -142,
++        ('I', 'O', 'I') => -1015,
++        ('I', 'O', 'M') => 467,
++        ('M', 'M', 'H') => 187,
++        ('O', 'O', 'I') => -1832,
++        _ => 0,
++    }
++}
++
++pub const fn tc2(k: (char, char, char)) -> i32 {
++    match k {
++        ('H', 'H', 'O') => 2088,
++        ('H', 'I', 'I') => -1023,
++        ('H', 'M', 'M') => -1154,
++        ('I', 'H', 'I') => -1965,
++        ('K', 'K', 'H') => 703,
++        ('O', 'I', 'I') => -2649,
++        _ => 0,
++    }
++}
++
++pub const fn tc3(k: (char, char, char)) -> i32 {
++    match k {
++        ('A', 'A', 'A') => -294,
++        ('H', 'H', 'H') => 346,
++        ('H', 'H', 'I') => -341,
++        ('H', 'I', 'I') => -1088,
++        ('H', 'I', 'K') => 731,
++        ('H', 'O', 'H') => -1486,
++        ('I', 'H', 'H') => 128,
++        ('I', 'H', 'I') => -3041,
++        ('I', 'H', 'O') => -1935,
++        ('I', 'I', 'H') => -825,
++        ('I', 'I', 'M') => -1035,
++        ('I', 'O', 'I') => -542,
++        ('K', 'H', 'H') => -1216,
++        ('K', 'K', 'A') => 491,
++        ('K', 'K', 'H') => -1217,
++        ('K', 'O', 'K') => -1009,
++        ('M', 'H', 'H') => -2694,
++        ('M', 'H', 'M') => -457,
++        ('M', 'H', 'O') => 123,
++        ('M', 'M', 'H') => -471,
++        ('N', 'N', 'H') => -1689,
++        ('N', 'N', 'O') => 662,
++        ('O', 'H', 'O') => -3393,
++        _ => 0,
++    }
++}
++
++pub const fn tc4(k: (char, char, char)) -> i32 {
++    match k {
++        ('H', 'H', 'H') => -203,
++        ('H', 'H', 'I') => 1344,
++        ('H', 'H', 'K') => 365,
++        ('H', 'H', 'M') => -122,
++        ('H', 'H', 'N') => 182,
++        ('H', 'H', 'O') => 669,
++        ('H', 'I', 'H') => 804,
++        ('H', 'I', 'I') => 679,
++        ('H', 'O', 'H') => 446,
++        ('I', 'H', 'H') => 695,
++        ('I', 'H', 'O') => -2324,
++        ('I', 'I', 'H') => 321,
++        ('I', 'I', 'I') => 1497,
++        ('I', 'I', 'O') => 656,
++        ('I', 'O', 'O') => 54,
++        ('K', 'A', 'K') => 4845,
++        ('K', 'K', 'A') => 3386,
++        ('K', 'K', 'K') => 3065,
++        ('M', 'H', 'H') => -405,
++        ('M', 'H', 'I') => 201,
++        ('M', 'M', 'H') => -241,
++        ('M', 'M', 'M') => 661,
++        ('M', 'O', 'M') => 841,
++        _ => 0,
++    }
++}
++
++pub const fn tq1(k: (char, char, char, char)) -> i32 {
++    match k {
++        ('B', 'H', 'H', 'H') => -227,
++        ('B', 'H', 'H', 'I') => 316,
++        ('B', 'H', 'I', 'H') => -132,
++        ('B', 'I', 'H', 'H') => 60,
++        ('B', 'I', 'I', 'I') => 1595,
++        ('B', 'N', 'H', 'H') => -744,
++        ('B', 'O', 'H', 'H') => 225,
++        ('B', 'O', 'O', 'O') => -908,
++        ('O', 'A', 'K', 'K') => 482,
++        ('O', 'H', 'H', 'H') => 281,
++        ('O', 'H', 'I', 'H') => 249,
++        ('O', 'I', 'H', 'I') => 200,
++        ('O', 'I', 'I', 'H') => -68,
++        _ => 0,
++    }
++}
++
++pub const fn tq2(k: (char, char, char, char)) -> i32 {
++    match k {
++        ('B', 'I', 'H', 'H') => -1401,
++        ('B', 'I', 'I', 'I') => -1033,
++        ('B', 'K', 'A', 'K') => -543,
++        ('B', 'O', 'O', 'O') => -5591,
++        _ => 0,
++    }
++}
++
++pub const fn tq3(k: (char, char, char, char)) -> i32 {
++    match k {
++        ('B', 'H', 'H', 'H') => 478,
++        ('B', 'H', 'H', 'M') => -1073,
++        ('B', 'H', 'I', 'H') => 222,
++        ('B', 'H', 'I', 'I') => -504,
++        ('B', 'I', 'I', 'H') => -116,
++        ('B', 'I', 'I', 'I') => -105,
++        ('B', 'M', 'H', 'I') => -863,
++        ('B', 'M', 'H', 'M') => -464,
++        ('B', 'O', 'M', 'H') => 620,
++        ('O', 'H', 'H', 'H') => 346,
++        ('O', 'H', 'H', 'I') => 1729,
++        ('O', 'H', 'I', 'I') => 997,
++        ('O', 'H', 'M', 'H') => 481,
++        ('O', 'I', 'H', 'H') => 623,
++        ('O', 'I', 'I', 'H') => 1344,
++        ('O', 'K', 'A', 'K') => 2792,
++        ('O', 'K', 'H', 'H') => 587,
++        ('O', 'K', 'K', 'A') => 679,
++        ('O', 'O', 'H', 'H') => 110,
++        ('O', 'O', 'I', 'I') => -685,
++        _ => 0,
++    }
++}
++
++pub const fn tq4(k: (char, char, char, char)) -> i32 {
++    match k {
++        ('B', 'H', 'H', 'H') => -721,
++        ('B', 'H', 'H', 'M') => -3604,
++        ('B', 'H', 'I', 'I') => -966,
++        ('B', 'I', 'I', 'H') => -607,
++        ('B', 'I', 'I', 'I') => -2181,
++        ('O', 'A', 'A', 'A') => -2763,
++        ('O', 'A', 'K', 'K') => 180,
++        ('O', 'H', 'H', 'H') => -294,
++        ('O', 'H', 'H', 'I') => 2446,
++        ('O', 'H', 'H', 'O') => 480,
++        ('O', 'H', 'I', 'H') => -1573,
++        ('O', 'I', 'H', 'H') => 1935,
++        ('O', 'I', 'H', 'I') => -493,
++        ('O', 'I', 'I', 'H') => 626,
++        ('O', 'I', 'I', 'I') => -4007,
++        ('O', 'K', 'A', 'K') => -8156,
++        _ => 0,
++    }
++}
++
++pub const fn tw1(k: (u32, u32, u32)) -> i32 {
++    match k {
++        (0x306B, 0x3064, 0x3044) => -4681,
++        (0x6771, 0x4EAC, 0x90FD) => 2026,
++        _ => 0,
++    }
++}
++
++pub const fn tw2(k: (u32, u32, u32)) -> i32 {
++    match k {
++        (0x3042, 0x308B, 0x7A0B) => -2049,
++        (0x3044, 0x3063, 0x305F) => -1256,
++        (0x3053, 0x308D, 0x304C) => -2434,
++        (0x3057, 0x3087, 0x3046) => 3873,
++        (0x305D, 0x306E, 0x5F8C) => -4430,
++        (0x3060, 0x3063, 0x3066) => -1049,
++        (0x3066, 0x3044, 0x305F) => 1833,
++        (0x3068, 0x3057, 0x3066) => -4657,
++        (0x3068, 0x3082, 0x306B) => -4517,
++        (0x3082, 0x306E, 0x3067) => 1882,
++        (0x4E00, 0x6C17, 0x306B) => -792,
++        (0x521D, 0x3081, 0x3066) => -1512,
++        (0x540C, 0x6642, 0x306B) => -8097,
++        (0x5927, 0x304D, 0x306A) => -1255,
++        (0x5BFE, 0x3057, 0x3066) => -2721,
++        (0x793E, 0x4F1A, 0x515A) => -3216,
++        _ => 0,
++    }
++}
++
++pub const fn tw3(k: (u32, u32, u32)) -> i32 {
++    match k {
++        (0x3044, 0x305F, 0x3060) => -1734,
++        (0x3057, 0x3066, 0x3044) => 1314,
++        (0x3068, 0x3057, 0x3066) => -4314,
++        (0x306B, 0x3064, 0x3044) => -5483,
++        (0x306B, 0x3068, 0x3063) => -5989,
++        (0x306B, 0x5F53, 0x305F) => -6247,
++        (0x306E, 0x3067, 0x002C) => -727,
++        (0x306E, 0x3067, 0x3001) => -727,
++        (0x306E, 0x3082, 0x306E) => -600,
++        (0x308C, 0x304B, 0x3089) => -3752,
++        (0x5341, 0x4E8C, 0x6708) => -2287,
++        _ => 0,
++    }
++}
++
++pub const fn tw4(k: (u32, u32, u32)) -> i32 {
++    match k {
++        (0x3044, 0x3046, 0x002E) => 8576,
++        (0x3044, 0x3046, 0x3002) => 8576,
++        (0x304B, 0x3089, 0x306A) => -2348,
++        (0x3057, 0x3066, 0x3044) => 2958,
++        (0x305F, 0x304C, 0x002C) => 1516,
++        (0x305F, 0x304C, 0x3001) => 1516,
++        (0x3066, 0x3044, 0x308B) => 1538,
++        (0x3068, 0x3044, 0x3046) => 1349,
++        (0x307E, 0x3057, 0x305F) => 5543,
++        (0x307E, 0x305B, 0x3093) => 1097,
++        (0x3088, 0x3046, 0x3068) => -4258,
++        (0x3088, 0x308B, 0x3068) => 5865,
++        _ => 0,
++    }
++}
++
++pub const fn uc1(k: char) -> i32 {
++    match k {
++        'A' => 484,
++        'K' => 93,
++        'M' => 645,
++        'O' => -505,
++        _ => 0,
++    }
++}
++
++pub const fn uc2(k: char) -> i32 {
++    match k {
++        'A' => 819,
++        'H' => 1059,
++        'I' => 409,
++        'M' => 3987,
++        'N' => 5775,
++        'O' => 646,
++        _ => 0,
++    }
++}
++
++pub const fn uc3(k: char) -> i32 {
++    match k {
++        'A' => -1370,
++        'I' => 2311,
++        _ => 0,
++    }
++}
++
++pub const fn uc4(k: char) -> i32 {
++    match k {
++        'A' => -2643,
++        'H' => 1809,
++        'I' => -1032,
++        'K' => -3450,
++        'M' => 3565,
++        'N' => 3876,
++        'O' => 6646,
++        _ => 0,
++    }
++}
++
++pub const fn uc5(k: char) -> i32 {
++    match k {
++        'H' => 313,
++        'I' => -1238,
++        'K' => -799,
++        'M' => 539,
++        'O' => -831,
++        _ => 0,
++    }
++}
++
++pub const fn uc6(k: char) -> i32 {
++    match k {
++        'H' => -506,
++        'I' => -253,
++        'K' => 87,
++        'M' => 247,
++        'O' => -387,
++        _ => 0,
++    }
++}
++
++pub const fn up1(k: char) -> i32 {
++    match k {
++        'O' => -214,
++        _ => 0,
++    }
++}
++
++pub const fn up2(k: char) -> i32 {
++    match k {
++        'B' => 69,
++        'O' => 935,
++        _ => 0,
++    }
++}
++
++pub const fn up3(k: char) -> i32 {
++    match k {
++        'B' => 189,
++        _ => 0,
++    }
++}
++
++pub const fn uq1(k: (char, char)) -> i32 {
++    match k {
++        ('B', 'H') => 21,
++        ('B', 'I') => -12,
++        ('B', 'K') => -99,
++        ('B', 'N') => 142,
++        ('B', 'O') => -56,
++        ('O', 'H') => -95,
++        ('O', 'I') => 477,
++        ('O', 'K') => 410,
++        ('O', 'O') => -2422,
++        _ => 0,
++    }
++}
++
++pub const fn uq2(k: (char, char)) -> i32 {
++    match k {
++        ('B', 'H') => 216,
++        ('B', 'I') => 113,
++        ('O', 'K') => 1759,
++        _ => 0,
++    }
++}
++
++pub const fn uq3(k: (char, char)) -> i32 {
++    match k {
++        ('B', 'A') => -479,
++        ('B', 'H') => 42,
++        ('B', 'I') => 1913,
++        ('B', 'K') => -7198,
++        ('B', 'M') => 3160,
++        ('B', 'N') => 6427,
++        ('B', 'O') => 14761,
++        ('O', 'I') => -827,
++        ('O', 'N') => -3212,
++        _ => 0,
++    }
++}
++
++pub const fn uw1(k: u32) -> i32 {
++    match k {
++        0x002C => 156,
++        0x3001 => 156,
++        0x300C => -463,
++        0x3042 => -941,
++        0x3046 => -127,
++        0x304C => -553,
++        0x304D => 121,
++        0x3053 => 505,
++        0x3067 => -201,
++        0x3068 => -547,
++        0x3069 => -123,
++        0x306B => -789,
++        0x306E => -185,
++        0x306F => -847,
++        0x3082 => -466,
++        0x3084 => -470,
++        0x3088 => 182,
++        0x3089 => -292,
++        0x308A => 208,
++        0x308C => 169,
++        0x3092 => -446,
++        0x3093 => -137,
++        0x30FB => -135,
++        0x4E3B => -402,
++        0x4EAC => -268,
++        0x533A => -912,
++        0x5348 => 871,
++        0x56FD => -460,
++        0x5927 => 561,
++        0x59D4 => 729,
++        0x5E02 => -411,
++        0x65E5 => -141,
++        0x7406 => 361,
++        0x751F => -408,
++        0x770C => -386,
++        0x90FD => -718,
++        0xFF62 => -463,
++        0xFF65 => -135,
++        _ => 0,
++    }
++}
++
++pub const fn uw2(k: u32) -> i32 {
++    match k {
++        0x002C => -829,
++        0x3001 => -829,
++        0x3007 => 892,
++        0x300C => -645,
++        0x300D => 3145,
++        0x3042 => -538,
++        0x3044 => 505,
++        0x3046 => 134,
++        0x304A => -502,
++        0x304B => 1454,
++        0x304C => -856,
++        0x304F => -412,
++        0x3053 => 1141,
++        0x3055 => 878,
++        0x3056 => 540,
++        0x3057 => 1529,
++        0x3059 => -675,
++        0x305B => 300,
++        0x305D => -1011,
++        0x305F => 188,
++        0x3060 => 1837,
++        0x3064 => -949,
++        0x3066 => -291,
++        0x3067 => -268,
++        0x3068 => -981,
++        0x3069 => 1273,
++        0x306A => 1063,
++        0x306B => -1764,
++        0x306E => 130,
++        0x306F => -409,
++        0x3072 => -1273,
++        0x3079 => 1261,
++        0x307E => 600,
++        0x3082 => -1263,
++        0x3084 => -402,
++        0x3088 => 1639,
++        0x308A => -579,
++        0x308B => -694,
++        0x308C => 571,
++        0x3092 => -2516,
++        0x3093 => 2095,
++        0x30A2 => -587,
++        0x30AB => 306,
++        0x30AD => 568,
++        0x30C3 => 831,
++        0x4E09 => -758,
++        0x4E0D => -2150,
++        0x4E16 => -302,
++        0x4E2D => -968,
++        0x4E3B => -861,
++        0x4E8B => 492,
++        0x4EBA => -123,
++        0x4F1A => 978,
++        0x4FDD => 362,
++        0x5165 => 548,
++        0x521D => -3025,
++        0x526F => -1566,
++        0x5317 => -3414,
++        0x533A => -422,
++        0x5927 => -1769,
++        0x5929 => -865,
++        0x592A => -483,
++        0x5B50 => -1519,
++        0x5B66 => 760,
++        0x5B9F => 1023,
++        0x5C0F => -2009,
++        0x5E02 => -813,
++        0x5E74 => -1060,
++        0x5F37 => 1067,
++        0x624B => -1519,
++        0x63FA => -1033,
++        0x653F => 1522,
++        0x6587 => -1355,
++        0x65B0 => -1682,
++        0x65E5 => -1815,
++        0x660E => -1462,
++        0x6700 => -630,
++        0x671D => -1843,
++        0x672C => -1650,
++        0x6771 => -931,
++        0x679C => -665,
++        0x6B21 => -2378,
++        0x6C11 => -180,
++        0x6C17 => -1740,
++        0x7406 => 752,
++        0x767A => 529,
++        0x76EE => -1584,
++        0x76F8 => -242,
++        0x770C => -1165,
++        0x7ACB => -763,
++        0x7B2C => 810,
++        0x7C73 => 509,
++        0x81EA => -1353,
++        0x884C => 838,
++        0x897F => -744,
++        0x898B => -3874,
++        0x8ABF => 1010,
++        0x8B70 => 1198,
++        0x8FBC => 3041,
++        0x958B => 1758,
++        0x9593 => -1257,
++        0xFF62 => -645,
++        0xFF63 => 3145,
++        0xFF6F => 831,
++        0xFF71 => -587,
++        0xFF76 => 306,
++        0xFF77 => 568,
++        _ => 0,
++    }
++}
++
++pub const fn uw3(k: u32) -> i32 {
++    match k {
++        0x002C => 4889,
++        0x0031 => -800,
++        0x2212 => -1723,
++        0x3001 => 4889,
++        0x3005 => -2311,
++        0x3007 => 5827,
++        0x300D => 2670,
++        0x3013 => -3573,
++        0x3042 => -2696,
++        0x3044 => 1006,
++        0x3046 => 2342,
++        0x3048 => 1983,
++        0x304A => -4864,
++        0x304B => -1163,
++        0x304C => 3271,
++        0x304F => 1004,
++        0x3051 => 388,
++        0x3052 => 401,
++        0x3053 => -3552,
++        0x3054 => -3116,
++        0x3055 => -1058,
++        0x3057 => -395,
++        0x3059 => 584,
++        0x305B => 3685,
++        0x305D => -5228,
++        0x305F => 842,
++        0x3061 => -521,
++        0x3063 => -1444,
++        0x3064 => -1081,
++        0x3066 => 6167,
++        0x3067 => 2318,
++        0x3068 => 1691,
++        0x3069 => -899,
++        0x306A => -2788,
++        0x306B => 2745,
++        0x306E => 4056,
++        0x306F => 4555,
++        0x3072 => -2171,
++        0x3075 => -1798,
++        0x3078 => 1199,
++        0x307B => -5516,
++        0x307E => -4384,
++        0x307F => -120,
++        0x3081 => 1205,
++        0x3082 => 2323,
++        0x3084 => -788,
++        0x3088 => -202,
++        0x3089 => 727,
++        0x308A => 649,
++        0x308B => 5905,
++        0x308C => 2773,
++        0x308F => -1207,
++        0x3092 => 6620,
++        0x3093 => -518,
++        0x30A2 => 551,
++        0x30B0 => 1319,
++        0x30B9 => 874,
++        0x30C3 => -1350,
++        0x30C8 => 521,
++        0x30E0 => 1109,
++        0x30EB => 1591,
++        0x30ED => 2201,
++        0x30F3 => 278,
++        0x30FB => -3794,
++        0x4E00 => -1619,
++        0x4E0B => -1759,
++        0x4E16 => -2087,
++        0x4E21 => 3815,
++        0x4E2D => 653,
++        0x4E3B => -758,
++        0x4E88 => -1193,
++        0x4E8C => 974,
++        0x4EBA => 2742,
++        0x4ECA => 792,
++        0x4ED6 => 1889,
++        0x4EE5 => -1368,
++        0x4F4E => 811,
++        0x4F55 => 4265,
++        0x4F5C => -361,
++        0x4FDD => -2439,
++        0x5143 => 4858,
++        0x515A => 3593,
++        0x5168 => 1574,
++        0x516C => -3030,
++        0x516D => 755,
++        0x5171 => -1880,
++        0x5186 => 5807,
++        0x518D => 3095,
++        0x5206 => 457,
++        0x521D => 2475,
++        0x5225 => 1129,
++        0x524D => 2286,
++        0x526F => 4437,
++        0x529B => 365,
++        0x52D5 => -949,
++        0x52D9 => -1872,
++        0x5316 => 1327,
++        0x5317 => -1038,
++        0x533A => 4646,
++        0x5343 => -2309,
++        0x5348 => -783,
++        0x5354 => -1006,
++        0x53E3 => 483,
++        0x53F3 => 1233,
++        0x5404 => 3588,
++        0x5408 => -241,
++        0x540C => 3906,
++        0x548C => -837,
++        0x54E1 => 4513,
++        0x56FD => 642,
++        0x578B => 1389,
++        0x5834 => 1219,
++        0x5916 => -241,
++        0x59BB => 2016,
++        0x5B66 => -1356,
++        0x5B89 => -423,
++        0x5B9F => -1008,
++        0x5BB6 => 1078,
++        0x5C0F => -513,
++        0x5C11 => -3102,
++        0x5DDE => 1155,
++        0x5E02 => 3197,
++        0x5E73 => -1804,
++        0x5E74 => 2416,
++        0x5E83 => -1030,
++        0x5E9C => 1605,
++        0x5EA6 => 1452,
++        0x5EFA => -2352,
++        0x5F53 => -3885,
++        0x5F97 => 1905,
++        0x601D => -1291,
++        0x6027 => 1822,
++        0x6238 => -488,
++        0x6307 => -3973,
++        0x653F => -2013,
++        0x6559 => -1479,
++        0x6570 => 3222,
++        0x6587 => -1489,
++        0x65B0 => 1764,
++        0x65E5 => 2099,
++        0x65E7 => 5792,
++        0x6628 => -661,
++        0x6642 => -1248,
++        0x66DC => -951,
++        0x6700 => -937,
++        0x6708 => 4125,
++        0x671F => 360,
++        0x674E => 3094,
++        0x6751 => 364,
++        0x6771 => -805,
++        0x6838 => 5156,
++        0x68EE => 2438,
++        0x696D => 484,
++        0x6C0F => 2613,
++        0x6C11 => -1694,
++        0x6C7A => -1073,
++        0x6CD5 => 1868,
++        0x6D77 => -495,
++        0x7121 => 979,
++        0x7269 => 461,
++        0x7279 => -3850,
++        0x751F => -273,
++        0x7528 => 914,
++        0x753A => 1215,
++        0x7684 => 7313,
++        0x76F4 => -1835,
++        0x7701 => 792,
++        0x770C => 6293,
++        0x77E5 => -1528,
++        0x79C1 => 4231,
++        0x7A0E => 401,
++        0x7ACB => -960,
++        0x7B2C => 1201,
++        0x7C73 => 7767,
++        0x7CFB => 3066,
++        0x7D04 => 3663,
++        0x7D1A => 1384,
++        0x7D71 => -4229,
++        0x7DCF => 1163,
++        0x7DDA => 1255,
++        0x8005 => 6457,
++        0x80FD => 725,
++        0x81EA => -2869,
++        0x82F1 => 785,
++        0x898B => 1044,
++        0x8ABF => -562,
++        0x8CA1 => -733,
++        0x8CBB => 1777,
++        0x8ECA => 1835,
++        0x8ECD => 1375,
++        0x8FBC => -1504,
++        0x901A => -1136,
++        0x9078 => -681,
++        0x90CE => 1026,
++        0x90E1 => 4404,
++        0x90E8 => 1200,
++        0x91D1 => 2163,
++        0x9577 => 421,
++        0x958B => -1432,
++        0x9593 => 1302,
++        0x95A2 => -1282,
++        0x96E8 => 2009,
++        0x96FB => -1045,
++        0x975E => 2066,
++        0x99C5 => 1620,
++        0xFF11 => -800,
++        0xFF63 => 2670,
++        0xFF65 => -3794,
++        0xFF6F => -1350,
++        0xFF71 => 551,
++        0xFF7D => 874,
++        0xFF84 => 521,
++        0xFF91 => 1109,
++        0xFF99 => 1591,
++        0xFF9B => 2201,
++        0xFF9D => 278,
++        _ => 0,
++    }
++}
++
++pub const fn uw4(k: u32) -> i32 {
++    match k {
++        0x002C => 3930,
++        0x002E => 3508,
++        0x2015 => -4841,
++        0x3001 => 3930,
++        0x3002 => 3508,
++        0x3007 => 4999,
++        0x300C => 1895,
++        0x300D => 3798,
++        0x3013 => -5156,
++        0x3042 => 4752,
++        0x3044 => -3435,
++        0x3046 => -640,
++        0x3048 => -2514,
++        0x304A => 2405,
++        0x304B => 530,
++        0x304C => 6006,
++        0x304D => -4482,
++        0x304E => -3821,
++        0x304F => -3788,
++        0x3051 => -4376,
++        0x3052 => -4734,
++        0x3053 => 2255,
++        0x3054 => 1979,
++        0x3055 => 2864,
++        0x3057 => -843,
++        0x3058 => -2506,
++        0x3059 => -731,
++        0x305A => 1251,
++        0x305B => 181,
++        0x305D => 4091,
++        0x305F => 5034,
++        0x3060 => 5408,
++        0x3061 => -3654,
++        0x3063 => -5882,
++        0x3064 => -1659,
++        0x3066 => 3994,
++        0x3067 => 7410,
++        0x3068 => 4547,
++        0x306A => 5433,
++        0x306B => 6499,
++        0x306C => 1853,
++        0x306D => 1413,
++        0x306E => 7396,
++        0x306F => 8578,
++        0x3070 => 1940,
++        0x3072 => 4249,
++        0x3073 => -4134,
++        0x3075 => 1345,
++        0x3078 => 6665,
++        0x3079 => -744,
++        0x307B => 1464,
++        0x307E => 1051,
++        0x307F => -2082,
++        0x3080 => -882,
++        0x3081 => -5046,
++        0x3082 => 4169,
++        0x3083 => -2666,
++        0x3084 => 2795,
++        0x3087 => -1544,
++        0x3088 => 3351,
++        0x3089 => -2922,
++        0x308A => -9726,
++        0x308B => -14896,
++        0x308C => -2613,
++        0x308D => -4570,
++        0x308F => -1783,
++        0x3092 => 13150,
++        0x3093 => -2352,
++        0x30AB => 2145,
++        0x30B3 => 1789,
++        0x30BB => 1287,
++        0x30C3 => -724,
++        0x30C8 => -403,
++        0x30E1 => -1635,
++        0x30E9 => -881,
++        0x30EA => -541,
++        0x30EB => -856,
++        0x30F3 => -3637,
++        0x30FB => -4371,
++        0x30FC => -11870,
++        0x4E00 => -2069,
++        0x4E2D => 2210,
++        0x4E88 => 782,
++        0x4E8B => -190,
++        0x4E95 => -1768,
++        0x4EBA => 1036,
++        0x4EE5 => 544,
++        0x4F1A => 950,
++        0x4F53 => -1286,
++        0x4F5C => 530,
++        0x5074 => 4292,
++        0x5148 => 601,
++        0x515A => -2006,
++        0x5171 => -1212,
++        0x5185 => 584,
++        0x5186 => 788,
++        0x521D => 1347,
++        0x524D => 1623,
++        0x526F => 3879,
++        0x529B => -302,
++        0x52D5 => -740,
++        0x52D9 => -2715,
++        0x5316 => 776,
++        0x533A => 4517,
++        0x5354 => 1013,
++        0x53C2 => 1555,
++        0x5408 => -1834,
++        0x548C => -681,
++        0x54E1 => -910,
++        0x5668 => -851,
++        0x56DE => 1500,
++        0x56FD => -619,
++        0x5712 => -1200,
++        0x5730 => 866,
++        0x5834 => -1410,
++        0x5841 => -2094,
++        0x58EB => -1413,
++        0x591A => 1067,
++        0x5927 => 571,
++        0x5B50 => -4802,
++        0x5B66 => -1397,
++        0x5B9A => -1057,
++        0x5BFA => -809,
++        0x5C0F => 1910,
++        0x5C4B => -1328,
++        0x5C71 => -1500,
++        0x5CF6 => -2056,
++        0x5DDD => -2667,
++        0x5E02 => 2771,
++        0x5E74 => 374,
++        0x5E81 => -4556,
++        0x5F8C => 456,
++        0x6027 => 553,
++        0x611F => 916,
++        0x6240 => -1566,
++        0x652F => 856,
++        0x6539 => 787,
++        0x653F => 2182,
++        0x6559 => 704,
++        0x6587 => 522,
++        0x65B9 => -856,
++        0x65E5 => 1798,
++        0x6642 => 1829,
++        0x6700 => 845,
++        0x6708 => -9066,
++        0x6728 => -485,
++        0x6765 => -442,
++        0x6821 => -360,
++        0x696D => -1043,
++        0x6C0F => 5388,
++        0x6C11 => -2716,
++        0x6C17 => -910,
++        0x6CA2 => -939,
++        0x6E08 => -543,
++        0x7269 => -735,
++        0x7387 => 672,
++        0x7403 => -1267,
++        0x751F => -1286,
++        0x7523 => -1101,
++        0x7530 => -2900,
++        0x753A => 1826,
++        0x7684 => 2586,
++        0x76EE => 922,
++        0x7701 => -3485,
++        0x770C => 2997,
++        0x7A7A => -867,
++        0x7ACB => -2112,
++        0x7B2C => 788,
++        0x7C73 => 2937,
++        0x7CFB => 786,
++        0x7D04 => 2171,
++        0x7D4C => 1146,
++        0x7D71 => -1169,
++        0x7DCF => 940,
++        0x7DDA => -994,
++        0x7F72 => 749,
++        0x8005 => 2145,
++        0x80FD => -730,
++        0x822C => -852,
++        0x884C => -792,
++        0x898F => 792,
++        0x8B66 => -1184,
++        0x8B70 => -244,
++        0x8C37 => -1000,
++        0x8CDE => 730,
++        0x8ECA => -1481,
++        0x8ECD => 1158,
++        0x8F2A => -1433,
++        0x8FBC => -3370,
++        0x8FD1 => 929,
++        0x9053 => -1291,
++        0x9078 => 2596,
++        0x90CE => -4866,
++        0x90FD => 1192,
++        0x91CE => -1100,
++        0x9280 => -2213,
++        0x9577 => 357,
++        0x9593 => -2344,
++        0x9662 => -2297,
++        0x969B => -2604,
++        0x96FB => -878,
++        0x9818 => -1659,
++        0x984C => -792,
++        0x9928 => -1984,
++        0x9996 => 1749,
++        0x9AD8 => 2120,
++        0xFF62 => 1895,
++        0xFF63 => 3798,
++        0xFF65 => -4371,
++        0xFF6F => -724,
++        0xFF70 => -11870,
++        0xFF76 => 2145,
++        0xFF7A => 1789,
++        0xFF7E => 1287,
++        0xFF84 => -403,
++        0xFF92 => -1635,
++        0xFF97 => -881,
++        0xFF98 => -541,
++        0xFF99 => -856,
++        0xFF9D => -3637,
++        _ => 0,
++    }
++}
++
++pub const fn uw5(k: u32) -> i32 {
++    match k {
++        0x002C => 465,
++        0x002E => -299,
++        0x0031 => -514,
++        E2 => -32768,
++        0x005D => -2762,
++        0x3001 => 465,
++        0x3002 => -299,
++        0x300C => 363,
++        0x3042 => 1655,
++        0x3044 => 331,
++        0x3046 => -503,
++        0x3048 => 1199,
++        0x304A => 527,
++        0x304B => 647,
++        0x304C => -421,
++        0x304D => 1624,
++        0x304E => 1971,
++        0x304F => 312,
++        0x3052 => -983,
++        0x3055 => -1537,
++        0x3057 => -1371,
++        0x3059 => -852,
++        0x3060 => -1186,
++        0x3061 => 1093,
++        0x3063 => 52,
++        0x3064 => 921,
++        0x3066 => -18,
++        0x3067 => -850,
++        0x3068 => -127,
++        0x3069 => 1682,
++        0x306A => -787,
++        0x306B => -1224,
++        0x306E => -635,
++        0x306F => -578,
++        0x3079 => 1001,
++        0x307F => 502,
++        0x3081 => 865,
++        0x3083 => 3350,
++        0x3087 => 854,
++        0x308A => -208,
++        0x308B => 429,
++        0x308C => 504,
++        0x308F => 419,
++        0x3092 => -1264,
++        0x3093 => 327,
++        0x30A4 => 241,
++        0x30EB => 451,
++        0x30F3 => -343,
++        0x4E2D => -871,
++        0x4EAC => 722,
++        0x4F1A => -1153,
++        0x515A => -654,
++        0x52D9 => 3519,
++        0x533A => -901,
++        0x544A => 848,
++        0x54E1 => 2104,
++        0x5927 => -1296,
++        0x5B66 => -548,
++        0x5B9A => 1785,
++        0x5D50 => -1304,
++        0x5E02 => -2991,
++        0x5E2D => 921,
++        0x5E74 => 1763,
++        0x601D => 872,
++        0x6240 => -814,
++        0x6319 => 1618,
++        0x65B0 => -1682,
++        0x65E5 => 218,
++        0x6708 => -4353,
++        0x67FB => 932,
++        0x683C => 1356,
++        0x6A5F => -1508,
++        0x6C0F => -1347,
++        0x7530 => 240,
++        0x753A => -3912,
++        0x7684 => -3149,
++        0x76F8 => 1319,
++        0x7701 => -1052,
++        0x770C => -4003,
++        0x7814 => -997,
++        0x793E => -278,
++        0x7A7A => -813,
++        0x7D71 => 1955,
++        0x8005 => -2233,
++        0x8868 => 663,
++        0x8A9E => -1073,
++        0x8B70 => 1219,
++        0x9078 => -1018,
++        0x90CE => -368,
++        0x9577 => 786,
++        0x9593 => 1191,
++        0x984C => 2368,
++        0x9928 => -689,
++        0xFF11 => -514,
++        0xFF62 => 363,
++        0xFF72 => 241,
++        0xFF99 => 451,
++        0xFF9D => -343,
++        _ => 0,
++    }
++}
++
++pub const fn uw6(k: u32) -> i32 {
++    match k {
++        0x002C => 227,
++        0x002E => 808,
++        0x0031 => -270,
++        E1 => 306,
++        0x3001 => 227,
++        0x3002 => 808,
++        0x3042 => -307,
++        0x3046 => 189,
++        0x304B => 241,
++        0x304C => -73,
++        0x304F => -121,
++        0x3053 => -200,
++        0x3058 => 1782,
++        0x3059 => 383,
++        0x305F => -428,
++        0x3063 => 573,
++        0x3066 => -1014,
++        0x3067 => 101,
++        0x3068 => -105,
++        0x306A => -253,
++        0x306B => -149,
++        0x306E => -417,
++        0x306F => -236,
++        0x3082 => -206,
++        0x308A => 187,
++        0x308B => -135,
++        0x3092 => 195,
++        0x30EB => -673,
++        0x30F3 => -496,
++        0x4E00 => -277,
++        0x4E2D => 201,
++        0x4EF6 => -800,
++        0x4F1A => 624,
++        0x524D => 302,
++        0x533A => 1792,
++        0x54E1 => -1212,
++        0x59D4 => 798,
++        0x5B66 => -960,
++        0x5E02 => 887,
++        0x5E83 => -695,
++        0x5F8C => 535,
++        0x696D => -697,
++        0x76F8 => 753,
++        0x793E => -507,
++        0x798F => 974,
++        0x7A7A => -822,
++        0x8005 => 1811,
++        0x9023 => 463,
++        0x90CE => 1082,
++        0xFF11 => -270,
++        0xFF99 => -673,
++        0xFF9D => -496,
++        _ => 0,
++    }
++}

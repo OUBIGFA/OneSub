@@ -54,7 +54,7 @@ $exePath=[IO.Path]::GetFullPath($Exe)
 if(Test-Path $workPath){throw 'Use a fresh about-settings test directory'}
 New-Item -ItemType Directory "$workPath/data","$workPath/ipc" -Force | Out-Null
 if("$workPath/ipc".Length -gt 65){throw 'Use a shorter isolated IPC path'}
-$names=@('ONESUB_DATA_ROOT','XDG_RUNTIME_DIR','ONESUB_SUBTITLE_WORKER','ONESUB_STYLE_WORKER','ONESUB_SKILL_WORKER','ONESUB_SKILL_ROOT','ONESUB_FFMPEG','ONESUB_FFPROBE','ONESUB_ONEASR_ROOT','ONESUB_SHERPA_ROOT')
+$names=@('ONESUB_DATA_ROOT','XDG_RUNTIME_DIR','ONESUB_SUBTITLE_WORKER','ONESUB_SKILL_ROOT','ONESUB_FFMPEG','ONESUB_FFPROBE','ONESUB_ASR_ROOT','ONESUB_SHERPA_ROOT')
 $previous=@{}
 foreach($name in $names){$previous[$name]=[Environment]::GetEnvironmentVariable($name,'Process')}
 $existing=@(Get-Process OneSub -ErrorAction SilentlyContinue | ForEach-Object {$_.Id})

@@ -9,7 +9,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 )
 
-// recognize invokes the chosen model's CLI: OneAsr, or sherpa-onnx. The CLI
+// recognize invokes the chosen model's CLI: OneSub, or sherpa-onnx. The CLI
 // remains the ASR/aligner authority; there is no replacement recognition
 // implementation in the UI.
 // Its result replaces the subtitles, so unsaved files are offered first.

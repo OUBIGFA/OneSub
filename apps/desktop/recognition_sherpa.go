@@ -39,7 +39,7 @@ func (t toolset) sherpaRuntime() string {
 }
 
 // recognizeWithSherpa is recognize for a sherpa-onnx model: the same audio
-// extraction and FireRedVAD/AED speech confirmation as OneAsr, then the model's
+// extraction and FireRedVAD/AED speech confirmation as OneSub, then the model's
 // own token times become word timings. Each engine result keeps its text
 // and boundary before the shared local subtitle segmentation. It returns the
 // same SRT and word artifacts, in a scratch folder that cleanup removes.
@@ -92,7 +92,7 @@ func (t toolset) recognizeWithSherpa(ctx context.Context, asr models.Model, asrD
 	if err = os.WriteFile(srt, data, 0600); err != nil {
 		return "", nil, nil, err
 	}
-	if words, err = subtitle.MarshalOneAsrWords(all); err != nil {
+	if words, err = subtitle.MarshalWords(all); err != nil {
 		return "", nil, nil, err
 	}
 	return srt, words, removeScratch, nil

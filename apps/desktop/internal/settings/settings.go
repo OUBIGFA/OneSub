@@ -52,7 +52,7 @@ type Settings struct {
 	Aligner      string            `json:"aligner"`
 	Backend      string            `json:"backend"`
 	// Cohere keeps native timestamps unless the user explicitly requests CTC
-	// realignment. Separate options never reinterpret the OneAsr preferences.
+	// realignment. Separate options never reinterpret the OneSub preferences.
 	CohereMode          string `json:"cohereMode"`
 	CohereBackend       string `json:"cohereBackend"`
 	CohereRealign       bool   `json:"cohereRealign"`

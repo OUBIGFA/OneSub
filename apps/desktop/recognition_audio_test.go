@@ -182,16 +182,16 @@ func TestRecognitionRegionKeepsTimingsInsideSpeech(t *testing.T) {
 
 func TestRecognitionWordRegionsRoundTripOnSourceClock(t *testing.T) {
 	raw := []byte(`{"unit":"aligner_token","word_count":4,"words":[{"text":"Hello","start":0.3,"end":0.9},{"text":"!","start":1.8,"end":1.8},{"text":"End","start":1.9,"end":2.1},{"text":"Outside","start":2.3,"end":2.3}]}`)
-	words, err := subtitle.ParseOneAsrWords(raw)
+	words, err := subtitle.ParseWords(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	mapped := recognitionWordRegion(words, speechRegion{StartMs: 45000, EndMs: 47000})
-	data, err := subtitle.MarshalOneAsrWords(mapped)
+	data, err := subtitle.MarshalWords(mapped)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := subtitle.ParseOneAsrWords(data)
+	got, err := subtitle.ParseWords(data)
 	want := []subtitle.Word{{Text: "Hello", StartMs: 45300, EndMs: 45900}, {Text: "!", StartMs: 46800, EndMs: 46800}, {Text: "End", StartMs: 46900, EndMs: 47000}}
 	if err != nil || !reflect.DeepEqual(got, want) || words[0].StartMs != 300 || words[2].EndMs != 2100 {
 		t.Fatalf("word evidence = %+v, %v; source = %+v", got, err, words)
@@ -211,7 +211,7 @@ func TestDetectSpeechDoesNotBypassFailureOrCancellation(t *testing.T) {
 
 // The normal build tests exercise the real bundled helper, not a mock VAD.
 func TestDetectSpeechRejectsSilentAudioIntegration(t *testing.T) {
-	install, ffmpeg := os.Getenv("ONESUB_ONEASR_ROOT"), os.Getenv("ONESUB_FFMPEG")
+	install, ffmpeg := os.Getenv("ONESUB_ASR_ROOT"), os.Getenv("ONESUB_FFMPEG")
 	if install == "" || ffmpeg == "" {
 		t.Skip("Run build/test.ps1 to test the bundled VAD and FFmpeg")
 	}
@@ -233,7 +233,7 @@ func TestDetectSpeechRejectsSilentAudioIntegration(t *testing.T) {
 // Local regression recordings stay outside the repository. Removing the
 // speech/music distinction must fail here before any recognizer is loaded.
 func TestDetectSpeechRejectsNonSpeechFixtureIntegration(t *testing.T) {
-	source, install := os.Getenv("ONESUB_NONSPEECH_TEST_AUDIO"), os.Getenv("ONESUB_ONEASR_ROOT")
+	source, install := os.Getenv("ONESUB_NONSPEECH_TEST_AUDIO"), os.Getenv("ONESUB_ASR_ROOT")
 	if source == "" || install == "" {
 		t.Skip("Set ONESUB_NONSPEECH_TEST_AUDIO to a 16 kHz mono PCM non-speech recording")
 	}
@@ -251,7 +251,7 @@ func TestDetectSpeechRejectsNonSpeechFixtureIntegration(t *testing.T) {
 // A music exclusion based on the dominant event would drop speech over a
 // soundtrack. The detector must also keep genuinely spoken repeated words.
 func TestDetectSpeechKeepsSpokenRepetitionWithMusicIntegration(t *testing.T) {
-	install, ffmpeg := os.Getenv("ONESUB_ONEASR_ROOT"), os.Getenv("ONESUB_FFMPEG")
+	install, ffmpeg := os.Getenv("ONESUB_ASR_ROOT"), os.Getenv("ONESUB_FFMPEG")
 	if install == "" || ffmpeg == "" {
 		t.Skip("Run build/test.ps1 to test the bundled AED and FFmpeg")
 	}
@@ -350,7 +350,7 @@ func TestRecognitionSpeechThenMusicFixtureIntegration(t *testing.T) {
 					t.Fatalf("subtitle reached the music-only tail: %+v", cue)
 				}
 			}
-			words, err := subtitle.ParseOneAsrWords(evidence)
+			words, err := subtitle.ParseWords(evidence)
 			if err != nil || len(words) == 0 {
 				t.Fatal("spoken word evidence missing", err)
 			}
@@ -359,7 +359,7 @@ func TestRecognitionSpeechThenMusicFixtureIntegration(t *testing.T) {
 					t.Fatalf("word reached the music-only tail: %+v", word)
 				}
 			}
-			if _, warnings, err := subtitle.AttachOneAsrWords(doc, evidence); err != nil || len(warnings) != 0 {
+			if _, warnings, err := subtitle.AttachWords(doc, evidence); err != nil || len(warnings) != 0 {
 				t.Fatal("word evidence no longer matches subtitles", warnings, err)
 			}
 			t.Logf("kept %d spoken cues and %d words; no output after the speech boundary", len(doc.Cues), len(words))
@@ -367,7 +367,7 @@ func TestRecognitionSpeechThenMusicFixtureIntegration(t *testing.T) {
 	}
 }
 
-func TestParseOneAsrRegion(t *testing.T) {
+func TestParseCLIRegion(t *testing.T) {
 	for _, sample := range []struct {
 		line            string
 		region, regions int
@@ -382,7 +382,7 @@ func TestParseOneAsrRegion(t *testing.T) {
 		{"[region] 1/a", 0, 0, false},
 		{"[stage] Loading ASR model", 0, 0, false},
 	} {
-		progress, valid := parseOneAsrRegion(sample.line)
+		progress, valid := parseCLIRegion(sample.line)
 		if valid != sample.valid || progress.Region != sample.region || progress.Regions != sample.regions {
 			t.Fatalf("%q: progress=%+v valid=%v", sample.line, progress, valid)
 		}
@@ -438,7 +438,7 @@ func TestRecognitionSpeechGapIntegration(t *testing.T) {
 		first = first || cue.StartMs < 6000
 		last = last || cue.StartMs >= 45500
 	}
-	words, err := subtitle.ParseOneAsrWords(evidence)
+	words, err := subtitle.ParseWords(evidence)
 	if err != nil || len(words) == 0 {
 		t.Fatal("missing word evidence", err)
 	}

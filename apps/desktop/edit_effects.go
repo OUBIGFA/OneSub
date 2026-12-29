@@ -786,7 +786,7 @@ func videoColorFiltersWithLUTTagged(lookID string, adj sequenceAdjust, effect st
 		br := clampF(adj.Brightness*0.4, -1, 1)
 		ct := clampF(1+adj.Contrast*0.8, 0.2, 2.5)
 		st := clampF(1+adj.Saturation, 0, 3)
-		parts = append(parts, fmt.Sprintf("eq=brightness=%.4f:contrast=%.4f:saturation=%.4f", br, ct, st))
+		parts = append(parts, lgplBCSSFilter(br, ct, st))
 	}
 	if math.Abs(adj.Warmth) >= 1e-4 {
 		rr := clampF(1+adj.Warmth*0.18, 0.5, 1.5)
@@ -817,9 +817,9 @@ func videoColorFiltersWithLUTTagged(lookID string, adj sequenceAdjust, effect st
 		parts = append(parts, fmt.Sprintf("rgbashift=rh=%d:bh=%d", shift, -shift))
 	case "vhs":
 		strength := int(math.Round(8 + amt*24))
-		parts = append(parts, fmt.Sprintf("eq=saturation=%.3f:contrast=%.3f,noise=alls=%d:allf=t", 0.72+0.12*(1-amt), 1.08+0.12*amt, strength))
+		parts = append(parts, fmt.Sprintf("%s,noise=alls=%d:allf=t", lgplBCSSFilter(0, 1.08+0.12*amt, 0.72+0.12*(1-amt)), strength))
 	case "glow":
-		parts = append(parts, fmt.Sprintf("eq=brightness=%.3f:contrast=%.3f,gblur=sigma=%.2f", 0.05*amt, 1+0.1*amt, 0.8+amt*3.5))
+		parts = append(parts, fmt.Sprintf("%s,gblur=sigma=%.2f", lgplBCSSFilter(0.05*amt, 1+0.1*amt, 1), 0.8+amt*3.5))
 	case "letterbox":
 		bar := clampF(0.06+amt*0.12, 0.04, 0.22)
 		parts = append(parts, fmt.Sprintf("drawbox=x=0:y=0:w=iw:h=ih*%.4f:color=black@1:t=fill,drawbox=x=0:y=ih*(1-%.4f):w=iw:h=ih*%.4f:color=black@1:t=fill", bar, bar, bar))
@@ -1430,4 +1430,10 @@ func ensureTrackStates(tracks *[]sequenceTrackState) {
 	for len(*tracks) < laneCount {
 		*tracks = append(*tracks, sequenceTrackState{})
 	}
+}
+
+func lgplBCSSFilter(brightness, contrast, saturation float64) string {
+	// LGPL equivalent of FFmpeg's GPL-only eq filter using lutyuv.
+	return fmt.Sprintf("lutyuv=y='clip((val-128)*%.4f+128+%.4f,0,255)':u='clip((val-128)*%.4f+128,0,255)':v='clip((val-128)*%.4f+128,0,255)'",
+		contrast, brightness*255.0, saturation, saturation)
 }

@@ -132,19 +132,19 @@ func (a *NativeApp) prompterView() {
 	if p.mic != nil {
 		restartViewAfter(100 * time.Millisecond)
 	}
-	if p.tab == 0 && !c.FocusTakesText() {
-		ui.Shortcut(0, ui.KeySpace, viewAction(func() {
-			p.playing = !p.playing
-		}))
-		ui.Shortcut(0, ui.KeyDown, viewAction(func() {
-			p.scroll.ScrollTo(0, p.scroll.Y()+p.lineStep)
-		}))
-		ui.Shortcut(0, ui.KeyUp, viewAction(func() {
-			p.scroll.ScrollTo(0, max(0, p.scroll.Y()-p.lineStep))
-		}))
-
-	}
 	fixedDialog(&p.open, locales.PrompterTitle(), 4000, 4000, func() {
+		// Window shortcuts outside a modal are suspended while it is open.
+		if p.tab == 0 {
+			ui.Shortcut(0, ui.KeySpace, viewAction(func() {
+				p.playing = !p.playing
+			}))
+			ui.Shortcut(0, ui.KeyDown, viewAction(func() {
+				p.scroll.ScrollTo(0, p.scroll.Y()+p.lineStep)
+			}))
+			ui.Shortcut(0, ui.KeyUp, viewAction(func() {
+				p.scroll.ScrollTo(0, max(0, p.scroll.Y()-p.lineStep))
+			}))
+		}
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(em(12)), style.Padding(em(4), em(formInset), em(formInset), em(formInset))).Children(func() {
 			ui.Row().Style(style.Gap(em(12)), style.Align(style.Center), style.NoShrink(true), style.Wrap(true)).Children(func() {
 				segmentedFill(&p.tab, locales.PrompterRead(), locales.PrompterWrite()).Style(style.Width(em(220))).Label(locales.PrompterTitle())
@@ -157,7 +157,7 @@ func (a *NativeApp) prompterView() {
 				if p.playing {
 					label, glyph = locales.PlayerPause(), "pause"
 				}
-				iconButton(label, glyph).Tooltip(tooltipWithShortcut(label, "Space")).OnClick(viewAction(func() { p.playing = !p.playing }))
+				iconButton(label, glyph).AutoFocus().Tooltip(tooltipWithShortcut(label, "Space")).OnClick(viewAction(func() { p.playing = !p.playing }))
 				toolIcon(locales.PrompterRestart(), "skip-back").OnClick(viewAction(func() { p.scroll.ScrollTo(0, 0); p.playing = false }))
 				toolIcon(locales.PrompterLineUp(), "arrow-up-to-line").Tooltip(tooltipWithShortcut(locales.PrompterLineUp(), "↑")).OnClick(viewAction(func() { p.scroll.ScrollTo(0, max(0, p.scroll.Y()-p.lineStep)) }))
 				toolIcon(locales.PrompterLineDown(), "arrow-down-to-line").Tooltip(tooltipWithShortcut(locales.PrompterLineDown(), "↓")).OnClick(viewAction(func() { p.scroll.ScrollTo(0, p.scroll.Y()+p.lineStep) }))
@@ -189,12 +189,12 @@ func (a *NativeApp) prompterView() {
 			}
 			size := em(float32(s.PrompterSize))
 			p.lineStep = size * 1.5
-			stage := ui.Box().Style(style.Columns(style.Repeat(1, style.Fr(1))), style.Grow(1), style.MinHeight(0), style.Background(style.RGB(0, 0, 0)), style.Radius(em(8)), style.Overflow(style.Clip))
+			stage := ui.Box().Style(style.Columns(style.Tracks(style.Fr(1))), style.Rows(style.Tracks(style.Fr(1))), style.Grow(1), style.Basis(0), style.MinHeight(0), style.Background(style.RGB(0, 0, 0)), style.Radius(em(8)), style.Overflow(style.Clip))
 			stage.Children(func() {
 				h := c.Size().Get().Height
 				// The reading band: the line to read sits in it.
 				ui.Box().Style(style.ColumnStart(1), style.RowStart(1), style.Height(p.lineStep), style.Margin(h*prompterLine, 0, 0, 0), style.AlignSelf(style.Start), style.Background(style.Palette.Accent.Alpha(0.22))).IgnoreInput(true)
-				ui.ScrollView().Style(style.ColumnStart(1), style.RowStart(1)).TrackScroll(p.scroll.raw()).Children(func() {
+				ui.ScrollView().Style(style.ColumnStart(1), style.RowStart(1), style.MinHeight(0)).TrackScroll(p.scroll.raw()).Children(func() {
 					ui.Column().Style(style.Padding(h*prompterLine, em(64), h, em(64))).Children(func() {
 						ui.Text(s.PrompterScript).Style(style.FontSize(size), style.LineHeight(1.5), style.FontWeight(600), style.TextColor(style.RGB(255, 255, 255)), style.TextAlign(style.Center), style.Width(style.Fill)).Label(locales.PrompterScript())
 					})

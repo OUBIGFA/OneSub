@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -249,7 +248,7 @@ func TestExplicitNonMatchingSubtitleImportIntegration(t *testing.T) {
 	a.worker = subtitle.Client{Executable: worker, Scratch: t.TempDir()}
 	folder := t.TempDir()
 	video := filepath.Join(folder, "lesson.mp4")
-	if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=size=320x180:rate=30:duration=2", "-c:v", "libx264", video).CombinedOutput(); err != nil {
+	if out, err := testFFmpegH264(context.Background(), ffmpeg, 320, 180, []string{"-v", "error", "-f", "lavfi", "-i", "color=size=320x180:rate=30:duration=2"}, []string{video}).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
 	file := filepath.Join(folder, "different-zh.srt")

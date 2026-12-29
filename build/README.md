@@ -90,7 +90,7 @@ and executable directory to test real MyGo signature verification, same-product
 build ordering, refusal of invalid signatures and tampered archives, actual
 file replacement and byte progress. It does not modify an installed OneSub.
 
-## Local OneAsr runtime
+## Local onesub-cli runtime
 
 The Cohere engines use `tools/prepare_transcribe.py` to verify the pinned
 transcribe.cpp v0.6.0 CPU/Vulkan Windows package. CUDA support is an optional
@@ -107,12 +107,12 @@ registered CJK byte-timestamp fix against the pinned source archive. The
 upstream ggml CPU/Vulkan/CUDA backend DLLs are unchanged. Models remain separate
 downloads; see `third_party/patches/transcribe-cpp/README.md`.
 
-The installer uses the pinned OneAsr v1.5.0 region-batch port, not a new inference engine.
-`third_party/manifests/oneasr.json` records the source archive, patch, Cargo inputs and Rust 1.96.0 distribution checksums.
+The installer packages `build/output/onesub/onesub-cli.exe` built from the pinned region-batch and MIT/BSD Japanese tokenizer patch.
+`third_party/manifests/onesub-cli.json` records the source archive, patch, Cargo inputs and Rust 1.96.0 distribution checksums.
 Keep the verified archives in `.local/downloads/` and the merged Rust compiler, Cargo, standard library, rustfmt and Clippy components in `.local/toolchains/rust1.96.0/`.
 Visual Studio x64 C++ tools are required. A workspace containing spaces needs NTFS short names for the upstream resampler's CMake build.
-Run `build/build-oneasr.ps1` to test and build this runtime; the Windows build calls it and reuses an exact verified match.
-The port and its original-clock behavior are documented in `third_party/patches/oneasr/README.md`.
+Run `build/build-onesub-cli.ps1` to test and build this runtime; the Windows build calls it and reuses an exact verified match.
+The port and its original-clock behavior are documented in `third_party/patches/onesub-cli/README.md`.
 
 ## Publish boundary
 

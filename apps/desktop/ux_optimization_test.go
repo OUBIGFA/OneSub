@@ -216,19 +216,19 @@ func TestProgressiveDisclosureAndContextAware(t *testing.T) {
 			a.settings.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
 			tt := settled(t, a.workflowPanel, 420, 1400)
 			if tt.HasText(locales.WorkflowRecognitionAdvanced()) {
-				t.Fatal("OneAsr decoding options should stay hidden for non-OneAsr model")
+				t.Fatal("OneSub decoding options should stay hidden for non-OneSub model")
 			}
 			a.settings.AsrModel = "Qwen3-ASR-0.6B-hf"
 			publishTestEdit(tt)
 			tt.Frame()
 			if !tt.HasText(locales.WorkflowRecognitionAdvanced()) {
-				t.Fatal("OneAsr decoding options missing for OneAsr model")
+				t.Fatal("OneSub decoding options missing for OneSub model")
 			}
 			a.settings.RecognitionMode = recognitionRouted
 			publishTestEdit(tt)
 			tt.Frame()
 			if !tt.HasText(locales.WorkflowRecognitionAdvanced()) {
-				t.Fatal("OneAsr decoding options missing in smart routing mode")
+				t.Fatal("OneSub decoding options missing in smart routing mode")
 			}
 
 			// Empty Translation tab when Original cues exist shows direct translate CTA.

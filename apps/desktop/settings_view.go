@@ -435,7 +435,7 @@ func modelSummary(id string) string {
 	return ""
 }
 
-// Kind and IDs are consumed from OneAsr's catalog; auxiliary models cannot be
+// Kind and IDs are consumed from OneSub's catalog; auxiliary models cannot be
 // selected as the ASR engine or forced aligner. Management stays beside the use.
 func (a *NativeApp) recognitionModelField(title, kind string, id *string) {
 	path := a.modelPath(*id)

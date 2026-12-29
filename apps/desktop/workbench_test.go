@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -16,7 +17,153 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
+
+func TestWorkspacePickersSurviveRefresh(t *testing.T) {
+	for _, name := range []string{"font", "voice", "mode"} {
+		t.Run(name, func(t *testing.T) {
+			a := nativeForTest(t)
+			value := ""
+			status := "ready"
+			a.production.voices = []string{"Alpha", "Beta"}
+			tt := settled(t, func() {
+				applyStudioTheme()
+				switch name {
+				case "font":
+					lobeCombobox(&value, a.production.voices).Label(name)
+				case "voice":
+					a.voiceField("windows", &value, name)
+				case "mode":
+					lobeSelect(&value, a.production.voices).Label(name)
+				}
+				ui.Text(status)
+			}, 400, 400)
+			if err := tt.Click(name); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !tt.HasText("Alpha") {
+				t.Fatal("no choices on click")
+			}
+			if name != "mode" {
+				tt.Type("Al")
+			}
+			status = "completed"
+			testViews[tt].requestRefresh()
+			tt.Advance(400 * time.Millisecond)
+			if err := tt.Click("Alpha"); err != nil || value != "Alpha" {
+				t.Fatalf("lost choice after refresh: %q %v", value, err)
+			}
+			tt.Frame()
+			if !tt.HasText(status) {
+				t.Fatal("selection did not release refresh")
+			}
+			if err := tt.Click(name); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !tt.HasText("Beta") {
+				t.Fatal("cannot reopen choices")
+			}
+			status = "updated"
+			testViews[tt].requestRefresh()
+			if name == "mode" {
+				tt.Key(0, ui.KeyEscape)
+			} else {
+				tt.Key(ui.Cmd, ui.KeyA)
+				tt.Type("No match")
+			}
+			tt.Frame()
+			if !tt.HasText(status) || tt.HasText("Beta") {
+				t.Fatal("a dismissed or empty picker blocked updates")
+			}
+		})
+	}
+}
+
+func TestSubtitleEscapeClearsSelectionBeforeSearch(t *testing.T) {
+	a := storeApp(t, subtitle.Cue{ID: "1", Text: "Hello", EndMs: 1000})
+	a.query = "Hello"
+	a.checkAllSubtitles()
+	tt := settled(t, a.view, 1280, 800)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.subtitleSelectionMode() || a.query != "Hello" {
+		t.Fatal("Escape should first clear checked subtitles and keep the search")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.query != "" {
+		t.Fatal("Escape did not clear the remaining search")
+	}
+}
+
+func TestWorkspaceEditsSurviveSwitching(t *testing.T) {
+	a := draftApp(t)
+	tt := settled(t, a.view, 1440, 900)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	move := func(page int, label string) {
+		t.Helper()
+		bar, _ := tt.Find(locales.StudioWorkspace())
+		for _, el := range tt.AccessAll() {
+			if el.Role == ui.RoleRadio && el.Name == label && el.Bounds.Y >= bar.Y {
+				tt.ClickAt(ui.Point{X: el.Bounds.X + el.Bounds.W/2, Y: el.Bounds.Y + el.Bounds.H/2})
+				tt.Frame()
+				if a.studioPage == page {
+					return
+				}
+			}
+		}
+		t.Fatalf("could not switch to %q, current page %d", label, a.studioPage)
+	}
+	typeText := func(label, value string) {
+		t.Helper()
+		field, ok := tt.AccessByRole(ui.RoleTextField, label)
+		if !ok {
+			t.Fatalf("no field %q", label)
+		}
+		tt.ClickAt(ui.Point{X: field.Bounds.X + field.Bounds.W/2, Y: field.Bounds.Y + field.Bounds.H/2})
+		tt.Key(ui.Cmd, ui.KeyA)
+		for _, ch := range value {
+			tt.Type(string(ch))
+			tt.Frame()
+		}
+	}
+	typeText(locales.A11yCueText(), "Hello")
+	move(1, locales.StudioCut())
+	if a.activeDocument().Cues[0].Text != "Hello" {
+		t.Fatalf("subtitle changed while leaving translation: %q", a.activeDocument().Cues[0].Text)
+	}
+	tt.Key(0, ui.KeyM)
+	tt.Frame()
+	p := &a.production
+	move(2, locales.StudioVoice())
+	typeText(locales.A11yCueText(), "Hello again")
+	move(3, locales.StudioNodes())
+	if a.activeDocument().Cues[0].Text != "Hello again" {
+		t.Fatalf("voice edit changed while switching pages: %q", a.activeDocument().Cues[0].Text)
+	}
+	typeText(locales.NodeName(), "Interview")
+	nodeID := p.selected
+	move(4, locales.StudioDeliver())
+	target, ok := tt.AccessByRole(ui.RoleSwitch, kindLabel("dub"))
+	if !ok {
+		t.Fatal("no dub target")
+	}
+	tt.ClickAt(ui.Point{X: target.Bounds.X + target.Bounds.W/2, Y: target.Bounds.Y + target.Bounds.H/2})
+	tt.Frame()
+	move(0, locales.StudioTranslate())
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	if a.draft != "Hello again" || p.node(nodeID).Name != "Interview" || !slices.Contains(p.graph.Targets, "dub") || len(p.node("cut").Markers) != 1 {
+		t.Fatalf("lost workspace edit: draft=%q, name=%q targets=%v markers=%v", a.draft, p.node(nodeID).Name, p.graph.Targets, p.node("cut").Markers)
+	}
+	_, raw, err := a.store.Workflow(0)
+	if err != nil || string(raw) != string(a.workflowJSON()) {
+		t.Fatalf("workflow on disk is stale after switching workspaces: %v", err)
+	}
+}
 
 // The real SmartSub catalog is read once per test binary: each worker launch
 // costs about a second and the catalog never changes during a run. Every app
@@ -60,11 +207,18 @@ func TestStyleColorSelection(t *testing.T) {
 	if err := tt.Click(locales.StyleTextColor()); err != nil {
 		t.Fatal(err)
 	}
+	testViews[tt].requestRefresh()
+	tt.Advance(400 * time.Millisecond)
 	if err := tt.Click("Green"); err != nil {
 		t.Fatal(err)
 	}
 	if value != "#22C55E" {
 		t.Fatalf("selected green, style has %q", value)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if testViews[tt].dragHolds != 0 || tt.HasText("Green") {
+		t.Fatal("color picker did not release the workbench")
 	}
 }
 

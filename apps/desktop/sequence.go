@@ -332,7 +332,9 @@ func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []strin
 		return nil, 0, err
 	}
 	args := append([]string{}, filter.Inputs...)
-	args = append(args, "-/filter_complex", filter.ScriptPath, "-map", filter.VideoMap, "-map", filter.AudioMap, "-r", fmt.Sprint(filter.FPS), "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac")
+	args = append(args, "-/filter_complex", filter.ScriptPath, "-map", filter.VideoMap, "-map", filter.AudioMap, "-r", fmt.Sprint(filter.FPS))
+	args = append(args, media.H264EncodeArgsForSize(ctx, s.tools.ffmpeg, filter.Width, filter.Height, 18, false, "")...)
+	args = append(args, "-c:a", "aac")
 	return args, filter.DurationMs, nil
 }
 

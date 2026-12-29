@@ -1,4 +1,4 @@
-// Package models consumes OneAsr's exact model IDs, file sizes and hashes,
+// Package models consumes OneSub's exact model IDs, file sizes and hashes,
 // and the pinned sherpa-onnx models of the other recognition engines.
 package models
 
@@ -27,7 +27,7 @@ import (
 var catalogJSON []byte
 
 // catalog_sherpa.json lists the sherpa-onnx models. It stays apart from
-// catalog.json, which tools/import_oneasr_catalog.py regenerates.
+// catalog.json, which tools/import_onesub_catalog.py regenerates.
 //
 //go:embed catalog_sherpa.json
 var sherpaJSON []byte
@@ -51,7 +51,7 @@ type Model struct {
 	Label string `json:"label"`
 	Kind  string `json:"kind"`
 	// Engine is the sherpa-onnx model family that runs an ASR model; it is
-	// empty for OneAsr's own models. Languages are the source languages a
+	// empty for OneSub's own models. Languages are the source languages a
 	// sherpa-onnx model recognizes.
 	Engine    string   `json:"engine,omitempty"`
 	Languages []string `json:"languages,omitempty"`
@@ -134,9 +134,9 @@ func (m Model) GroupSupported(group string) bool {
 	case "ja-ko":
 		return m.Supports("ja") && m.Supports("ko")
 	case "eu":
-		return m.OneAsr() || m.Cohere() || m.Engine == EngineTransducer
+		return m.OneSub() || m.Cohere() || m.Engine == EngineTransducer
 	case "other":
-		return m.OneAsr() || m.Cohere()
+		return m.OneSub() || m.Cohere()
 	}
 	return m.Supports(group)
 }
@@ -154,11 +154,11 @@ func (m Model) Part(part string) string {
 	return ""
 }
 
-// Sherpa reports whether sherpa-onnx, not OneAsr, runs the model. Such a
+// Sherpa reports whether sherpa-onnx, not OneSub, runs the model. Such a
 // model needs no forced aligner: it times its own tokens.
 func (m Model) Sherpa() bool { return m.Engine != "" && !m.Cohere() }
 func (m Model) Cohere() bool { return m.Engine == EngineCohere }
-func (m Model) OneAsr() bool { return m.Engine == "" }
+func (m Model) OneSub() bool { return m.Engine == "" }
 
 // qwenAsrLanguages are all 30 languages recognized by Qwen3-ASR.
 var qwenAsrLanguages = []string{
@@ -179,7 +179,7 @@ func (m Model) Supports(language string) bool {
 		}
 		return slices.Contains(qwenAlignerLanguages, code)
 	}
-	if m.OneAsr() {
+	if m.OneSub() {
 		return slices.Contains(qwenAsrLanguages, code)
 	}
 	return slices.Contains(m.Languages, code)

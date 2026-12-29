@@ -41,7 +41,7 @@ func composeModes() []option {
 	}
 }
 
-// H.264 exposes its original fixed CRFs; AV1 and GPU use measured targets.
+// H.264 exposes its fixed OpenH264 quantizers; AV1 and GPU use measured targets.
 func composeQualities(encoder string) []option {
 	labels := map[string]string{
 		videoencoding.QualityNearLossless: locales.CompressQualityNearLossless(),
@@ -52,7 +52,7 @@ func composeQualities(encoder string) []option {
 	for _, id := range videoencoding.Qualities(encoder) {
 		label := labels[id]
 		if crf, fixed := videoencoding.H264CRF(id); fixed {
-			label = fmt.Sprintf("CRF %g", crf)
+			label = fmt.Sprintf("QP %g", crf)
 		}
 		options = append(options, option{id, label})
 	}
