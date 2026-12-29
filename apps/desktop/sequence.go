@@ -208,12 +208,12 @@ func normalizeTimelineClipIDs(sequenceID string, clips []sequenceClip) {
 // V1 carries the dialogue clock. An overlay must not duplicate a line.
 // Adjacent halves of a split with continuous source time are one utterance.
 func sequenceSpans(clips []sequenceClip) []flowSpan {
-	sorted := slices.Clone(clips)
+	sorted := slices.Clone(flattenCompoundClips(clips))
 	slices.SortFunc(sorted, func(a, b sequenceClip) int { return int(a.Start - b.Start) })
 	var spans []flowSpan
 	var cursor int64
 	for _, c := range sorted {
-		if c.Track != 1 || c.Disabled {
+		if c.Track != 1 || c.Disabled || c.Adjustment {
 			continue
 		}
 		if c.Start > cursor {
@@ -338,6 +338,13 @@ func (s mcpServer) sequenceOutput(ctx context.Context, dir string, paths []strin
 	return args, filter.DurationMs, nil
 }
 
+// With -noaccurate_seek, keep frames before the requested instant. Rounding
+// timestamps up to the output grid selects the last frame at or before zero.
+// One extra copy lets a hold exactly at the source end use its last frame.
+func freezeFrameFilter(fps int) string {
+	return fmt.Sprintf("tpad=stop_mode=clone:stop=1,fps=%d:start_time=0:round=up,trim=end_frame=1,setpts=PTS-STARTPTS", fps)
+}
+
 func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []string, n flowNode, preview bool, maxHeight int) (media.FilterSource, error) {
 	clips := flattenCompoundClips(n.Clips)
 	var fInputs []string
@@ -346,6 +353,9 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 		idx := inputCount
 		inputCount++
 		if inMs > 0 {
+			if freeze {
+				fInputs = append(fInputs, "-noaccurate_seek")
+			}
 			fInputs = append(fInputs, "-ss", seconds(inMs))
 		}
 		if !freeze && spanMs > 0 {
@@ -426,12 +436,12 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 		// A still clip holds one frame a second; give it the project's rate
 		// before trimming so it lasts the whole clip.
 		alphaSource := hasAlpha(infos[c.Source])
-		if alphaSource {
+		if alphaSource && !c.Freeze {
 			chain = append(chain, fmt.Sprintf("fps=%d", fps))
 		}
 		if c.Freeze {
 			chain = append(chain,
-				"trim=end_frame=1,setpts=PTS-STARTPTS",
+				freezeFrameFilter(fps),
 				fmt.Sprintf("tpad=stop_mode=clone:stop_duration=%s,trim=duration=%s,setpts=PTS-STARTPTS", seconds(c.Length), seconds(c.Length)),
 			)
 		} else {

@@ -384,7 +384,15 @@ func (a *NativeApp) showStudioMedia(id, path string, info media.Info) {
 	p.monitorPlayer, p.monitorID, p.monitorPath = player, id, path
 }
 
+func (p *productionState) activateSource() {
+	if p.program != nil {
+		p.program.Pause()
+	}
+	p.monitorMode = 1
+}
+
 func (p *productionState) toggleMonitor() {
+	p.activateSource()
 	m := p.monitorPlayer
 	if m.Playing() {
 		m.Pause()

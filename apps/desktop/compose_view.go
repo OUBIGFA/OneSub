@@ -1139,6 +1139,11 @@ func (a *NativeApp) startSequenceExport(sample bool) {
 		p.program.Pause()
 	}
 	s := mcpServer{tools: a.toolset(), settings: filepath.Join(a.dataRoot, "settings.json")}
+	var loud *media.LoudnessOptions
+	if p.loudness.Enabled {
+		norm := p.loudness.Normalized()
+		loud = &norm
+	}
 	a.runCompose(timingCompose, title, func(ctx context.Context) (func(), error) {
 		progress := func(pr media.ComposeProgress) {
 			a.update(func() { a.composeProgress = pr; a.status = composeStageLabel(pr.Stage) })
@@ -1161,11 +1166,6 @@ func (a *NativeApp) startSequenceExport(sample bool) {
 		}
 		if !strings.EqualFold(filepath.Ext(output), "."+extension) {
 			output += "." + extension
-		}
-		var loud *media.LoudnessOptions
-		if a.production.loudness.Enabled {
-			norm := a.production.loudness.Normalized()
-			loud = &norm
 		}
 		report, err := s.renderSequence(ctx, sequenceRender{in: in, seqID: seqID, captionText: captionText, trackText: trackText, rangeOnly: rangeOnly, output: output, maxHeight: maxHeight,
 			quality: quality, encoder: encoder, size: sizeOpts, loudness: loud, sample: sample, sourceRef: sourceRef, revision: revision}, progress)

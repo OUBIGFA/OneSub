@@ -63,18 +63,26 @@ func (m *studioAsset) canPlace(track int) bool {
 	return m != nil && (isVideoTrackID(track) && m.video || isAudioTrackID(track) && m.audio)
 }
 
-func (p *productionState) recordAsset(id, path string, info media.Info) {
+func newStudioAsset(path string, info media.Info) *studioAsset {
 	m := &studioAsset{path: path, length: info.DurationMs(), video: info.HasVideo(), info: info}
 	m.audio = slices.ContainsFunc(info.Streams, func(s media.Stream) bool { return s.CodecType == "audio" })
 	if st, err := os.Stat(path); err == nil {
 		m.fileSize = st.Size()
 		m.modTime = st.ModTime().UnixNano()
 	}
-	p.assets[id] = m
+	return m
+}
+
+func (p *productionState) recordAsset(id, path string, info media.Info) {
+	p.assets[id] = newStudioAsset(path, info)
 }
 
 func (a *NativeApp) loadStrip(id string, m *studioAsset) {
-	if m.loading || m.path == "" || a.win == nil || a.ffmpeg == "" {
+	if m.loading || m.path == "" || a.ffmpeg == "" {
+		return
+	}
+	a.generateAssetProxy(id)
+	if a.win == nil {
 		return
 	}
 	m.loading = true
@@ -88,7 +96,12 @@ func (a *NativeApp) loadStrip(id string, m *studioAsset) {
 			if p.assets[id] != m {
 				return
 			}
+			wasVideo := m.video
 			apply(m)
+			// Reopened projects learn the stream type asynchronously.
+			if !wasVideo && m.video {
+				a.generateAssetProxy(id)
+			}
 			if p.sequence != "" && !p.edit.Dragging() {
 				p.updateClipSources()
 			}
@@ -336,7 +349,7 @@ func (p *productionState) syncClipExtras() {
 	seen := map[*sequenceClip]int{}
 	for i := range p.clips {
 		cl := &p.clips[i]
-		if cl.Input < 0 {
+		if isCaption(*cl) || isTitle(*cl) {
 			continue
 		}
 		ex := clipExtra(cl)
@@ -376,7 +389,7 @@ func (p *productionState) normalizeClipExtraIDs() {
 	var clips []sequenceClip
 	var extras []*sequenceClip
 	for i := range p.clips {
-		if p.clips[i].Input < 0 {
+		if isCaption(p.clips[i]) || isTitle(p.clips[i]) {
 			continue
 		}
 		ex := clipExtra(&p.clips[i])
@@ -725,8 +738,21 @@ func (p *productionState) clipPlacementSpan(m *studioAsset) (inDur, clipLen, src
 	return 0, srcTotal, srcTotal
 }
 
-func (p *productionState) placementPreview(m *studioAsset, target int, at time.Duration) (dest time.Duration, appended, ok bool) {
+// A linked placement is atomic: a locked destination blocks both clips.
+func (p *productionState) placementTracks(m *studioAsset, target int) []int {
 	tracks := placeTracks(m, target)
+	vCount, aCount := p.trackCounts()
+	for _, track := range tracks {
+		lane := trackIDToLane(track, vCount, aCount)
+		if lane < laneMedia || p.isLaneLocked(lane) {
+			return nil
+		}
+	}
+	return tracks
+}
+
+func (p *productionState) placementPreview(m *studioAsset, target int, at time.Duration) (dest time.Duration, appended, ok bool) {
+	tracks := p.placementTracks(m, target)
 	_, d, _ := p.clipPlacementSpan(m)
 	n := p.node(p.sequence)
 	if len(tracks) == 0 || d <= 0 || n == nil {
@@ -736,7 +762,7 @@ func (p *productionState) placementPreview(m *studioAsset, target int, at time.D
 	end := time.Duration(0)
 	free := at >= 0
 	for _, c := range p.clips {
-		if c.Input >= 0 && slices.Contains(tracks, laneToTrackID(c.Track, vCount, aCount)) {
+		if c.Track >= laneMedia && slices.Contains(tracks, laneToTrackID(c.Track, vCount, aCount)) {
 			end = max(end, c.End())
 			if free && c.Start < at+d && at < c.End() {
 				free = false
@@ -757,15 +783,15 @@ func (p *productionState) place(id string, target int, at time.Duration) {
 	if len(tracks) == 0 || n == nil {
 		return
 	}
-	input := slices.Index(n.Inputs, id)
-	if input < 0 {
-		input = len(n.Inputs)
-		n.Inputs = append(n.Inputs, id)
-	}
 	inDur, d, srcTotal := p.clipPlacementSpan(m)
 	dest, _, ok := p.placementPreview(m, target, at)
 	if !ok {
 		return
+	}
+	input := slices.Index(n.Inputs, id)
+	if input < 0 {
+		input = len(n.Inputs)
+		n.Inputs = append(n.Inputs, id)
 	}
 	name := p.assetName(id)
 	vCount, aCount := sequenceTrackCounts(n)
@@ -1328,7 +1354,7 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 				}
 			}))
 			ui.Shortcut(ui.Cmd, ui.KeyA, viewAction(func() {
-				p.edit.SelectAll(p.clips, isCaption)
+				p.edit.SelectAll(p.clips, func(cl timeline.Clip) bool { return p.isLaneLocked(cl.Track) })
 			}))
 			ui.Shortcut(ui.Cmd, ui.KeyC, viewAction(func() {
 				p.copySelectedClips()
@@ -1486,7 +1512,7 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 						commandItem{Key: "dissolve", Label: locales.StudioToggleDissolve(), Extra: "D", Disabled: locked},
 					)
 				}
-				if cl.Input >= 0 {
+				if !isTitle(cl) {
 					items = append(items, commandItem{Key: "disable", Label: disableLbl, Disabled: locked})
 				}
 				items = append(items,
@@ -1702,13 +1728,14 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 	p.clips = slices.DeleteFunc(p.clips, isCaption)
 	p.splitTitles()
 	p.syncClipExtras()
+	var drawEmpty func(*ui.Painter, ui.Rect)
 	if len(p.clips) == 0 {
 		headerW := trackHeaderWidth()
-		topY := t.Space(11) + t.Space(7)
 		hintText := locales.StudioEmptyTimelineHint()
 		hintColor := style.Palette.TextMuted.Alpha(0.75)
 		hintSize := em(captionSize)
-		pane.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+		drawEmpty = func(pt *ui.Painter, r ui.Rect) {
+			topY := p.edit.TopOffset()
 			availW := r.W - headerW - 24
 			availH := r.H - topY
 			if availW < 180 || availH < 48 {
@@ -1717,7 +1744,7 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 			shaped := ui.ShapeText(hintText, style.Of(style.FontSize(hintSize), style.FontWeight(500)), availW)
 			tw, th := shaped.Width, shaped.Height
 			pt.Text(shaped, r.X+headerW+(r.W-headerW-tw)/2, r.Y+topY+(availH-th)/2, hintColor)
-		})
+		}
 	}
 	pane.OnDrop(func(v binItem, at ui.Point) {
 		px, py, _ := pane.WindowToLocal(at.X, at.Y)
@@ -1746,14 +1773,16 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 		if m := p.assets[item.id]; m != nil {
 			dropLane := p.edit.LaneAt(py)
 			target := p.dropTargetForDynamicLane(m, dropLane, p.libraryTab == 1)
-			tracks = placeTracks(m, target)
+			tracks = p.placementTracks(m, target)
 			pane.Repaint()
 		}
 	})
-	topY := p.edit.TopOffset()
-	scrollY := p.edit.ScrollY()
 	accent := style.Palette.Accent.Alpha(0.16)
 	pane.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+		if len(tracks) == 0 && drawEmpty != nil {
+			drawEmpty(pt, r)
+		}
+		topY, scrollY := p.edit.TopOffset(), p.edit.ScrollY()
 		for _, tr := range tracks {
 			lane := trackIDToLane(tr, vCount, aCount)
 			if lane < laneMedia {

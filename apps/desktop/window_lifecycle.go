@@ -48,13 +48,10 @@ func (a *NativeApp) requestExit() {
 		a.previewCancel()
 	}
 	a.closePlayer()
-	a.production.closeMonitor()
+	a.production.closeProjectPreview()
 	if a.liveIPC != nil {
 		a.liveIPC.Close()
 		a.liveIPC = nil
-	}
-	if a.production.proxies != nil {
-		a.production.proxies.CancelAll()
 	}
 	if a.renderQueue != nil {
 		a.renderQueue.CancelAll()

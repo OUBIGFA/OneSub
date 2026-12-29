@@ -574,37 +574,26 @@ func flattenCompoundClips(clips []sequenceClip) []sequenceClip {
 	return out
 }
 
-// flattenCompoundInstance expands one compound and recursively expands nested
-// compounds. Child coordinates are relative to the compound's visible window.
+// Use the same source window as range export, including reverse clips.
+// Unpacking is an edit, so keep disabled children and nested groups intact.
+func compoundWindow(c sequenceClip) []sequenceClip {
+	children := trimSequenceToRange(flowNode{Clips: c.compoundChildren()}, c.In, c.In+c.Length).Clips
+	for i := range children {
+		children[i].Start += c.Start
+		children[i].Disabled = children[i].Disabled || c.Disabled
+		children[i].Muted = children[i].Muted || c.Muted
+	}
+	return children
+}
+
 func flattenCompoundInstance(c sequenceClip, depth int) []sequenceClip {
 	if depth >= 8 {
 		return nil
 	}
 	var out []sequenceClip
-	for _, child := range c.compoundChildren() {
-		if child.Disabled {
+	for _, exp := range compoundWindow(c) {
+		if exp.Disabled {
 			continue
-		}
-		// Child coordinates are relative to compound origin (0). Offset by c.Start
-		// and clip to the compound's visible [c.In, c.In+c.Length] window.
-		relStart := child.Start - c.In
-		relEnd := relStart + child.Length
-		visStart := max(int64(0), relStart)
-		visEnd := min(c.Length, relEnd)
-		if visEnd <= visStart {
-			continue
-		}
-		trimLeft := visStart - relStart
-		exp := cloneSequenceClip(child)
-		exp.Start = c.Start + visStart
-		exp.Length = visEnd - visStart
-		if child.hasCompound() {
-			exp.In = child.In + trimLeft
-		} else {
-			exp.In = child.In + sourceSpanMs(trimLeft, child.Speed, child.Freeze)
-		}
-		if c.Muted {
-			exp.Muted = true
 		}
 		if exp.hasCompound() {
 			out = append(out, flattenCompoundInstance(exp, depth+1)...)

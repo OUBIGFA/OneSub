@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/lobehub/lobe-mygo/pkg/lucide"
 	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 )
 
@@ -331,9 +332,9 @@ func (a *NativeApp) clipSpeedTab(i int) {
 		})
 		spd := cl.Rate()
 		designField(locales.StudioSpeedRate(), func() ui.Element {
-			return lobeNumberInput(&spd, 0.1, 100, 0.1, disabled).Label(locales.StudioSpeedRate()).OnChange(viewAction(func() {
+			return lobeNumberInput(&spd, 0.1, 100, 0.1, disabled, func() {
 				p.setClipSpeed(i, spd)
-			}))
+			}).Label(locales.StudioSpeedRate())
 		})
 		curveNames := strings.Split(locales.StudioSpeedCurves(), "|")
 		var opts []option
@@ -421,7 +422,7 @@ func (a *NativeApp) clipColorTab(i int) {
 				}
 				lobeButton(lutLabel).Style(s.Grow(1), s.MinWidth(0)).OnClick(viewAction(func() { a.chooseClipLUT(i) }))
 				if ex.LUTPath != "" {
-					toolIcon(locales.StudioClearLUT(), "x").Style(s.Width(em(26)), s.Height(em(26))).OnClick(viewAction(func() {
+					svgToolIcon(locales.StudioClearLUT(), lucide.X(), em(26)).OnClick(viewAction(func() {
 						ex.LUTPath, ex.LUTIntensity = "", 0
 						p.noteEdit(locales.StudioCubeLUT())
 						p.commitSequence()
@@ -679,9 +680,9 @@ func (a *NativeApp) audioClipInspector(i int) {
 		}))
 		spd := cl.Rate()
 		designField(locales.StudioSpeedRate(), func() ui.Element {
-			return lobeNumberInput(&spd, 0.25, 4, 0.05, false).Label(locales.StudioSpeedRate()).OnChange(viewAction(func() {
+			return lobeNumberInput(&spd, 0.25, 4, 0.05, false, func() {
 				p.setClipSpeed(i, spd)
-			}))
+			}).Label(locales.StudioSpeedRate())
 		})
 		inlineSwitch(&cl.Reverse, locales.StudioReverse()).OnChange(viewAction(func() {
 			p.noteEdit(locales.StudioReverse())
@@ -719,7 +720,7 @@ func (a *NativeApp) clipTimingAndActions(i int, isVideo bool) {
 			iconButton(locales.StudioDuplicate(), "copy-check").Tooltip(tooltipWithShortcut(locales.StudioDuplicateClip(), "Ctrl+D")).Style(s.Grow(1)).Disabled(locked).OnClick(viewAction(func() { p.duplicateClip(i) }))
 		})
 		ui.Row().Style(s.Gap(em(8))).Children(func() {
-			if isVideo {
+			if isVideo && cl.Input >= 0 {
 				iconButton(locales.StudioFreeze(), "pause").Tooltip(tooltipWithShortcut(locales.StudioFreezeHint(), "F")).Style(s.Grow(1)).Disabled(locked || p.playhead < cl.Start || p.playhead > cl.End()).OnClick(viewAction(func() { p.freezeAtPlayhead() }))
 			}
 			iconButton(locales.StudioRemove(), "trash-2").Tooltip(tooltipWithShortcut(locales.StudioRemove(), "Delete")).Style(s.Grow(1)).Disabled(locked).OnClick(viewAction(func() { p.deleteSelected(false) }))
@@ -733,10 +734,13 @@ func (a *NativeApp) clipTimingAndActions(i int, isVideo bool) {
 					cid := clipExtra(cl).ID
 					if idx := findClipID(n.Clips, cid); idx >= 0 {
 						if next, err := breakApartCompoundInSlice(n.Clips, idx); err == nil {
+							a.clearError("compound")
 							p.pushNodeEdit(locales.StudioBreakCompound())
 							n.Clips = next
 							p.invalidateSequence()
 							p.restoreTimeline(n)
+						} else {
+							a.showError("compound", err.Error())
 						}
 					}
 				}
@@ -751,8 +755,7 @@ func (a *NativeApp) clipTimingAndActions(i int, isVideo bool) {
 		lobeButton(locales.StudioRippleIn()).Style(s.Width(s.Fill)).Tooltip(tooltipWithShortcut(locales.StudioRippleIn(), "Q")).Disabled(locked || !canTrim).OnClick(viewAction(func() { p.rippleTrimEdge(true) }))
 		lobeButton(locales.StudioRippleOut()).Style(s.Width(s.Fill)).Tooltip(tooltipWithShortcut(locales.StudioRippleOut(), "W")).Disabled(locked || !canTrim).OnClick(viewAction(func() { p.rippleTrimEdge(false) }))
 		iconButton(locales.StudioRipple(), "trash-2").Style(s.Width(s.Fill)).Tooltip(tooltipWithShortcut(locales.StudioRippleHint(), "Shift+Delete")).Disabled(locked).OnClick(viewAction(func() {
-			p.noteEdit(locales.StudioRipple())
-			p.ripple(cl.Start, cl.End())
+			p.deleteSelected(true)
 		}))
 	})
 }
@@ -1005,7 +1008,7 @@ func (a *NativeApp) projectInspector() {
 		media, titles := 0, 0
 		for _, cl := range p.clips {
 			switch {
-			case cl.Input >= 0:
+			case cl.Track >= laneMedia:
 				media++
 			case isTitle(cl):
 				titles++
@@ -1059,6 +1062,7 @@ func (a *NativeApp) projectInspector() {
 			if _, err := a.handleNativeCheckpoint(checkpointRequest{Action: "save", Name: name}); err != nil {
 				a.showError("checkpoint", err.Error())
 			} else {
+				a.clearError("checkpoint")
 				a.status = locales.StudioSaveCheckpoint() + " " + name
 			}
 		}))
@@ -1068,10 +1072,16 @@ func (a *NativeApp) projectInspector() {
 				lobeQuietButton(cpName).Style(s.Justify(s.Start), s.Grow(1), s.MinWidth(0)).OnClick(viewAction(func() {
 					if _, err := a.handleNativeCheckpoint(checkpointRequest{Action: "restore", Name: cpName}); err != nil {
 						a.showError("checkpoint", err.Error())
+					} else {
+						a.clearError("checkpoint")
 					}
 				}))
 				toolIcon(locales.StudioRemove(), "trash-2").Style(s.Width(em(24)), s.Height(em(24))).OnClick(viewAction(func() {
-					_, _ = a.handleNativeCheckpoint(checkpointRequest{Action: "delete", Name: cpName})
+					if _, err := a.handleNativeCheckpoint(checkpointRequest{Action: "delete", Name: cpName}); err != nil {
+						a.showError("checkpoint", err.Error())
+					} else {
+						a.clearError("checkpoint")
+					}
 				}))
 			})
 		}

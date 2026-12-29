@@ -502,7 +502,7 @@ func (a *NativeApp) clearWorkbench() {
 		a.store = nil
 	}
 	a.snapshot = nil
-	a.production.closeMonitor()
+	a.production.closeProjectPreview()
 	a.production = productionState{}
 	a.selected = -1
 	a.loadDraft()
@@ -534,6 +534,7 @@ func (a *NativeApp) clearWorkbench() {
 	a.clearError("project")
 	a.clearError("player")
 	a.clearError("preview")
+	a.clearError("proxy")
 	a.clearError("edit")
 	a.clearError("import")
 	a.status = locales.StatusCleared()

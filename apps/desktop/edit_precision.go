@@ -400,12 +400,15 @@ func breakApartCompoundInSlice(clips []sequenceClip, idx int) ([]sequenceClip, e
 	if idx < 0 || idx >= len(clips) || !clips[idx].hasCompound() {
 		return nil, errors.New("selected clip is not a compound clip")
 	}
-	comp := clips[idx]
-	expanded := flattenCompoundClips([]sequenceClip{comp})
+	expanded := compoundWindow(clips[idx])
+	if len(expanded) == 0 {
+		return nil, errors.New("no clips in the selected compound range")
+	}
 	out := make([]sequenceClip, 0, len(clips)-1+len(expanded))
 	out = append(out, clips[:idx]...)
 	out = append(out, expanded...)
 	out = append(out, clips[idx+1:]...)
+	normalizeSequenceClipIDs(out)
 	return out, nil
 }
 

@@ -25,10 +25,12 @@ import (
 )
 
 type gradeClipboard struct {
-	look      string
-	adjust    *sequenceAdjust
-	effect    string
-	effectAmt float64
+	look         string
+	adjust       *sequenceAdjust
+	effect       string
+	effectAmt    float64
+	lutPath      string
+	lutIntensity float64
 }
 
 type productionState struct {
@@ -54,6 +56,9 @@ type productionState struct {
 	programLoop            bool
 	copiedGrade            *gradeClipboard
 	copiedClips            []timeline.Clip
+	copiedInputs           []string
+	copiedVideoTracks      int
+	copiedAudioTracks      int
 	unlinkMode             bool
 	rippleMode             bool
 	pendingEditLabel       string
@@ -765,8 +770,8 @@ func (a *NativeApp) workflowFile(action string) {
 		}
 		in.Execute, in.AllowTranslation = false, false
 		return func() {
-			p.closeMonitor()
-			p.closeProgram()
+			p.closeProjectPreview()
+			a.clearError("proxy")
 			*p = productionState{graph: in, selected: in.Targets[0], kind: "media", revision: rev}
 			p.selectNode(in.Targets[0])
 			a.studioPage = 3

@@ -61,30 +61,67 @@ func (p *productionState) assetUsageCount(id string) int {
 	if idx < 0 {
 		return 0
 	}
-	used := 0
-	for _, cl := range p.clips {
-		if cl.Input == idx {
-			used++
-		}
-	}
-	// Count a linked V1+A1 pair placed together at identical Start/Length as 1 logical use,
-	// or count distinct start positions so V1+A1 linked edits read naturally as "1x" rather than "2x".
-	if used <= 1 {
-		return used
-	}
+	// Count each placement once, including a linked V1+A1 pair or a
+	// compound that references the same source on several tracks.
 	type spanKey struct{ start, length time.Duration }
 	seen := map[spanKey]bool{}
-	distinct := 0
 	for _, cl := range p.clips {
-		if cl.Input == idx {
-			k := spanKey{cl.Start, cl.Length}
-			if !seen[k] {
-				seen[k] = true
-				distinct++
-			}
+		ex, _ := cl.Extra.(*sequenceClip)
+		if cl.Input == idx || ex != nil && containsInput(ex.compoundChildren(), idx) {
+			seen[spanKey{cl.Start, cl.Length}] = true
 		}
 	}
-	return max(1, distinct)
+	return len(seen)
+}
+
+func containsInput(clips []sequenceClip, input int) bool {
+	for _, cl := range clips {
+		if cl.Source == input || containsInput(cl.compoundChildren(), input) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *productionState) assetOnLockedTrack(id string) bool {
+	n := p.node(p.sequence)
+	if n == nil {
+		return false
+	}
+	input := slices.Index(n.Inputs, id)
+	if input < 0 {
+		return false
+	}
+	vCount, aCount := p.trackCounts()
+	for _, cl := range n.Clips {
+		if trackLocked(n.Tracks, trackIDToLane(cl.Track, vCount, aCount)) && (cl.Source == input || containsInput(cl.compoundChildren(), input)) {
+			return true
+		}
+	}
+	return false
+}
+
+// Compound children share the sequence's input table. Removing an input
+// shifts the indices in every group, including groups on other lanes.
+func removeSequenceInput(clips []sequenceClip, input int) []sequenceClip {
+	out := clips[:0]
+	for _, cl := range clips {
+		if cl.Source == input {
+			continue
+		}
+		if cl.Source > input {
+			cl.Source--
+		}
+		if children := cl.compoundChildren(); len(children) > 0 {
+			children = removeSequenceInput(children, input)
+			if len(children) == 0 {
+				continue
+			}
+			cl.Compound = encodeCompoundChildren(children)
+		}
+		out = append(out, cl)
+	}
+	return out
 }
 
 func assetResolutionPixels(m *studioAsset) (int, int) {
@@ -359,7 +396,7 @@ func (a *NativeApp) sourceSubclipTools(m *studioAsset, pos time.Duration, disabl
 		target := p.activeTargetFor(m, p.libraryTab == 1)
 		svgToolIcon(locales.StudioPlace(), lucide.Plus(), em(26)).
 			Tooltip(tooltipWithShortcut(locales.StudioQuickPlace(targetShortName(target, m)), "E")).
-			Disabled(len(placeTracks(m, target)) == 0).
+			Disabled(len(p.placementTracks(m, target)) == 0).
 			OnClick(viewAction(func() {
 				p.assetID = id
 				p.place(id, target, p.playhead)
@@ -379,7 +416,7 @@ func (a *NativeApp) monitorRangeKeys() {
 			if c.FocusTakesText() || c.ShortcutRepeated() || p.edit.Dragging() {
 				return
 			}
-			if p.timelineHovered || p.monitorMode == 0 || p.splitMonitor {
+			if p.timelineHovered || p.monitorMode == 0 {
 				timeline()
 			} else if _, pos, ok := a.sourceFrame(); ok {
 				source(pos)
@@ -609,44 +646,68 @@ func (a *NativeApp) replaceStudioAsset(id string) {
 			return nil, err
 		}
 		return func() {
-			p := &a.production
-			n := p.node(id)
-			if n == nil {
-				return
-			}
-			p.pushNodeEdit(locales.StudioReplaceMedia())
-			n.Path = paths[0]
-			p.recordAsset(id, paths[0], info)
-			m := p.assets[id]
-			a.loadStrip(id, m)
-			if seq := p.node(p.sequence); seq != nil {
-				if inputIdx := slices.Index(seq.Inputs, id); inputIdx >= 0 && m.length > 0 {
-					srcDur := time.Duration(m.length) * time.Millisecond
-					for i := range p.clips {
-						cl := &p.clips[i]
-						if cl.Input != inputIdx {
-							continue
-						}
-						cl.Source = srcDur
-						if cl.In >= srcDur {
-							cl.In = 0
-						}
-						if !cl.Freeze && cl.In+cl.Length > srcDur {
-							cl.Length = max(100*time.Millisecond, srcDur-cl.In)
-						}
-					}
-					p.noteEdit("")
-					p.commitSequence()
-				}
-			}
-			p.updateClipSources()
-			p.invalidateSequence()
-			if p.monitorID == id {
-				a.showStudioMedia(id, m.path, m.info)
-			}
-			a.syncProgram()
+			a.applyStudioReplacement(id, newStudioAsset(paths[0], info))
 		}, nil
 	})
+}
+
+// Check all placements before changing the file. A replacement and any
+// shortening it requires must share a single undo snapshot.
+func (a *NativeApp) applyStudioReplacement(id string, m *studioAsset) {
+	p := &a.production
+	n, seq := p.node(id), p.node(p.sequence)
+	if n == nil || seq == nil {
+		return
+	}
+	if p.assetOnLockedTrack(id) {
+		a.showError("replace-media", locales.StudioTrackLockedHint())
+		return
+	}
+	clips := slices.Clone(seq.Clips)
+	if input := slices.Index(seq.Inputs, id); input >= 0 && !fitReplacement(clips, input, m) {
+		a.showError("replace-media", locales.StudioReplacementMismatch())
+		return
+	}
+	a.clearError("replace-media")
+	p.pushNodeEdit(locales.StudioReplaceMedia())
+	n.Path = m.path
+	p.assets[id] = m
+	seq.Clips = clips
+	p.restoreTimeline(seq)
+	a.loadStrip(id, m)
+	p.invalidateSequence()
+	if p.monitorID == id {
+		a.showStudioMedia(id, m.path, m.info)
+	}
+	a.syncProgram()
+}
+
+func fitReplacement(clips []sequenceClip, input int, m *studioAsset) bool {
+	for i := range clips {
+		cl := &clips[i]
+		if children := cl.compoundChildren(); len(children) > 0 {
+			if !fitReplacement(children, input, m) {
+				return false
+			}
+			cl.Compound = encodeCompoundChildren(children)
+			continue
+		}
+		if cl.Source != input {
+			continue
+		}
+		if m.length <= 0 || !m.canPlace(cl.Track) {
+			return false
+		}
+		if cl.In >= m.length {
+			cl.In = 0
+		}
+		if !cl.Freeze && sourceSpanMs(cl.Length, cl.Speed, false) > m.length-cl.In {
+			cl.Length = max(1, int64(float64(m.length-cl.In)/effectiveSpeed(cl.Speed)))
+			cl.FadeIn = min(cl.FadeIn, cl.Length)
+			cl.FadeOut = min(cl.FadeOut, cl.Length)
+		}
+	}
+	return true
 }
 
 func (a *NativeApp) removeStudioAsset(id string) {
@@ -655,7 +716,7 @@ func (a *NativeApp) removeStudioAsset(id string) {
 		return
 	}
 	seq := p.node(p.sequence)
-	if seq == nil {
+	if seq == nil || p.assetOnLockedTrack(id) {
 		return
 	}
 	if p.renamingAsset == id {
@@ -663,24 +724,9 @@ func (a *NativeApp) removeStudioAsset(id string) {
 	}
 	p.pushNodeEdit(locales.StudioRemoveFromBin())
 	if inputIdx := slices.Index(seq.Inputs, id); inputIdx >= 0 {
-		p.clips = slices.DeleteFunc(p.clips, func(cl timeline.Clip) bool { return cl.Input == inputIdx })
-		for i := range p.clips {
-			if p.clips[i].Input > inputIdx {
-				p.clips[i].Input--
-			}
-		}
 		seq.Inputs = slices.Delete(seq.Inputs, inputIdx, inputIdx+1)
-		var updatedClips []sequenceClip
-		for _, cl := range seq.Clips {
-			if cl.Source == inputIdx {
-				continue
-			}
-			if cl.Source > inputIdx {
-				cl.Source--
-			}
-			updatedClips = append(updatedClips, cl)
-		}
-		seq.Clips = updatedClips
+		seq.Clips = removeSequenceInput(seq.Clips, inputIdx)
+		p.restoreTimeline(seq)
 	}
 	p.graph.Nodes = slices.DeleteFunc(p.graph.Nodes, func(n flowNode) bool { return n.Kind == "media" && n.ID == id })
 	delete(p.assets, id)
@@ -770,27 +816,28 @@ func (a *NativeApp) attachAssetContextMenu(target ui.Element, id string, m *stud
 			if m != nil && m.video {
 				vNames := strings.Split(locales.StudioVideoTargets(), "|")
 				items = append(items,
-					commandItem{Key: "place-0", Label: locales.StudioQuickPlace(vNames[0]), Icon: lucide.Plus(), Extra: "E", Disabled: len(placeTracks(m, 0)) == 0},
-					commandItem{Key: "place-1", Label: locales.StudioQuickPlace(vNames[1]), Icon: lucide.Plus(), Disabled: len(placeTracks(m, 1)) == 0},
+					commandItem{Key: "place-0", Label: locales.StudioQuickPlace(vNames[0]), Icon: lucide.Plus(), Extra: "E", Disabled: len(p.placementTracks(m, 0)) == 0},
+					commandItem{Key: "place-1", Label: locales.StudioQuickPlace(vNames[1]), Icon: lucide.Plus(), Disabled: len(p.placementTracks(m, 1)) == 0},
 				)
 				if m.audio && len(vNames) > 2 {
-					items = append(items, commandItem{Key: "place-2", Label: locales.StudioQuickPlace(vNames[2]), Icon: lucide.Plus(), Disabled: len(placeTracks(m, 2)) == 0})
+					items = append(items, commandItem{Key: "place-2", Label: locales.StudioQuickPlace(vNames[2]), Icon: lucide.Plus(), Disabled: len(p.placementTracks(m, 2)) == 0})
 				}
 			} else if m != nil && m.audio {
 				aNames := strings.Split(locales.StudioAudioTargets(), "|")
 				items = append(items,
-					commandItem{Key: "place-2", Label: locales.StudioQuickPlace(aNames[0]), Icon: lucide.Plus(), Extra: "E", Disabled: len(placeTracks(m, 2)) == 0},
-					commandItem{Key: "place-3", Label: locales.StudioQuickPlace(aNames[1]), Icon: lucide.Plus(), Disabled: len(placeTracks(m, 3)) == 0},
+					commandItem{Key: "place-2", Label: locales.StudioQuickPlace(aNames[0]), Icon: lucide.Plus(), Extra: "E", Disabled: len(p.placementTracks(m, 2)) == 0},
+					commandItem{Key: "place-3", Label: locales.StudioQuickPlace(aNames[1]), Icon: lucide.Plus(), Disabled: len(p.placementTracks(m, 3)) == 0},
 				)
 			}
+			locked := p.assetOnLockedTrack(id)
 			items = append(items,
-				commandItem{Key: "append", Label: locales.StudioAppendEnd(), Icon: lucide.ListEnd(), Extra: "Shift+E", Disabled: m == nil || m.length <= 0},
+				commandItem{Key: "append", Label: locales.StudioAppendEnd(), Icon: lucide.ListEnd(), Extra: "Shift+E", Disabled: len(p.placementTracks(m, p.activeTargetFor(m, sounds))) == 0},
 				commandItem{Divider: true},
 				commandItem{Key: "rename", Label: locales.StudioRenameAsset(), Icon: lucide.Pencil(), Extra: "F2"},
-				commandItem{Key: "replace", Label: locales.StudioReplaceMedia(), Icon: lucide.RefreshCw(), Disabled: a.editActionBusy()},
+				commandItem{Key: "replace", Label: locales.StudioReplaceMedia(), Icon: lucide.RefreshCw(), Disabled: a.editActionBusy() || locked},
 				commandItem{Key: "reveal", Label: locales.StudioRevealInExplorer(), Icon: lucide.ExternalLink(), Disabled: m == nil || m.path == ""},
 				commandItem{Divider: true},
-				commandItem{Key: "remove", Label: locales.StudioRemoveFromBin(), Icon: lucide.Trash2(), Danger: true},
+				commandItem{Key: "remove", Label: locales.StudioRemoveFromBin(), Icon: lucide.Trash2(), Danger: true, Disabled: locked},
 			)
 			return items
 		},
@@ -1116,7 +1163,7 @@ func (a *NativeApp) renderAssetThumbnail(owner ui.Element, id string, m *studioA
 		}
 		if showQuickAdd != nil && m.length > 0 && thumbW >= em(72) {
 			target := p.activeTargetFor(m, sounds)
-			if len(placeTracks(m, target)) > 0 {
+			if len(p.placementTracks(m, target)) > 0 {
 				tip := locales.StudioQuickPlace(targetShortName(target, m))
 				addBtn := ui.ButtonBase().Key("qa-"+id).Style(style.Position(style.Absolute), style.Right(em(5)), style.Top(em(5)), style.Width(em(24)), style.Height(em(24)), style.Radius(em(6)), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer), style.Background(style.Hex("#0B0D12").Alpha(0.84)), style.BorderWidth(1), style.BorderColor(style.Hex("#FFFFFF").Alpha(0.22))).Label(tip).Tooltip(tip).
 					OnClick(viewAction(func() {
@@ -1307,7 +1354,7 @@ func (a *NativeApp) binListRow(look studio, id string, m *studioAsset, sounds bo
 		})
 		if !renaming {
 			target := p.activeTargetFor(m, sounds)
-			if len(placeTracks(m, target)) > 0 {
+			if len(p.placementTracks(m, target)) > 0 {
 				tip := locales.StudioQuickPlace(targetShortName(target, m))
 				svgToolIcon(tip, lucide.Plus(), em(24)).Hidden(func() bool { return !hovered.Get() && !chosen }).Style(style.NoShrink(true)).
 					OnClick(viewAction(func() {

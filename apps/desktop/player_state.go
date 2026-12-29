@@ -142,6 +142,12 @@ func (a *NativeApp) playbackClock() *ui.Signal[float64] {
 }
 
 func (a *NativeApp) applyPlayerSettings() {
+	if m := a.production.monitorPlayer; m != nil {
+		m.SetVolume(a.audibleVolume()/100, a.settings.Muted)
+	}
+	if m := a.production.program; m != nil {
+		m.SetVolume(a.audibleVolume()/100, a.settings.Muted)
+	}
 	if a.player == nil {
 		return
 	}

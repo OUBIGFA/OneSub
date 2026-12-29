@@ -1,6 +1,6 @@
 # MyGo 原生 UI 与 Windows 层补丁
 
-上游：`egoist/mygo v1.0.0-beta.18.0.20261229070336-ca3864863032`，修订 `ca3864863032aa9411a0998d504a4051a9a0aebb`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
+上游：`egoist/mygo v1.0.0-beta.18.0.20261229074615-38aead676aad`，修订 `38aead676aad68b3b02b4ba80d6056d09e13e416`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
 
 ## 2026-12-29 主分支适配
 

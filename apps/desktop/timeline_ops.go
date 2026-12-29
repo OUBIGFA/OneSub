@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -779,18 +780,10 @@ func trackRangeOverlaps(clips []sequenceClip, trackID int, startMs, endMs int64)
 	return false
 }
 
-// rippleDeleteSequenceRanges removes sorted/merged [startMs, endMs] intervals
-// from all clips, titles, and markers, closing gaps leftward.
-func rippleDeleteSequenceRanges(seq *flowNode, ranges [][2]int64) {
-	slices.SortFunc(ranges, func(a, b [2]int64) int {
-		if a[0] < b[0] {
-			return -1
-		}
-		if a[0] > b[0] {
-			return 1
-		}
-		return 0
-	})
+// Merge in ascending order before cutting right to left. One long clip
+// can cover several shorter, disjoint clips selected on another track.
+func mergeRippleRanges[T ~int64](ranges [][2]T) [][2]T {
+	slices.SortFunc(ranges, func(a, b [2]T) int { return cmp.Compare(a[0], b[0]) })
 	merged := ranges[:0]
 	for _, r := range ranges {
 		if r[1] <= r[0] {
@@ -802,6 +795,12 @@ func rippleDeleteSequenceRanges(seq *flowNode, ranges [][2]int64) {
 		}
 		merged = append(merged, r)
 	}
+	return merged
+}
+
+// rippleDeleteSequenceRanges removes intervals from clips, titles and markers.
+func rippleDeleteSequenceRanges(seq *flowNode, ranges [][2]int64) {
+	merged := mergeRippleRanges(ranges)
 	for i := len(merged) - 1; i >= 0; i-- {
 		s0, s1 := merged[i][0], merged[i][1]
 		gap := s1 - s0

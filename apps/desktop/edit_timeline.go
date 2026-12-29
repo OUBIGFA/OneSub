@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"image"
@@ -36,8 +35,11 @@ const (
 	inputTitle   = -2 // a title clip's Input is inputTitle minus its index
 )
 
-func isTitle(cl timeline.Clip) bool   { return cl.Input <= inputTitle }
-func isCaption(cl timeline.Clip) bool { return cl.Input == inputCaption }
+func isTitle(cl timeline.Clip) bool { return cl.Input <= inputTitle }
+
+// Adjustment layers and compound clips also have no source (Input == -1).
+// Only the CC lane is a temporary projection rebuilt on each refresh.
+func isCaption(cl timeline.Clip) bool { return cl.Track == laneCaption && cl.Input == inputCaption }
 func titleIndex(cl timeline.Clip) int { return inputTitle - cl.Input }
 
 // sequenceEdit is one undo step of a timeline: its clips, titles and metadata.
@@ -141,11 +143,11 @@ func (p *productionState) ripple(start, end time.Duration) {
 // rippleRanges extracts several intervals, latest first so earlier ones
 // keep their place, as one undo step.
 func (p *productionState) rippleRanges(ranges [][2]time.Duration) {
-	ranges = slices.DeleteFunc(slices.Clone(ranges), func(r [2]time.Duration) bool { return r[0] >= r[1] })
+	ranges = mergeRippleRanges(slices.Clone(ranges))
 	if len(ranges) == 0 {
 		return
 	}
-	slices.SortFunc(ranges, func(x, y [2]time.Duration) int { return cmp.Compare(y[0], x[0]) })
+	slices.Reverse(ranges)
 	if p.pendingEditLabel == "" {
 		p.noteEdit(locales.StudioRipple())
 	}
@@ -381,9 +383,16 @@ func (p *productionState) freezeAtPlayhead() bool {
 	cl := p.clips[target]
 	at := max(cl.Start, min(p.playhead, cl.End()))
 	srcAt := clipSourceTime(cl, at)
-	// Split if playhead is strictly inside the clip.
-	if at > cl.Start+50*time.Millisecond && at < cl.End()-50*time.Millisecond {
-		timeline.Split(&p.clips, target, at)
+	// Keep the requested frame, but snap the insertion to an edge if
+	// the remainder would be too short to split.
+	if at <= cl.Start+50*time.Millisecond {
+		at = cl.Start
+	} else if at >= cl.End()-50*time.Millisecond {
+		at = cl.End()
+	} else {
+		if !timeline.Split(&p.clips, target, at) {
+			return false
+		}
 		p.syncClipExtras()
 	}
 	// Shift clips on the same lane that start at or after the insertion point.
@@ -427,7 +436,7 @@ func (p *productionState) freezeAtPlayhead() bool {
 func (p *productionState) rippleTrimEdge(toStart bool) bool {
 	target := -1
 	vCount, aCount := p.trackCounts()
-	if i, ok := p.edit.Chosen(); ok && i < len(p.clips) && p.clips[i].Input >= 0 && !p.isLaneLocked(p.clips[i].Track) {
+	if i, ok := p.edit.Chosen(); ok && i < len(p.clips) && !isCaption(p.clips[i]) && !p.isLaneLocked(p.clips[i].Track) {
 		cl := p.clips[i]
 		if p.playhead > cl.Start+50*time.Millisecond && p.playhead < cl.End()-50*time.Millisecond {
 			target = i
@@ -474,7 +483,7 @@ func (p *productionState) rippleTrimEdge(toStart bool) bool {
 // setClipSpeed changes clip i's speed and rescales its timeline duration while
 // preserving the source span and preventing overlaps on its track.
 func (p *productionState) setClipSpeed(i int, speed float64) {
-	if i < 0 || i >= len(p.clips) || p.clips[i].Input < 0 || p.clips[i].Freeze {
+	if i < 0 || i >= len(p.clips) || p.clips[i].Input < 0 || p.clips[i].Freeze || p.isLaneLocked(p.clips[i].Track) {
 		return
 	}
 	cl := &p.clips[i]
@@ -484,7 +493,9 @@ func (p *productionState) setClipSpeed(i int, speed float64) {
 		return
 	}
 	srcSpan := float64(cl.Length) * cur
-	newLen := max(100*time.Millisecond, time.Duration(math.Round(srcSpan/next)).Round(time.Millisecond))
+	// The drag handle minimum must not lengthen a short, sped-up shot
+	// beyond the source's out point.
+	newLen := max(time.Millisecond, time.Duration(math.Round(srcSpan/next)).Round(time.Millisecond))
 	delta := newLen - cl.Length
 	if delta > 0 {
 		oldEnd := cl.End()
@@ -661,7 +672,7 @@ func (p *productionState) toggleTrackLock(lane int) {
 
 func (p *productionState) toggleDissolve(i int) {
 	vCount, _ := p.trackCounts()
-	if i < 0 || i >= len(p.clips) || p.clips[i].Input < 0 || !isVideoLane(p.clips[i].Track, vCount) {
+	if i < 0 || i >= len(p.clips) || p.clips[i].Input < 0 || !isVideoLane(p.clips[i].Track, vCount) || p.isLaneLocked(p.clips[i].Track) {
 		return
 	}
 	p.noteEdit(locales.StudioToggleDissolve())
@@ -679,21 +690,23 @@ func (p *productionState) toggleDissolve(i int) {
 
 func (p *productionState) copyGrade(i int) {
 	vCount, _ := p.trackCounts()
-	if i < 0 || i >= len(p.clips) || p.clips[i].Input < 0 || !isVideoLane(p.clips[i].Track, vCount) {
+	if i < 0 || i >= len(p.clips) || !isVideoLane(p.clips[i].Track, vCount) {
 		return
 	}
 	ex := clipExtra(&p.clips[i])
 	p.copiedGrade = &gradeClipboard{
-		look:      ex.Look,
-		adjust:    cloneAdjust(ex.Adjust),
-		effect:    ex.Effect,
-		effectAmt: ex.EffectAmt,
+		look:         ex.Look,
+		adjust:       cloneAdjust(ex.Adjust),
+		effect:       ex.Effect,
+		effectAmt:    ex.EffectAmt,
+		lutPath:      ex.LUTPath,
+		lutIntensity: ex.LUTIntensity,
 	}
 }
 
 func (p *productionState) pasteGrade(i int) {
 	vCount, _ := p.trackCounts()
-	if p.copiedGrade == nil || i < 0 || i >= len(p.clips) || p.clips[i].Input < 0 || !isVideoLane(p.clips[i].Track, vCount) {
+	if p.copiedGrade == nil || i < 0 || i >= len(p.clips) || !isVideoLane(p.clips[i].Track, vCount) || p.isLaneLocked(p.clips[i].Track) {
 		return
 	}
 	ex := clipExtra(&p.clips[i])
@@ -701,6 +714,7 @@ func (p *productionState) pasteGrade(i int) {
 	ex.Adjust = cloneAdjust(p.copiedGrade.adjust)
 	ex.Effect = p.copiedGrade.effect
 	ex.EffectAmt = p.copiedGrade.effectAmt
+	ex.LUTPath, ex.LUTIntensity = p.copiedGrade.lutPath, p.copiedGrade.lutIntensity
 	p.noteEdit(locales.StudioPasteGrade())
 	p.commitSequence()
 }
@@ -1621,8 +1635,7 @@ func (p *productionState) deleteSelected(forceRipple bool) bool {
 		return false
 	}
 	del := map[int]bool{}
-	var minStart, maxEnd time.Duration
-	haveSpan := false
+	var ranges [][2]time.Duration
 	for _, idx := range indices {
 		if idx < 0 || idx >= len(p.clips) || isCaption(p.clips[idx]) || p.isLaneLocked(p.clips[idx].Track) {
 			continue
@@ -1632,19 +1645,14 @@ func (p *productionState) deleteSelected(forceRipple bool) bool {
 			del[partner] = true
 		}
 		cl := p.clips[idx]
-		if !haveSpan {
-			minStart, maxEnd, haveSpan = cl.Start, cl.End(), true
-		} else {
-			minStart = min(minStart, cl.Start)
-			maxEnd = max(maxEnd, cl.End())
-		}
+		ranges = append(ranges, [2]time.Duration{cl.Start, cl.End()})
 	}
 	if len(del) == 0 {
 		return false
 	}
-	if (forceRipple || p.rippleMode) && haveSpan && maxEnd > minStart {
+	if forceRipple || p.rippleMode {
 		p.noteEdit(locales.StudioRippleDelete())
-		p.ripple(minStart, maxEnd)
+		p.rippleRanges(ranges)
 		return true
 	}
 	p.noteEdit(locales.StudioRemove())
@@ -1662,7 +1670,8 @@ func (p *productionState) deleteSelected(forceRipple bool) bool {
 
 func (p *productionState) copySelectedClips() bool {
 	indices := p.edit.SelectedIndices(len(p.clips))
-	if len(indices) == 0 {
+	n := p.node(p.sequence)
+	if len(indices) == 0 || n == nil {
 		return false
 	}
 	var copied []timeline.Clip
@@ -1677,7 +1686,12 @@ func (p *productionState) copySelectedClips() bool {
 			}
 			seen[k] = true
 			cl := p.clips[k]
-			if ex, ok := cl.Extra.(*sequenceClip); ok && ex != nil {
+			if isTitle(cl) {
+				if titleIndex(cl) >= len(p.titles) {
+					return
+				}
+				cl.Extra = p.titles[titleIndex(cl)]
+			} else if ex, ok := cl.Extra.(*sequenceClip); ok && ex != nil {
 				cp := cloneSequenceClip(*ex)
 				cl.Extra = &cp
 			}
@@ -1692,6 +1706,8 @@ func (p *productionState) copySelectedClips() bool {
 		return false
 	}
 	p.copiedClips = copied
+	p.copiedInputs = slices.Clone(n.Inputs)
+	p.copiedVideoTracks, p.copiedAudioTracks = p.trackCounts()
 	return true
 }
 
@@ -1703,50 +1719,63 @@ func (p *productionState) pasteClipsAtPlayhead() bool {
 	for _, cl := range p.copiedClips[1:] {
 		minStart = min(minStart, cl.Start)
 	}
-	p.noteEdit(locales.StudioPasteClip())
-	firstNew := -1
-	for _, orig := range p.copiedClips {
-		if p.isLaneLocked(orig.Track) {
-			continue
-		}
-		dup := orig
-		dup.Start = max(0, p.playhead+(orig.Start-minStart))
-		dup.Transition = ""
-		if isTitle(orig) {
-			k := titleIndex(orig)
-			if k < 0 || k >= len(p.titles) {
-				continue
+	// Keep the whole selection together. A collision on one lane moves
+	// the group to the end, and a locked destination blocks the paste.
+	vCount, aCount := p.trackCounts()
+	inputs := p.node(p.sequence).Inputs
+	paste := slices.Clone(p.copiedClips)
+	at, tail, busy := max(0, p.playhead), time.Duration(0), false
+	for i := range paste {
+		dup := &paste[i]
+		if !isTitle(*dup) {
+			track := laneToTrackID(dup.Track, p.copiedVideoTracks, p.copiedAudioTracks)
+			dup.Track = trackIDToLane(track, vCount, aCount)
+			if dup.Track < laneMedia {
+				return false
 			}
-			p.titles = append(p.titles, p.titles[k])
+			if dup.Input >= 0 {
+				if dup.Input >= len(p.copiedInputs) {
+					return false
+				}
+				dup.Input = slices.Index(inputs, p.copiedInputs[dup.Input])
+				if dup.Input < 0 {
+					return false
+				}
+			} else if clipExtra(dup).hasCompound() && !slices.Equal(p.copiedInputs, inputs[:min(len(inputs), len(p.copiedInputs))]) {
+				return false
+			}
+		}
+		if p.isLaneLocked(dup.Track) {
+			return false
+		}
+		dup.Start -= minStart
+		for _, existing := range p.clips {
+			if existing.Track == dup.Track {
+				tail = max(tail, existing.End())
+				busy = busy || existing.Start < at+dup.End() && at+dup.Start < existing.End()
+			}
+		}
+	}
+	if busy {
+		at = tail
+	}
+	firstNew := len(p.clips)
+	for _, dup := range paste {
+		dup.Start += at
+		dup.Transition = ""
+		if isTitle(dup) {
+			p.titles = append(p.titles, dup.Extra.(sequenceTitle))
+			dup.Extra = nil
 			dup.Input = inputTitle - (len(p.titles) - 1)
-		} else if ex, ok := orig.Extra.(*sequenceClip); ok && ex != nil {
+		} else if ex, ok := dup.Extra.(*sequenceClip); ok && ex != nil {
 			cp := cloneSequenceClip(*ex)
 			cp.ID = newSequenceClipID()
 			cp.Transition = ""
 			dup.Extra = &cp
 		}
-		// Avoid overlap on the destination track by placing at track tail if occupied.
-		end := time.Duration(0)
-		busy := false
-		for _, existing := range p.clips {
-			if existing.Track == dup.Track {
-				end = max(end, existing.End())
-				if existing.Start < dup.End() && dup.Start < existing.End() {
-					busy = true
-				}
-			}
-		}
-		if busy {
-			dup.Start = end
-		}
-		if firstNew < 0 {
-			firstNew = len(p.clips)
-		}
 		p.clips = append(p.clips, dup)
 	}
-	if firstNew < 0 {
-		return false
-	}
+	p.noteEdit(locales.StudioPasteClip())
 	p.edit.Select(firstNew)
 	p.commitSequence()
 	return true

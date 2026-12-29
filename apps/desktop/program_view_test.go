@@ -342,6 +342,39 @@ func TestStudioSplitMonitorSyncsAndResizes(t *testing.T) {
 	if at := p.monitorPlayer.Position(); (at - 500*time.Millisecond).Abs() >= 60*time.Millisecond {
 		t.Fatal("the source viewer is not at the playhead's frame", at)
 	}
+	// Seeking either viewer should direct subsequent shortcuts there.
+	publishTestEdit(tt)
+	tt.Frame()
+	var bars []ui.Rect
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleSlider && node.Name == locales.PlayerPosition() {
+			bars = append(bars, node.Bounds)
+		}
+	}
+	if len(bars) != 2 {
+		t.Fatalf("split transport bars: %+v", bars)
+	}
+	if bars[0].X > bars[1].X {
+		bars[0], bars[1] = bars[1], bars[0]
+	}
+	tt.ClickAt(bars[0].Center())
+	tt.Frame()
+	if at := p.monitorPlayer.Position(); (at - 1500*time.Millisecond).Abs() > 60*time.Millisecond {
+		t.Fatalf("source slider seek: got %v of %v, sliders %+v", at, p.monitorPlayer.Duration(), bars)
+	}
+	tt.Key(0, ui.KeyI)
+	if p.monitorMode != 1 || p.assets[blueID].markIn < 1200 || p.node(p.sequence).RangeIn != 0 {
+		t.Errorf("source seek marked wrong viewer: mode=%d, source=%d, timeline=%d", p.monitorMode, p.assets[blueID].markIn, p.node(p.sequence).RangeIn)
+	}
+	tt.Key(ui.Alt, ui.KeyX)
+	tt.ClickAt(bars[1].Center())
+	tt.Frame()
+	tt.Key(0, ui.KeyO)
+	if p.monitorMode != 0 || p.node(p.sequence).RangeOut < 2500 || p.assets[blueID].markOut != 0 {
+		t.Errorf("program seek marked wrong viewer: mode=%d, source=%d, timeline=%d", p.monitorMode, p.assets[blueID].markOut, p.node(p.sequence).RangeOut)
+	}
+	tt.Key(ui.Alt, ui.KeyX)
+	p.monitorPlayer.Seek(500 * time.Millisecond)
 	a.seekProgram(0)
 	publishTestEdit(tt)
 	tt.Frame()

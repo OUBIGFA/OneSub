@@ -13,6 +13,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/lobehub/lobe-mygo/pkg/lucide"
 	lobeTheme "github.com/lobehub/lobe-mygo/pkg/theme"
 	"github.com/xingkaixin/mygo-native-ui/ui/timeline"
 	"github.com/xingkaixin/mygo-native-ui/ui/waveform"
@@ -69,6 +70,26 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 	if n != nil {
 		tracks = n.Tracks
 	}
+	addAdjustment := func(extra *sequenceClip, track int, start, length time.Duration) {
+		var adj sequenceAdjust
+		if extra.Adjust != nil {
+			adj = *extra.Adjust
+		}
+		clips = append(clips, programClip{
+			track:        track,
+			start:        start,
+			length:       length,
+			opacity:      effectiveOpacity(extra.Opacity),
+			opacitySet:   true,
+			look:         extra.Look,
+			adjust:       adj,
+			effect:       extra.Effect,
+			effectAmt:    extra.EffectAmt,
+			lutPath:      extra.LUTPath,
+			lutIntensity: extra.LUTIntensity,
+			adjustment:   true,
+		})
+	}
 	for _, c := range p.clips {
 		if c.Disabled {
 			continue
@@ -82,24 +103,7 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 			if trackHidden(tracks, c.Track) {
 				continue
 			}
-			var adj sequenceAdjust
-			if extra.Adjust != nil {
-				adj = *extra.Adjust
-			}
-			clips = append(clips, programClip{
-				track:        track,
-				start:        c.Start,
-				length:       c.Length,
-				opacity:      effectiveOpacity(extra.Opacity),
-				opacitySet:   true,
-				look:         extra.Look,
-				adjust:       adj,
-				effect:       extra.Effect,
-				effectAmt:    extra.EffectAmt,
-				lutPath:      extra.LUTPath,
-				lutIntensity: extra.LUTIntensity,
-				adjustment:   true,
-			})
+			addAdjustment(extra, track, c.Start, c.Length)
 			continue
 		}
 		if extra.hasCompound() {
@@ -111,12 +115,16 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 			comp.Disabled = c.Disabled
 			expanded := flattenCompoundClips([]sequenceClip{comp})
 			for _, ec := range expanded {
-				em := p.source(ec.Source)
-				if ec.Source < 0 || em == nil || em.path == "" || em.length <= 0 || !em.canPlace(ec.Track) {
-					continue
-				}
 				eLane := trackIDToLane(ec.Track, vCount, aCount)
 				if isVideoTrackID(ec.Track) && trackHidden(tracks, eLane) {
+					continue
+				}
+				if ec.Adjustment {
+					addAdjustment(&ec, ec.Track, time.Duration(ec.Start)*time.Millisecond, time.Duration(ec.Length)*time.Millisecond)
+					continue
+				}
+				em := p.source(ec.Source)
+				if em == nil || em.path == "" || em.length <= 0 || !em.canPlace(ec.Track) {
 					continue
 				}
 				eMuted := ec.Muted || c.Muted || (isAudioTrackID(ec.Track) && audioTrackEffectiveMuted(tracks, eLane, vCount, aCount))
@@ -124,12 +132,8 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 				if ec.Adjust != nil {
 					eAdj = *ec.Adjust
 				}
-				srcPath := em.path
-				if p.proxies != nil && p.proxies.Enabled() && isVideoTrackID(ec.Track) {
-					srcPath = p.proxies.EffectivePreviewPath(p.proxies.cacheRoot, srcPath)
-				}
 				clips = append(clips, programClip{
-					path:         srcPath,
+					path:         em.path,
 					track:        ec.Track,
 					start:        time.Duration(ec.Start) * time.Millisecond,
 					in:           time.Duration(ec.In) * time.Millisecond,
@@ -200,12 +204,8 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 		if c.Opacity > 0 && c.Opacity <= 1 && extra.Opacity == nil {
 			op = c.Opacity
 		}
-		srcPath := m.path
-		if p.proxies != nil && p.proxies.Enabled() && isVideoTrackID(track) {
-			srcPath = p.proxies.EffectivePreviewPath(p.proxies.cacheRoot, srcPath)
-		}
 		clips = append(clips, programClip{
-			path:         srcPath,
+			path:         m.path,
 			track:        track,
 			start:        c.Start,
 			in:           c.In,
@@ -324,15 +324,20 @@ func (a *NativeApp) syncProgramPlayhead() {
 	p.programPlaying = playing
 }
 
-// showTimelineProgram switches a single monitor from Source view back to
-// Timeline view whenever the user directly scrubs or edits the timeline.
+// In split view the other player stays open at its paused frame.
 func (a *NativeApp) showTimelineProgram() {
 	p := &a.production
-	if p.program == nil || p.splitMonitor || p.monitorMode == 0 {
+	if p.program == nil {
 		return
 	}
+	if p.splitMonitor {
+		if m := p.monitorPlayer; m != nil && m.Playing() {
+			m.Pause()
+		}
+	} else if p.monitorMode != 0 {
+		p.closeMonitor()
+	}
 	p.monitorMode = 0
-	p.closeMonitor()
 	a.pausePlayback()
 }
 
@@ -344,6 +349,16 @@ func (a *NativeApp) syncProgram() {
 		return
 	}
 	clips, w, h := p.programInput(a.settings.ProgramPreview)
+	// Substitute only in the monitor's private copy. Cover frames, audio
+	// and transparent overlays must keep the originals.
+	if p.proxies.Enabled() {
+		for i := range clips {
+			cl := &clips[i]
+			if isVideoTrackID(cl.track) && !cl.alpha && !cl.adjustment {
+				cl.path = p.proxies.EffectivePreviewPath(a.proxyCacheRoot(), cl.path)
+			}
+		}
+	}
 	if len(clips) == 0 {
 		p.closeProgram()
 		p.programPlaying = false
@@ -407,6 +422,15 @@ func (p *productionState) closeProgram() {
 	}
 }
 
+// A project owns its decoders, subtitle renderer and pending proxy jobs.
+// Switching views alone must keep the timeline and its proxy cache alive.
+func (p *productionState) closeProjectPreview() {
+	p.proxies.CancelAll()
+	p.closeMonitor()
+	p.closeProgram()
+	p.closeOverlay()
+}
+
 // visibleProgram is the program monitor this page offers, if any: the
 // edit and delivery pages, and dubbing a line list cut by the timeline.
 func (a *NativeApp) visibleProgram() *programMonitor {
@@ -431,11 +455,7 @@ func (a *NativeApp) toggleProgram() {
 	if p.program == nil {
 		return
 	}
-	if p.monitorMode != 0 {
-		p.monitorMode = 0
-		p.closeMonitor()
-	}
-	a.pausePlayback()
+	a.showTimelineProgram()
 	p.program.Toggle()
 }
 
@@ -447,16 +467,8 @@ func (a *NativeApp) playTimelineFromSpace() {
 	if p.program == nil {
 		return
 	}
-	switchingView := false
-	if p.monitorMode != 0 && !p.splitMonitor {
-		p.monitorMode = 0
-		p.closeMonitor()
-		switchingView = true
-	} else if p.splitMonitor && p.monitorPlayer != nil && p.monitorPlayer.Playing() {
-		p.monitorPlayer.Pause()
-		switchingView = true
-	}
-	a.pausePlayback()
+	switchingView := p.monitorMode != 0
+	a.showTimelineProgram()
 	if switchingView || !p.program.Playing() {
 		if p.program.Position() >= p.program.Duration() {
 			p.program.Seek(0)
@@ -484,11 +496,8 @@ func (a *NativeApp) seekProgram(d time.Duration) {
 // showSource opens a source or a rendered file in the monitor's source view.
 func (a *NativeApp) showSource(id, path string, info media.Info) {
 	p := &a.production
-	if p.program != nil {
-		p.program.Pause()
-	}
+	p.activateSource()
 	a.showStudioMedia(id, path, info)
-	p.monitorMode = 1
 }
 
 func (a *NativeApp) monitor(look studio, width float32) {
@@ -533,14 +542,11 @@ func (a *NativeApp) monitor(look studio, width float32) {
 			if program != nil && (split || mode == 0) {
 				// Compact GoCut-style mini pill selector that stays visually quiet beside the canvas.
 				opts := previewResolutions()
-				curLabel := opts[0].Label
+				var lblW float32
 				for _, o := range opts {
-					if o.ID == a.settings.ProgramPreview {
-						curLabel = o.Label
-						break
-					}
+					w, _ := textExtent(0, ui.Span{Text: o.Label, Style: style.FontSize(em(11.5))})
+					lblW = max(lblW, w)
 				}
-				lblW, _ := textExtent(0, ui.Span{Text: curLabel, Style: style.FontSize(em(11.5))})
 				selectW := max(em(64), float32(math.Ceil(float64(lblW)))+em(42))
 				idSelectWithProps(&a.settings.ProgramPreview, opts, pickerOptions{
 					Size:   lobeTheme.Small,
@@ -556,8 +562,8 @@ func (a *NativeApp) monitor(look studio, width float32) {
 				if p.showSafeZones {
 					safe.Style(style.Background(look.selected)).Style(style.TextColor(navigationInk(c.Theme())))
 				}
-				proxyBtn := toolIcon(locales.StudioProxyMedia(), "zap").Style(style.Width(em(24)), style.Height(em(24))).Tooltip(locales.StudioProxyHint()).OnClick(viewAction(a.toggleUseProxies))
-				if p.proxies != nil && p.proxies.Enabled() {
+				proxyBtn := svgToolIcon(locales.StudioProxyMedia(), lucide.Zap(), em(24)).Tooltip(p.proxies.previewHint()).OnClick(viewAction(a.toggleUseProxies))
+				if p.proxies.Enabled() {
 					proxyBtn.Style(style.Background(look.selected)).Style(style.TextColor(navigationInk(c.Theme())))
 				}
 			}
@@ -753,9 +759,7 @@ func (a *NativeApp) syncSourceToTimeline() {
 	id := p.node(p.sequence).Inputs[cl.Input]
 	m := p.assets[id]
 	at := clipSourceTime(cl, p.playhead)
-	if p.program != nil {
-		p.program.Pause()
-	}
+	p.activateSource()
 	if p.monitorPlayer == nil || !samePath(p.monitorPath, m.path) {
 		a.showStudioMedia(id, m.path, m.info)
 	}
@@ -777,11 +781,7 @@ func (a *NativeApp) syncTimelineToSource() {
 	if reason != "" || p.program == nil {
 		return
 	}
-	if v := p.monitorPlayer; v != nil {
-		v.Pause()
-	} else {
-		a.pausePlayback()
-	}
+	a.showTimelineProgram()
 	p.program.Pause()
 	a.seekProgram(t)
 	p.edit.Reveal(t)
@@ -878,14 +878,14 @@ func drawSafeZones(pt *ui.Painter, r ui.Rect, fw, fh int, aspect string) {
 		pt.Fill(ui.Rect{X: frame.X + frame.W - rightW, Y: frame.Y + topH, W: rightW, H: frame.H - topH - botH}, style.RGB(0, 0, 0).Alpha(0.22), 0)
 		sx, sy := frame.X+leftW, frame.Y+topH
 		sw, sh := frame.W-leftW-rightW, frame.H-topH-botH
-		pt.Border(ui.Rect{X: sx, Y: sy, W: sw, H: sh}, danger, 0, 1)
+		pt.Border(ui.Rect{X: sx, Y: sy, W: sw, H: sh}, danger, 1, 0)
 		return
 	}
 	// Broadcast 90% action-safe and 80% title-safe boxes.
 	ax, ay := frame.X+frame.W*0.05, frame.Y+frame.H*0.05
-	pt.Border(ui.Rect{X: ax, Y: ay, W: frame.W * 0.9, H: frame.H * 0.9}, guide, 0, 1)
+	pt.Border(ui.Rect{X: ax, Y: ay, W: frame.W * 0.9, H: frame.H * 0.9}, guide, 1, 0)
 	tx, ty := frame.X+frame.W*0.10, frame.Y+frame.H*0.10
-	pt.Border(ui.Rect{X: tx, Y: ty, W: frame.W * 0.8, H: frame.H * 0.8}, danger, 0, 1)
+	pt.Border(ui.Rect{X: tx, Y: ty, W: frame.W * 0.8, H: frame.H * 0.8}, danger, 1, 0)
 }
 
 // sourceSurface is the source viewer: it always shares the exact same monitor
@@ -925,12 +925,14 @@ func (a *NativeApp) sourceSurface(width float32) {
 				icon("audio-lines").Style(style.Width(em(36)), style.Height(em(36)), style.TextColor(style.RGB(230, 230, 230)))
 			}
 		})
-		surface.OnClick(viewAction(func() {
-			if !(a.playbackAvailable()) {
+		toggle := func() {
+			if !a.playbackAvailable() {
 				return
 			}
+			p.activateSource()
 			a.togglePlayback()
-		}))
+		}
+		surface.OnClick(viewAction(toggle))
 		a.syncPlayer()
 		if a.player != nil && a.player.Playing() && a.playerError == "" {
 			restartViewAfter(33 * time.Millisecond)
@@ -939,7 +941,7 @@ func (a *NativeApp) sourceSurface(width float32) {
 		length := time.Duration(math.Round(a.duration * float64(time.Second)))
 		playing := a.player != nil && a.player.Playing()
 		disabled := !a.playbackAvailable()
-		a.monitorTransport(width, playing, pos, length, 30, disabled, false, a.togglePlayback, func(d time.Duration) {
+		a.monitorTransport(width, playing, pos, length, 30, disabled, false, toggle, func(d time.Duration) {
 			a.seekPlayback(d.Seconds())
 		})
 		return
@@ -977,6 +979,17 @@ func (a *NativeApp) monitorTransport(width float32, playing bool, pos, length ti
 	look := studioColors()
 	t := c.Theme()
 	srcAsset := a.activeSourceAsset()
+	if p.splitMonitor && p.program != nil {
+		move := seek
+		seek = func(at time.Duration) {
+			if isProgram {
+				a.showTimelineProgram()
+			} else {
+				p.activateSource()
+			}
+			move(at)
+		}
+	}
 	clock := ui.NewSignal(pos.Seconds())
 	ui.Column().Style(style.NoShrink(true), style.Height(em(76)), style.Padding(em(8), em(14), em(10), em(14)), style.Gap(em(6)), style.Background(look.panel)).Label(locales.A11yPlayerControls()).Children(func() {
 		scrubRow := ui.Box().Style(style.Width(style.Fill), style.Height(em(20)), style.Align(style.Center))

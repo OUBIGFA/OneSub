@@ -209,8 +209,8 @@ func openVideoLane(ctx context.Context, ff string, cl programClip, k int64, w, h
 	var filters []string
 	var args []string
 	if cl.freeze {
-		filters = append(filters, "trim=end_frame=1", "tpad=stop_mode=clone:stop_duration="+ffSeconds(rem), "fps="+strconv.Itoa(int(fps)))
-		args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(cl.in), "-i", cl.path, "-t", ffSeconds(rem)}
+		filters = append(filters, freezeFrameFilter(int(fps)), "tpad=stop_mode=clone:stop_duration="+ffSeconds(rem))
+		args = []string{"-v", "error", "-nostdin", "-noaccurate_seek", "-ss", ffSeconds(cl.in), "-i", cl.path, "-t", ffSeconds(rem)}
 	} else if cl.reverse || cl.speedCurve != "" {
 		srcLen := time.Duration(sourceSpanMs(cl.length.Milliseconds(), speed, false)) * time.Millisecond
 		filters = append(filters, "trim=duration="+ffSeconds(srcLen), videoPTSExpr(speed, cl.speedCurve, srcLen.Seconds(), cl.length.Seconds()))

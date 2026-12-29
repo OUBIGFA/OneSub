@@ -14,6 +14,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
+	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 )
 
 type proxyState string
@@ -38,7 +39,6 @@ type proxyStatus struct {
 // proxy enablement. Export never consults proxyManager and always reads originals.
 type proxyManager struct {
 	mu        sync.Mutex
-	cacheRoot string
 	enabled   bool
 	disabled  map[string]bool
 	running   map[string]proxyRun
@@ -106,7 +106,7 @@ func generateProxyFile(ctx context.Context, ffmpeg, cacheRoot, sourcePath string
 		"-nostdin", "-hide_banner", "-v", "error",
 		"-i", sourcePath,
 		"-map", "0:V:0", "-map", "0:a:0?",
-		"-vf", "scale=-2:'min(720,ih)',format=yuv420p",
+		"-vf", "scale=-2:'max(2,trunc(min(720,ih)/2)*2)',format=yuv420p",
 	}
 	args = append(args, media.H264EncodeArgs(ctx, ffmpeg, 23, true)...)
 	args = append(args,
@@ -192,6 +192,17 @@ func (pm *proxyManager) Enabled() bool {
 	return pm.enabled
 }
 
+func (pm *proxyManager) previewHint() string {
+	if pm != nil {
+		pm.mu.Lock()
+		defer pm.mu.Unlock()
+		if pm.enabled && len(pm.running) > 0 {
+			return locales.StudioProxyGenerating()
+		}
+	}
+	return locales.StudioProxyHint()
+}
+
 func (pm *proxyManager) DeleteProxy(cacheRoot, sourcePath string) error {
 	path, err := proxyFilePath(cacheRoot, sourcePath)
 	if err != nil {
@@ -230,6 +241,7 @@ func (pm *proxyManager) StartGenerate(ffmpeg, cacheRoot, sourcePath string, onDo
 	pm.mu.Unlock()
 
 	go func() {
+		defer cancel()
 		_, err := generateProxyFile(ctx, ffmpeg, cacheRoot, sourcePath)
 		pm.mu.Lock()
 		current, ok := pm.running[key]
@@ -264,11 +276,6 @@ func (a *NativeApp) ensureProxyManager() *proxyManager {
 	if a.production.proxies == nil {
 		a.production.proxies = newProxyManager()
 	}
-	if a.dataRoot != "" {
-		a.production.proxies.mu.Lock()
-		a.production.proxies.cacheRoot = a.proxyCacheRoot()
-		a.production.proxies.mu.Unlock()
-	}
 	return a.production.proxies
 }
 
@@ -279,20 +286,24 @@ func (a *NativeApp) proxyCacheRoot() string {
 func (a *NativeApp) generateAssetProxy(assetID string) {
 	p := &a.production
 	m := p.assets[assetID]
-	if m == nil || m.path == "" || !m.video {
+	pm := p.proxies
+	if !pm.Enabled() || m == nil || m.path == "" || !m.video || hasAlpha(m.info) {
 		return
 	}
-	pm := a.ensureProxyManager()
+	if pm.Status(a.proxyCacheRoot(), m.path).State == proxyReady {
+		return
+	}
 	_ = pm.StartGenerate(a.ffmpeg, a.proxyCacheRoot(), m.path, func(st proxyStatus) {
 		if a.win != nil {
 			a.update(func() {
+				if pm != p.proxies || !pm.Enabled() || p.assets[assetID] != m {
+					return
+				}
 				if st.State == proxyReady {
-					a.status = fmt.Sprintf("Proxy ready: %s", filepath.Base(st.SourcePath))
-					if pm.Enabled() {
-						a.syncProgram()
-					}
+					a.status = locales.StudioProxyReady(filepath.Base(st.SourcePath))
+					a.syncProgram()
 				} else if st.Error != "" {
-					a.showError("proxy", st.Error)
+					a.showError("proxy", locales.StudioProxyFailed(filepath.Base(st.SourcePath))+" · "+st.Error)
 				}
 			})
 		}
@@ -303,15 +314,13 @@ func (a *NativeApp) toggleUseProxies() {
 	pm := a.ensureProxyManager()
 	enabled := !pm.Enabled()
 	pm.SetEnabled(enabled)
+	a.clearError("proxy")
 	if enabled {
-		// Enabling the preview switch must also seed the cache. Without this
-		// pass, EffectivePreviewPath has no ready proxy to select and the switch
-		// silently keeps using the original media forever.
-		for id, asset := range a.production.assets {
-			if asset != nil && asset.video {
-				a.generateAssetProxy(id)
-			}
+		for id := range a.production.assets {
+			a.generateAssetProxy(id)
 		}
+	} else {
+		pm.CancelAll()
 	}
 	a.syncProgram()
 }

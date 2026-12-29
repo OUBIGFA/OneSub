@@ -173,7 +173,8 @@ func (a *NativeApp) replaceProject(next *project.Store, state project.Snapshot, 
 		a.store.Close()
 	}
 	a.store = next
-	a.production.closeMonitor()
+	a.production.closeProjectPreview()
+	a.clearError("proxy")
 	a.production = productionState{}
 	a.subtitleTab = 0
 	a.proofreadingSourceTracked = false
