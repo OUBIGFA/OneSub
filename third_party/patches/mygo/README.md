@@ -1,17 +1,18 @@
 # MyGo 原生 UI 与 Windows 层补丁
 
-上游：`egoist/mygo v1.0.0-beta.18.0.20261229020508-b80c8d11e5b5`，修订 `b80c8d11e5b59d32625f880c1bf7b75687d83cb3`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
+上游：`egoist/mygo v1.0.0-beta.18.0.20261229070336-ca3864863032`，修订 `ca3864863032aa9411a0998d504a4051a9a0aebb`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
 
 ## 2026-12-29 主分支适配
 
-上游新增点击后抑制悬停提示的逻辑，保留其实现。单行输入框提示去重、弹出状态、行与单元格事件、窗外松开及安装许可页仍需本地补丁。
+上游已包含点击后抑制悬停提示、DirectWrite 字体并发访问修复和 Windows 辅助功能本地化。控件在静止指针下重建时，仍会从普通颜色重新播放悬停动画。
 
-`tools/prepare_mygo.py` 校验固定源码并对本地副本应用以下五个 MyGo 补丁。
+`tools/prepare_mygo.py` 校验固定源码并对本地副本应用以下六个 MyGo 补丁。
 
 - `ui-row-click.patch` 保留重复按下同一行、虚拟列表首尾定位及滚动恢复顺序。单行输入框仅在内容被省略时显示同值提示。离屏测试排除隐藏元素。
 - `ui-table-elements.patch` 在表格挂载单元格时传入行和列，供字幕表绑定右键操作。
 - `ui-pointer-release.patch` 在拖到窗外松开鼠标且没有命中控件时，通知窗口结束按压，不触发控件点击。
 - `ui-popup-state.patch` 公开原生下拉框、自动补全和颜色选择器的实际展开状态。工作台在候选项可见期间保留控件，关闭后再显示后台更新。
+- `ui-initial-hover.patch` 让首次绘制前命中鼠标的控件和组内元素直接显示悬停样式。保留鼠标移入、移出时的过渡和正在播放的动画。
 - `installer-license.patch` 在目录选择页前插入项目许可页，保留卸载页面和回调。
 
 窗口使用上游的首帧绘制和后台图形设备准备。设置导航用 `ui.TabsBase`，弹出菜单用 MyGo 窗口内菜单，表格滚动条通道和行距用原生布局属性。其余 0.x 的 Windows 菜单、编辑、布局、侧栏、图集和表格间距补丁不再应用。

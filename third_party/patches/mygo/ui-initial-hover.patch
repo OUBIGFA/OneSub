@@ -1,0 +1,16 @@
+diff --git a/ui/transition.go b/ui/transition.go
+--- a/ui/transition.go
++++ b/ui/transition.go
+@@ -679,6 +679,12 @@ func (e *engine) transition(id nodeID, a, b *cstyle) {
+ 		}
+ 		return
+ 	}
++	// Layout can put a replacement under a stationary pointer before
++	// its first paint. Its hover is the initial appearance: fading from
++	// an unseen idle style would replay on every DynamicOn refresh.
++	if !n.painted && !moving && (n.state&stateHover != 0 || n.grp&groupHover != 0) {
++		return
++	}
+ 	if moving {
+ 		if m := e.ext[id].more.motion; m.held {
+ 			m.show(b)

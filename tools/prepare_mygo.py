@@ -12,7 +12,7 @@ import stat
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = "github.com/egoist/mygo@v1.0.0-beta.18.0.20261229020508-b80c8d11e5b5"
+MODULE = "github.com/egoist/mygo@v1.0.0-beta.18.0.20261229070336-ca3864863032"
 BASE_HASHES = {
     "cmd/mygo/nsis.go": "3e79a57e25886cb18db5f2566b9cd527dce2dbcc1b504fda6267bea84902b7a9",
     "cmd/mygo/nsis_test.go": "47da5cd2b2b5988bed0f316bf2e3eeb62ddefca11ff514f23f7b69ab65d7307f",
@@ -24,6 +24,7 @@ BASE_HASHES = {
     "ui/table.go": "b7f3fcd2cfccd54c9ab0a2b98a36da6d248e98ea27cc68e98ded9905bbfdac63",
     "ui/tester.go": "38ba56874ce74ea954f6f6649c3af7af113eb3f876d28dd3dd5cbbff23956d52",
     "ui/tooltip.go": "717fcccb24c41e149cb580b54a9dbbf7771925b06f9665ca76d11a1a05d25479",
+    "ui/transition.go": "9dcc5fd893b7368a09bc8dd991cd941cb2ab18a5c3a0671ebcda1800f08f27eb",
     "ui/virtual.go": "7074c95c5a5338947d06b70c1f527e068653af71e187bd99247eff7dbb2649ba",
 }
 
@@ -110,7 +111,7 @@ def prepare():
     source = ROOT / ".local/gomodcache" / MODULE
     patches = [ROOT / "third_party/patches/mygo" / name for name in
                ("ui-row-click.patch", "ui-table-elements.patch", "ui-pointer-release.patch",
-                "ui-popup-state.patch", "installer-license.patch")]
+                "ui-popup-state.patch", "ui-initial-hover.patch", "installer-license.patch")]
     relative = ".local/mygo-menu-source-" + MODULE.rsplit("@", 1)[1]
     output = ROOT / relative
     for name, expected in BASE_HASHES.items():
