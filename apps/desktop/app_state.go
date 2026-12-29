@@ -51,6 +51,8 @@ type NativeApp struct {
 	storage                              storageState
 	updates                              appUpdates
 	errorText, status                    string
+	queueNotice                          queueNotice
+	errorCheck                           func() error   // recheck only the current validation failure
 	errorScope                           string         // the operation whose error is currently displayed
 	errorFromTask                        bool           // errorText is a finished task's failure
 	mediaGeneration                      uint64         // rejects out-of-order media load commands

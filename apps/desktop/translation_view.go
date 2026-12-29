@@ -201,6 +201,7 @@ func (a *NativeApp) providerConnectionFields() {
 					return
 				}
 				a.clearError("provider-key")
+				a.recheckError()
 				a.providerKey, a.keyStatus, a.modelsError = "", locales.TranslationKeySaved(), ""
 				a.providerKeyVisible = false
 				a.modelsGeneration++
@@ -350,6 +351,10 @@ func (a *NativeApp) translationConfig() translator.Config {
 	return config
 }
 
+func (a *NativeApp) showTranslationSetupError(scope string, err error) {
+	a.showValidationError(scope, err, func() error { return translationReady(a.settings) })
+}
+
 func (a *NativeApp) executeTranslationTask(task *translationTask, live *translationLive) {
 	if a.workbenchBusy() || a.snapshot == nil {
 		return
@@ -360,12 +365,12 @@ func (a *NativeApp) executeTranslationTask(task *translationTask, live *translat
 	state := *a.snapshot
 	key, err := security.ReadKey(task.CredentialScope)
 	if err != nil {
-		a.showError(locales.ActionTranslate(), err.Error())
+		a.showTranslationSetupError(locales.ActionTranslate(), err)
 		return
 	}
 	client, err := a.settings.NetworkProxy.HTTPClient(0)
 	if err != nil {
-		a.showError(locales.ActionTranslate(), err.Error())
+		a.showTranslationSetupError(locales.ActionTranslate(), err)
 		return
 	}
 	root, executable := a.skillTools()
@@ -376,7 +381,7 @@ func (a *NativeApp) executeTranslationTask(task *translationTask, live *translat
 		prefs.OptimizeTimeline = true
 		task.Config.Rebuild, task.RebuildScope, err = prefs.RebuildPhase()
 		if err != nil {
-			a.showError(locales.ActionTranslate(), err.Error())
+			a.showTranslationSetupError(locales.ActionTranslate(), err)
 			return
 		}
 	}
@@ -387,7 +392,7 @@ func (a *NativeApp) executeTranslationTask(task *translationTask, live *translat
 	} else if config.Rebuild != nil {
 		rebuild := *config.Rebuild
 		if rebuild.Key, err = security.ReadKey(task.RebuildScope); err != nil {
-			a.showError(locales.ActionTranslate(), err.Error())
+			a.showTranslationSetupError(locales.ActionTranslate(), err)
 			return
 		}
 		config.Rebuild = &rebuild
@@ -396,6 +401,7 @@ func (a *NativeApp) executeTranslationTask(task *translationTask, live *translat
 		a.showError(locales.ActionTranslate(), err.Error())
 		return
 	}
+	a.clearError("translation-recovery", "translation-save")
 	baseRequests, baseInput, baseOutput := live.requests, live.input, live.output
 	continuing := a.translationLive == live || config.OnlyMissing
 	var progressErr error
@@ -529,7 +535,7 @@ func (a *NativeApp) applyTranslation(candidate *translationCandidate, target str
 		fail(err.Error())
 		return
 	}
-	a.clearError(locales.ActionTranslate())
+	a.clearError(locales.ActionTranslate(), "translation-save")
 	a.setSnapshot(state)
 	if candidate.Skipped > 0 {
 		defer func() { a.status += locales.ListSeparator() + locales.TranslationSkipped(candidate.Skipped) }()
@@ -560,7 +566,7 @@ func (a *NativeApp) applyTranslation(candidate *translationCandidate, target str
 	stem := strings.TrimSuffix(filepath.Base(target), filepath.Ext(target))
 	path, err := publishBeside(filepath.Dir(target), stem, strings.TrimPrefix(filepath.Ext(target), "."), file)
 	if err != nil {
-		a.showError(locales.ActionTranslate(), err.Error())
+		a.showError("translation-save", err.Error())
 		a.status = locales.TranslationDoneNoFile(report.Translated)
 		return
 	}

@@ -283,6 +283,12 @@ func (a *NativeApp) proxyCacheRoot() string {
 	return filepath.Join(a.dataRoot, "cache")
 }
 
+func (a *NativeApp) clearProxyError() {
+	if strings.HasPrefix(a.errorScope, "proxy:") {
+		a.clearError(a.errorScope)
+	}
+}
+
 func (a *NativeApp) generateAssetProxy(assetID string) {
 	p := &a.production
 	m := p.assets[assetID]
@@ -290,6 +296,8 @@ func (a *NativeApp) generateAssetProxy(assetID string) {
 	if !pm.Enabled() || m == nil || m.path == "" || !m.video || hasAlpha(m.info) {
 		return
 	}
+	scope := "proxy:" + assetID
+	a.clearError(scope)
 	if pm.Status(a.proxyCacheRoot(), m.path).State == proxyReady {
 		return
 	}
@@ -300,10 +308,11 @@ func (a *NativeApp) generateAssetProxy(assetID string) {
 					return
 				}
 				if st.State == proxyReady {
+					a.clearError(scope)
 					a.status = locales.StudioProxyReady(filepath.Base(st.SourcePath))
 					a.syncProgram()
 				} else if st.Error != "" {
-					a.showError("proxy", locales.StudioProxyFailed(filepath.Base(st.SourcePath))+" · "+st.Error)
+					a.showError(scope, locales.StudioProxyFailed(filepath.Base(st.SourcePath))+" · "+st.Error)
 				}
 			})
 		}
@@ -314,7 +323,7 @@ func (a *NativeApp) toggleUseProxies() {
 	pm := a.ensureProxyManager()
 	enabled := !pm.Enabled()
 	pm.SetEnabled(enabled)
-	a.clearError("proxy")
+	a.clearProxyError()
 	if enabled {
 		for id := range a.production.assets {
 			a.generateAssetProxy(id)

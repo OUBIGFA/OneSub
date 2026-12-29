@@ -44,6 +44,8 @@ github.com/egoist/mygo v1.0.0-beta.18.0.20261229070336-ca3864863032 h1:vbQexNyot
 github.com/egoist/mygo v1.0.0-beta.18.0.20261229070336-ca3864863032/go.mod h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=
 github.com/egoist/mygo v1.0.0-beta.18.0.20261229074615-38aead676aad h1:y55wAKHJ0IhQIaRLFdFXcLHNgsQPm7XvIoljpcSWW6o=
 github.com/egoist/mygo v1.0.0-beta.18.0.20261229074615-38aead676aad/go.mod h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=
+github.com/egoist/mygo v1.0.0-beta.18.0.20261229083201-cb336aaf69e1 h1:Zgk0GbEdU65hHelZKZaf3S7hFTZXt84d0G9M5EwY+C8=
+github.com/egoist/mygo v1.0.0-beta.18.0.20261229083201-cb336aaf69e1/go.mod h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=
 github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=
 github.com/felixge/httpsnoop v1.1.0/go.mod h1:Zqxgdd+1Rkcz8euOqdr7lqgCRJztwr5hp9vDSi5UZCE=
 github.com/go-logr/logr v1.2.2/go.mod h1:jdQByPbusPIv2/zmleS9BjJVeZ6kBagPoEUsqbVz/1A=

@@ -301,8 +301,10 @@ func (a *NativeApp) settleTask(label string, apply func(), err error) {
 		var missing *missingRouteModelError
 		if errors.As(err, &missing) {
 			a.routePrompt = missing
+			a.showValidationError(label, err, func() error { return a.checkMissingRoute(missing) })
+		} else {
+			a.showError(label, err.Error())
 		}
-		a.showError(label, err.Error())
 		a.errorFromTask = true
 		a.status = locales.StatusFailed()
 	}

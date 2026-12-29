@@ -39,20 +39,21 @@ type batchItem struct {
 // fileQueue binds one list of input files to its persisted sources and
 // results. Speech recognition and AI translation each own one.
 type fileQueue struct {
-	items     *[]batchItem
-	skips     *queueSkips
-	list      *rowNavigation
-	sources   *[]string
-	results   *map[string]settings.QueueResult
-	accepts   func(path string) bool
-	running   string // the status label of a running item
-	emptyIcon string
-	empty     string
-	dropArea  string
-	label     string
-	addLabel  string
-	add       func()
-	start     func()
+	inputScope string
+	items      *[]batchItem
+	skips      *queueSkips
+	list       *rowNavigation
+	sources    *[]string
+	results    *map[string]settings.QueueResult
+	accepts    func(path string) bool
+	running    string // the status label of a running item
+	emptyIcon  string
+	empty      string
+	dropArea   string
+	label      string
+	addLabel   string
+	add        func()
+	start      func()
 	// busy reports the queue's task slot in use.
 	busy func() bool
 	// secondaryStatus optionally reports a companion stage for a finished item
@@ -62,6 +63,45 @@ type fileQueue struct {
 	// own task slot, which secondaryBusy reports in use.
 	continueSecondary func()
 	secondaryBusy     func() bool
+}
+
+// The same "added" text can belong to either queue. A later status from
+// another operation must survive removal of these items.
+type queueNotice struct {
+	scope, text string
+}
+
+func (a *NativeApp) setQueueStatus(q fileQueue, message string) {
+	a.status = message
+	a.queueNotice = queueNotice{q.inputScope, message}
+}
+
+func (a *NativeApp) queueHasError(q fileQueue) bool {
+	switch a.errorScope {
+	case q.inputScope, q.addLabel:
+		return true
+	case locales.BatchRecognition(), locales.BatchRecognizeTranslate():
+		return q.items == &a.batchItems
+	case locales.TranslationQueueTitle():
+		return q.items == &a.translationItems
+	}
+	return false
+}
+
+func (a *NativeApp) resetQueueMessages(q fileQueue) {
+	if a.queueHasError(q) {
+		a.clearError(a.errorScope)
+	}
+	a.clearQueueStatus(q)
+}
+
+func (a *NativeApp) clearQueueStatus(q fileQueue) {
+	if a.queueNotice.scope == q.inputScope {
+		if a.status == a.queueNotice.text {
+			a.status = ""
+		}
+		a.queueNotice = queueNotice{}
+	}
 }
 
 // queueSkips are the waiting files removed while their queue runs. The run
@@ -106,7 +146,7 @@ func (a *NativeApp) fileQueueView(q fileQueue) {
 			if done > 0 && done < len(*q.items) {
 				lobeButton(locales.QueueClearDone(done)).Tooltip(locales.QueueClearDoneHint()).Disabled(q.busy()).OnClick(viewAction(func() { a.clearFinished(q) }))
 			}
-			lobeButton(locales.BatchRemove()).Disabled(q.busy() || len(*q.items) == 0).OnClick(viewAction(func() { a.clearQueue(q) }))
+			lobeButton(locales.BatchRemove()).Disabled(q.busy() || len(*q.items) == 0 && !a.queueHasError(q)).OnClick(viewAction(func() { a.clearQueue(q) }))
 			ui.Spacer()
 			metaPill(locales.BatchProgress(strconv.Itoa(done+failed), strconv.Itoa(len(*q.items))), pillNeutral)
 		})
@@ -206,18 +246,40 @@ func queueStateLabel(item batchItem, running string) string {
 	}
 }
 
+func (q fileQueue) checkInput(path string) (string, string) {
+	name := filepath.Base(path)
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "", locales.ErrImportRead(name, err.Error())
+	}
+	info, err := os.Stat(absolute)
+	if err != nil {
+		if pathErr, ok := err.(*os.PathError); ok {
+			err = pathErr.Err
+		}
+		return "", locales.ErrImportRead(name, err.Error())
+	}
+	if !info.Mode().IsRegular() {
+		return "", name + " · " + locales.ErrImportFolder()
+	}
+	if !q.accepts(absolute) {
+		return "", locales.ErrImportType(name)
+	}
+	return absolute, ""
+}
+
 func (a *NativeApp) queueFiles(q fileQueue, paths []string) {
-	if q.busy() {
+	if q.busy() || len(paths) == 0 {
 		return
 	}
 	added, rejected := 0, 0
+	var firstProblem string
 	for _, path := range paths {
-		absolute, err := filepath.Abs(path)
-		if err != nil || !q.accepts(absolute) {
-			rejected++
-			continue
-		}
-		if info, err := os.Stat(absolute); err != nil || !info.Mode().IsRegular() {
+		absolute, problem := q.checkInput(path)
+		if problem != "" {
+			if rejected == 0 {
+				firstProblem = problem
+			}
 			rejected++
 			continue
 		}
@@ -227,13 +289,16 @@ func (a *NativeApp) queueFiles(q fileQueue, paths []string) {
 		*q.items = append(*q.items, batchItem{Source: absolute, Status: batchWaiting})
 		added++
 	}
-	a.saveQueue(q)
-	a.status = locales.BatchAdded(added, len(*q.items))
+	a.setQueueStatus(q, locales.BatchAdded(added, len(*q.items)))
 	if rejected > 0 {
-		a.showError("batch-input", locales.BatchFilesRejected(rejected))
+		if rejected > 1 {
+			firstProblem = locales.BatchFilesRejected(rejected) + " · " + firstProblem
+		}
+		a.showError(q.inputScope, q.label+" · "+firstProblem)
 	} else {
-		a.clearError("batch-input")
+		a.clearError(q.inputScope, q.addLabel)
 	}
+	a.saveQueue(q)
 }
 
 // saveQueue keeps the sources and the outcome of every started item. A
@@ -287,7 +352,11 @@ func (a *NativeApp) restoreQueue(q fileQueue) bool {
 }
 
 func (a *NativeApp) clearQueue(q fileQueue) {
-	if q.busy() || len(*q.items) == 0 {
+	if q.busy() {
+		return
+	}
+	a.resetQueueMessages(q)
+	if len(*q.items) == 0 {
 		return
 	}
 	previous := append([]batchItem(nil), *q.items...)
@@ -302,8 +371,17 @@ func (a *NativeApp) clearQueue(q fileQueue) {
 	})
 }
 
-// removeQueueFile takes a file out of the queue. While a run goes on, only
-// a waiting file leaves, and the run skips it; undo puts it back to wait.
+// A count from the old list is stale after any removal. The queue's own
+// errors stay until it is empty or the failed operation is retried.
+func (a *NativeApp) afterQueueRemoval(q fileQueue) {
+	if len(*q.items) == 0 {
+		a.resetQueueMessages(q)
+	} else {
+		a.clearQueueStatus(q)
+	}
+	a.saveQueue(q)
+}
+
 // clearFinished keeps only the files that still need work, as one step
 // that the toast can undo.
 func (a *NativeApp) clearFinished(q fileQueue) {
@@ -316,7 +394,7 @@ func (a *NativeApp) clearFinished(q fileQueue) {
 	if removed == 0 {
 		return
 	}
-	a.saveQueue(q)
+	a.afterQueueRemoval(q)
 	a.notifyUndo(locales.ToastQueueDoneCleared(removed), func() {
 		if q.busy() {
 			return
@@ -326,6 +404,7 @@ func (a *NativeApp) clearFinished(q fileQueue) {
 	})
 }
 
+// While a run goes on, only a waiting file can leave the queue.
 func (a *NativeApp) removeQueueFile(q fileQueue, source string) {
 	index := slices.IndexFunc(*q.items, func(item batchItem) bool { return item.Source == source })
 	if index < 0 || q.busy() && (*q.items)[index].Status != batchWaiting {
@@ -334,7 +413,7 @@ func (a *NativeApp) removeQueueFile(q fileQueue, source string) {
 	removed := (*q.items)[index]
 	*q.items = slices.Delete(*q.items, index, index+1)
 	q.skips.set(source, true)
-	a.saveQueue(q)
+	a.afterQueueRemoval(q)
 	a.notifyUndo(locales.ToastBatchItemRemoved(filepath.Base(removed.Source)), func() {
 		if q.busy() && removed.Status != batchWaiting || slices.ContainsFunc(*q.items, func(item batchItem) bool { return strings.EqualFold(item.Source, removed.Source) }) {
 			return

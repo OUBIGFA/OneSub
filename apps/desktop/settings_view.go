@@ -948,5 +948,6 @@ func (a *NativeApp) saveSettings() {
 		a.showError("settings", err.Error())
 	} else {
 		a.clearError("settings")
+		a.recheckError()
 	}
 }

@@ -763,12 +763,22 @@ func composeFilename(source, extension string, sample bool) string {
 	return name + "." + extension
 }
 
+func (a *NativeApp) showSizeError(scope string, err error) {
+	a.showValidationError(scope, err, func() error {
+		if !a.settings.ComposeBySize {
+			return nil
+		}
+		_, err := a.sizeExportOptions()
+		return err
+	})
+}
+
 func (a *NativeApp) startCompose(sample bool) {
 	if !sample && a.settings.ComposeBySize {
 		options, err := a.sizeExportOptions()
 		if err != nil {
 			a.composeOpen = true
-			a.showError(locales.ActionCompose(), err.Error())
+			a.showSizeError(locales.ActionCompose(), err)
 			return
 		}
 		a.startVideoExport(false, false, options)
@@ -805,7 +815,12 @@ func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*medi
 	if hasSubtitles {
 		if err := composeSubtitleError(composeSubtitleIssues(state, outputOptions, a.problems.glyphs)); err != nil {
 			a.composeOpen = true
-			a.showError(locales.ActionCompose(), err.Error())
+			a.showValidationError(locales.ActionCompose(), err, func() error {
+				if a.snapshot == nil {
+					return nil
+				}
+				return composeSubtitleError(composeSubtitleIssues(*a.snapshot, a.settings.SubtitleOutput, a.problems.glyphs))
+			})
 			return
 		}
 	}
@@ -854,6 +869,8 @@ func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*medi
 	module := timingCompose
 	if compress {
 		module = timingMedia
+	} else {
+		a.clearError(locales.ActionCompose())
 	}
 	a.runCompose(module, title, func(ctx context.Context) (func(), error) {
 		progress := func(p media.ComposeProgress) {
@@ -1081,7 +1098,7 @@ func (a *NativeApp) startSequenceExport(sample bool) {
 	if err := a.editExportPreflightError(); err != nil {
 		a.composeScope = composeScopeEdit
 		a.composeOpen = true
-		a.showError(locales.StudioGenerate(), err.Error())
+		a.showValidationError(locales.StudioGenerate(), err, a.editExportPreflightError)
 		return
 	}
 	bySize := !sample && a.settings.ComposeBySize
@@ -1091,7 +1108,7 @@ func (a *NativeApp) startSequenceExport(sample bool) {
 		if err != nil {
 			a.composeScope = composeScopeEdit
 			a.composeOpen = true
-			a.showError(locales.StudioGenerate(), err.Error())
+			a.showSizeError(locales.StudioGenerate(), err)
 			return
 		}
 		frozen := *opts
@@ -1125,6 +1142,7 @@ func (a *NativeApp) startSequenceExport(sample bool) {
 		projectPath = a.snapshot.Path
 		revision = a.snapshot.Revision
 	}
+	a.clearError(locales.StudioGenerate())
 	title := locales.StudioGenerate()
 	if bySize {
 		title = locales.SizeExportTitle()
@@ -1263,7 +1281,7 @@ func (a *NativeApp) startDeliverExport() {
 		if err != nil {
 			a.composeScope = composeScopeDeliver
 			a.composeOpen = true
-			a.showError(locales.StudioExportTargets(), err.Error())
+			a.showSizeError(locales.StudioExportTargets(), err)
 			return
 		}
 		frozen := *opts
@@ -1299,6 +1317,7 @@ func (a *NativeApp) startDeliverExport() {
 		projectPath = a.snapshot.Path
 		revision = a.snapshot.Revision
 	}
+	a.clearError(locales.StudioExportTargets())
 	title := locales.StudioExportTargets()
 	if bySize {
 		title = locales.SizeExportTitle()

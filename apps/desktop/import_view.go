@@ -165,8 +165,11 @@ func (a *NativeApp) showImportResult(loaded importing.Loaded) {
 // replaceProject switches the workbench to another project. The subtitle
 // file it came from is the saved baseline of the source track.
 func (a *NativeApp) replaceProject(next *project.Store, state project.Snapshot, path string) {
+	a.clearProjectErrors()
 	if err := a.flushWorkflow(); err != nil {
 		a.showError("project-save", err.Error())
+	} else {
+		a.clearError("project-save")
 	}
 	a.setPlayerFullscreen(false)
 	if a.store != nil {
@@ -174,7 +177,6 @@ func (a *NativeApp) replaceProject(next *project.Store, state project.Snapshot, 
 	}
 	a.store = next
 	a.production.closeProjectPreview()
-	a.clearError("proxy")
 	a.production = productionState{}
 	a.subtitleTab = 0
 	a.proofreadingSourceTracked = false

@@ -65,6 +65,7 @@ func (a *NativeApp) refreshSubtitles() {
 	if a.snapshot != nil && len(a.snapshot.OutputDocument(a.settings.SubtitleOutput).Cues) == 0 {
 		a.previewPending = false
 		a.clearNativeSubtitles()
+		a.clearError("preview")
 		return
 	}
 	if a.snapshot == nil || a.mediaPath == "" || !a.playerReady || len(a.snapshot.Document.Cues) == 0 {
@@ -134,6 +135,7 @@ func (a *NativeApp) refreshSubtitles() {
 				} else {
 					a.clearError("preview")
 				}
+				a.recheckError()
 			}
 			a.clearNativeSubtitles()
 			a.subtitleRenderer, renderer = renderer, nil

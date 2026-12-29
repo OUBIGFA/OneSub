@@ -668,7 +668,7 @@ func (a *NativeApp) applyStudioReplacement(id string, m *studioAsset) {
 		a.showError("replace-media", locales.StudioReplacementMismatch())
 		return
 	}
-	a.clearError("replace-media")
+	a.clearError("replace-media", "proxy:"+id)
 	p.pushNodeEdit(locales.StudioReplaceMedia())
 	n.Path = m.path
 	p.assets[id] = m
@@ -730,6 +730,7 @@ func (a *NativeApp) removeStudioAsset(id string) {
 	}
 	p.graph.Nodes = slices.DeleteFunc(p.graph.Nodes, func(n flowNode) bool { return n.Kind == "media" && n.ID == id })
 	delete(p.assets, id)
+	a.clearError("proxy:" + id)
 	p.edit.Select(-1)
 	if p.selected == id {
 		p.selected = p.sequence

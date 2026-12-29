@@ -345,6 +345,9 @@ func (a *NativeApp) showTimelineProgram() {
 // playhead and whether it played. A drag in progress is not an edit yet.
 func (a *NativeApp) syncProgram() {
 	p := &a.production
+	if a.errorCheck != nil && a.errorScope == locales.StudioGenerate() && !p.edit.Dragging() {
+		a.recheckError()
+	}
 	if p.edit.Dragging() || a.ffmpeg == "" {
 		return
 	}

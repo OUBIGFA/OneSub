@@ -56,6 +56,7 @@ func (a *NativeApp) setSnapshot(state project.Snapshot) {
 		}
 	}
 	a.snapshot = &state
+	a.recheckError()
 	a.splitSkipped = nil
 	a.selected = min(a.selected, len(a.activeDocument().Cues)-1)
 	if a.selected < 0 && len(a.activeDocument().Cues) > 0 {
@@ -230,6 +231,12 @@ func (a *NativeApp) saveTracksWork(tracks []int, saveAs bool, next func(), skipM
 		finish := func(proceed bool) func() {
 			return func() {
 				for track, path := range written {
+					switch track {
+					case 0:
+						a.clearError("recognition-save")
+					case 1:
+						a.clearError("translation-save")
+					}
 					a.savedPath[track] = path
 					a.savedHash[track] = trackHash(state.TrackDocument(track), track)
 				}
@@ -531,11 +538,7 @@ func (a *NativeApp) clearWorkbench() {
 	a.browseHeld = false
 	a.resumeFollow()
 	a.loadVideo()
-	a.clearError("project")
-	a.clearError("player")
-	a.clearError("preview")
-	a.clearError("proxy")
-	a.clearError("edit")
-	a.clearError("import")
+	a.clearError("project-save")
+	a.clearProjectErrors()
 	a.status = locales.StatusCleared()
 }

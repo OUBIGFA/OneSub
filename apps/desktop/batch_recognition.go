@@ -18,7 +18,8 @@ import (
 
 func (a *NativeApp) recognitionQueue() fileQueue {
 	return fileQueue{
-		items: &a.batchItems, skips: &a.batchSkips, list: &a.batchList, sources: &a.settings.BatchSources, results: &a.settings.BatchResults,
+		inputScope: "recognition-input",
+		items:      &a.batchItems, skips: &a.batchSkips, list: &a.batchList, sources: &a.settings.BatchSources, results: &a.settings.BatchResults,
 		accepts: func(path string) bool { kind := importing.Kind(path); return kind == "video" || kind == "audio" },
 		running: locales.BatchRunning(), emptyIcon: "file-video", empty: locales.BatchEmpty(), dropArea: locales.BatchDropArea(),
 		label: locales.A11yBatchList(), addLabel: locales.BatchAddFiles(), add: a.addBatchFiles, start: a.startBatchRecognition,
@@ -148,34 +149,6 @@ func (a *NativeApp) batchCounts() (done, failed int) {
 	return queueCounts(a.batchItems)
 }
 
-func (a *NativeApp) validateBatchRecognition(prefs settings.Settings, t toolset, scope string) bool {
-	if prefs.RecognitionMode == recognitionRouted {
-		if detector, err := models.ByID(models.LanguageDetector); err != nil {
-			a.showError(scope, err.Error())
-			return false
-		} else if !detector.FilesPresent(t.modelPath(prefs, detector.ID)) {
-			missing := &missingRouteModelError{Detector: true, Message: locales.ErrLanguageDetectorNeeded()}
-			a.routePrompt = missing
-			a.showError(scope, missing.Message)
-			return false
-		}
-	} else if _, _, err := t.recognitionModels(prefs); err != nil {
-		if err.Error() == locales.ErrModelsNeeded() {
-			a.settingsOpen, a.settingsTab = true, 1
-		}
-		if isCohereConfigError(err) {
-			a.maybeAutoExpandCohereSettings()
-		}
-		a.showError(scope, err.Error())
-		return false
-	}
-	if _, _, err := prefs.CorrectionPhase(); err != nil {
-		a.showError(scope, err.Error())
-		return false
-	}
-	return true
-}
-
 // A batch uses the normal task owner, including cancellation and "quit when
 // finished". The shared settings are frozen once for the entire queue. Copy
 // ModelPaths too: a shallow settings copy would let a later folder edit change
@@ -213,9 +186,10 @@ func (a *NativeApp) runBatchRecognition(translateAfter bool) {
 	if translateAfter {
 		scope = locales.BatchRecognizeTranslate()
 	}
-	if !a.validateBatchRecognition(prefs, t, scope) {
+	if !a.validateRecognition(prefs, scope) {
 		return
 	}
+	a.resetQueueMessages(a.recognitionQueue())
 	if translateAfter {
 		a.translationFeed.resetAutoStop()
 	}
@@ -281,9 +255,9 @@ func (a *NativeApp) runBatchRecognition(translateAfter bool) {
 			}
 			done, failed := a.batchCounts()
 			if failed > 0 {
-				a.status = locales.BatchDoneWithFailures(strconv.Itoa(done), strconv.Itoa(failed), strconv.Itoa(len(a.batchItems)))
+				a.setQueueStatus(a.recognitionQueue(), locales.BatchDoneWithFailures(strconv.Itoa(done), strconv.Itoa(failed), strconv.Itoa(len(a.batchItems))))
 			} else {
-				a.status = locales.BatchDoneAll(strconv.Itoa(done))
+				a.setQueueStatus(a.recognitionQueue(), locales.BatchDoneAll(strconv.Itoa(done)))
 			}
 		}, ctx.Err()
 	})

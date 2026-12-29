@@ -173,6 +173,7 @@ func (a *NativeApp) importProofreadingFiles(ctx context.Context, pending *proofr
 				a.showError("import", err.Error())
 				return
 			}
+			a.clearError("import")
 			if created {
 				a.replaceProject(store, state, "")
 			}

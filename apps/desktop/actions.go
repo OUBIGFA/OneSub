@@ -6,8 +6,45 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 )
+
+// Both recognition inputs use the same local checks. Repeat only these
+// checks after a model or setting changes, without opening a dialog again.
+func (a *NativeApp) recognitionSetupError(prefs settings.Settings) error {
+	t := a.toolset()
+	if prefs.RecognitionMode == recognitionRouted {
+		detector, err := models.ByID(models.LanguageDetector)
+		if err != nil {
+			return err
+		}
+		if !detector.FilesPresent(t.modelPath(prefs, detector.ID)) {
+			return &missingRouteModelError{Detector: true, Message: locales.ErrLanguageDetectorNeeded()}
+		}
+	} else if _, _, err := t.recognitionModels(prefs); err != nil {
+		return err
+	}
+	_, _, err := prefs.CorrectionPhase()
+	return err
+}
+
+func (a *NativeApp) validateRecognition(prefs settings.Settings, scope string) bool {
+	err := a.recognitionSetupError(prefs)
+	if err == nil {
+		a.clearError(scope)
+		return true
+	}
+	if missing, ok := err.(*missingRouteModelError); ok {
+		a.routePrompt = missing
+	} else if err.Error() == locales.ErrModelsNeeded() {
+		a.settingsOpen, a.settingsTab = true, 1
+	} else if isCohereConfigError(err) {
+		a.maybeAutoExpandCohereSettings()
+	}
+	a.showValidationError(scope, err, func() error { return a.recognitionSetupError(a.settings) })
+	return false
+}
 
 // recognize invokes the chosen model's CLI: OneSub, or sherpa-onnx. The CLI
 // remains the ASR/aligner authority; there is no replacement recognition
@@ -30,30 +67,7 @@ func (a *NativeApp) recognizeWithTranslation(translate bool, continuing ...bool)
 	}
 	source := a.snapshot.Manifest.MediaPath
 	t := a.toolset()
-	if a.settings.RecognitionMode == recognitionRouted {
-		if detector, err := models.ByID(models.LanguageDetector); err != nil {
-			a.showError(locales.ActionRecognize(), err.Error())
-			return
-		} else if !detector.FilesPresent(t.modelPath(a.settings, detector.ID)) {
-			missing := &missingRouteModelError{Detector: true, Message: locales.ErrLanguageDetectorNeeded()}
-			a.routePrompt = missing
-			a.showError(locales.ActionRecognize(), missing.Message)
-			return
-		}
-	} else if _, _, err := t.recognitionModels(a.settings); err != nil {
-		// Missing models open the settings that get them.
-		if err.Error() == locales.ErrModelsNeeded() {
-			a.settingsOpen = true
-			a.settingsTab = 1
-		}
-		if isCohereConfigError(err) {
-			a.maybeAutoExpandCohereSettings()
-		}
-		a.showError(locales.ActionRecognize(), err.Error())
-		return
-	}
-	if _, _, err := a.settings.CorrectionPhase(); err != nil {
-		a.showError(locales.ActionRecognize(), err.Error())
+	if !a.validateRecognition(a.settings, locales.ActionRecognize()) {
 		return
 	}
 	if a.guardUnsaved(func() { a.recognizeWithTranslation(translate) }) {
@@ -63,6 +77,7 @@ func (a *NativeApp) recognizeWithTranslation(translate bool, continuing ...bool)
 		return
 	}
 	prefs, style, aspect := a.recognitionPreferences(), a.currentStyle, a.frameAspect
+	a.clearError("recognition-save", "correction")
 	a.recognitionRunning = true
 	a.recognitionStarted = time.Now()
 	a.recognitionStep, a.recognitionRoute = recognitionStep{Stage: "verify"}, recognitionRoute{}

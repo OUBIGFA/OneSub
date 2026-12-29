@@ -644,6 +644,7 @@ func (a *NativeApp) undo(redo bool) {
 	// An uncommitted draft is the newest change: undo starts with it.
 	if a.editPending && !redo {
 		a.loadDraft()
+		a.clearError("edit")
 		return
 	}
 	if !a.commitEdit(true) {

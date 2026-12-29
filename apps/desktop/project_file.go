@@ -165,6 +165,7 @@ func (a *NativeApp) saveProjectAs() {
 		a.showError("project-save", err.Error())
 		return
 	}
+	a.clearError("project-save")
 	store := a.store
 	name := a.projectName()
 	a.run(locales.ProjectSaveAs(), func(ctx context.Context) (func(), error) {
@@ -210,6 +211,7 @@ func (a *NativeApp) openProject(path string) {
 		a.showError("project-save", err.Error())
 		return
 	}
+	a.clearError("project-save")
 	if a.snapshot != nil && strings.EqualFold(filepath.Clean(a.snapshot.Path), filepath.Clean(path)) {
 		return
 	}

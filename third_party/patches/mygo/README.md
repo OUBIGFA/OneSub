@@ -1,8 +1,10 @@
 # MyGo 原生 UI 与 Windows 层补丁
 
-上游：`egoist/mygo v1.0.0-beta.18.0.20261229074615-38aead676aad`，修订 `38aead676aad68b3b02b4ba80d6056d09e13e416`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
+上游：`egoist/mygo v1.0.0-beta.18.0.20261229083201-cb336aaf69e1`，修订 `cb336aaf69e1953b0cc5f7fe90f0138e83d648af`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
 
 ## 2026-12-29 主分支适配
+
+本次跟进 Windows 原生任务对话框不可用时的错误处理和文档修订。六项补丁的上游目标文件均未变化。
 
 上游已包含点击后抑制悬停提示、DirectWrite 字体并发访问修复和 Windows 辅助功能本地化。控件在静止指针下重建时，仍会从普通颜色重新播放悬停动画。
 

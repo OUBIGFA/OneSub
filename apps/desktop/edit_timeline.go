@@ -1093,6 +1093,7 @@ func (a *NativeApp) overlayFrame(w, h int, t time.Duration) *ui.Bitmap {
 	}
 	if len(titles) == 0 && len(captions) == 0 {
 		p.closeOverlay()
+		a.clearError("timeline-preview")
 		return nil
 	}
 	style := a.currentStyle
@@ -1101,19 +1102,19 @@ func (a *NativeApp) overlayFrame(w, h int, t time.Duration) *ui.Bitmap {
 		p.closeOverlay()
 		r, err := subtitlerender.Open(context.Background(), filepath.Dir(a.ffmpeg), styles.Document{ASS: script, Style: style})
 		if err != nil {
-			a.showError("preview", err.Error())
+			a.showError("timeline-preview", err.Error())
 			return nil
 		}
-		a.clearError("preview")
 		p.overlay, p.overlayScript, p.overlayAt = r, script, -1
 	}
 	ms := t.Milliseconds()
 	if ms != p.overlayAt || p.overlayBitmap == nil {
 		img, changed, err := p.overlay.Render(ms, w, h)
 		if err != nil {
-			a.showError("preview", err.Error())
+			a.showError("timeline-preview", err.Error())
 			return nil
 		}
+		a.clearError("timeline-preview")
 		if changed || p.overlayBitmap == nil {
 			p.overlayBitmap = ui.NewBitmap(img)
 		}

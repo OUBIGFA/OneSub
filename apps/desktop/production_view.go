@@ -771,7 +771,8 @@ func (a *NativeApp) workflowFile(action string) {
 		in.Execute, in.AllowTranslation = false, false
 		return func() {
 			p.closeProjectPreview()
-			a.clearError("proxy")
+			a.clearProxyError()
+			a.clearError("timeline-preview", "monitor", "replace-media", "checkpoint", "compound")
 			*p = productionState{graph: in, selected: in.Targets[0], kind: "media", revision: rev}
 			p.selectNode(in.Targets[0])
 			a.studioPage = 3

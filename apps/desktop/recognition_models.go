@@ -20,6 +20,7 @@ func (a *NativeApp) refreshDownloadedAsrModels() {
 			a.downloadedAsr = append(a.downloadedAsr, option{model.ID, model.Label})
 		}
 	}
+	a.recheckError()
 }
 
 func (a *NativeApp) downloadedAsrModels() []option {

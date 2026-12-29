@@ -53,6 +53,18 @@ type missingRouteModelError struct {
 
 func (e *missingRouteModelError) Error() string { return e.Message }
 
+// Reuse the detected language after a download. Checking the route needs
+// neither another pass over the media nor a new recognition task.
+func (a *NativeApp) checkMissingRoute(missing *missingRouteModelError) error {
+	if a.settings.RecognitionMode != recognitionRouted || missing.Detector {
+		return a.recognitionSetupError(a.settings)
+	}
+	_, _, err := resolveRoute(a.settings, missing.Language, missing.Language != "", func(m models.Model) bool {
+		return m.FilesPresent(a.modelPath(m.ID))
+	})
+	return err
+}
+
 func (e *missingRouteModelError) PrimaryModelID() string {
 	switch {
 	case e.Detector:

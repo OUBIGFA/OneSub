@@ -81,7 +81,8 @@ func isSubtitleFile(path string) bool {
 
 func (a *NativeApp) translationQueue() fileQueue {
 	return fileQueue{
-		items: &a.translationItems, skips: &a.translationSkips, list: &a.translationList, sources: &a.settings.TranslationBatchSources, results: &a.settings.TranslationBatchResults,
+		inputScope: "translation-input",
+		items:      &a.translationItems, skips: &a.translationSkips, list: &a.translationList, sources: &a.settings.TranslationBatchSources, results: &a.settings.TranslationBatchResults,
 		accepts: isSubtitleFile, running: locales.TranslationQueueRunning(), emptyIcon: "subtitles", empty: locales.TranslationQueueEmpty(),
 		dropArea: locales.TranslationQueueDropArea(), label: locales.A11yTranslationQueue(), addLabel: locales.TranslationQueueAdd(), add: a.addTranslationFiles, start: a.startBatchTranslation,
 		busy: func() bool { return a.translationRunning },
@@ -162,9 +163,10 @@ func (a *NativeApp) translationQueuePrefs(scope string) (settings.Settings, bool
 	}
 	prefs := a.recognitionPreferences()
 	if err := translationReady(prefs); err != nil {
-		a.showError(scope, err.Error())
+		a.showTranslationSetupError(scope, err)
 		return settings.Settings{}, false
 	}
+	a.clearError(scope)
 	return prefs, true
 }
 
@@ -221,6 +223,7 @@ func (a *NativeApp) resumeLinkedTranslations(prefs settings.Settings) {
 	if len(resumed) == 0 {
 		return
 	}
+	a.clearError(locales.BatchRecognizeTranslate())
 	a.saveQueue(a.translationQueue())
 	a.translationFeed.resetAutoStop()
 	a.translationFeed.push(resumed...)
@@ -261,6 +264,7 @@ func (a *NativeApp) enqueueRecognizedForTranslation(path string, prefs settings.
 
 func (a *NativeApp) startTranslationFeed(prefs settings.Settings, continuing bool) {
 	q := a.translationQueue()
+	a.resetQueueMessages(q)
 	t := a.toolset()
 	a.runTranslation(continuing, locales.TranslationQueueTitle(), func(ctx context.Context) (func(), error) {
 		client, err := prefs.NetworkProxy.HTTPClient(0)
@@ -314,9 +318,9 @@ func (a *NativeApp) startTranslationFeed(prefs settings.Settings, continuing boo
 			}
 			done, failed := queueCounts(a.translationItems)
 			if failed > 0 {
-				a.status = locales.TranslationQueueDoneWithFailures(strconv.Itoa(done), strconv.Itoa(failed), strconv.Itoa(len(a.translationItems)))
+				a.setQueueStatus(q, locales.TranslationQueueDoneWithFailures(strconv.Itoa(done), strconv.Itoa(failed), strconv.Itoa(len(a.translationItems))))
 			} else {
-				a.status = locales.TranslationQueueDoneAll(strconv.Itoa(done))
+				a.setQueueStatus(q, locales.TranslationQueueDoneAll(strconv.Itoa(done)))
 			}
 		}, ctx.Err()
 	})
