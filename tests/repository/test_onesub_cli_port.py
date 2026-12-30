@@ -26,12 +26,17 @@ class OneSubCliPortTests(unittest.TestCase):
         archive = root / ".local/downloads/source.zip"
         archive.parent.mkdir(parents=True)
         with zipfile.ZipFile(archive, "w") as bundle:
-            bundle.writestr("onesub-cli-test/source.rs", original)
+            bundle.writestr("example-VoiceKit-test/crates/voicekit-core/src/lib.rs", original)
+            bundle.writestr("example-VoiceKit-test/crates/voicekit-core/src/bin/voicekit-cli.rs",
+                            b'use voicekit_core::run; // VoiceKit VOICEKIT_KEEP_SCRATCH\n')
+            bundle.writestr("example-VoiceKit-test/Cargo.toml", b'[workspace]\nmembers = ["crates/voicekit-core"]\n')
+            bundle.writestr("example-VoiceKit-test/Cargo.lock", b'name = "voicekit-core"\n')
+            bundle.writestr("example-VoiceKit-test/LICENSE", b"Copyright VoiceKit\n")
         patch_path = root / "third_party/patches/onesub-cli/region-batch.patch"
         patch_path.parent.mkdir(parents=True)
         patch_path.write_text(
-            "diff --git a/source.rs b/source.rs\n"
-            "--- a/source.rs\n+++ b/source.rs\n@@ -1 +1 @@\n-original\n+patched\n"
+            "diff --git a/crates/onesub-core/src/lib.rs b/crates/onesub-core/src/lib.rs\n"
+            "--- a/crates/onesub-core/src/lib.rs\n+++ b/crates/onesub-core/src/lib.rs\n@@ -1 +1 @@\n-original\n+patched\n"
             "diff --git a/batch.rs b/batch.rs\nnew file mode 100644\n"
             "--- /dev/null\n+++ b/batch.rs\n@@ -0,0 +1 @@\n+batch\n",
             encoding="utf-8", newline="\n")
@@ -40,8 +45,9 @@ class OneSubCliPortTests(unittest.TestCase):
             "sourceArchive": {"file": archive.name, "sha256": PREPARER.sha256(archive), "url": "https://example.invalid/source.zip"},
             "patch": patch_path.relative_to(root).as_posix(),
             "patchSha256": PREPARER.sha256(patch_path),
-            "sourceHashes": {"source.rs": hashlib.sha256(original).hexdigest()},
-            "patchedHashes": {"source.rs": hashlib.sha256(modified).hexdigest(),
+            "sourceHashes": {"crates/onesub-core/src/lib.rs": hashlib.sha256(original).hexdigest(),
+                             "Cargo.lock": hashlib.sha256(b'name = "onesub-core"\n').hexdigest()},
+            "patchedHashes": {"crates/onesub-core/src/lib.rs": hashlib.sha256(modified).hexdigest(),
                               "batch.rs": hashlib.sha256(b"batch\n").hexdigest()},
             "addedFiles": ["batch.rs"],
         }
@@ -56,15 +62,22 @@ class OneSubCliPortTests(unittest.TestCase):
             self.prepare_fixture(root)
             with patch.object(PREPARER, "ROOT", root):
                 first = PREPARER.prepare()
-                output = Path(first["directory"]) / "source.rs"
+                workspace = Path(first["directory"])
+                output = workspace / "crates/onesub-core/src/lib.rs"
                 modified = output.stat().st_mtime_ns
                 self.assertEqual(output.read_text(encoding="utf-8"), "patched\n")
                 self.assertEqual(PREPARER.prepare(), first)
                 self.assertEqual(output.stat().st_mtime_ns, modified)
-                self.assertEqual((root / "third_party/sources/onesub-cli-test/source.rs").read_text(encoding="utf-8"), "original\n")
+                self.assertEqual((root / "third_party/sources/onesub-core-test/crates/onesub-core/src/lib.rs").read_bytes(), b"original\n")
+                self.assertEqual((workspace / "crates/onesub-core/src/bin/onesub-cli.rs").read_bytes(),
+                                 b'use onesub_core::run; // OneSub ONESUB_KEEP_SCRATCH\n')
+                self.assertEqual((workspace / "Cargo.toml").read_bytes(), b'[workspace]\nmembers = ["crates/onesub-core"]\n')
+                self.assertEqual((workspace / "Cargo.lock").read_bytes(), b'name = "onesub-core"\n')
+                self.assertEqual((workspace / "LICENSE").read_bytes(), b"Copyright VoiceKit\n")
+                self.assertFalse((workspace / "crates/voicekit-core").exists())
 
     def test_modified_patched_cache_is_recreated(self):
-        for name in ("source.rs", "batch.rs"):
+        for name in ("crates/onesub-core/src/lib.rs", "batch.rs", "Cargo.lock"):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 self.prepare_fixture(root)
@@ -73,8 +86,9 @@ class OneSubCliPortTests(unittest.TestCase):
                     output = Path(first["directory"])
                     (output / name).write_text("changed", encoding="utf-8")
                     self.assertEqual(PREPARER.prepare(), first)
-                    self.assertEqual((output / "source.rs").read_bytes(), b"patched\n")
+                    self.assertEqual((output / "crates/onesub-core/src/lib.rs").read_bytes(), b"patched\n")
                     self.assertEqual((output / "batch.rs").read_bytes(), b"batch\n")
+                    self.assertEqual((output / "Cargo.lock").read_bytes(), b'name = "onesub-core"\n')
 
     def test_modified_upstream_is_rejected_before_cache_reuse(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -82,7 +96,7 @@ class OneSubCliPortTests(unittest.TestCase):
             self.prepare_fixture(root)
             with patch.object(PREPARER, "ROOT", root):
                 PREPARER.prepare()
-                (root / "third_party/sources/onesub-cli-test/source.rs").write_text("changed", encoding="utf-8")
+                (root / "third_party/sources/onesub-core-test/crates/onesub-core/src/lib.rs").write_text("changed", encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "Pinned onesub-cli source changed"):
                     PREPARER.prepare()
 

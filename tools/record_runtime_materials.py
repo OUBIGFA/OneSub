@@ -74,7 +74,6 @@ def main():
         "wasm": [],
         "fontRedistribution": "No system font files are copied into the installer. Native libass preview reads only the hash-verified SmartSub-resolved fonts."
     }
-    manifest.pop("oneasr", None)
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 

@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 4565ed0..1eac9a5 100644
+index 5d4ed62..ed3eba0 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -4444,15 +4444,6 @@ dependencies = [
@@ -114,7 +114,7 @@ index 4565ed0..1eac9a5 100644
   "cc",
   "pkg-config",
 diff --git a/Cargo.toml b/Cargo.toml
-index acca17a..4554223 100644
+index a89a9af..a076c81 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -33,3 +33,8 @@ gpui = { path = "vendor/gpui" }
@@ -123,14 +123,14 @@ index acca17a..4554223 100644
  gpu-allocator = { path = "vendor/gpu-allocator" }
 +
 +# Replace the unlicensed upstream nagisa-rs crate with an MIT-licensed
-+# TinySegmenter shim so OneAsr's Rust dependency graph has explicit licenses.
++# TinySegmenter shim so OneSub's Rust dependency graph has explicit licenses.
 +[patch."https://github.com/eclipse005/nagisa-rs.git"]
 +nagisa_rs = { path = "vendor/nagisa-shim" }
-diff --git a/crates/oneasr-core/src/asr/batch.rs b/crates/oneasr-core/src/asr/batch.rs
+diff --git a/crates/onesub-core/src/asr/batch.rs b/crates/onesub-core/src/asr/batch.rs
 new file mode 100644
 index 0000000..bfbab68
 --- /dev/null
-+++ b/crates/oneasr-core/src/asr/batch.rs
++++ b/crates/onesub-core/src/asr/batch.rs
 @@ -0,0 +1,171 @@
 +use std::path::{Path, PathBuf};
 +use std::sync::Arc;
@@ -303,10 +303,10 @@ index 0000000..bfbab68
 +    }
 +    Ok(outputs)
 +}
-diff --git a/crates/oneasr-core/src/asr.rs b/crates/oneasr-core/src/asr.rs
-index ab9141e..7d9b51b 100644
---- a/crates/oneasr-core/src/asr.rs
-+++ b/crates/oneasr-core/src/asr.rs
+diff --git a/crates/onesub-core/src/asr.rs b/crates/onesub-core/src/asr.rs
+index ab9141e..a14f27c 100644
+--- a/crates/onesub-core/src/asr.rs
++++ b/crates/onesub-core/src/asr.rs
 @@ -36,6 +36,9 @@ pub use model_check::{
      is_model_ready,
  };
@@ -398,10 +398,10 @@ index ab9141e..7d9b51b 100644
          let mut all_words: Vec<WordToken> = Vec::new();
          for (i, seg) in asr.transcripts.iter().enumerate() {
              self.emit(StageUpdate::with_chunk(
-diff --git a/crates/oneasr-core/src/bin/oneasr-cli.rs b/crates/oneasr-core/src/bin/oneasr-cli.rs
-index fff7fda..1eb30c3 100644
---- a/crates/oneasr-core/src/bin/oneasr-cli.rs
-+++ b/crates/oneasr-core/src/bin/oneasr-cli.rs
+diff --git a/crates/onesub-core/src/bin/onesub-cli.rs b/crates/onesub-core/src/bin/onesub-cli.rs
+index fff7fda..2ed6bae 100644
+--- a/crates/onesub-core/src/bin/onesub-cli.rs
++++ b/crates/onesub-core/src/bin/onesub-cli.rs
 @@ -81,6 +81,9 @@ fn main() -> ExitCode {
  
      let result = match cmd {
@@ -494,7 +494,7 @@ index fff7fda..1eb30c3 100644
 +        if !region.input.is_file() || !stems.insert(stem.to_owned()) {
 +            return Err(fail(i18n::t(i18n::ERR_REGION_BATCH_INVALID).into()));
 +        }
-+        inputs.push(oneasr_core::BatchInput {
++        inputs.push(onesub_core::BatchInput {
 +            input: region.input.clone(),
 +            media_name: name.to_string_lossy().into_owned(),
 +            export: ProcessExportOptions {
@@ -504,7 +504,7 @@ index fff7fda..1eb30c3 100644
 +        });
 +    }
 +    let started = Instant::now();
-+    let outputs = oneasr_core::process_media_batch_with_export(
++    let outputs = onesub_core::process_media_batch_with_export(
 +        &inputs,
 +        settings,
 +        data_root,
@@ -586,10 +586,10 @@ index fff7fda..1eb30c3 100644
 +        assert_eq!(resolve_qwen_cli_language("nope"), None);
 +    }
  }
-diff --git a/crates/oneasr-core/src/engine/testing.rs b/crates/oneasr-core/src/engine/testing.rs
+diff --git a/crates/onesub-core/src/engine/testing.rs b/crates/onesub-core/src/engine/testing.rs
 index 2ea4931..4690ddb 100644
---- a/crates/oneasr-core/src/engine/testing.rs
-+++ b/crates/oneasr-core/src/engine/testing.rs
+--- a/crates/onesub-core/src/engine/testing.rs
++++ b/crates/onesub-core/src/engine/testing.rs
 @@ -205,6 +205,12 @@ struct FakeRough {
      text: String,
  }
@@ -603,10 +603,10 @@ index 2ea4931..4690ddb 100644
  impl crate::engine::RoughAsr for FakeRough {
      fn transcribe_chunks(
          &mut self,
-diff --git a/crates/oneasr-core/src/i18n.rs b/crates/oneasr-core/src/i18n.rs
-index b3832e8..9f71515 100644
---- a/crates/oneasr-core/src/i18n.rs
-+++ b/crates/oneasr-core/src/i18n.rs
+diff --git a/crates/onesub-core/src/i18n.rs b/crates/onesub-core/src/i18n.rs
+index b3832e8..33da480 100644
+--- a/crates/onesub-core/src/i18n.rs
++++ b/crates/onesub-core/src/i18n.rs
 @@ -13,6 +13,23 @@
  
  use std::sync::atomic::{AtomicU8, Ordering};
@@ -631,10 +631,10 @@ index b3832e8..9f71515 100644
  /// `Settings::ui_language`：跟随系统。
  pub const UI_LANGUAGE_SYSTEM: &str = "system";
  /// `Settings::ui_language`：中文。
-diff --git a/crates/oneasr-core/src/lib.rs b/crates/oneasr-core/src/lib.rs
-index 452fdcd..779ac1d 100644
---- a/crates/oneasr-core/src/lib.rs
-+++ b/crates/oneasr-core/src/lib.rs
+diff --git a/crates/onesub-core/src/lib.rs b/crates/onesub-core/src/lib.rs
+index 452fdcd..e7c098a 100644
+--- a/crates/onesub-core/src/lib.rs
++++ b/crates/onesub-core/src/lib.rs
 @@ -28,10 +28,11 @@ pub mod txt;
  pub mod vad;
  
@@ -649,10 +649,10 @@ index 452fdcd..779ac1d 100644
      process_media_file_with_progress, process_media_file_with_provider,
      process_media_file_with_transcript, process_media_file_with_transcript_export,
  };
-diff --git a/crates/oneasr-core/tests/pipeline_behaviour.rs b/crates/oneasr-core/tests/pipeline_behaviour.rs
-index faf2266..6c431ce 100644
---- a/crates/oneasr-core/tests/pipeline_behaviour.rs
-+++ b/crates/oneasr-core/tests/pipeline_behaviour.rs
+diff --git a/crates/onesub-core/tests/pipeline_behaviour.rs b/crates/onesub-core/tests/pipeline_behaviour.rs
+index faf2266..2c21482 100644
+--- a/crates/onesub-core/tests/pipeline_behaviour.rs
++++ b/crates/onesub-core/tests/pipeline_behaviour.rs
 @@ -947,3 +947,148 @@ fn a_hotword_row_without_usable_words_runs_as_if_there_were_none() {
  fn missing_sensevoice_dir(app_root: &Path) -> std::path::PathBuf {
      app_root.join("models").join("sensevoice-absent")
@@ -665,7 +665,7 @@ index faf2266..6c431ce 100644
 +    write_master_wav(&second, 4.0);
 +    let inputs: Vec<_> = [&run.input, &second]
 +        .into_iter()
-+        .map(|input| oneasr_core::BatchInput {
++        .map(|input| onesub_core::BatchInput {
 +            input: input.clone(),
 +            media_name: input.file_name().unwrap().to_string_lossy().into_owned(),
 +            export: ProcessExportOptions {
@@ -676,7 +676,7 @@ index faf2266..6c431ce 100644
 +        .collect();
 +    let provider = FakeProvider::new("你好世界。", tokens());
 +    let mut progress = Vec::new();
-+    let outputs = oneasr_core::process_media_batch_with_provider(
++    let outputs = onesub_core::process_media_batch_with_provider(
 +        &inputs,
 +        &run.settings,
 +        &run.app_root,
@@ -711,7 +711,7 @@ index faf2266..6c431ce 100644
 +            assert!(word["end"].as_f64().unwrap() <= 4.0);
 +        }
 +    }
-+    assert!(progress.contains(&(2, 2, oneasr_core::AsrStage::Aligning)));
++    assert!(progress.contains(&(2, 2, onesub_core::AsrStage::Aligning)));
 +}
 +
 +#[test]
@@ -719,7 +719,7 @@ index faf2266..6c431ce 100644
 +    let run = Run::new("empty_region_batch", false);
 +    let provider = FakeProvider::new("你好世界。", tokens());
 +    assert!(
-+        oneasr_core::process_media_batch_with_provider(
++        onesub_core::process_media_batch_with_provider(
 +            &[],
 +            &run.settings,
 +            &run.app_root,
@@ -735,13 +735,13 @@ index faf2266..6c431ce 100644
 +fn failed_region_batch_releases_asr_without_loading_aligner() {
 +    let run = Run::new("failed_region_batch", false);
 +    let provider = FakeProvider::new("", tokens());
-+    let input = oneasr_core::BatchInput {
++    let input = onesub_core::BatchInput {
 +        input: run.input.clone(),
 +        media_name: "sample.wav".into(),
 +        export: ProcessExportOptions::default(),
 +    };
 +    assert!(
-+        oneasr_core::process_media_batch_with_provider(
++        onesub_core::process_media_batch_with_provider(
 +            &[input],
 +            &run.settings,
 +            &run.app_root,
@@ -760,7 +760,7 @@ index faf2266..6c431ce 100644
 +#[test]
 +fn region_batch_hotwords_load_rough_model_once_before_asr() {
 +    let mut run = Run::new("region_batch_hotwords", false);
-+    run.settings.hotword_run = Some(oneasr_core::hotword::HotwordRun {
++    run.settings.hotword_run = Some(onesub_core::hotword::HotwordRun {
 +        text: "你好\n世界".into(),
 +        group_id: "test".into(),
 +        group_name: "test".into(),
@@ -771,14 +771,14 @@ index faf2266..6c431ce 100644
 +    write_master_wav(&second, 4.0);
 +    let inputs: Vec<_> = [&run.input, &second]
 +        .into_iter()
-+        .map(|input| oneasr_core::BatchInput {
++        .map(|input| onesub_core::BatchInput {
 +            input: input.clone(),
 +            media_name: input.file_name().unwrap().to_string_lossy().into_owned(),
 +            export: ProcessExportOptions::default(),
 +        })
 +        .collect();
 +    let provider = FakeProvider::new("你好世界。", tokens());
-+    oneasr_core::process_media_batch_with_provider(
++    onesub_core::process_media_batch_with_provider(
 +        &inputs,
 +        &run.settings,
 +        &run.app_root,

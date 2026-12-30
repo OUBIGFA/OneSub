@@ -5,11 +5,11 @@
   "buildInputs": [
     {
       "file": "apps/desktop/go.mod",
-      "sha256": "3d9874420cf38d926b28cf00958cc0fffc08ba2d70c4a9971defd039741d660f"
+      "sha256": "bc203170e19e5a9d602ad725d2fd46c5e609f8d528dc6bbf24d263d1734a1692"
     },
     {
       "file": "apps/desktop/go.sum",
-      "sha256": "5e0529c33485e59e13459b135b830611554023bb07721fe5944dcc0cc04a7479"
+      "sha256": "f9841bfbdcee87b98457f4cbf547492abb4f0ad37a8b9cc331f145ecb2f8840f"
     },
     {
       "file": "third_party/manifests/media-runtime.json",
@@ -29,7 +29,7 @@
     },
     {
       "file": "third_party/manifests/onesub-cli.json",
-      "sha256": "2bf3f1570c448486df4d604d3969d1b9a8d04b1e52e18d7557bccfae64ba7a00"
+      "sha256": "0b0da815311035f4d9c381f876ba3404b72f15f1e266ca4a3e1c6e7176798206"
     },
     {
       "file": "third_party/manifests/dxc.json",
@@ -55,12 +55,12 @@
     {
       "path": "licenses/materials/runtime-extra-01.txt",
       "file": "third_party/licenses/materials/runtime-extra-01.txt",
-      "sha256": "3c3928a93b16a69a66f687a1235ae53787a6c0f06d445ed1d5a111216143e019"
+      "sha256": "2baee65d385a27d6300edd9c89413aefbf8aef190d27ace1c4f9cf18aa2fbbf9"
     },
     {
       "path": "licenses/materials/mygo-current.txt",
       "file": "third_party/licenses/materials/mygo-current.txt",
-      "sha256": "41492f3bfee07665739cc0895c9db05b57edc443fc4cc5fb7f8bdcc9fdaa2315"
+      "sha256": "7ed0798f7e0f55b2a757c15d4799b41dc5015024bd8217111f9840ba67e5c385"
     },
     {
       "path": "licenses/materials/onesub-cli-01.txt",
@@ -4779,21 +4779,21 @@
     },
     {
       "name": "github.com/egoist/mygo",
-      "version": "v1.0.0-beta.19.0.20261230035846-3bb4f83793c6",
+      "version": "v1.0.0-beta.19.0.20261230065952-872a359471a0",
       "repository": "https://github.com/egoist/mygo",
       "source": {
-        "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261230035846-3bb4f83793c6.zip",
-        "sha256": "79ab23a2d671d69935f3d106e088d9edc04b4596f0bdccc26aef7795cf6075bd"
+        "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261230065952-872a359471a0.zip",
+        "sha256": "9c0a4f2c678170fc6486da5e3dc97470ec3b2c4e364c84706c5a39b79951167b"
       },
       "license": "MIT"
     },
     {
-      "name": "OneAsr",
+      "name": "onesub-core",
       "version": "v1.5.0",
-      "repository": "https://github.com/eclipse005/OneAsr",
+      "repository": "https://api.github.com/repositories/1309897813",
       "source": {
-        "url": "https://codeload.github.com/eclipse005/OneAsr/zip/41c93372413d1c65b757999c0e44c3ce04aba043",
-        "sha256": "8d9949708ba0c55947173a944210d78c68616aae712f2cfdd4d27bc9fbc3adac"
+        "url": "https://api.github.com/repositories/1309897813/zipball/41c93372413d1c65b757999c0e44c3ce04aba043",
+        "sha256": "65ad7b738edf2f6208a2b0e29c480efae1898f1189f9bba184b0c7efe4c73b78"
       },
       "license": "MIT"
     },
@@ -8274,14 +8274,6 @@
       "sha256": "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe",
       "bytes": 7448,
       "group": "onesub-cli-cargo"
-    },
-    {
-      "archive": "oneasr-source-9f43a8b390d503fc1ff0122cb17561032d5e6e22.zip",
-      "file": ".local/downloads/oneasr-source-9f43a8b390d503fc1ff0122cb17561032d5e6e22.zip",
-      "url": "https://codeload.github.com/eclipse005/OneAsr/zip/9f43a8b390d503fc1ff0122cb17561032d5e6e22",
-      "sha256": "dd34e3cb62af0d0248f77cfd2a4c22282d17e0f1ca40f71249be6003c0bd340a",
-      "bytes": 2727742,
-      "group": "runtime"
     },
     {
       "archive": "oorandom-11.1.5.crate",
@@ -12960,11 +12952,11 @@
       "group": "runtime"
     },
     {
-      "archive": "oneasr-source-41c93372413d1c65b757999c0e44c3ce04aba043.zip",
-      "file": ".local/downloads/oneasr-source-41c93372413d1c65b757999c0e44c3ce04aba043.zip",
-      "url": "https://codeload.github.com/eclipse005/OneAsr/zip/41c93372413d1c65b757999c0e44c3ce04aba043",
-      "sha256": "8d9949708ba0c55947173a944210d78c68616aae712f2cfdd4d27bc9fbc3adac",
-      "bytes": 2779101,
+      "archive": "onesub-source-41c93372413d1c65b757999c0e44c3ce04aba043.zip",
+      "file": ".local/downloads/onesub-source-41c93372413d1c65b757999c0e44c3ce04aba043.zip",
+      "url": "https://api.github.com/repositories/1309897813/zipball/41c93372413d1c65b757999c0e44c3ce04aba043",
+      "sha256": "65ad7b738edf2f6208a2b0e29c480efae1898f1189f9bba184b0c7efe4c73b78",
+      "bytes": 2759521,
       "group": "runtime"
     },
     {
@@ -13048,11 +13040,11 @@
       "group": "opencc-js-source"
     },
     {
-      "archive": "v1.0.0-beta.19.0.20261230035846-3bb4f83793c6.zip",
-      "file": ".local/gomodcache/cache/download/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261230035846-3bb4f83793c6.zip",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261230035846-3bb4f83793c6.zip",
-      "sha256": "79ab23a2d671d69935f3d106e088d9edc04b4596f0bdccc26aef7795cf6075bd",
-      "bytes": 18711325,
+      "archive": "v1.0.0-beta.19.0.20261230065952-872a359471a0.zip",
+      "file": ".local/gomodcache/cache/download/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261230065952-872a359471a0.zip",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261230065952-872a359471a0.zip",
+      "sha256": "9c0a4f2c678170fc6486da5e3dc97470ec3b2c4e364c84706c5a39b79951167b",
+      "bytes": 18716411,
       "group": "mygo-current"
     },
     {
@@ -13219,7 +13211,7 @@
   ],
   "onesubCliWindowsProduction": {
     "revision": "41c93372413d1c65b757999c0e44c3ce04aba043",
-    "lockSha256": "7b5a215ca615ca8492a11d8344b4ec86a758ef556c7df4aa36673475cab4473a",
+    "lockSha256": "3a00662642e0d071b885260754f7b92ae360646eb93db14cf917f9eb4bd6f657",
     "packages": [
       {
         "name": "adler2",

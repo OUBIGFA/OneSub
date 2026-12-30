@@ -1,6 +1,6 @@
 # onesub-cli 与非语音过滤集成
 
-核查日期：2026-12-29。OneSub 通过独立进程 `build/output/onesub/onesub-cli.exe` 执行本地识别与强制对齐，补丁仅覆盖批片段机器入口、依赖安全更新以及无许可日语分词依赖的纯 Rust 替换，不修改解码器、模型权重或时间算法。
+核查日期：2026-12-30。OneSub 通过独立进程 `build/output/onesub/onesub-cli.exe` 执行本地识别与强制对齐，识别内核使用 `onesub-core` 包名。补丁覆盖批片段机器入口、依赖安全更新以及无许可日语分词依赖的纯 Rust 替换，不修改解码器、模型权重或时间算法。
 
 ## 固定来源
 
@@ -13,10 +13,10 @@
 
 | 位置 | 上游行为 | OneSub 集成 |
 | --- | --- | --- |
-| `oneasr-core/src/settings.rs` | 分块默认 60 秒，范围 30–180；最大生成 Token 默认 2048 | 沿用默认值，并传递用户当前设置 |
-| `oneasr-core/src/engine/local/qwen_asr.rs` | `TranscribeOptions::default()`，设置源语言与最大生成 Token | 直接运行同一 CLI/core，无自建解码器 |
+| `onesub-core/src/settings.rs` | 分块默认 60 秒，范围 30–180；最大生成 Token 默认 2048 | 沿用默认值，并传递用户当前设置 |
+| `onesub-core/src/engine/local/qwen_asr.rs` | `TranscribeOptions::default()`，设置源语言与最大生成 Token | 直接运行同一 CLI/core，无自建解码器 |
 | `qwen3-asr-wgpu` 修订 `db80d2cd2d0c960fb4978ae04e8bab19b2754fe2`，`src/prompt.rs` | 解析输出时以阈值 20 清理异常字符/模式重复 | 已包含于固定 `onesub-cli.exe` 二进制；不是可保证消除幻觉的重复惩罚参数 |
-| `oneasr-core/src/vad.rs` | FireRedVAD 的 `VadConfig::default()`，用静音位置选择连续分块 | 保留 core 的分块逻辑；所有模型的输入先经过 VAD 候选和 AED 说话确认 |
+| `onesub-core/src/vad.rs` | FireRedVAD 的 `VadConfig::default()`，用静音位置选择连续分块 | 保留 core 的分块逻辑；所有模型的输入先经过 VAD 候选和 AED 说话确认 |
 | FireRedVAD `src/aed.rs` | 同时输出 `speech`、`singing`、`music` 的时间段；三类可以重叠 | 使用 `AedConfig::default()` 的 `speech` 时间轴确认说话，不因存在背景音乐而删除解说 |
 
 原版 `plan_chunks` 仍覆盖 `0..duration`，且短于分块目标的音频不执行该 VAD 路径。因此“上游已有 VAD”并不意味着无声区间已从识别输入中排除。

@@ -107,7 +107,10 @@ registered CJK byte-timestamp fix against the pinned source archive. The
 upstream ggml CPU/Vulkan/CUDA backend DLLs are unchanged. Models remain separate
 downloads; see `third_party/patches/transcribe-cpp/README.md`.
 
-The installer packages `build/output/onesub/onesub-cli.exe` built from the pinned region-batch and MIT/BSD Japanese tokenizer patch.
+The Rust package `onesub-core` builds `onesub-cli.exe` directly. The installer packages
+`build/output/onesub/onesub-cli.exe` with the region-batch and MIT/BSD Japanese tokenizer patch.
+The importer verifies the GitHub source ZIP before assigning local Rust names.
+The source hashes describe the imported workspace before patching.
 `third_party/manifests/onesub-cli.json` records the source archive, patch, Cargo inputs and Rust 1.96.0 distribution checksums.
 Keep the verified archives in `.local/downloads/` and the merged Rust compiler, Cargo, standard library, rustfmt and Clippy components in `.local/toolchains/rust1.96.0/`.
 Visual Studio x64 C++ tools are required. A workspace containing spaces needs NTFS short names for the upstream resampler's CMake build.

@@ -12,7 +12,7 @@ The pinned MSVC build maps source paths and links the inference DLL deterministi
 
 Only `transcribe.dll` is rebuilt with `build/build-transcribe.ps1`; the official ggml CPU/Vulkan/CUDA backends remain unchanged. `tools/prepare_transcribe.py` verifies archives and payloads and installs the registered DLL. CUDA 12.8 cudart/cuBLAS DLLs are provided under the NVIDIA CUDA Toolkit EULA redistribution list, with their original licenses in the runtime's `licenses` folder. GPU driver libraries come from the operating system, not the package.
 
-OneSub loads the C API in an isolated child process per recognition task and reuses a model/session across speech regions. The parent owns cancellation and validates result order, exact text coverage and timestamps. Native verbatim/clean, automatic or explicit language, long-form processing and word timing feed the same subtitle segmentation and output path as existing engines. Optional CTC realignment is off by default and uses the existing OneAsr `align` command without changing recognized text.
+OneSub loads the C API in an isolated child process per recognition task and reuses a model/session across speech regions. The parent owns cancellation and validates result order, exact text coverage and timestamps. Native verbatim/clean, automatic or explicit language, long-form processing and word timing feed the same subtitle segmentation and output path as existing engines. Optional CTC realignment is off by default and uses the existing `onesub-cli align` command without changing recognized text.
 
 Source archives, model weights, build directories and test logs stay outside Git. Windows desktop or installation acceptance is not implied by model inference tests.
 

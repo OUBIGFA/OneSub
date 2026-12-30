@@ -6935,7 +6935,7 @@ library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.
 
 
-===== OneAsr / LICENSE =====
+===== onesub-cli / upstream LICENSE =====
 Original notice SHA-256: 8197a66bd4e069a1c47af250980d2a82cd76670244e82e1ec93b678c913bc8b4
 
 MIT License

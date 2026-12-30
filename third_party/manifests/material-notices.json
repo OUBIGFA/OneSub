@@ -636,9 +636,10 @@
     {
       "group": "runtime-extra",
       "noticeSha256": "8197a66bd4e069a1c47af250980d2a82cd76670244e82e1ec93b678c913bc8b4",
-      "archive": "oneasr-source-9f43a8b390d503fc1ff0122cb17561032d5e6e22.zip",
-      "member": "OneAsr-9f43a8b390d503fc1ff0122cb17561032d5e6e22/LICENSE",
-      "url": "https://codeload.github.com/eclipse005/OneAsr/zip/9f43a8b390d503fc1ff0122cb17561032d5e6e22"
+      "archive": "onesub-source-41c93372413d1c65b757999c0e44c3ce04aba043.zip",
+      "member": "LICENSE",
+      "url": "https://api.github.com/repositories/1309897813/zipball/41c93372413d1c65b757999c0e44c3ce04aba043",
+      "stripComponents": 1
     },
     {
       "group": "runtime-extra",
@@ -5422,9 +5423,10 @@
     {
       "group": "onesub-cli-1.5",
       "noticeSha256": "8197a66bd4e069a1c47af250980d2a82cd76670244e82e1ec93b678c913bc8b4",
-      "archive": "oneasr-source-41c93372413d1c65b757999c0e44c3ce04aba043.zip",
-      "member": "OneAsr-41c93372413d1c65b757999c0e44c3ce04aba043/LICENSE",
-      "url": "https://codeload.github.com/eclipse005/OneAsr/zip/41c93372413d1c65b757999c0e44c3ce04aba043"
+      "archive": "onesub-source-41c93372413d1c65b757999c0e44c3ce04aba043.zip",
+      "member": "LICENSE",
+      "url": "https://api.github.com/repositories/1309897813/zipball/41c93372413d1c65b757999c0e44c3ce04aba043",
+      "stripComponents": 1
     },
     {
       "group": "dxc",
@@ -5513,16 +5515,16 @@
     {
       "group": "mygo-current",
       "noticeSha256": "f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4",
-      "archive": "v1.0.0-beta.19.0.20261230035846-3bb4f83793c6.zip",
-      "member": "github.com/egoist/mygo@v1.0.0-beta.19.0.20261230035846-3bb4f83793c6/LICENSE",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261230035846-3bb4f83793c6.zip"
+      "archive": "v1.0.0-beta.19.0.20261230065952-872a359471a0.zip",
+      "member": "github.com/egoist/mygo@v1.0.0-beta.19.0.20261230065952-872a359471a0/LICENSE",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261230065952-872a359471a0.zip"
     },
     {
       "group": "mygo-current",
       "noticeSha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
-      "archive": "v1.0.0-beta.19.0.20261230035846-3bb4f83793c6.zip",
-      "member": "github.com/egoist/mygo@v1.0.0-beta.19.0.20261230035846-3bb4f83793c6/internal/shader/LICENSE",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261230035846-3bb4f83793c6.zip"
+      "archive": "v1.0.0-beta.19.0.20261230065952-872a359471a0.zip",
+      "member": "github.com/egoist/mygo@v1.0.0-beta.19.0.20261230065952-872a359471a0/internal/shader/LICENSE",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261230065952-872a359471a0.zip"
     },
     {
       "group": "go",

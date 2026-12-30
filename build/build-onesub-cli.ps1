@@ -45,16 +45,16 @@ $env:GIT_TERMINAL_PROMPT = '0'
 New-Item -ItemType Directory -Path $env:CARGO_HOME,$env:CARGO_TARGET_DIR -Force | Out-Null
 Push-Location $prepared.directory
 try {
-    & cargo fmt -p oneasr-core -- --check
+    & cargo fmt -p onesub-core -- --check
     if ($LASTEXITCODE -ne 0) { throw 'onesub-cli format check failed.' }
-    & cargo clippy --locked -p oneasr-core --all-targets -- -D warnings
+    & cargo clippy --locked -p onesub-core --all-targets -- -D warnings
     if ($LASTEXITCODE -ne 0) { throw 'onesub-cli lint failed.' }
-    & cargo test --locked -p oneasr-core
+    & cargo test --locked -p onesub-core
     if ($LASTEXITCODE -ne 0) { throw 'onesub-cli regression tests failed.' }
-    & cargo build --locked -p oneasr-core --release --bin oneasr-cli
+    & cargo build --locked -p onesub-core --release --bin onesub-cli
     if ($LASTEXITCODE -ne 0) { throw 'onesub-cli release build failed.' }
 } finally { Pop-Location }
 New-Item -ItemType Directory -Path (Split-Path $destination -Parent) -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/oneasr-cli.exe') -Destination $destination -Force
-& python -c "import hashlib,json,pathlib,sys; path=pathlib.Path(sys.argv[1]); binary=pathlib.Path(sys.argv[2]); data=json.loads(path.read_text(encoding='utf-8')); digest=hashlib.file_digest(binary.open('rb'),'sha256').hexdigest(); entry=data.setdefault('onesubCli', {}); entry.update(file='onesub-cli.exe',bytes=binary.stat().st_size,sha256=digest,integration='third_party/manifests/onesub-cli.json',integrationSha256=sys.argv[3]); data.pop('oneasr', None); path.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8'); print('Built onesub-cli region-batch runtime: '+digest)" $runtimePath $destination $prepared.fingerprint
+Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/onesub-cli.exe') -Destination $destination -Force
+& python -c "import hashlib,json,pathlib,sys; path=pathlib.Path(sys.argv[1]); binary=pathlib.Path(sys.argv[2]); data=json.loads(path.read_text(encoding='utf-8')); digest=hashlib.file_digest(binary.open('rb'),'sha256').hexdigest(); entry=data.setdefault('onesubCli', {}); entry.update(file='onesub-cli.exe',bytes=binary.stat().st_size,sha256=digest,integration='third_party/manifests/onesub-cli.json',integrationSha256=sys.argv[3]); path.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8',newline='\n'); print('Built onesub-cli region-batch runtime: '+digest)" $runtimePath $destination $prepared.fingerprint
 if ($LASTEXITCODE -ne 0) { throw 'onesub-cli artifact registration failed.' }

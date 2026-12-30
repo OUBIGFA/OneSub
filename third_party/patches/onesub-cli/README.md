@@ -1,6 +1,8 @@
 # onesub-cli 任务内模型复用与本地分词补丁
 
-固定本地语音识别内核，增加批片段机器入口、锁定依赖安全更新，并通过 `vendor/nagisa-shim`（零 `unsafe`、零外部依赖的纯 Rust TinySegmenter 权重实现，BSD-3-Clause AND MIT）替换原缺少许可声明的日语分词依赖。源码修订、Rust 工具链、原始文件、补丁与产物校验分别见 [onesub-cli.json](../../manifests/onesub-cli.json) 和 [runtimes.json](../../manifests/runtimes.json)。原始 MIT 许可文本保留于 `third_party/licenses/asr-engine.txt`。
+固定本地语音识别内核，增加批片段机器入口、锁定依赖安全更新，并通过 `vendor/nagisa-shim`（零 `unsafe`、零外部依赖的纯 Rust TinySegmenter 权重实现，BSD-3-Clause AND MIT）替换原缺少许可声明的日语分词依赖。源码修订、Rust 工具链、导入文件、补丁与产物校验分别见 [onesub-cli.json](../../manifests/onesub-cli.json) 和 [runtimes.json](../../manifests/runtimes.json)。原始 MIT 许可文本保留于 `third_party/licenses/asr-engine.txt`。
+
+构建时先校验 GitHub 源码归档，再从归档根目录读取上游项目名。导入时统一 Rust 模块、环境变量、路径和命令名，保留原始许可证。清单的 `sourceHashes` 对应导入后的文件，`patchedHashes` 对应应用补丁后的文件。Cargo 直接从 `onesub-core` 构建 `onesub-cli.exe`。材料清单保留仓库编号、提交号、原始归档和锁文件的 SHA-256。
 
 2026-11-17 的 `Cargo.lock` 补丁固定 rustls-webpki 0.103.16、webpki-roots 1.0.10、
 Tokio 1.53.3、zstd 0.13.4、zstd-safe 7.4.0、zstd-sys 2.1.2，修复证书信任、
