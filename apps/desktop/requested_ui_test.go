@@ -139,8 +139,9 @@ func TestSettingsUseOneSidebarAndSettleImmediately(t *testing.T) {
 							if navigation.X+navigation.W >= content.X || navigation.H < content.H-1 {
 								t.Fatal("settings sidebar does not contain the largest page", shell, navigation, content)
 							}
-							for _, state := range [][2]int{{0, 0}, {1, 0}, {5, 0}, {2, 0}, {2, 1}, {3, 0}, {4, 0}, {6, 0}} {
+							for _, state := range [][2]int{{0, 0}, {1, 0}, {5, 0}, {2, 0}, {2, 1}, {3, 0}, {oneBotTab, 0}, {comfyTab, 0}, {4, 0}, {7, 0}, {6, 0}} {
 								firstFrameSettled(t, tt, fmt.Sprint(state), func() { a.settingsTab, a.providerSettingsTab = state[0], state[1] })
+								checkDialogCorners(t, tt)
 								after, _ := tt.Find(locales.SettingsTitle())
 								area, _ := tt.Find(locales.A11ySettingsContent())
 								tabs, _ := tt.Find(locales.A11ySettingsTabs())

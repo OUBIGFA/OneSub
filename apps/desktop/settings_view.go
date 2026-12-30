@@ -96,7 +96,6 @@ func (a *NativeApp) settingsView() {
 	}
 	vw := c.Size().Get().Width
 	vh := c.Size().Get().Height
-	look := studioColors()
 
 	// Pages keep their numbers; models by language (5) follows recognition.
 	labels := []string{locales.SettingsGeneral(), locales.SettingsRecognition(), locales.SettingsTranslation(), locales.SettingsTranslationRules(), locales.SettingsMcp(), locales.SettingsLanguageRoutes(), locales.SettingsAbout(), locales.SettingsStorage()}
@@ -110,8 +109,7 @@ func (a *NativeApp) settingsView() {
 	dialogWidth := min(max(vw*0.74, em(860)), em(1320), vw-em(48))
 	dialogHeight := min(max(vh*0.8, em(560)), em(960), vh-em(48))
 	showModal(&a.settingsOpen, func(panel ui.Element) {
-		shell := panel.Style(s.Direction(s.Horizontal)).Style(s.Width(dialogWidth)).Style(s.MaxWidth(dialogWidth)).Style(s.Height(dialogHeight)).Style(s.Radius(em(12))).
-			Style(s.Background(look.panel)).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Style(s.Align(s.Stretch)).Label(locales.SettingsTitle())
+		shell := panel.Style(s.Direction(s.Horizontal), s.Width(dialogWidth), s.MaxWidth(dialogWidth), s.Height(dialogHeight), s.Align(s.Stretch)).Label(locales.SettingsTitle())
 		shell.Children(func() {
 			selected := 0
 			tabs := make([]settingsTab, len(order))
@@ -130,12 +128,12 @@ func (a *NativeApp) settingsView() {
 				navigationWidth = max(navigationWidth, w)
 			}
 			sidebarW := max(em(196), navigationWidth+em(72))
-			ui.Column().Style(s.Width(sidebarW), s.NoShrink(true), s.Background(look.panel)).Children(func() {
+			ui.Column().Style(s.Width(sidebarW), s.NoShrink(true)).Children(func() {
 				ui.Row().Style(s.Height(em(40)), s.Padding(em(10), em(18), 0, em(18)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 					dialogTitle(locales.SettingsTitle())
 				})
 				settingsTabs(&selected, tabs).
-					Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Style(s.Padding(em(2), em(10), em(16), em(10))).Style(s.Radius(0)).Style(s.Background(s.Transparent)).
+					Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(em(2), em(10), em(16), em(10))).
 					Label(locales.A11ySettingsTabs()).OnChange(viewAction(func() {
 					a.settingsTab = order[selected]
 					if a.settingsTab == 7 {
@@ -144,7 +142,7 @@ func (a *NativeApp) settingsView() {
 				}))
 			})
 			separator()
-			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Background(look.panel)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				// The sidebar's chosen item names the page. The content does not
 				// repeat it as a title; only the close button shares the top row.
 				ui.Row().Style(s.Height(em(40)), s.Padding(em(14), em(14), 0, em(28)), s.Justify(s.End), s.Align(s.Center), s.NoShrink(true)).Children(func() {

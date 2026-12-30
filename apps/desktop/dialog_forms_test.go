@@ -69,6 +69,7 @@ func TestAllFormDialogsExposeCompleteContents(t *testing.T) {
 								tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 								tt.SetDark(dark)
 								firstFrameSettled(t, tt, name, func() { show = true })
+								checkDialogCorners(t, tt)
 								button, found := tt.Find(action)
 								if !found || button.Y+button.H > float32(size[1])*scale || button.X+button.W > float32(size[0])*scale {
 									t.Fatal("dialog action is clipped", action, button)
@@ -112,6 +113,7 @@ func TestConfirmationCancelNeverChoosesDestructiveAction(t *testing.T) {
 				confirmationDialog(func(choice int) { chosen = choice }, &open, locales.ClearTitle(), locales.ClearBody(), locales.ActionCancel(), locales.ClearConfirm())
 			}, 900, 640)
 			visibleRedesign(t, tt, locales.ClearTitle(), locales.ActionCancel(), locales.ClearConfirm())
+			checkDialogCorners(t, tt)
 			captureRedesign(t, tt, "confirmation-"+language)
 			tt.Key(0, ui.KeyEscape)
 			if open || chosen != dialogDismissed {

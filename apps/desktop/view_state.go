@@ -292,7 +292,14 @@ func showModal(open *bool, render func(ui.Element), dismiss ...func()) {
 			}
 		}
 	})
-	ui.Dialog(shown, func(panel ui.Element) { panel.Style(s.Padding(0), s.Gap(0), s.Shadow(s.BoxShadow{})); render(panel) })
+	ui.Dialog(shown, func(panel ui.Element) {
+		// Only the shell paints the panel. Clip edge-to-edge children to the
+		// same outline so a sidebar or action row cannot square off a corner.
+		panel.Style(s.Padding(0), s.Gap(0), s.Shadow(s.BoxShadow{}),
+			s.Background(studioColors().panel), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Radius(em(10)), s.Overflow(s.Clip))
+		render(panel)
+	})
 }
 func restartViewAfter(d time.Duration) {
 	ui.OnCleanup(ui.Current().After(d, refreshView))

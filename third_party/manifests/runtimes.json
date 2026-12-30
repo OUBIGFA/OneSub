@@ -6,13 +6,13 @@
   "windowsAcceptanceRequired": false,
   "authenticode": "The installer is unsigned; its SHA-256 and signed update archive are disclosed separately.",
   "mygo": {
-    "version": "v1.0.0-beta.19.0.20261230010404-a51cbd6aed23",
+    "version": "v1.0.0-beta.19.0.20261230035846-3bb4f83793c6",
     "repository": "https://github.com/egoist/mygo",
-    "revision": "a51cbd6aed231f19409c385d1d0102918cc614ce",
-    "download": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261230010404-a51cbd6aed23.zip",
-    "archiveBytes": 18706216,
-    "archiveSha256": "1e5d0575b29ef7bc6b2f0788cfdda7ced2640db68a695b1c23e3c94e21c116ae",
-    "moduleSum": "h1:vTE5kwGWs8MvUCFPs6TM5VYGu4K5Zu9dbXpt1EqU/UQ=",
+    "revision": "3bb4f83793c6a40740f44ad0cd538ab4da9fba4c",
+    "download": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261230035846-3bb4f83793c6.zip",
+    "archiveBytes": 18711325,
+    "archiveSha256": "79ab23a2d671d69935f3d106e088d9edc04b4596f0bdccc26aef7795cf6075bd",
+    "moduleSum": "h1:TZNATDPyIGtOLwCfFBhXJDle8dSozZK8NqRuM+ffi2E=",
     "goModSum": "h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=",
     "spdx": "MIT",
     "license": "third_party/licenses/mygo.txt",
@@ -20,7 +20,7 @@
     "usage": "Native desktop controls, layout, themes, menus, system video playback and audio output",
     "modifications": "Native row and cell event hooks, picker visibility, initial hover styling, captured pointer release outside the window and NSIS license page, see third_party/patches/mygo/README.md",
     "checkedAt": "2026-12-30",
-    "latestMainRevision": "a51cbd6aed231f19409c385d1d0102918cc614ce"
+    "latestMainRevision": "3bb4f83793c6a40740f44ad0cd538ab4da9fba4c"
   },
   "mcpGoSdk": {
     "module": "github.com/modelcontextprotocol/go-sdk",

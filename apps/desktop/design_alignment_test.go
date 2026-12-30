@@ -2,11 +2,42 @@ package main
 
 import (
 	"fmt"
+	"image"
+	"math"
 	"testing"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
+
+// Check the composited pixels. The dialog can have a radius while a full-width
+// child paints a square over the corners, just inside the one-DIP border.
+func checkDialogCorners(t *testing.T, view *ui.Tester) {
+	t.Helper()
+	for _, node := range view.AccessAll() {
+		if node.Role != ui.RoleDialog {
+			continue
+		}
+		r := node.Bounds
+		left, top := int(math.Round(float64(r.X))), int(math.Round(float64(r.Y)))
+		right, bottom := left+int(math.Round(float64(r.W)))-1, top+int(math.Round(float64(r.H)))-1
+		img := view.Image()
+		backdrop := img.RGBAAt(left-2, top-2)
+		if img.RGBAAt((left+right)/2, top+2) == backdrop {
+			t.Fatal("dialog surface missing", r)
+		}
+		for _, p := range []image.Point{
+			{left + 1, top + 1}, {right - 1, top + 1},
+			{left + 1, bottom - 1}, {right - 1, bottom - 1},
+		} {
+			if got := img.RGBAAt(p.X, p.Y); got != backdrop {
+				t.Errorf("dialog %q paints over rounded corner at %v: got %v, want backdrop %v", node.Name, p, got, backdrop)
+			}
+		}
+		return
+	}
+	t.Fatal("missing dialog")
+}
 
 func TestDesignAlignment(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
@@ -22,6 +53,7 @@ func TestDesignAlignment(t *testing.T) {
 					for _, dark := range []bool{false, true} {
 						view.SetDark(dark)
 						view.Frame()
+						checkDialogCorners(t, view)
 						sections := map[string]ui.Rect{}
 						for _, node := range view.AccessAll() {
 							if node.Role == ui.RoleHeading {
@@ -66,6 +98,7 @@ func TestDesignAlignment(t *testing.T) {
 					}
 				}
 				visibleRedesign(t, view, locales.MediaProcessMode(), locales.ComposeQuality(), locales.ActionCancel(), locales.CompressStart())
+				checkDialogCorners(t, view)
 				captureRedesign(t, view, "media-"+language)
 			})
 			t.Run(language+"/speakers", func(t *testing.T) {

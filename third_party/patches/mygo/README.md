@@ -1,10 +1,10 @@
 # MyGo 原生 UI 与 Windows 层补丁
 
-上游：`egoist/mygo v1.0.0-beta.19.0.20261230010404-a51cbd6aed23`，修订 `a51cbd6aed231f19409c385d1d0102918cc614ce`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
+上游：`egoist/mygo v1.0.0-beta.19.0.20261230035846-3bb4f83793c6`，修订 `3bb4f83793c6a40740f44ad0cd538ab4da9fba4c`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
 
 ## 2026-12-30 主分支适配
 
-本次上游包含 `1.0.0-beta.19` 及后续修复（含外层滚动容器 `revealRect` 延续、隐藏窗口释放 GPU 设备与 WebP 色彩修正）。仅 `ui/virtual.go` 的 `reveal` 实现变化，六项补丁均直接适配且保留全部行为。
+本次上游调整了文本布局与栅格化、Windows 拖放和 iOS 宿主，并补充了剪贴板和字体渲染测试。与 `a51cbd6aed23` 相比，六项补丁涉及的上游文件均未变化，保留原补丁。
 
 上游已包含点击后抑制悬停提示、DirectWrite 字体并发访问修复和 Windows 辅助功能本地化。控件在静止指针下重建时，仍会从普通颜色重新播放悬停动画。
 

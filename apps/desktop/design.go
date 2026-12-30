@@ -636,7 +636,6 @@ func fixedDialogShell(open *bool, title string, width, height float32, showClose
 	c := ui.Current()
 	vw := c.Size().Get().Width
 	vh := c.Size().Get().Height
-	look := studioColors()
 
 	dialogWidth := min(em(width+40), vw-em(40))
 	// Short windows keep the same order with tighter room between groups.
@@ -647,7 +646,7 @@ func fixedDialogShell(open *bool, title string, width, height float32, showClose
 	showModal(open, func(panel ui.Element) {
 		// The Lobe modal sizes all fields in this frame, without wrapping the
 		// whole form in a scroll view or leaving a dismissing panel mounted.
-		shell := panel.Style(style.Direction(style.Vertical)).Style(style.Width(dialogWidth)).Style(style.MaxWidth(dialogWidth)).Style(style.Radius(em(12))).Style(style.Background(look.panel)).Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Label(title)
+		shell := panel.Style(style.Direction(style.Vertical), style.Width(dialogWidth), style.MaxWidth(dialogWidth)).Label(title)
 		if height > 0 {
 			shell.Style(style.Height(min(em(height+40), vh-em(40))))
 		}
@@ -671,7 +670,7 @@ func fixedDialogShell(open *bool, title string, width, height float32, showClose
 			}
 			content.Children(body)
 			if actions != nil {
-				ui.Row().Style(style.Padding(em(edge-4), em(formInset), em(edge), em(formInset)), style.Gap(em(8)), style.Justify(style.End), style.Align(style.Center), style.NoShrink(true), style.Background(look.panel)).Children(actions)
+				ui.Row().Style(style.Padding(em(edge-4), em(formInset), em(edge), em(formInset)), style.Gap(em(8)), style.Justify(style.End), style.Align(style.Center), style.NoShrink(true)).Children(actions)
 			}
 		})
 	}, dismiss...)
