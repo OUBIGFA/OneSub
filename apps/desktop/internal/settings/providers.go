@@ -53,6 +53,8 @@ func (p *Provider) KeepModel(info translator.ModelInfo) {
 		}
 		if m.LimitsSource != "manual" {
 			p.Models[i] = info
+		} else {
+			p.Models[i].ReasoningEfforts = info.ReasoningEfforts
 		}
 		return
 	}

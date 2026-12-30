@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/onebot"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/google/uuid"
@@ -40,10 +41,13 @@ type oneBotMention struct {
 }
 
 type oneBotQueuedMessage struct {
-	ID       string
-	Text     string
-	Mentions []oneBotMention
-	Created  time.Time
+	ID        string
+	Text      string
+	Mentions  []oneBotMention
+	Created   time.Time
+	Mode      string
+	AutoApply bool
+	Restored  bool `json:"-"`
 }
 
 type oneBotChoiceOption struct {
@@ -58,6 +62,58 @@ type oneBotChoiceGroup struct {
 	SelectionMode    string               `json:"selectionMode,omitempty"` // "single" or "multi"
 	Options          []oneBotChoiceOption `json:"options"`
 	DefaultOptionIDs []string             `json:"defaultOptionIds,omitempty"`
+}
+
+// FreeFolio's pending question uses a buffered reply so neither the UI
+// nor cancellation waits for a provider round trip.
+type oneBotPendingQuestion struct {
+	card    *oneBotChoiceCard
+	custom  string
+	replyCh chan string
+	replied bool
+}
+
+func (p *oneBotPendingQuestion) respond(answer string) {
+	if p == nil || p.replied {
+		return
+	}
+	p.replied = true
+	if text := strings.TrimSpace(p.custom); text != "" {
+		answer += "\n" + text
+	}
+	p.replyCh <- answer
+}
+
+type oneBotQuestion struct {
+	Title    string              `json:"title"`
+	Subtitle string              `json:"subtitle,omitempty"`
+	Groups   []oneBotChoiceGroup `json:"groups"`
+}
+
+func (a *NativeApp) askOneBotQuestion(ctx context.Context, in oneBotQuestion) (string, error) {
+	card := prepareOneBotCard(oneBotChoiceCard{Title: in.Title, Subtitle: in.Subtitle, Groups: in.Groups})
+	if card == nil || strings.TrimSpace(in.Title) == "" || len(card.Groups) != len(in.Groups) {
+		return "", weft.ModelRetry("give each question a label and at least two choices")
+	}
+	p := &oneBotPendingQuestion{card: card, replyCh: make(chan string, 1)}
+	a.oneBotPost(func() {
+		if ctx.Err() != nil {
+			return
+		}
+		a.oneBot.question = p
+		a.oneBot.scroll.ScrollTo(0, 1e9)
+	})
+	defer a.oneBotPost(func() {
+		if a.oneBot.question == p {
+			a.oneBot.question = nil
+		}
+	})
+	select {
+	case answer := <-p.replyCh:
+		return answer, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
 }
 
 type oneBotChoiceCard struct {
@@ -103,6 +159,14 @@ func parseOneBotChoiceCard(markdown string) (clean string, card *oneBotChoiceCar
 	if err := json.Unmarshal([]byte(rawJSON), &parsed); err != nil || strings.TrimSpace(parsed.Title) == "" || len(parsed.Groups) == 0 {
 		return markdown, nil
 	}
+	card = prepareOneBotCard(parsed)
+	if card == nil {
+		return markdown, nil
+	}
+	return strings.TrimSpace(markdown[:loc[0]] + "\n" + markdown[loc[1]:]), card
+}
+
+func prepareOneBotCard(parsed oneBotChoiceCard) *oneBotChoiceCard {
 	if parsed.ID == "" {
 		parsed.ID = uuid.NewString()
 	}
@@ -130,11 +194,10 @@ func parseOneBotChoiceCard(markdown string) (clean string, card *oneBotChoiceCar
 		validGroups = append(validGroups, grp)
 	}
 	if len(validGroups) == 0 {
-		return markdown, nil
+		return nil
 	}
 	parsed.Groups = validGroups
-	clean = strings.TrimSpace(markdown[:loc[0]] + "\n" + markdown[loc[1]:])
-	return clean, &parsed
+	return &parsed
 }
 
 func (c *oneBotChoiceCard) summaryText(useDefaults bool) string {
@@ -648,6 +711,7 @@ func (a *NativeApp) togglePinOneBotSession(id string) {
 	for i := range b.sessions {
 		if b.sessions[i].id == id {
 			b.sessions[i].pinned = !b.sessions[i].pinned
+			a.saveOneBotSession(b.sessions[i])
 			break
 		}
 	}
@@ -664,18 +728,24 @@ func (a *NativeApp) renameOneBotSession(id, title string) {
 		if b.sessions[i].id == id {
 			b.sessions[i].title = title
 			b.sessions[i].customTitle = true
+			b.sessions[i].indexText()
+			a.saveOneBotSession(b.sessions[i])
 			break
 		}
 	}
 }
 
-func (a *NativeApp) deleteOneBotSession(id string) {
+func (a *NativeApp) deleteOneBotSession(id string, recycle func(string) error) {
 	b := &a.oneBot
 	if b.running {
 		return
 	}
+	if !a.removeOneBotHistoryFile(id, recycle) {
+		return
+	}
 	b.sessions = slices.DeleteFunc(b.sessions, func(s oneBotSession) bool { return s.id == id })
 	if b.activeSession == id {
+		b.queued, b.input, b.mentions, b.resumable, b.contextTokens, b.queueEdit = nil, "", nil, false, 0, ""
 		b.entries, b.history, b.err, b.usage, b.activeSession, b.livePlan = nil, nil, "", "", "", nil
 	}
 }
@@ -698,44 +768,38 @@ func (a *NativeApp) sortOneBotSessions() {
 	})
 }
 
-// compactOneBotContext summarizes older conversation turns locally so long
-// sessions stay snappy without losing recent turns or staged changes.
+// Only change the messages sent next. The visible transcript remains searchable.
 func (a *NativeApp) compactOneBotContext() {
 	b := &a.oneBot
-	if b.running || len(b.history) <= 6 {
+	if b.running || len(b.history) < 2 {
 		return
 	}
-	var summaryLines []string
-	for _, e := range b.entries {
-		if e.user && strings.TrimSpace(e.text) != "" {
-			summaryLines = append(summaryLines, "- User: "+clipOneBotPreview(strings.Join(strings.Fields(e.text), " "), 90))
-		} else if !e.user && !e.tool && strings.TrimSpace(e.text) != "" {
-			summaryLines = append(summaryLines, "- Assistant: "+clipOneBotPreview(strings.Join(strings.Fields(e.text), " "), 120))
-		}
+	before := onebot.EstimateTokens(b.history)
+	compact := onebot.Compact(b.history, before/2)
+	if onebot.EstimateTokens(compact) >= before {
+		return
 	}
-	keepFrom := max(0, len(b.history)-4)
-	// Align keepFrom to a safe boundary so a RoleTool result is never orphaned
-	// from its preceding RoleAssistant tool call.
-	aligned := keepFrom
-	for aligned > 0 && b.history[aligned].Role != weft.RoleUser {
-		aligned--
-	}
-	if aligned > 0 {
-		keepFrom = aligned
-	} else {
-		for keepFrom > 0 && b.history[keepFrom].Role == weft.RoleTool {
-			keepFrom--
-		}
-		if keepFrom == 0 {
-			for keepFrom < len(b.history) && b.history[keepFrom].Role == weft.RoleTool {
-				keepFrom++
-			}
-		}
-	}
-	compactNote := weft.User("Summary of earlier conversation:\n" + strings.Join(summaryLines, "\n"))
-	b.history = append([]weft.Message{compactNote}, b.history[keepFrom:]...)
-	a.syncActiveOneBotSession()
+	b.history = compact
+	a.oneBotContextChanged()
 	a.status = locales.OneBotCompacted()
+}
+func (a *NativeApp) clearOneBotContext() {
+	if a.oneBot.running {
+		return
+	}
+	a.oneBot.history = nil
+	a.oneBot.resumable = false
+	a.oneBotContextChanged()
+}
+func (a *NativeApp) oneBotContextChanged() {
+	b := &a.oneBot
+	b.contextTokens = onebot.EstimateTokens(b.history)
+	for i := range b.entries {
+		if b.entries[i].user {
+			b.entries[i].historyLen = -1
+		}
+	}
+	a.syncActiveOneBotSession()
 }
 
 // exportOneBotMarkdown writes the active OneBot transcript to a Markdown file.
@@ -746,6 +810,12 @@ func (a *NativeApp) exportOneBotMarkdown() {
 	}
 	var md strings.Builder
 	title := oneBotSessionTitle(b.entries)
+	for _, s := range b.sessions {
+		if s.id == b.activeSession && s.customTitle {
+			title = s.title
+			break
+		}
+	}
 	fmt.Fprintf(&md, "# %s\n\n", title)
 	for _, e := range b.entries {
 		switch {

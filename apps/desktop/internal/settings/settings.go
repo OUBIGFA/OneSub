@@ -14,6 +14,13 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 )
 
+// OneBotAssistant describes a local role. It never changes tool access.
+type OneBotAssistant struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Prompt string `json:"prompt"`
+}
+
 // UserPreset is a named copy of a style the user saved. Built-in SmartSub
 // presets are never changed; editing starts from a copy.
 type UserPreset struct {
@@ -195,12 +202,19 @@ type Settings struct {
 	// OneBot uses OneBotModel of OneBotProvider; an empty provider follows
 	// the translation service and model in use. OneBotAutoApply applies
 	// staged changes when a run ends instead of waiting for review.
-	OneBotProvider     string `json:"oneBotProvider,omitempty"`
-	OneBotModel        string `json:"oneBotModel,omitempty"`
-	OneBotInstructions string `json:"oneBotInstructions,omitempty"`
-	OneBotThinking     string `json:"oneBotThinking,omitempty"`
-	OneBotAutoApply    bool   `json:"oneBotAutoApply,omitempty"`
-	// OneBotOpen and OneBotWidth (DIP) keep the docked panel as it was.
+	OneBotProvider     string            `json:"oneBotProvider,omitempty"`
+	OneBotModel        string            `json:"oneBotModel,omitempty"`
+	OneBotInstructions string            `json:"oneBotInstructions,omitempty"`
+	OneBotThinking     string            `json:"oneBotThinking,omitempty"`
+	OneBotAutoApply    bool              `json:"oneBotAutoApply,omitempty"`
+	OneBotAssistants   []OneBotAssistant `json:"oneBotAssistants,omitempty"`
+	OneBotRole         string            `json:"oneBotRole,omitempty"`
+	OneBotPosition     string            `json:"oneBotPosition,omitempty"`
+	OneBotHeight       float64           `json:"oneBotHeight,omitempty"`
+	OneBotReplySize    string            `json:"oneBotReplySize,omitempty"`
+	OneBotEnterSend    bool              `json:"oneBotEnterSend,omitempty"`
+	OneBotNoFollow     bool              `json:"oneBotNoFollow,omitempty"`
+	// Independent dock dimensions in DIP survive temporary window constraints.
 	OneBotOpen        bool    `json:"oneBotOpen,omitempty"`
 	OneBotWidth       float64 `json:"oneBotWidth,omitempty"`
 	OneBotInputHeight float64 `json:"oneBotInputHeight,omitempty"`
@@ -500,7 +514,12 @@ func Save(path string, s Settings) error {
 	if err != nil {
 		return err
 	}
-	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	return WritePrivateFile(path, raw)
+}
+
+// WritePrivateFile atomically replaces a local settings or conversation file.
+func WritePrivateFile(path string, raw []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
 	file, err := os.CreateTemp(filepath.Dir(path), "settings-*.partial")

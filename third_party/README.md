@@ -2,6 +2,8 @@
 
 OneSub 自有源码采用仓库根目录的 MIT 许可；下述第三方软件、运行时、图标、字体与模型权重各自保留其原始许可，不归入 OneSub 的 MIT 声明。
 
+OneBot 复用 [FreeFolio](https://github.com/OUBIGFA/FreeFolio/tree/febfeaa5f8dcd59e80e5e71f236b2336f40fe908) 的对话搜索、上下文估算、请求恢复、Responses、交互追问、助手和停靠逻辑。移植自 `internal/agent`、`internal/app` 与 `internal/prefs`，沿用 OneSub 的 weft 循环、原生界面与工作区工具。[MIT 许可](licenses/freefolio-onebot.txt) 随包提供。
+
 本机配音通过独立进程调用 FreeFolio 的 MOSS 工作进程、Apache-2.0 的 audio.cpp v0.9.8 命令行（声音克隆默认使用 Apache-2.0 的 dots.tts SOAR 权重），或使用 ComfyUI 的本机 API。OneSub 不分发这些程序、插件、Python 依赖或权重；audio.cpp 运行时与 dots.tts 权重由用户按固定版本和 SHA-256 下载。来源、许可与验证版本见 [本机配音清单](manifests/studio-speech.json)。
 
 Cohere Transcribe 2.0 与 Nano 使用 MIT 的 transcribe.cpp v0.6.0 原生 C API，提供 CPU、Vulkan 与 CUDA；模型权重按 Apache-2.0 固定修订下载，不随包分发。原生时间戳与默认关闭的可选 CTC 重新对齐分开，CJK 字节词时间修复、Windows 运行库及 CUDA 再分发登记见 [集成说明](patches/transcribe-cpp/README.md)。

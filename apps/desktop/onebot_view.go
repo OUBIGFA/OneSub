@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	mmd "github.com/egoist/mygo/ui/markdown"
@@ -23,6 +24,9 @@ import (
 // both the panel and the workspace usable.
 const (
 	oneBotDefaultWidth     = 380
+	oneBotDefaultHeight    = 330
+	oneBotMinHeight        = 244
+	workspaceMinHeight     = 340
 	oneBotMinWidth         = 300
 	oneBotMaxWidth         = 640
 	workspaceMinWidth      = 860
@@ -52,36 +56,98 @@ func (a *NativeApp) oneBotPanelWidth() float32 {
 	return min(max(a.oneBot.width, em(oneBotMinWidth)), em(oneBotMaxWidth), max(em(oneBotMinWidth), w-em(workspaceMinWidth)-panelGap))
 }
 
-// workspaceSize is the room of the workspace panes: the window less the
-// docked OneBot panel and its gutter. Workspaces size their splits from it
-// in the same frame.
+// FreeFolio's four positions share a preference between the header and
+// settings. Keep the two dimensions separate when changing axes.
+func oneBotPositions() []option {
+	return []option{{"left", locales.OneBotDockLeft()}, {"right", locales.OneBotDockRight()}, {"top", locales.OneBotDockTop()}, {"bottom", locales.OneBotDockBottom()}}
+}
+func (a *NativeApp) oneBotPosition() string {
+	switch a.settings.OneBotPosition {
+	case "left", "top", "bottom":
+		return a.settings.OneBotPosition
+	}
+	return "right"
+}
+func (a *NativeApp) setOneBotPosition(position string) {
+	if position == a.oneBotPosition() || !slices.ContainsFunc(oneBotPositions(), func(o option) bool { return o.ID == position }) {
+		return
+	}
+	a.settings.OneBotPosition = position
+	a.saveSettings()
+}
+func (a *NativeApp) oneBotHorizontal() bool {
+	pos := a.oneBotPosition()
+	return pos == "top" || pos == "bottom"
+}
+func (a *NativeApp) oneBotPanelHeight() float32 {
+	height := float32(a.settings.OneBotHeight)
+	if height <= 0 {
+		height = oneBotDefaultHeight
+	}
+	available := ui.Current().Size().Get().Height - em(toolbarSize+statusBarSize+workspaceMinHeight) - 3*panelGap
+	return min(max(em(oneBotMinHeight), em(height)), max(em(oneBotMinHeight), available))
+}
+func (a *NativeApp) oneBotCloseIcon() *ui.SVG {
+	switch a.oneBotPosition() {
+	case "left":
+		return lucide.PanelLeftClose()
+	case "top":
+		return lucide.PanelTopClose()
+	case "bottom":
+		return lucide.PanelBottomClose()
+	}
+	return lucide.PanelRightClose()
+}
+
 func (a *NativeApp) workspaceSize() (float32, float32) {
-	c := ui.Current()
-	w := c.Size().Get().Width
-	h := c.Size().Get().Height
+	size := ui.Current().Size().Get()
+	w, h := size.Width, size.Height
 	if a.settings.OneBotOpen && !a.playerFullscreen {
-		w -= a.oneBotPanelWidth() + panelGap
+		if a.oneBotHorizontal() {
+			h -= a.oneBotPanelHeight() + panelGap
+		} else {
+			w -= a.oneBotPanelWidth() + panelGap
+		}
 	}
 	return w, h
 }
-
-// withOneBot docks the panel to the right of the workspace when it is open.
 func (a *NativeApp) withOneBot(look studio, workspace func()) {
 	c := ui.Current()
 	if !a.settings.OneBotOpen {
 		ui.Column().Style(style.Grow(1), style.MinHeight(0), style.MinWidth(0)).Children(workspace)
 		return
 	}
-	width := a.oneBotPanelWidth()
-	studioSplit(false, true, &width, panelGap, em(oneBotDefaultWidth), ui.SplitLimits{FirstMin: em(workspaceMinWidth), SecondMin: em(oneBotMinWidth)}, func() {
+	pos := a.oneBotPosition()
+	vertical := a.oneBotHorizontal()
+	second := pos == "right" || pos == "bottom"
+	size, reset := a.oneBotPanelWidth(), em(oneBotDefaultWidth)
+	minPanel, maxPanel, minWork := em(oneBotMinWidth), em(oneBotMaxWidth), em(workspaceMinWidth)
+	if vertical {
+		size, reset = a.oneBotPanelHeight(), em(oneBotDefaultHeight)
+		minPanel, maxPanel, minWork = em(oneBotMinHeight), 0, em(workspaceMinHeight)
+	}
+	firstPane := func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0), style.MinWidth(0)).Children(workspace)
-	}, func() {
-		a.oneBotPanel(look)
-	}, func() {
-		a.oneBot.width = width
-		a.settings.OneBotWidth = float64(width / em(1))
+	}
+	secondPane := func() { a.oneBotPanel(look) }
+	limits := ui.SplitLimits{FirstMin: minWork, SecondMin: minPanel, SecondMax: maxPanel}
+	if !second {
+		firstPane, secondPane = secondPane, firstPane
+		limits = ui.SplitLimits{FirstMin: minPanel, FirstMax: maxPanel, SecondMin: minWork}
+	}
+	studioSplit(vertical, second, &size, panelGap, reset, limits, firstPane, secondPane, func() {
+		if vertical {
+			a.settings.OneBotHeight = float64(size / em(1))
+		} else {
+			a.oneBot.width = size
+			a.settings.OneBotWidth = float64(size / em(1))
+		}
 		a.schedulePrefsSave(c)
 	}).Style(style.Grow(1))
+}
+
+func oneBotSizes() []option {
+	return []option{{"", "13"}, {"14", "14"}, {"16", "16"}, {"18", "18"}, {"20", "20"}}
 }
 
 func (a *NativeApp) oneBotWorkspaceLabel() string {
@@ -180,77 +246,98 @@ func (a *NativeApp) oneBotPanel(look studio) {
 	workbenchPanel(look, func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Label(locales.OneBotTitle()).Children(func() {
 			panelHeader(func() {
-				panelTitle(locales.OneBotTitle())
-				metaPill(a.oneBotWorkspaceLabel(), pillViolet)
+				if len(a.settings.OneBotAssistants) > 0 {
+					idSelectWithProps(&a.settings.OneBotRole, a.oneBotRoleOptions(), pickerOptions{Borderless: true, Size: lobeTheme.Small}).Label(locales.OneBotAssistants()).Style(style.Grow(1), style.MinWidth(0)).OnChange(viewAction(a.saveSettings))
+				} else {
+					panelTitle(locales.OneBotTitle())
+					if a.oneBotHorizontal() || a.oneBotPanelWidth() >= em(348) {
+						metaPill(a.oneBotWorkspaceLabel(), pillViolet)
+					}
+				}
 			}, nil, func() {
 				drawerBtn := svgToolIcon(locales.OneBotHistoryMenu(), lucide.History(), em(26)).
 					Disabled(b.running && !b.drawerOpen).
-					OnClick(viewAction(func() { b.drawerOpen = !b.drawerOpen }))
+					OnClick(viewAction(func() { a.loadOneBotHistory(); b.confirmDelete = ""; b.drawerOpen = !b.drawerOpen }))
 				if b.drawerOpen {
 					drawerBtn.Style(style.Background(look.selected)).Style(style.TextColor(style.Palette.Accent))
 				}
-				svgToolIcon(locales.OneBotNew(), lucide.SquarePen(), em(26)).Disabled(b.running || len(b.entries) == 0).OnClick(viewAction(a.newOneBotConversation))
-				if len(b.entries) > 0 {
-					a.oneBotSessionMoreMenu()
-				}
+				svgToolIcon(locales.OneBotNew(), lucide.SquarePen(), em(26)).Tooltip(tooltipWithShortcut(locales.OneBotNew(), "/new")).Disabled(b.running || (len(b.entries) == 0 && b.input == "" && len(b.mentions) == 0)).OnClick(viewAction(a.newOneBotConversation))
+				a.oneBotSessionMoreMenu()
 				svgToolIcon(locales.OneBotSettings(), lucide.Settings2(), em(26)).OnClick(viewAction(func() {
 					a.reloadTranslationProfiles()
 					a.settingsTab, a.settingsOpen = oneBotTab, true
 				}))
-				svgToolIcon(locales.OneBotClose(), lucide.PanelRightClose(), em(26)).OnClick(viewAction(a.toggleOneBot))
+				svgToolIcon(locales.OneBotClose(), a.oneBotCloseIcon(), em(26)).OnClick(viewAction(a.toggleOneBot))
 			})
-			a.oneBotContextBar(look)
-			if b.drawerOpen {
-				a.oneBotSessionDrawer(look)
+			body := ui.Column().Style(style.Grow(1), style.MinHeight(0))
+			if a.oneBotHorizontal() {
+				body.Style(style.Direction(style.Horizontal))
 			}
-			ui.ScrollView().Style(style.Grow(1), style.MinHeight(0)).TrackScroll(b.scroll.raw()).Children(func() {
-				ui.Column().Style(style.Padding(em(10), em(panelPad)+scrollbarLane(), em(14), em(panelPad)), style.Gap(em(10))).Children(func() {
-					if len(b.livePlan) > 0 {
-						a.oneBotLivePlanCard(look)
+			body.Children(func() {
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+					a.oneBotContextBar(look)
+					if b.drawerOpen {
+						a.oneBotSessionDrawer(look)
+						return
 					}
-					if len(b.entries) == 0 {
-						a.oneBotEmptyView(look)
-					}
-					lastAssistant := -1
-					for i := len(b.entries) - 1; i >= 0; i-- {
-						if !b.entries[i].user && !b.entries[i].tool {
-							lastAssistant = i
-							break
-						}
-					}
-					for i := 0; i < len(b.entries); {
-						// Group 2+ consecutive completed read-only tool checks into a
-						// compact expandable OpenTV-style inspection summary row.
-						if b.entries[i].tool && b.entries[i].done && b.entries[i].readOnly && !b.entries[i].failed && !b.entries[i].expanded {
-							j := i + 1
-							for j < len(b.entries) && b.entries[j].tool && b.entries[j].done && b.entries[j].readOnly && !b.entries[j].failed && !b.entries[j].expanded {
-								j++
+					ui.ScrollView().Style(style.Grow(1), style.MinHeight(0)).TrackScroll(b.scroll.raw()).Children(func() {
+						ui.Column().Style(style.Padding(em(10), em(panelPad)+scrollbarLane(), em(14), em(panelPad)), style.Gap(em(10))).Children(func() {
+							if len(b.livePlan) > 0 {
+								a.oneBotLivePlanCard(look)
 							}
-							if j-i >= 2 {
-								a.oneBotPrepGroupView(i, j, look)
-								i = j
-								continue
+							if len(b.entries) == 0 && b.question == nil && !(a.oneBotHorizontal() && (b.mentionOpen || b.err != "" || b.resumable || len(b.queued) > 0)) {
+								a.oneBotEmptyView(look)
 							}
-						}
-						streaming := b.running && i == len(b.entries)-1 && !b.entries[i].user && !b.entries[i].tool
-						a.oneBotEntryView(&b.entries[i], look, i == lastAssistant, streaming)
-						i++
-					}
-					if b.running && (len(b.entries) == 0 || b.entries[len(b.entries)-1].user || b.entries[len(b.entries)-1].tool) {
-						ui.Row().Style(style.Gap(em(6)), style.Align(style.Center), style.Padding(em(4), em(2))).Children(func() {
-							ui.Icon(lucide.Loader2()).Style(style.Width(em(iconSize)), style.Height(em(iconSize)), style.TextColor(style.Palette.Accent), style.NoShrink(true))
-							muted(locales.OneBotWorking() + "…").Style(style.FontSize(em(captionSize)))
+							lastAssistant := -1
+							for i := len(b.entries) - 1; i >= 0; i-- {
+								if !b.entries[i].user && !b.entries[i].tool {
+									lastAssistant = i
+									break
+								}
+							}
+							for i := 0; i < len(b.entries); {
+								// Group 2+ consecutive completed read-only tool checks into a
+								// compact expandable OpenTV-style inspection summary row.
+								if b.entries[i].tool && b.entries[i].done && b.entries[i].readOnly && !b.entries[i].failed && !b.entries[i].expanded {
+									j := i + 1
+									for j < len(b.entries) && b.entries[j].tool && b.entries[j].done && b.entries[j].readOnly && !b.entries[j].failed && !b.entries[j].expanded {
+										j++
+									}
+									if j-i >= 2 {
+										a.oneBotPrepGroupView(i, j, look)
+										i = j
+										continue
+									}
+								}
+								streaming := b.running && i == len(b.entries)-1 && !b.entries[i].user && !b.entries[i].tool
+								a.oneBotEntryView(&b.entries[i], look, i == lastAssistant, streaming)
+								i++
+							}
+							if a.oneBotHorizontal() {
+								a.oneBotRunControls(look)
+							}
+							if p := b.question; p != nil {
+								a.oneBotChoiceCardView(p.card, look)
+							} else if b.running && (len(b.entries) == 0 || b.entries[len(b.entries)-1].user || b.entries[len(b.entries)-1].tool) {
+								ui.Row().Style(style.Gap(em(6)), style.Align(style.Center), style.Padding(em(4), em(2))).Children(func() {
+									ui.Icon(lucide.Loader2()).Style(style.Width(em(iconSize)), style.Height(em(iconSize)), style.TextColor(style.Palette.Accent), style.NoShrink(true))
+									muted(locales.OneBotWorking() + "…").Style(style.FontSize(em(captionSize)))
+								})
+							}
 						})
+					})
+				})
+				controls := ui.Column().Style(style.NoShrink(true), style.MinHeight(0))
+				if a.oneBotHorizontal() {
+					controls.Style(style.Width(min(em(520), ui.Current().Size().Get().Width*0.43)), style.Justify(style.End))
+				}
+				controls.Children(func() {
+					if !a.oneBotHorizontal() {
+						a.oneBotRunControls(look)
 					}
+					a.oneBotComposerView(look)
 				})
 			})
-			if b.changes.count() > 0 || len(b.changes.commands) > 0 {
-				a.oneBotChangesView(look)
-			}
-			if len(b.queued) > 0 {
-				a.oneBotQueuedTray(look)
-			}
-			a.oneBotComposerView(look)
 		})
 	})
 }
@@ -259,10 +346,17 @@ func (a *NativeApp) oneBotSessionMoreMenu() {
 	b := &a.oneBot
 	props := menuContent{
 		ItemsFunc: func() []commandItem {
-			return []commandItem{
-				{Key: "compact", Label: locales.OneBotCompactContext(), Icon: lucide.Minimize2(), Disabled: b.running || len(b.history) <= 6},
-				{Key: "export", Label: locales.OneBotExportMarkdown(), Icon: lucide.Download(), Disabled: len(b.entries) == 0},
+			items := []commandItem{}
+			for _, o := range oneBotPositions() {
+				items = append(items, commandItem{Key: "dock:" + o.ID, Label: o.Label, Checkable: true, Checked: o.ID == a.oneBotPosition()})
 			}
+			items = append(items, commandItem{Divider: true}, commandItem{Key: "follow", Label: locales.OneBotFollow(), Checkable: true, Checked: !a.settings.OneBotNoFollow}, commandItem{Key: "enter", Label: locales.OneBotEnterSend(), Checkable: true, Checked: a.settings.OneBotEnterSend})
+			return append(items, []commandItem{
+				{Divider: true},
+				{Key: "clear", Hotkey: "/clear", Label: locales.OneBotClearContext(), Icon: lucide.Eraser(), Disabled: b.running || len(b.history) == 0},
+				{Key: "compact", Hotkey: "/compact", Label: locales.OneBotCompactContext(), Icon: lucide.Minimize2(), Disabled: b.running || len(b.history) < 2},
+				{Key: "export", Hotkey: "/export", Label: locales.OneBotExportMarkdown(), Icon: lucide.Download(), Disabled: len(b.entries) == 0},
+			}...)
 		},
 	}
 	popupCommands(props, func(tr ui.Element) {
@@ -272,7 +366,19 @@ func (a *NativeApp) oneBotSessionMoreMenu() {
 			IconLabel: locales.A11yIconOf(locales.OneBotSessionTools()),
 		}).Style(style.Width(em(26)), style.Height(em(26))).Tooltip(locales.OneBotSessionTools())
 	}, func(chosen string) {
+		if strings.HasPrefix(chosen, "dock:") {
+			a.setOneBotPosition(strings.TrimPrefix(chosen, "dock:"))
+			return
+		}
 		switch chosen {
+		case "follow":
+			a.settings.OneBotNoFollow = !a.settings.OneBotNoFollow
+			a.saveSettings()
+		case "enter":
+			a.settings.OneBotEnterSend = !a.settings.OneBotEnterSend
+			a.saveSettings()
+		case "clear":
+			a.clearOneBotContext()
 		case "compact":
 			a.compactOneBotContext()
 		case "export":
@@ -284,7 +390,7 @@ func (a *NativeApp) oneBotSessionMoreMenu() {
 func (a *NativeApp) oneBotSessionDrawer(look studio) {
 	b := &a.oneBot
 
-	ui.Column().Style(style.NoShrink(true), style.Padding(em(8), em(panelPad)), style.Gap(em(6)), style.Background(look.well), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: look.hairline, Inset: true})).Label(locales.OneBotHistoryMenu()).Children(func() {
+	ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(em(8), em(panelPad)), style.Gap(em(6)), style.Background(look.well), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: look.hairline, Inset: true})).Label(locales.OneBotHistoryMenu()).Children(func() {
 		ui.Row().Style(style.Gap(em(6)), style.Align(style.Center)).Children(func() {
 			textField(&b.drawerQuery).Placeholder(locales.OneBotSessionSearch()).Style(style.Grow(1)).Style(style.MinWidth(0))
 			if len(b.sessions) > 0 {
@@ -293,15 +399,40 @@ func (a *NativeApp) oneBotSessionDrawer(look studio) {
 					Size:      lobeTheme.Small,
 					Title:     locales.OneBotHistoryClear(),
 					IconLabel: locales.A11yIconOf(locales.OneBotHistoryClear()),
-				}).Style(style.Width(em(24)), style.Height(em(24))).Disabled(b.running).OnClick(viewAction(a.clearOneBotHistory))
+				}).Style(style.Width(em(24)), style.Height(em(24))).Disabled(b.running).OnClick(viewAction(func() { b.confirmDelete = "all" }))
 			}
 		})
+		if b.confirmDelete != "" {
+			ui.Column().Style(style.Gap(em(6))).Children(func() {
+				target := locales.OneBotHistoryClear()
+				for _, s := range b.sessions {
+					if s.id == b.confirmDelete {
+						target = s.title
+						break
+					}
+				}
+				elidedText(target).Tooltip(target).Style(style.MinWidth(0), style.FontSize(em(captionSize)))
+				ui.Row().Style(style.Align(style.Center), style.Gap(em(6))).Children(func() {
+					lobeQuietButton(locales.ActionCancel()).OnClick(viewAction(func() { b.confirmDelete = "" }))
+					lobeButton(locales.OneBotConfirmRecycle()).OnClick(viewAction(func() {
+						if b.confirmDelete == "all" {
+							a.clearOneBotHistory(mygo.Shell.TrashItem)
+						} else {
+							a.deleteOneBotSession(b.confirmDelete, mygo.Shell.TrashItem)
+						}
+						b.confirmDelete = ""
+					}))
+				})
+			})
+		} else {
+			muted(locales.OneBotHistoryNotice()).Style(style.FontSize(em(captionSize)))
+		}
 		q := strings.ToLower(strings.TrimSpace(b.drawerQuery))
 		shown := 0
-		ui.ScrollView().Style(style.MaxHeight(em(180))).Children(func() {
+		ui.ScrollView().Style(style.Grow(1), style.MinHeight(0)).Children(func() {
 			ui.Column().Style(style.Gap(em(4)), style.Padding(0, scrollbarLane(), 0, 0)).Children(func() {
 				for _, sess := range b.sessions {
-					if q != "" && !strings.Contains(strings.ToLower(sess.title), q) {
+					if !matchAllQueryTerms(sess.searchText, q) {
 						continue
 					}
 					shown++
@@ -330,7 +461,12 @@ func (a *NativeApp) oneBotSessionDrawer(look studio) {
 							if sess.pinned {
 								ui.Icon(lucide.Pin()).Style(style.Width(em(11)), style.Height(em(11)), style.TextColor(style.Palette.Accent), style.NoShrink(true))
 							}
-							elidedText(sess.title).Style(style.FontSize(em(captionSize)), style.FontWeight(500), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0))
+							ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(em(3))).Children(func() {
+								elidedText(sess.title).Style(style.FontSize(em(captionSize)), style.FontWeight(500), style.TextColor(style.Palette.Text)).Tooltip(sess.title)
+								if snippet := extractHistoryMatchSnippet(sess.searchText, q); snippet != "" {
+									elidedText(snippet).Style(style.FontSize(em(11)), style.TextColor(style.Palette.TextMuted)).Tooltip(snippet)
+								}
+							})
 						})
 						pinBtn := lobeAction.ActionIcon(lucide.Pin(), lobeAction.ActionIconProps{
 							Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small, Active: sess.pinned,
@@ -349,7 +485,7 @@ func (a *NativeApp) oneBotSessionDrawer(look studio) {
 						lobeAction.ActionIcon(lucide.Trash2(), lobeAction.ActionIconProps{
 							Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small,
 							Title: locales.OneBotDeleteSession(), IconLabel: locales.A11yIconOf(locales.OneBotDeleteSession()),
-						}).Style(style.Width(em(20)), style.Height(em(20))).Disabled(b.running).OnClick(viewAction(func() { a.deleteOneBotSession(sessID) }))
+						}).Style(style.Width(em(20)), style.Height(em(20))).Disabled(b.running).OnClick(viewAction(func() { b.confirmDelete = sessID }))
 					})
 				}
 				if shown == 0 {
@@ -714,6 +850,9 @@ func (a *NativeApp) oneBotChoiceCardView(card *oneBotChoiceCard, look studio) {
 				}
 			})
 		}
+		if p := a.oneBot.question; p != nil && p.card == card {
+			textField(&p.custom).Label(locales.OneBotCustomAnswer()).Placeholder(locales.OneBotCustomAnswer())
+		}
 		ui.Row().Style(style.Gap(em(6)), style.Align(style.Center)).Children(func() {
 			if !card.ShowAll && len(card.Groups) > 1 {
 				if card.StepIndex > 0 {
@@ -732,7 +871,13 @@ func (a *NativeApp) oneBotChoiceCardView(card *oneBotChoiceCard, look studio) {
 			if confirmLabel == "" {
 				confirmLabel = locales.OneBotChoiceConfirm()
 			}
-			if card.isDirty() {
+			if p := a.oneBot.question; p != nil && p.card == card {
+				lobeQuietButton(locales.OneBotSkipQuestion()).OnClick(viewAction(func() {
+					p.custom = ""
+					p.respond("Skipped by the user. Do not infer permission for additional changes.")
+				}))
+				lobePrimaryButton(confirmLabel).OnClick(viewAction(func() { a.submitOneBotChoiceCard(card, false) }))
+			} else if card.isDirty() {
 				lobeQuietButton(locales.OneBotChoiceReset()).OnClick(viewAction(func() {
 					for _, g := range card.Groups {
 						card.Selections[g.ID] = slices.Clone(g.DefaultOptionIDs)
@@ -749,6 +894,9 @@ func (a *NativeApp) oneBotChoiceCardView(card *oneBotChoiceCard, look studio) {
 func (a *NativeApp) oneBotMarkdownView(src string, look studio, streaming bool) {
 	c := ui.Current()
 	size := em(bodySize)
+	if n, err := strconv.Atoi(a.settings.OneBotReplySize); err == nil && n >= 13 && n <= 20 {
+		size = em(float32(n))
+	}
 	opts := &mmd.Options{
 		Theme: &mmd.Theme{
 			FontSize:            size,
@@ -1144,20 +1292,38 @@ func (a *NativeApp) oneBotQueuedTray(look studio) {
 			ui.Icon(chev).Style(style.Width(em(12)), style.Height(em(12)), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 		})
 		if b.queueOpen || len(b.queued) <= 2 {
-			for _, q := range b.queued {
-				qid := q.ID
-				ui.Row().Key("q-"+qid).Style(style.Gap(em(6)), style.Align(style.Center), style.Padding(em(4), em(8)), style.Radius(em(6)), style.Background(look.panel), style.BorderWidth(1), style.BorderColor(look.hairline)).Children(func() {
-					elidedText(q.Text).Style(style.FontSize(em(captionSize)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0))
-					lobeAction.ActionIcon(lucide.Send(), lobeAction.ActionIconProps{
-						Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small,
-						Title: locales.OneBotSendNow(), IconLabel: locales.A11yIconOf(locales.OneBotSendNow()),
-					}).Style(style.Width(em(20)), style.Height(em(20))).OnClick(viewAction(func() { a.sendQueuedOneBotNow(qid) }))
-					lobeAction.ActionIcon(lucide.X(), lobeAction.ActionIconProps{
-						Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small,
-						Title: locales.OneBotRemoveChange(), IconLabel: locales.A11yIconOf(locales.OneBotRemoveChange()),
-					}).Style(style.Width(em(20)), style.Height(em(20))).OnClick(viewAction(func() { a.removeQueuedOneBot(qid) }))
+			ui.ScrollView().Style(style.MaxHeight(em(100))).Children(func() {
+				ui.Column().Style(style.Padding(0, scrollbarLane(), 0, 0), style.Gap(em(4))).Children(func() {
+					for _, q := range b.queued {
+						qid := q.ID
+						ui.Row().Key("q-"+qid).Style(style.Gap(em(6)), style.Align(style.Center), style.Padding(em(4), em(8)), style.Radius(em(6)), style.Background(look.panel), style.BorderWidth(1), style.BorderColor(look.hairline)).Children(func() {
+							if b.queueEdit == qid {
+								textField(&b.queueText).Label(locales.OneBotEditQueue()).Style(style.Grow(1), style.MinWidth(0))
+								svgToolIcon(locales.ActionConfirm(), lucide.Check(), em(20)).Disabled(strings.TrimSpace(b.queueText) == "").OnClick(viewAction(func() {
+									for i := range b.queued {
+										if b.queued[i].ID == qid {
+											b.queued[i].Text = strings.TrimSpace(b.queueText)
+										}
+									}
+									b.queueEdit = ""
+								}))
+								svgToolIcon(locales.ActionCancel(), lucide.X(), em(20)).OnClick(viewAction(func() { b.queueEdit = "" }))
+								return
+							}
+							elidedText(q.Text).Tooltip(q.Text).Style(style.FontSize(em(captionSize)), style.TextColor(style.Palette.Text), style.Grow(1), style.MinWidth(0))
+							svgToolIcon(locales.OneBotEditQueue(), lucide.Pencil(), em(20)).OnClick(viewAction(func() { b.queueEdit, b.queueText = qid, q.Text }))
+							lobeAction.ActionIcon(lucide.Send(), lobeAction.ActionIconProps{
+								Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small,
+								Title: locales.OneBotSendNow(), IconLabel: locales.A11yIconOf(locales.OneBotSendNow()),
+							}).Style(style.Width(em(20)), style.Height(em(20))).OnClick(viewAction(func() { a.sendQueuedOneBotNow(qid) }))
+							lobeAction.ActionIcon(lucide.X(), lobeAction.ActionIconProps{
+								Variant: lobeAction.ActionIconBorderless, Size: lobeTheme.Small,
+								Title: locales.OneBotRemoveChange(), IconLabel: locales.A11yIconOf(locales.OneBotRemoveChange()),
+							}).Style(style.Width(em(20)), style.Height(em(20))).OnClick(viewAction(func() { a.removeQueuedOneBot(qid) }))
+						})
+					}
 				})
-			}
+			})
 		}
 	})
 }
@@ -1270,6 +1436,79 @@ func (a *NativeApp) oneBotMentionPicker(look studio) {
 	})
 }
 
+// In a top or bottom dock, auxiliary panels belong in the scrollable
+// transcript column so they never displace the composer.
+func (a *NativeApp) oneBotRunControls(look studio) {
+	b := &a.oneBot
+	if b.changes.count() == 0 && len(b.changes.commands) == 0 && len(b.queued) == 0 && b.historyError == "" && b.err == "" && !b.resumable && !b.mentionOpen && len(b.mentions) == 0 {
+		return
+	}
+	render := func() {
+		if b.changes.count() > 0 || len(b.changes.commands) > 0 {
+			a.oneBotChangesView(look)
+		}
+		if len(b.queued) > 0 {
+			a.oneBotQueuedTray(look)
+		}
+
+		ui.Column().Style(style.Padding(em(4), em(panelPad)), style.Gap(em(6))).Children(func() {
+			if b.historyError != "" {
+				ui.Text(b.historyError).Style(style.FontSize(em(captionSize)), style.TextColor(style.Palette.Danger), style.Wrap(true))
+			}
+			if b.resumable && !b.running {
+				lobeButton(locales.OneBotResume()).OnClick(viewAction(a.continueOneBot))
+			}
+			if b.err != "" {
+				ui.Row().Style(style.Gap(em(6)), style.Align(style.Center), style.Padding(em(6), em(8)), style.Radius(em(6)), style.Background(look.dangerSoft), style.BorderWidth(1), style.BorderColor(style.Palette.Danger.Alpha(0.35))).Children(func() {
+					ui.Icon(lucide.AlertCircle()).Style(style.Width(em(13)), style.Height(em(13)), style.TextColor(style.Palette.Danger), style.NoShrink(true))
+					elidedText(b.err).Style(style.TextColor(style.Palette.Danger), style.FontSize(em(captionSize)), style.Grow(1), style.MinWidth(0)).Tooltip(b.err)
+					if b.err == locales.OneBotModelUnset() {
+						lobeAction.Button(locales.OneBotOpenModelSettings(), lobeAction.ButtonProps{Variant: lobeAction.Link, Size: lobeTheme.Small}).Style(style.Shrink(0)).OnClick(viewAction(func() {
+							a.reloadTranslationProfiles()
+							a.settingsTab, a.settingsOpen = 2, true
+						}))
+					}
+					lobeAction.ActionIcon(lucide.X(), lobeAction.ActionIconProps{
+						Variant:   lobeAction.ActionIconBorderless,
+						Size:      lobeTheme.Small,
+						Title:     locales.OneBotDismissError(),
+						IconLabel: locales.A11yIconOf(locales.OneBotDismissError()),
+					}).Style(style.Width(em(20)), style.Height(em(20))).OnClick(viewAction(func() { b.err = "" }))
+				})
+			}
+
+			if b.mentionOpen {
+				a.oneBotMentionPicker(look)
+			}
+
+			if len(b.mentions) > 0 {
+				ui.ScrollView().Style(style.MaxHeight(em(66))).Children(func() {
+					ui.Column().Style(style.Gap(em(4)), style.Padding(0, scrollbarLane(), 0, 0)).Children(func() {
+						for _, m := range b.mentions {
+							mk, mid := m.Kind, m.ID
+							ui.Row().Key(mk+"-"+mid).Style(style.Gap(em(4)), style.Align(style.Center), style.Padding(em(2), em(6)), style.Radius(em(5)), style.Background(look.selected)).Children(func() {
+								elidedText("@"+m.Label).Tooltip("@"+m.Label).Style(style.Grow(1), style.MinWidth(0), style.FontSize(em(11)), style.TextColor(style.Palette.Accent), style.SingleLine(true))
+								rm := ui.ButtonBase().Style(style.Cursor(style.CursorPointer)).Label(locales.OneBotRemoveChange()).OnClick(viewAction(func() { a.removeOneBotMention(mk, mid) }))
+								rm.Children(func() {
+									ui.Icon(lucide.X()).Style(style.Width(em(10)), style.Height(em(10)), style.TextColor(style.Palette.Accent))
+								})
+							})
+						}
+					})
+				})
+			}
+
+		})
+	}
+	if a.oneBotHorizontal() {
+		render()
+		return
+	}
+	ui.ScrollView().Style(style.MaxHeight(ui.Current().Size().Get().Height * 0.32)).Children(func() {
+		ui.Column().Style(style.Padding(0, scrollbarLane(), 0, 0)).Children(render)
+	})
+}
+
 func (a *NativeApp) oneBotComposerView(look studio) {
 	c := ui.Current()
 	b := &a.oneBot
@@ -1277,6 +1516,12 @@ func (a *NativeApp) oneBotComposerView(look studio) {
 	winH := c.Size().Get().Height
 	minH := em(oneBotInputMinHeight)
 	maxH := min(em(oneBotInputMaxHeight), max(minH, winH*0.45))
+	if b.changes.count() > 0 || len(b.queued) > 0 || b.mentionOpen || len(b.mentions) > 0 || b.err != "" {
+		maxH = max(minH, min(maxH, winH*0.68-em(398)))
+	}
+	if a.oneBotHorizontal() {
+		maxH = max(minH, min(maxH, a.oneBotPanelHeight()-em(196)))
+	}
 
 	ui.Column().Style(style.NoShrink(true), style.Gap(0)).Children(func() {
 		// Drag handle on top of the composer: drag up/down to freely adjust height,
@@ -1321,29 +1566,6 @@ func (a *NativeApp) oneBotComposerView(look studio) {
 		})
 
 		ui.Column().Style(style.Padding(em(2), em(panelPad), em(10), em(panelPad)), style.Gap(em(6))).Children(func() {
-			if b.err != "" {
-				ui.Row().Style(style.Gap(em(6)), style.Align(style.Center), style.Padding(em(6), em(8)), style.Radius(em(6)), style.Background(look.dangerSoft), style.BorderWidth(1), style.BorderColor(style.Palette.Danger.Alpha(0.35))).Children(func() {
-					ui.Icon(lucide.AlertCircle()).Style(style.Width(em(13)), style.Height(em(13)), style.TextColor(style.Palette.Danger), style.NoShrink(true))
-					ui.Text(b.err).Style(style.TextColor(style.Palette.Danger), style.FontSize(em(captionSize)), style.Grow(1), style.MinWidth(0))
-					if b.err == locales.OneBotModelUnset() {
-						lobeAction.Button(locales.OneBotOpenModelSettings(), lobeAction.ButtonProps{Variant: lobeAction.Link, Size: lobeTheme.Small}).Style(style.Shrink(0)).OnClick(viewAction(func() {
-							a.reloadTranslationProfiles()
-							a.settingsTab, a.settingsOpen = 2, true
-						}))
-					}
-					lobeAction.ActionIcon(lucide.X(), lobeAction.ActionIconProps{
-						Variant:   lobeAction.ActionIconBorderless,
-						Size:      lobeTheme.Small,
-						Title:     locales.OneBotDismissError(),
-						IconLabel: locales.A11yIconOf(locales.OneBotDismissError()),
-					}).Style(style.Width(em(20)), style.Height(em(20))).OnClick(viewAction(func() { b.err = "" }))
-				})
-			}
-
-			if b.mentionOpen {
-				a.oneBotMentionPicker(look)
-			}
-
 			// Unified composer card: lifted interactive surface, active @mention chips,
 			// auto-growing / resizable borderless TextArea, borderless inline provider & model
 			// switchers, mode selector, reasoning / quick prompt / @mention / send controls.
@@ -1352,21 +1574,6 @@ func (a *NativeApp) oneBotComposerView(look studio) {
 			cardBg, cardBorder := oneBotComposerSurface(look)
 			card := ui.Column().Style(style.Padding(em(8), em(10)), style.Gap(em(8)), style.Radius(em(10)), style.Background(cardBg))
 			card.Children(func() {
-				if len(b.mentions) > 0 {
-					ui.Row().Style(style.Gap(em(4)), style.Align(style.Center)).Children(func() {
-						for _, m := range b.mentions {
-							mk, mid := m.Kind, m.ID
-							ui.Row().Key(mk+"-"+mid).Style(style.Gap(em(4)), style.Align(style.Center), style.Padding(em(2), em(6)), style.Radius(em(5)), style.Background(look.selected)).Children(func() {
-								ui.Text("@"+m.Label).Style(style.FontSize(em(11)), style.TextColor(style.Palette.Accent), style.SingleLine(true))
-								rm := ui.ButtonBase().Style(style.Cursor(style.CursorPointer)).Label(locales.OneBotRemoveChange()).OnClick(viewAction(func() { a.removeOneBotMention(mk, mid) }))
-								rm.Children(func() {
-									ui.Icon(lucide.X()).Style(style.Width(em(10)), style.Height(em(10)), style.TextColor(style.Palette.Accent))
-								})
-							})
-						}
-					})
-				}
-
 				msg := ui.NewSignal(b.input)
 				edit := ui.TextAreaBase(msg).OnChange(viewAction(func() { b.input = msg.Peek() }))
 				area = edit.
@@ -1377,13 +1584,19 @@ func (a *NativeApp) oneBotComposerView(look studio) {
 				if b.inputHeight > 0 {
 					area.Style(style.Height(min(max(b.inputHeight, minH), maxH)))
 				} else {
-					edit.Lines(oneBotInputAutoMinRows, oneBotInputAutoMaxRows)
+					edit.Lines(oneBotInputAutoMinRows, min(oneBotInputAutoMaxRows, max(oneBotInputAutoMinRows, int(maxH/em(20)))))
 				}
 				if b.focus {
 					area.AutoFocus()
 					b.focus = false
 				}
-				area.OnShortcut(ui.Cmd, ui.KeyEnter, viewAction(func() { a.sendOneBot(); b.scroll.ScrollTo(0, 1e9) }))
+				edit.OnSubmit(viewAction(a.sendOneBot)).OnTextKey(func(key ui.TextKey) bool {
+					if a.settings.OneBotEnterSend && key.Key == ui.KeyEnter && key.Mods == 0 {
+						viewAction(a.sendOneBot)()
+						return true
+					}
+					return false
+				})
 
 				inlineHover := style.Palette.SurfaceHover
 				if t.Dark {
@@ -1420,6 +1633,21 @@ func (a *NativeApp) oneBotComposerView(look studio) {
 					}).Style(style.Padding(0, em(4)), style.Grow(3), style.Basis(0), style.MinWidth(0)).Label(locales.OneBotModel()).Tooltip(modelTooltip).OnChange(viewAction(func() {
 						a.setOneBotModel(modelValue)
 					}))
+					if b.contextTokens > 0 {
+						n := b.contextTokens
+						label := formatTokenCount(n)
+						hint := locales.OneBotContextUsage() + " · " + label + " tokens"
+						info := a.oneBotModelInfo()
+						window, limit := info.ContextWindow, info.MaxInputTokens
+						if window <= 0 {
+							window = limit
+						}
+						if window > 0 {
+							label = fmt.Sprintf("%d%%", max(1, n*100/window))
+							hint += " / " + formatTokenCount(window)
+						}
+						muted(label).Style(style.FontSize(em(11)), style.NoShrink(true)).Tooltip(hint).Label(locales.OneBotContextUsage())
+					}
 					if !b.running && len(modelOpts) > 0 {
 						modelSel.Style(style.Hover(style.Background(inlineHover)))
 					}
@@ -1434,7 +1662,13 @@ func (a *NativeApp) oneBotComposerView(look studio) {
 						Active:    b.mentionOpen,
 						Title:     locales.OneBotMentionAdd(),
 						IconLabel: locales.A11yIconOf(locales.OneBotMentionAdd()),
-					}).Style(style.Width(em(24)), style.Height(em(24))).Tooltip(locales.OneBotMentionAdd()).OnClick(viewAction(func() { b.mentionOpen = !b.mentionOpen }))
+					}).Style(style.Width(em(24)), style.Height(em(24))).Tooltip(locales.OneBotMentionAdd()).OnClick(viewAction(func() {
+						b.mentionOpen = !b.mentionOpen
+						if b.mentionOpen && a.oneBotHorizontal() {
+							b.drawerOpen = false
+							b.scroll.ScrollTo(0, 1e9)
+						}
+					}))
 					if b.mentionOpen {
 						mentionBtn.Style(style.Background(look.selected)).Style(style.TextColor(style.Palette.Accent))
 					}
@@ -1465,22 +1699,33 @@ func (a *NativeApp) oneBotComposerView(look studio) {
 					}
 					ui.Spacer()
 					if b.running {
-						if strings.TrimSpace(b.input) != "" {
+						compact := a.oneBotPanelWidth() < em(360)
+						if strings.TrimSpace(b.input) != "" || len(b.mentions) > 0 {
 							qLabel := locales.OneBotQueueSend()
 							if b.followUpMode == "steer" {
 								qLabel = locales.OneBotSteerSend()
 							}
-							lobeAction.Button(qLabel, lobeAction.ButtonProps{Variant: lobeAction.Primary, Size: lobeTheme.Small}).OnClick(viewAction(func() {
-								a.sendOneBot()
-							}))
+							if compact {
+								svgToolIcon(qLabel, lucide.Send(), em(24)).OnClick(viewAction(a.sendOneBot))
+							} else {
+								lobeAction.Button(qLabel, lobeAction.ButtonProps{Variant: lobeAction.Primary, Size: lobeTheme.Small}).OnClick(viewAction(a.sendOneBot))
+							}
+						}
+						if compact {
+							svgToolIcon(locales.OneBotStop(), lucide.Square(), em(24)).OnClick(viewAction(a.stopOneBot))
+							return
 						}
 						lobeAction.Button("", lobeAction.ButtonProps{Variant: lobeAction.Default, Size: lobeTheme.Small}).Label(locales.OneBotStop()).OnClick(viewAction(a.stopOneBot)).Children(func() {
 							ui.Icon(lucide.Square()).Style(style.Width(em(11)), style.Height(em(11)), style.TextColor(style.Palette.Danger), style.NoShrink(true))
 							ui.Text(locales.OneBotStop()).Style(style.SingleLine(true))
 						})
 					} else {
+						shortcut := "Ctrl+Enter"
+						if a.settings.OneBotEnterSend {
+							shortcut = "Enter"
+						}
 						sendBtn := lobeAction.Button("", lobeAction.ButtonProps{Variant: lobeAction.Primary, Size: lobeTheme.Small}).
-							Label(locales.OneBotSend()).Tooltip(tooltipWithShortcut(locales.OneBotSend(), "Ctrl+Enter")).
+							Label(locales.OneBotSend()).Tooltip(tooltipWithShortcut(locales.OneBotSend(), shortcut)).
 							OnClick(viewAction(func() {
 								a.sendOneBot()
 								b.scroll.ScrollTo(0, 1e9)
@@ -1488,7 +1733,7 @@ func (a *NativeApp) oneBotComposerView(look studio) {
 							ui.Icon(lucide.ArrowUp()).Style(style.Width(em(13)), style.Height(em(13)), style.NoShrink(true))
 							ui.Text(locales.OneBotSend()).Style(style.SingleLine(true))
 						})
-						if strings.TrimSpace(b.input) == "" {
+						if strings.TrimSpace(b.input) == "" && len(b.mentions) == 0 {
 							switch {
 							case c.Preferences().HighContrast:
 								sendBtn.Disabled(true).Style(style.Background(style.Palette.Background)).Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Style(style.TextColor(style.Palette.TextMuted))
@@ -1534,6 +1779,7 @@ func (a *NativeApp) oneBotModeMenu(look studio) {
 			for _, m := range modes {
 				items = append(items, commandItem{
 					Key:       "mode:" + m.ID,
+					Hotkey:    map[string]string{"plan": "/plan", "canvas": "/board", "full": "/full"}[m.ID],
 					Label:     m.Label,
 					Checkable: true,
 					Checked:   m.ID == modeVal,
@@ -1548,10 +1794,10 @@ func (a *NativeApp) oneBotModeMenu(look studio) {
 		},
 	}
 	popupCommands(props, func(tr ui.Element) {
-		if modeVal == "full" {
+		if modeVal == "full" || a.oneBotPanelWidth() < em(460) || b.running {
 			lobeAction.StyleActionIcon(tr, lucide.SlidersHorizontal(), lobeAction.ActionIconProps{
-				Size:      lobeTheme.Small,
-				Title:     locales.OneBotModeTitle(),
+				Size:  lobeTheme.Small,
+				Title: locales.OneBotModeTitle(), Active: modeVal != "full",
 				IconLabel: locales.A11yIconOf(locales.OneBotModeTitle()),
 			}).Style(style.Width(em(24)), style.Height(em(24))).Tooltip(locales.OneBotModeTitle() + ": " + curLabel)
 			return
@@ -1624,15 +1870,14 @@ func (a *NativeApp) oneBotQuickPromptMenu() {
 func (a *NativeApp) oneBotThinkingMenu(look studio) {
 	b := &a.oneBot
 
-	levels := []option{
-		{"", locales.OneBotThinkingDefault()},
-		{"low", locales.OneBotThinkingLow()},
-		{"medium", locales.OneBotThinkingMedium()},
-		{"high", locales.OneBotThinkingHigh()},
+	levels := a.oneBotThinkingOptions()
+	if len(levels) == 1 {
+		return
 	}
+	selected := a.effectiveOneBotThinking()
 	currentLabel := locales.OneBotThinkingDefault()
 	for _, opt := range levels {
-		if opt.ID == a.settings.OneBotThinking {
+		if opt.ID == selected {
 			currentLabel = opt.Label
 		}
 	}
@@ -1644,18 +1889,18 @@ func (a *NativeApp) oneBotThinkingMenu(look studio) {
 					Key:       "think:" + opt.ID,
 					Label:     opt.Label,
 					Checkable: true,
-					Checked:   opt.ID == a.settings.OneBotThinking,
+					Checked:   opt.ID == selected,
 				}
 			}
 			return items
 		},
 	}
 	popupCommands(props, func(tr ui.Element) {
-		active := a.settings.OneBotThinking != ""
-		if !active {
+		active := selected != ""
+		if !active || a.oneBotPanelWidth() < em(460) || b.running {
 			lobeAction.StyleActionIcon(tr, lucide.Brain(), lobeAction.ActionIconProps{
-				Size:      lobeTheme.Small,
-				Title:     locales.OneBotThinking(),
+				Size:  lobeTheme.Small,
+				Title: locales.OneBotThinking(), Active: active,
 				IconLabel: locales.A11yIconOf(locales.OneBotThinking()),
 			}).Style(style.Width(em(24)), style.Height(em(24))).Tooltip(locales.OneBotThinking() + ": " + currentLabel).Disabled(b.running)
 			return
@@ -1672,4 +1917,15 @@ func (a *NativeApp) oneBotThinkingMenu(look studio) {
 			a.setOneBotThinking(strings.TrimPrefix(chosen, "think:"))
 		}
 	})
+}
+
+func formatTokenCount(n int) string {
+	switch {
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
+	case n >= 1_000:
+		return fmt.Sprintf("%.1fK", float64(n)/1_000)
+	default:
+		return fmt.Sprintf("%d", n)
+	}
 }

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -561,7 +563,12 @@ func TestOneBotAgentModesPlanChoiceCardQueueAndCanvasTools(t *testing.T) {
 	if len(a.oneBot.history) >= beforeHist {
 		t.Fatalf("compactOneBotContext did not shorten history: before=%d after=%d", beforeHist, len(a.oneBot.history))
 	}
-	a.deleteOneBotSession(sid)
+	// Exercise the file move without starting a native Shell event loop.
+	trash := t.TempDir()
+	a.deleteOneBotSession(sid, func(path string) error { return os.Rename(path, filepath.Join(trash, filepath.Base(path))) })
+	if _, err := os.Stat(filepath.Join(trash, sid+".json")); err != nil {
+		t.Fatal(err)
+	}
 	if len(a.oneBot.sessions) != 0 {
 		t.Fatalf("deleteOneBotSession left %d sessions", len(a.oneBot.sessions))
 	}

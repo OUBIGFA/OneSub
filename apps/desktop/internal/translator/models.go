@@ -19,11 +19,12 @@ import (
 // ModelInfo contains only limits advertised by this endpoint or entered from
 // its documentation. Zero means unknown, never a guessed model-family default.
 type ModelInfo struct {
-	ID              string `json:"id"`
-	MaxInputTokens  int    `json:"maxInputTokens,omitempty"`
-	MaxOutputTokens int    `json:"maxOutputTokens,omitempty"`
-	ContextWindow   int    `json:"contextWindow,omitempty"`
-	LimitsSource    string `json:"limitsSource,omitempty"`
+	ID               string   `json:"id"`
+	MaxInputTokens   int      `json:"maxInputTokens,omitempty"`
+	MaxOutputTokens  int      `json:"maxOutputTokens,omitempty"`
+	ContextWindow    int      `json:"contextWindow,omitempty"`
+	LimitsSource     string   `json:"limitsSource,omitempty"`
+	ReasoningEfforts []string `json:"reasoningEfforts,omitempty"`
 }
 
 // Models queries only the explicitly configured service, without redirects or
@@ -103,6 +104,7 @@ func ModelCatalog(ctx context.Context, endpointURL, key string, client *http.Cli
 				info.MaxOutputTokens = declaredLimit(top, "max_completion_tokens", "max_output_tokens")
 			}
 		}
+		info.ReasoningEfforts = providerEfforts(model)
 		items[id] = info
 	}
 	models := make([]ModelInfo, 0, len(items))
@@ -126,4 +128,60 @@ func declaredLimit(fields map[string]json.RawMessage, names ...string) int {
 		}
 	}
 	return 0
+}
+
+// FreeFolio parseProviderEfforts: only advertise levels explicitly listed
+// by this connection. A generic reasoning flag cannot establish levels.
+func providerEfforts(fields map[string]json.RawMessage) []string {
+	var lists []json.RawMessage
+	var reasoning struct {
+		Supported *bool
+		Effort    json.RawMessage
+	}
+	if json.Unmarshal(fields["reasoning"], &reasoning) == nil {
+		if reasoning.Supported != nil && !*reasoning.Supported {
+			return nil
+		}
+		lists = append(lists, reasoning.Effort)
+	}
+	for _, key := range []string{"supported_reasoning_levels", "reasoning_efforts", "supported_reasoning_efforts", "supportedThinkingLevels", "thinkingLevels", "effort_levels"} {
+		lists = append(lists, fields[key])
+	}
+	var caps map[string]json.RawMessage
+	if json.Unmarshal(fields["capabilities"], &caps) == nil {
+		for _, key := range []string{"effort", "thinking", "reasoning_effort"} {
+			var sub map[string]json.RawMessage
+			if json.Unmarshal(caps[key], &sub) != nil {
+				continue
+			}
+			for _, name := range []string{"values", "levels", "supported_levels", "efforts"} {
+				lists = append(lists, sub[name])
+			}
+		}
+	}
+	for _, raw := range lists {
+		var values []any
+		if json.Unmarshal(raw, &values) != nil {
+			continue
+		}
+		var levels []string
+		for _, v := range values {
+			level, _ := v.(string)
+			if obj, ok := v.(map[string]any); ok {
+				for _, key := range []string{"effort", "value", "level"} {
+					if level, _ = obj[key].(string); level != "" {
+						break
+					}
+				}
+			}
+			level = strings.TrimSpace(level)
+			if level != "" && !slices.Contains(levels, level) {
+				levels = append(levels, level)
+			}
+		}
+		if len(levels) > 0 {
+			return levels
+		}
+	}
+	return nil
 }

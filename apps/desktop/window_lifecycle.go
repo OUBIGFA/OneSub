@@ -33,6 +33,12 @@ func (a *NativeApp) requestExit() {
 		a.showError("project-save", err.Error())
 		return
 	}
+	a.stopOneBot()
+	a.syncActiveOneBotSession()
+	if a.oneBot.historyError != "" {
+		a.showError("onebot", a.oneBot.historyError)
+		return
+	}
 	if a.store != nil {
 		if err := a.store.Close(); err != nil {
 			a.showError("project", err.Error())

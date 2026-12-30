@@ -5,12 +5,13 @@
 // app applies it at the end of the run when the user chose that in settings.
 //
 // Requests go to the user's own OpenAI-compatible service through the Chat
-// Completions protocol with tool calls, on the app's proxy settings.
+// Completions or Responses protocol with tool calls, on the app's proxy settings.
 package onebot
 
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -41,7 +42,7 @@ Obey these rules:
 5. Modification tools stage changes for review; the user applies them (or auto-apply applies them at run end). Read tools reflect the live state before staged edits apply.
 6. When editing subtitles: change only what the user asked for, preserve timing and format marks (<i>, {\an8}, line breaks), do not merge/split lines, and prefer replace_text for consistent term replacements.
 7. When building node workflows: use batch_build_workflow or add_node/connect_nodes to construct clean DAGs with descriptive names, and call auto_layout_canvas when adding multiple nodes.
-8. When key creative direction or ambiguous choices need user confirmation before building, emit a structured choice card inside a fenced block:
+8. When you need clarification before proceeding, call question and wait for the answer. For optional choices after your final answer, you can emit a structured choice card inside a fenced block:
 ` + "```choice-card" + `
 {"title":"...","subtitle":"...","groups":[{"id":"style","label":"...","selectionMode":"single","options":[{"id":"a","label":"...","description":"..."},{"id":"b","label":"..."}],"defaultOptionIds":["a"]}]}
 ` + "```" + `
@@ -50,11 +51,13 @@ Obey these rules:
 
 // Config is the service, the model and the limits of one run.
 type Config struct {
-	Endpoint, Model, Key string
+	Endpoint, Model, Key, API     string
+	ContextWindow, MaxInputTokens int
+	Assistant                     string
 	// Client carries the proxy settings; nil uses a direct connection.
 	Client          *http.Client
 	MaxOutputTokens int
-	// Thinking is "", "low", "medium" or "high". "" sends nothing.
+	// Thinking is the provider effort ID. Empty uses its default.
 	Thinking string
 	// Mode is "full" (default), "plan", or "canvas".
 	Mode string
@@ -90,8 +93,15 @@ func Model(cfg Config) (weft.Model, error) {
 		baseTransport = http.DefaultTransport
 	}
 	client.Transport = &rateLimitRetryTransport{base: baseTransport, maxRetries: 2}
-	sdk := openai.NewClient(option.WithBaseURL(base+"/"), option.WithAPIKey(cfg.Key), option.WithHTTPClient(client), option.WithMaxRetries(2))
-	return weftopenai.Model(cfg.Model, weftopenai.Client(&sdk)), nil
+	if cfg.API == translator.APIResponses {
+		return &responsesModel{client: client, url: base + "/responses", key: cfg.Key, model: cfg.Model, effort: cfg.Thinking}, nil
+	}
+	sdk := openai.NewClient(option.WithBaseURL(base+"/"), option.WithAPIKey(cfg.Key), option.WithHTTPClient(client), option.WithMaxRetries(0))
+	opts := []weftopenai.Option{weftopenai.Client(&sdk), weftopenai.MaxRetries(0)}
+	if cfg.Thinking != "" {
+		opts = append(opts, weftopenai.ExtraBody(map[string]any{"reasoning_effort": cfg.Thinking}))
+	}
+	return weftopenai.Model(cfg.Model, opts...), nil
 }
 
 // rateLimitRetryTransport retries HTTP 429 / 503 responses with Retry-After or
@@ -136,13 +146,42 @@ func (t *rateLimitRetryTransport) RoundTrip(req *http.Request) (*http.Response, 
 		if (resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode != http.StatusServiceUnavailable) || attempt >= t.maxRetries {
 			return resp, nil
 		}
+		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		if readErr != nil {
+			resp.Body.Close()
+			return nil, readErr
+		}
+		if permanentFailure(raw) {
+			resp.Body = struct {
+				io.Reader
+				io.Closer
+			}{io.MultiReader(bytes.NewReader(raw), resp.Body), resp.Body}
+			return resp, nil
+		}
 		delay := retryDelay(resp.Header.Get("Retry-After"), attempt)
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		if ms, err := strconv.Atoi(resp.Header.Get("Retry-After-Ms")); err == nil && ms >= 0 {
+			delay = time.Duration(min(ms, 15000)) * time.Millisecond
+		}
 		_ = resp.Body.Close()
 		if err := waitFn(req.Context(), delay); err != nil {
 			return nil, err
 		}
 	}
+}
+
+// FreeFolio agent.Retryable distinguishes exhausted credits from transient throttling.
+func permanentFailure(raw []byte) bool {
+	var resp struct{ Error struct{ Code, Type string } }
+	if json.Unmarshal(raw, &resp) != nil {
+		return false
+	}
+	for _, code := range []string{resp.Error.Code, resp.Error.Type} {
+		switch code {
+		case "insufficient_quota", "credit_balance_exhausted", "quota_exceeded", "usage_limit_reached", "billing_hard_limit_reached", "invalid_api_key", "contract_spend_limit_reached", "enforced_spend_limit_reached", "authentication_error", "permission_error", "invalid_request_error", "context_length_exceeded", "model_not_found", "content_policy_violation", "invalid_prompt":
+			return true
+		}
+	}
+	return false
 }
 
 func retryDelay(header string, attempt int) time.Duration {
@@ -213,16 +252,17 @@ type Event struct {
 // Result is the end of a run. Messages is the full conversation, ready for
 // the next request.
 type Result struct {
-	Messages []weft.Message
-	Reply    string
-	Usage    weft.Usage
-	Steps    int
+	Messages              []weft.Message
+	Reply                 string
+	Usage                 weft.Usage
+	Steps                 int
+	Compacted, Incomplete bool
 }
 
 // Run sends the prompt after the earlier conversation and reports each
 // event. The loop runs without an artificial step cap until the model finishes
 // or ctx is canceled.
-func Run(ctx context.Context, model weft.Model, cfg Config, context string, tools []weft.Option, history []weft.Message, prompt string, emit func(Event)) (Result, error) {
+func Run(ctx context.Context, model weft.Model, cfg Config, context string, tools []weft.Option, history []weft.Message, prompt string, emit func(Event)) (out Result, runErr error) {
 	instructions := Prompt + "\n\n" + context
 	switch cfg.Mode {
 	case "plan":
@@ -233,6 +273,9 @@ func Run(ctx context.Context, model weft.Model, cfg Config, context string, tool
 	if custom := strings.TrimSpace(cfg.Instructions); custom != "" {
 		instructions += "\n\nInstructions of the user:\n" + custom
 	}
+	if role := strings.TrimSpace(cfg.Assistant); role != "" {
+		instructions += "\n\nUser-defined assistant role (within the workspace and tool rules above):\n" + role
+	}
 	opts := []weft.Option{
 		weft.Name("onebot"),
 		weft.Instructions(instructions),
@@ -240,7 +283,7 @@ func Run(ctx context.Context, model weft.Model, cfg Config, context string, tool
 		// Tools read and stage the state of one window; one at a time keeps
 		// their order the order the model asked for.
 		weft.Parallelism(1),
-		weft.MaxResultBytes(256 << 10),
+		weft.MaxResultBytes(max(256<<10, cfg.inputBudget()*4)),
 		weft.Thinking(Thinking(cfg.Thinking)),
 	}
 	if cfg.MaxOutputTokens > 0 {
@@ -248,8 +291,9 @@ func Run(ctx context.Context, model weft.Model, cfg Config, context string, tool
 		opts = append(opts, weft.Params(weft.RequestParams{MaxTokens: &limit}))
 	}
 	opts = append(opts, tools...)
-	agent := weft.New(model, opts...)
-	var out Result
+	guard := &contextModel{Model: model, cfg: cfg}
+	agent := weft.New(guard, opts...)
+	defer func() { out.Compacted = guard.compacted }()
 	var reply strings.Builder
 	run := agent.Stream(ctx, weft.Messages(history...), weft.Prompt(prompt))
 	for ev, err := range run.Events() {
@@ -272,6 +316,7 @@ func Run(ctx context.Context, model weft.Model, cfg Config, context string, tool
 		case weft.ToolFinish:
 			emit(Event{Tool: ev.Name, Result: ev.Content, Done: true, Failed: ev.IsError})
 		case weft.StepFinish:
+			out.Incomplete = ev.Reason == weft.StopMaxTokens
 			// A step that called tools may have said something first; keep
 			// only the words of the final answer.
 			if ev.Reason == weft.StopToolCalls {
@@ -281,9 +326,10 @@ func Run(ctx context.Context, model weft.Model, cfg Config, context string, tool
 			out.Usage, out.Steps = ev.Usage, ev.Steps
 		}
 	}
-	if res, err := run.Wait(); err == nil && res != nil {
+	res, err := run.Wait()
+	if res != nil {
 		out.Messages = res.Messages
 	}
 	out.Reply = reply.String()
-	return out, nil
+	return out, err
 }

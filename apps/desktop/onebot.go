@@ -30,16 +30,25 @@ import (
 // that the panel lists until the user applies or discards them, or until
 // the run ends when the user chose to apply changes at once.
 type oneBotState struct {
-	planCollapsed bool
-	input         string
-	entries       []oneBotEntry
+	historyLoaded        bool
+	historyError         string
+	question             *oneBotPendingQuestion
+	resumable, autoApply bool
+	runMode              string
+	contextTokens        int
+	confirmDelete        string
+	queueEdit, queueText string
+	roleDelete           string
+	planCollapsed        bool
+	input                string
+	entries              []oneBotEntry
 	// history is the full model transcript for the active conversation.
 	history           []weft.Message
 	sessions          []oneBotSession
 	activeSession     string
 	running           bool
 	cancel            context.CancelFunc
-	steeredStop       bool
+	steerID           string
 	err               string
 	usage             string
 	lastModel         string
@@ -86,18 +95,24 @@ type oneBotEntry struct {
 	inputTokens   int
 	outputTokens  int
 	historyLen    int
+	mentions      []oneBotMention
 }
 
 type oneBotSession struct {
-	id          string
-	title       string
-	customTitle bool
-	pinned      bool
-	updatedAt   time.Time
-	entries     []oneBotEntry
-	history     []weft.Message
-	livePlan    []oneBotPlanStep
-	usage       string
+	id                          string
+	title                       string
+	customTitle                 bool
+	pinned                      bool
+	updatedAt                   time.Time
+	draft, searchText           string
+	mentions                    []oneBotMention
+	queued                      []oneBotQueuedMessage
+	resumable                   bool
+	mode, followUpMode, runMode string
+	entries                     []oneBotEntry
+	history                     []weft.Message
+	livePlan                    []oneBotPlanStep
+	usage                       string
 }
 
 // oneBotChanges are the staged changes of the conversation. Text edits are
@@ -365,9 +380,45 @@ func baseName(path string) string {
 	return path
 }
 
+// FreeFolio's built-in commands are local actions. Only an exact match
+// is consumed, so paths and free-form prompts still work normally.
+func (a *NativeApp) runOneBotSlash(text string) bool {
+	b := &a.oneBot
+	switch text {
+	case "/plan", "/board", "/full":
+		b.mode = map[string]string{"/plan": "plan", "/board": "canvas", "/full": "full"}[text]
+		b.input = ""
+	case "/compact", "/clear", "/new", "/export":
+		if b.running {
+			return true
+		}
+		b.input = ""
+		switch text {
+		case "/compact":
+			a.compactOneBotContext()
+		case "/clear":
+			a.clearOneBotContext()
+		case "/new":
+			a.newOneBotConversation()
+		case "/export":
+			a.exportOneBotMarkdown()
+		}
+	default:
+		return false
+	}
+	b.focus = true
+	return true
+}
+
 func (a *NativeApp) sendOneBot() {
 	b := &a.oneBot
 	prompt := strings.TrimSpace(b.input)
+	if strings.HasPrefix(prompt, "/") && a.runOneBotSlash(prompt) {
+		return
+	}
+	if prompt == "" && len(b.mentions) > 0 {
+		prompt = locales.OneBotExplainReferences()
+	}
 	if prompt == "" {
 		return
 	}
@@ -377,18 +428,20 @@ func (a *NativeApp) sendOneBot() {
 		b.input, b.mentions, b.mentionOpen = "", nil, false
 		return
 	}
-	a.sendOneBotPrompt(prompt, mentions)
+	if a.sendOneBotPrompt(prompt, mentions) {
+		b.input, b.mentions, b.mentionOpen = "", nil, false
+	}
 }
 
 func (a *NativeApp) enqueueOneBotMessage(text string, mentions []oneBotMention, steer bool) {
 	b := &a.oneBot
-	msg := oneBotQueuedMessage{ID: uuid.NewString()[:8], Text: strings.TrimSpace(text), Mentions: slices.Clone(mentions), Created: time.Now()}
+	msg := oneBotQueuedMessage{ID: uuid.NewString()[:8], Text: strings.TrimSpace(text), Mentions: slices.Clone(mentions), Created: time.Now(), Mode: b.mode, AutoApply: a.settings.OneBotAutoApply}
 	if msg.Text == "" {
 		return
 	}
 	if steer {
 		b.queued = append([]oneBotQueuedMessage{msg}, b.queued...)
-		b.steeredStop = true
+		b.steerID = msg.ID
 		a.stopOneBot()
 		return
 	}
@@ -409,15 +462,22 @@ func (a *NativeApp) sendQueuedOneBotNow(id string) {
 	b.queued = slices.Delete(b.queued, idx, idx+1)
 	if b.running {
 		b.queued = append([]oneBotQueuedMessage{msg}, b.queued...)
-		b.steeredStop = true
+		b.steerID = msg.ID
 		a.stopOneBot()
 		return
 	}
-	a.sendOneBotPrompt(msg.Text, msg.Mentions)
+	if !a.sendOneBotMessage(msg, false) {
+		b.queued = slices.Insert(b.queued, idx, msg)
+	}
 }
 
 func (a *NativeApp) submitOneBotChoiceCard(card *oneBotChoiceCard, useDefaults bool) {
 	if card == nil || card.Submitted {
+		return
+	}
+	if p := a.oneBot.question; p != nil && p.card == card {
+		card.Submitted = true
+		p.respond(card.summaryText(useDefaults))
 		return
 	}
 	card.Submitted = true
@@ -427,43 +487,94 @@ func (a *NativeApp) submitOneBotChoiceCard(card *oneBotChoiceCard, useDefaults b
 		a.enqueueOneBotMessage(summary, nil, false)
 		return
 	}
-	a.sendOneBotPrompt(summary, nil)
+	if !a.sendOneBotPrompt(summary, nil) {
+		card.Submitted = false
+		return
+	}
 	a.oneBot.scroll.ScrollTo(0, 1e9)
 }
 
-func (a *NativeApp) sendOneBotPrompt(prompt string, mentions []oneBotMention) {
+func (a *NativeApp) sendOneBotPrompt(prompt string, mentions []oneBotMention) bool {
+	return a.sendOneBotMessage(oneBotQueuedMessage{Text: prompt, Mentions: mentions, Mode: a.oneBot.mode, AutoApply: a.settings.OneBotAutoApply}, false)
+}
+
+func (a *NativeApp) continueOneBot() {
+	b := &a.oneBot
+	if !b.resumable || b.running {
+		return
+	}
+	for i := len(b.entries) - 1; i >= 0; i-- {
+		e := b.entries[i]
+		if !e.user {
+			continue
+		}
+		if len(b.history) == 0 || len(b.history) <= e.historyLen {
+			a.regenerateOneBot()
+			return
+		}
+		a.sendOneBotMessage(oneBotQueuedMessage{Text: "Continue the interrupted answer from where it ended. Do not repeat text or already completed actions.", Mentions: e.mentions, Mode: b.runMode}, true)
+		return
+	}
+}
+
+// Queue permissions can narrow after enqueue, never broaden.
+func (msg oneBotQueuedMessage) permissions(current string, auto bool) (string, bool) {
+	mode := msg.Mode
+	if current == "plan" || current == "canvas" && mode != "plan" {
+		mode = current
+	}
+	return mode, msg.AutoApply && auto && mode != "plan"
+}
+
+func (a *NativeApp) sendOneBotMessage(msg oneBotQueuedMessage, continuing bool) bool {
+	prompt, mentions := msg.Text, msg.Mentions
 	b := &a.oneBot
 	prompt = strings.TrimSpace(prompt)
 	if b.running || prompt == "" {
-		return
+		return false
 	}
 	if b.onSendForTest != nil {
-		b.input, b.mentions, b.mentionOpen = "", nil, false
 		b.onSendForTest(prompt, mentions)
-		return
+		return true
 	}
 	a.commitProviderModelInput()
 	if !a.commitEdit(true) {
-		return
+		return false
 	}
 	phase, scope, err := a.settings.OneBotPhase()
 	if err != nil {
 		b.err = err.Error()
-		return
+		return false
 	}
-	b.mentions = mentions
+	mode, auto := msg.permissions(b.mode, a.settings.OneBotAutoApply)
+	b.runMode = mode
+	b.autoApply = auto && b.changes.count() == 0
+	draftMode, draftMentions := b.mode, b.mentions
+	b.mode, b.mentions = mode, mentions
 	prefs := a.settings
-	cfg := onebot.Config{Endpoint: phase.Endpoint, Model: phase.Model, MaxOutputTokens: phase.MaxOutputTokens,
-		Thinking: prefs.OneBotThinking, Mode: b.mode, Instructions: prefs.OneBotInstructions}
+	cfg := onebot.Config{API: phase.API, Endpoint: phase.Endpoint, Model: phase.Model, MaxOutputTokens: phase.MaxOutputTokens,
+		Thinking: a.effectiveOneBotThinking(), Mode: b.mode, Instructions: prefs.OneBotInstructions}
+	info := a.oneBotModelInfo()
+	cfg.ContextWindow, cfg.MaxInputTokens = info.ContextWindow, info.MaxInputTokens
+	if role := a.oneBotRole(); role != nil {
+		cfg.Assistant = role.Prompt
+	}
 	situation := a.oneBotContext()
 	tools := a.oneBotTools()
+	b.mode, b.mentions = draftMode, draftMentions
 	history := slices.Clone(b.history)
 	ctx, cancel := context.WithCancel(context.Background())
 	historyBefore := len(b.history)
-	b.input, b.mentions, b.mentionOpen = "", nil, false
-	b.err, b.usage, b.lastModel, b.running, b.cancel, b.steeredStop = "", "", phase.Model, true, cancel, false
+	b.resumable = false
+	b.drawerOpen = false
+	b.err, b.usage, b.lastModel, b.running, b.cancel, b.steerID = "", "", phase.Model, true, cancel, ""
 	b.turnStartedAt = time.Now()
-	b.entries = append(b.entries, oneBotEntry{user: true, text: prompt, historyLen: historyBefore})
+	if !continuing {
+		b.entries = append(b.entries, oneBotEntry{user: true, text: prompt, historyLen: historyBefore, mentions: slices.Clone(mentions)})
+	}
+	if !prefs.OneBotNoFollow {
+		b.scroll.ScrollTo(0, 1e9)
+	}
 	go func() {
 		key, err := security.ReadKey(scope)
 		var result onebot.Result
@@ -481,6 +592,7 @@ func (a *NativeApp) sendOneBotPrompt(prompt string, mentions []oneBotMention) {
 		cancel()
 		a.oneBotPost(func() { a.finishOneBot(history, prompt, result, err) })
 	}()
+	return true
 }
 
 // runOneBot runs one request and shows its events in the panel.
@@ -493,6 +605,9 @@ func (a *NativeApp) runOneBot(ctx context.Context, model weft.Model, cfg onebot.
 func (a *NativeApp) showOneBotEvent(ev onebot.Event) {
 	b := &a.oneBot
 	last := len(b.entries) - 1
+	if !a.settings.OneBotNoFollow {
+		b.scroll.ScrollTo(0, 1e9)
+	}
 	switch {
 	case ev.Reasoning != "":
 		if last >= 0 && !b.entries[last].user && !b.entries[last].tool {
@@ -546,7 +661,7 @@ func (a *NativeApp) showOneBotEvent(ev onebot.Event) {
 
 func isOneBotReadOnlyTool(name string) bool {
 	switch name {
-	case "read_subtitles", "search_subtitles", "check_subtitles", "list_commands",
+	case "question", "read_subtitles", "search_subtitles", "check_subtitles", "list_commands",
 		"read_timeline", "read_timeline_captions", "get_canvas", "update_plan",
 		"analyze_media", "measure_loudness", "peek_frame":
 		return true
@@ -572,12 +687,27 @@ func oneBotToolNodeID(tool, rawArgs string) string {
 
 func (a *NativeApp) finishOneBot(history []weft.Message, prompt string, result onebot.Result, err error) {
 	b := &a.oneBot
-	wasSteered := b.steeredStop
-	b.running, b.cancel, b.steeredStop = false, nil, false
-	if result.Messages != nil {
+	steerID := b.steerID
+	wasSteered := steerID != ""
+	b.running, b.cancel, b.steerID = false, nil, ""
+	b.question = nil
+	b.resumable = (err != nil || result.Incomplete) && !wasSteered
+	if len(result.Messages) > len(history) {
 		b.history = result.Messages
-	} else if err == nil {
-		b.history = append(history, weft.User(prompt))
+	} else if err == nil || result.Reply != "" {
+		b.history = append(slices.Clone(history), weft.User(prompt))
+	}
+	if err != nil && result.Reply != "" && (len(b.history) == 0 || b.history[len(b.history)-1].Role != weft.RoleAssistant || b.history[len(b.history)-1].Text() != result.Reply) {
+		b.history = append(b.history, weft.Assistant(result.Reply))
+	}
+	if result.Compacted {
+		a.status = locales.OneBotCompacted()
+	}
+	b.contextTokens = onebot.EstimateTokens(b.history)
+	for i := len(b.entries) - 1; i >= 0 && !b.entries[i].user; i-- {
+		if e := &b.entries[i]; e.tool && !e.done {
+			e.failed, e.done = true, true
+		}
 	}
 	if total := result.Usage.InputTokens + result.Usage.OutputTokens; total > 0 {
 		b.usage = locales.OneBotUsage(result.Steps, int(result.Usage.InputTokens), int(result.Usage.OutputTokens))
@@ -609,16 +739,27 @@ func (a *NativeApp) finishOneBot(history []weft.Message, prompt string, result o
 		b.err = locales.OneBotStopped()
 	case err != nil:
 		b.err = err.Error()
-	case a.settings.OneBotAutoApply && b.changes.count() > 0:
+	case result.Incomplete:
+		b.err = locales.OneBotLengthLimit()
+	case b.autoApply && a.settings.OneBotAutoApply && b.changes.count() > 0:
 		a.applyOneBot()
+	}
+	if (b.resumable || b.changes.count() > 0) && a.oneBotHorizontal() {
+		b.scroll.ScrollTo(0, 1e9)
+	}
+	if !b.resumable {
+		for _, msg := range b.queued {
+			if msg.Restored && msg.ID != steerID {
+				continue
+			}
+			if msg.ID != b.queueEdit {
+				a.sendQueuedOneBotNow(msg.ID)
+			}
+			break
+		}
 	}
 	if len(b.entries) > 0 {
 		a.syncActiveOneBotSession()
-	}
-	if len(b.queued) > 0 && (!errors.Is(err, context.Canceled) || wasSteered) && err == nil || (len(b.queued) > 0 && wasSteered) {
-		next := b.queued[0]
-		b.queued = b.queued[1:]
-		a.sendOneBotPrompt(next.Text, next.Mentions)
 	}
 }
 
@@ -644,13 +785,16 @@ func oneBotSessionTitle(entries []oneBotEntry) string {
 
 func (a *NativeApp) syncActiveOneBotSession() {
 	b := &a.oneBot
-	if len(b.entries) == 0 {
+	if b.activeSession == "" && len(b.entries) == 0 && strings.TrimSpace(b.input) == "" && len(b.queued) == 0 && len(b.mentions) == 0 {
 		return
 	}
 	if b.activeSession == "" {
 		b.activeSession = uuid.NewString()
 	}
 	title := oneBotSessionTitle(b.entries)
+	if len(b.entries) == 0 && b.input != "" {
+		title = oneBotSessionTitle([]oneBotEntry{{user: true, text: b.input}})
+	}
 	var pinned, customTitle bool
 	idx := slices.IndexFunc(b.sessions, func(s oneBotSession) bool { return s.id == b.activeSession })
 	if idx >= 0 {
@@ -671,12 +815,13 @@ func (a *NativeApp) syncActiveOneBotSession() {
 		history:     slices.Clone(b.history),
 		livePlan:    slices.Clone(b.livePlan),
 		usage:       b.usage,
+		draft:       b.input, mentions: slices.Clone(b.mentions), queued: slices.Clone(b.queued),
+		resumable: b.resumable || b.running, mode: b.mode, followUpMode: b.followUpMode, runMode: b.runMode,
 	}
+	sess.indexText()
+	a.saveOneBotSession(sess)
 	b.sessions = append([]oneBotSession{sess}, b.sessions...)
 	a.sortOneBotSessions()
-	if len(b.sessions) > 30 {
-		b.sessions = b.sessions[:30]
-	}
 }
 
 // newOneBotConversation starts over. Staged changes stay until the user
@@ -687,7 +832,11 @@ func (a *NativeApp) newOneBotConversation() {
 	}
 	b := &a.oneBot
 	a.syncActiveOneBotSession()
+	if b.historyError != "" {
+		return
+	}
 	b.entries, b.history, b.livePlan, b.mentions = nil, nil, nil, nil
+	b.input, b.queued, b.resumable, b.contextTokens, b.queueEdit = "", nil, false, 0, ""
 	b.err, b.usage, b.activeSession = "", "", ""
 	b.mentionOpen, b.drawerOpen, b.renamingSession = false, false, ""
 }
@@ -702,6 +851,9 @@ func (a *NativeApp) switchOneBotSession(id string) {
 		return
 	}
 	a.syncActiveOneBotSession()
+	if b.historyError != "" {
+		return
+	}
 	idx := slices.IndexFunc(b.sessions, func(s oneBotSession) bool { return s.id == id })
 	if idx < 0 {
 		return
@@ -712,17 +864,28 @@ func (a *NativeApp) switchOneBotSession(id string) {
 	b.history = slices.Clone(sess.history)
 	b.livePlan = slices.Clone(sess.livePlan)
 	b.usage = sess.usage
+	b.input, b.mentions, b.queued = sess.draft, slices.Clone(sess.mentions), slices.Clone(sess.queued)
+	// Reopened requests need an explicit send, even within the same app run.
+	for i := range b.queued {
+		b.queued[i].Restored = true
+		b.queued[i].AutoApply = false
+	}
+	b.mode, b.followUpMode, b.resumable, b.runMode = sess.mode, sess.followUpMode, sess.resumable, sess.runMode
+	b.contextTokens = onebot.EstimateTokens(b.history)
+	b.mentionOpen, b.queueEdit = false, ""
 	b.err = ""
 	b.drawerOpen = false
 	b.renamingSession = ""
 	b.scroll.ScrollTo(0, 1e9)
 }
 
-func (a *NativeApp) clearOneBotHistory() {
+func (a *NativeApp) clearOneBotHistory(recycle func(string) error) {
 	if a.oneBot.running {
 		return
 	}
-	a.oneBot.sessions = nil
+	for _, sess := range slices.Clone(a.oneBot.sessions) {
+		a.deleteOneBotSession(sess.id, recycle)
+	}
 }
 
 func (a *NativeApp) regenerateOneBot() {
@@ -740,12 +903,22 @@ func (a *NativeApp) regenerateOneBot() {
 	if userIdx < 0 {
 		return
 	}
-	prompt := b.entries[userIdx].text
-	histLen := min(max(b.entries[userIdx].historyLen, 0), len(b.history))
-	b.history = slices.Clone(b.history[:histLen])
-	b.entries = slices.Clone(b.entries[:userIdx])
-	b.input = prompt
-	a.sendOneBot()
+	entry := b.entries[userIdx]
+	history, entries := b.history, b.entries
+	histLen := min(max(entry.historyLen, 0), len(b.history))
+	if entry.historyLen < 0 {
+		for i := len(b.history) - 1; i >= 0; i-- {
+			if b.history[i].Role == weft.RoleUser && b.history[i].Text() == entry.text {
+				histLen = i
+				break
+			}
+		}
+	}
+	b.history = slices.Clone(history[:histLen])
+	b.entries = slices.Clone(entries[:userIdx])
+	if !a.sendOneBotMessage(oneBotQueuedMessage{Text: entry.text, Mentions: entry.mentions, Mode: b.runMode}, false) {
+		b.entries, b.history = entries, history
+	}
 }
 
 func (a *NativeApp) reuseOneBotPrompt(text string) {
@@ -1142,6 +1315,8 @@ type (
 
 func oneBotToolLabel(name string) string {
 	switch name {
+	case "question":
+		return locales.OneBotClarify()
 	case "read_subtitles", "read_timeline_captions":
 		return locales.OneBotToolRead()
 	case "search_subtitles":
@@ -1210,6 +1385,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 	}
 	noNonCanvasEdit := a.oneBot.mode == "plan" || a.oneBot.mode == "canvas"
 	tools := []weft.Option{
+		oneBotTool("question", "Pause to clarify a decision. Provide a title and one or more groups with labels and at least two labeled options. Use selectionMode single or multi.", a.askOneBotQuestion),
 		oneBotTool("read_subtitles", "Read lines of a subtitle text layer: number, start-end seconds and text. Translation lines also show their source.",
 			func(ctx context.Context, in oneBotReadInput) (string, error) {
 				return ui(ctx, func() (string, error) {
