@@ -128,6 +128,7 @@ func (s mcpServer) renderSequence(ctx context.Context, r sequenceRender, progres
 	}
 	defer os.RemoveAll(workDir)
 	files := map[string]string{}
+	texts := map[string]string{}
 	maps := map[string][]flowSpan{}
 	var targetNode flowNode
 	for _, n := range nodes {
@@ -138,11 +139,14 @@ func (s mcpServer) renderSequence(ctx context.Context, r sequenceRender, progres
 			targetNode = n
 			break
 		}
-		path, spans, stepErr := s.executeWorkflowStep(ctx, workDir, n, files, maps)
+		path, generatedText, _, spans, stepErr := s.executeWorkflowStep(ctx, workDir, n, in.Entities, files, texts, maps)
 		if stepErr != nil {
 			return report, fmt.Errorf("%s (%s): %w", n.ID, n.Kind, stepErr)
 		}
 		files[n.ID] = path
+		if generatedText != "" {
+			texts[n.ID] = generatedText
+		}
 		if spans != nil {
 			maps[n.ID] = spans
 		}
@@ -1217,9 +1221,14 @@ func (a *NativeApp) startSequenceExport(sample bool) {
 	})
 }
 
-func (s mcpServer) executeWorkflowStep(ctx context.Context, dir string, n flowNode, files map[string]string, maps map[string][]flowSpan) (string, []flowSpan, error) {
+func (s mcpServer) executeWorkflowStep(ctx context.Context, dir string, n flowNode, entities []storyEntity, files, texts map[string]string, maps map[string][]flowSpan) (string, string, []scriptShot, []flowSpan, error) {
 	if n.Kind == "dub" && len(n.Inputs) == 2 {
 		n.Spans = maps[n.Inputs[1]]
+	}
+	if n.Kind == "speak" && len(n.Inputs) == 1 && strings.TrimSpace(n.Text) == "" {
+		if upstream := strings.TrimSpace(texts[n.Inputs[0]]); upstream != "" {
+			n.Text = upstream
+		}
 	}
 	var paths []string
 	for _, id := range n.Inputs {
@@ -1228,13 +1237,19 @@ func (s mcpServer) executeWorkflowStep(ctx context.Context, dir string, n flowNo
 	base := filepath.Join(dir, "node-"+n.ID)
 	switch n.Kind {
 	case "media", "subtitles":
-		return n.Path, nil, nil
+		return n.Path, "", nil, nil, nil
+	case "text", "script", "director":
+		generated, shots, outPath, err := s.runCreativeTextNode(ctx, n, entities, texts, paths, base)
+		return outPath, generated, shots, nil, err
+	case "image":
+		outPath, err := s.runImageNode(ctx, n, entities, texts, base)
+		return outPath, "", nil, nil, err
 	case "transcribe":
 		_, sub, err := s.transcribe(ctx, nil, transcribeIn{MediaPath: paths[0], Language: n.Language, Format: "srt", OutputDir: dir})
-		return sub.SubtitlePath, nil, err
+		return sub.SubtitlePath, "", nil, nil, err
 	case "translate":
 		_, sub, err := s.translate(ctx, nil, translateIn{SubtitlePath: paths[0], TargetLanguage: n.Language, OutputPath: base + filepath.Ext(paths[0])})
-		return sub.SubtitlePath, nil, err
+		return sub.SubtitlePath, "", nil, nil, err
 	case "compose":
 		mode := n.Mode
 		if mode == "" {
@@ -1242,16 +1257,17 @@ func (s mcpServer) executeWorkflowStep(ctx context.Context, dir string, n flowNo
 		}
 		outPath := base + ".mp4"
 		_, _, err := s.composeVideo(ctx, nil, composeVideoIn{MediaPath: paths[0], SubtitlePath: paths[1], OutputPath: outPath, Mode: mode})
-		return outPath, nil, err
+		return outPath, "", nil, nil, err
 	case "project":
 		outPath := base + ".srt"
 		doc, _, err := s.readDocument(ctx, paths[0])
 		if err != nil {
-			return "", nil, err
+			return "", "", nil, nil, err
 		}
-		return outPath, nil, projectLines(outPath, doc.Cues, maps[n.Inputs[1]])
+		return outPath, "", nil, nil, projectLines(outPath, doc.Cues, maps[n.Inputs[1]])
 	default:
-		return s.renderNode(ctx, n, paths, base)
+		outPath, spans, err := s.renderNode(ctx, n, paths, base)
+		return outPath, "", nil, spans, err
 	}
 }
 
@@ -1301,6 +1317,7 @@ func (a *NativeApp) startDeliverExport() {
 	askPath := a.settings.ComposeAskPath
 	in := p.snapshotGraph()
 	in.Execute, in.AllowTranslation = true, p.paid
+	p.populateReusableInputs(&in)
 	p.paid = false
 	outputDir := in.OutputDir
 	if outputDir == "" {
@@ -1352,8 +1369,8 @@ func (a *NativeApp) startDeliverExport() {
 			return nil, err
 		}
 		for _, n := range nodes {
-			if n.Kind == "translate" && !in.AllowTranslation {
-				return nil, errors.New("translation requires allow_translation")
+			if nodeUsesExternalService(n) && in.reuseFiles[n.ID] == "" && !in.AllowTranslation {
+				return nil, errors.New("paid AI generation or translation requires allow_translation")
 			}
 		}
 		workDir, err := os.MkdirTemp(s.tools.worker.Scratch, "deliver-export-")
@@ -1380,6 +1397,7 @@ func (a *NativeApp) startDeliverExport() {
 			}
 		}
 		files := map[string]string{}
+		texts := map[string]string{}
 		published := map[string]string{}
 		infos := map[string]media.Info{}
 		maps := map[string][]flowSpan{}
@@ -1394,6 +1412,33 @@ func (a *NativeApp) startDeliverExport() {
 				continue
 			}
 			isTarget := targetSet[n.ID]
+			if !isTarget {
+				if reused := in.reuseFiles[n.ID]; reused != "" {
+					if st, statErr := os.Stat(reused); statErr == nil && !st.IsDir() && st.Size() > 0 {
+						files[n.ID] = reused
+						if txt := in.reuseTexts[n.ID]; txt != "" {
+							texts[n.ID] = txt
+						} else if n.Kind == "text" || n.Kind == "script" || n.Kind == "director" {
+							if raw, readErr := os.ReadFile(reused); readErr == nil {
+								texts[n.ID] = strings.TrimSpace(string(raw))
+							}
+						}
+						switch n.Kind {
+						case "sequence":
+							maps[n.ID] = sequenceSpans(n.Clips)
+						case "edit":
+							maps[n.ID] = n.Spans
+						case "autocut":
+							if len(n.Inputs) >= 2 && files[n.Inputs[1]] != "" {
+								if doc, _, docErr := s.readDocument(ctx, files[n.Inputs[1]]); docErr == nil {
+									maps[n.ID] = speechSpans(doc.Cues)
+								}
+							}
+						}
+						continue
+					}
+				}
+			}
 			if isVideoOutputNodeKind(n.Kind) && (isTarget || (!bySize && feedsSoundtrack[n.ID])) {
 				var paths []string
 				for _, id := range n.Inputs {
@@ -1496,11 +1541,14 @@ func (a *NativeApp) startDeliverExport() {
 				}
 				continue
 			}
-			path, spans, stepErr := s.executeWorkflowStep(ctx, workDir, n, files, maps)
+			path, generatedText, _, spans, stepErr := s.executeWorkflowStep(ctx, workDir, n, in.Entities, files, texts, maps)
 			if stepErr != nil {
 				return nil, fmt.Errorf("%s (%s): %w", n.ID, n.Kind, stepErr)
 			}
 			files[n.ID] = path
+			if generatedText != "" {
+				texts[n.ID] = generatedText
+			}
 			if spans != nil {
 				maps[n.ID] = spans
 			}

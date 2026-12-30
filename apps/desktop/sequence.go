@@ -614,14 +614,37 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 				continue
 			}
 			if c.Adjustment {
+				op := effectiveOpacity(c.Opacity)
+				animatedAlpha := hasKeyframeParam(c.Keyframes, "opacity")
+				if !animatedAlpha && op <= 0.001 {
+					continue
+				}
 				var adj sequenceAdjust
 				if c.Adjust != nil {
 					adj = *c.Adjust
 				}
 				cf := videoColorFiltersWithLUTTagged(c.Look, adj, c.Effect, c.EffectAmt, c.LUTPath, c.LUTIntensity, fmt.Sprintf("adj_%d", i))
 				if cf != "" {
+					adjChain := []string{cf}
+					fadeInMs := min(c.FadeIn, c.Length)
+					fadeOutMs := min(c.FadeOut, c.Length)
+					if animatedAlpha || op < 0.999 || fadeInMs > 0 || fadeOutMs > 0 {
+						adjChain = append(adjChain, "format=rgba")
+						if animatedAlpha {
+							alpha := keyframeExprAt(c.Keyframes, "opacity", op, fmt.Sprintf("(T-%s)", seconds(c.Start)))
+							adjChain = append(adjChain, fmt.Sprintf("geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*clip(%s,0,1)'", alpha))
+						} else if op < 0.999 {
+							adjChain = append(adjChain, fmt.Sprintf("colorchannelmixer=aa=%.4f", op))
+						}
+						if fadeInMs > 0 {
+							adjChain = append(adjChain, fmt.Sprintf("fade=t=in:st=%s:d=%s:alpha=1", seconds(c.Start), seconds(fadeInMs)))
+						}
+						if fadeOutMs > 0 {
+							adjChain = append(adjChain, fmt.Sprintf("fade=t=out:st=%s:d=%s:alpha=1", seconds(c.Start+max(0, c.Length-fadeOutMs)), seconds(fadeOutMs)))
+						}
+					}
 					fmt.Fprintf(&f, "[%s]split[adjo%d][adjf%d];[adjf%d]%s[adjg%d];[adjo%d][adjg%d]overlay=eof_action=pass:enable='gte(t,%s)*lt(t,%s)'[v%d];\n",
-						video, i, i, i, cf, i, i, i, seconds(c.Start), seconds(c.Start+c.Length), i)
+						video, i, i, i, strings.Join(adjChain, ","), i, i, i, seconds(c.Start), seconds(c.Start+c.Length), i)
 					video = fmt.Sprintf("v%d", i)
 				}
 				continue

@@ -545,6 +545,27 @@ func (a *NativeApp) executeProduction(execute bool) {
 	p.paid = false
 }
 
+func (p *productionState) populateReusableInputs(in *workflowInput) {
+	if in == nil || len(p.files) == 0 {
+		return
+	}
+	in.reuseFiles = map[string]string{}
+	in.reuseTexts = map[string]string{}
+	in.reuseShots = map[string][]scriptShot{}
+	for _, n := range in.Nodes {
+		if !canReuseNode(n, p.files, in.Targets) {
+			continue
+		}
+		in.reuseFiles[n.ID] = p.files[n.ID]
+		if n.OutputText != "" {
+			in.reuseTexts[n.ID] = n.OutputText
+		}
+		if len(n.Shots) > 0 {
+			in.reuseShots[n.ID] = slices.Clone(n.Shots)
+		}
+	}
+}
+
 func (a *NativeApp) executeProductionTargets(targets []string, execute, allowExternal bool) {
 	if len(targets) == 0 || !a.commitEdit(true) {
 		return
@@ -561,6 +582,7 @@ func (a *NativeApp) executeProductionTargets(targets []string, execute, allowExt
 	in := p.snapshotGraph()
 	in.Targets = slices.Clone(targets)
 	in.Execute, in.AllowTranslation = execute, allowExternal
+	p.populateReusableInputs(&in)
 	doc := a.activeDocument()
 	for i := range in.Nodes {
 		n := &in.Nodes[i]
@@ -698,7 +720,14 @@ func (a *NativeApp) executeProductionTargets(targets []string, execute, allowExt
 					p.files[id] = res.Files[id]
 					p.resultInfo[id] = info
 				}
+				reusedSet := map[string]bool{}
+				for _, id := range res.Reused {
+					reusedSet[id] = true
+				}
 				for _, n := range in.Nodes {
+					if reusedSet[n.ID] {
+						continue
+					}
 					path := res.Files[n.ID]
 					txt := res.Texts[n.ID]
 					shots := res.Shots[n.ID]

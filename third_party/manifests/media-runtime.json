@@ -1,79 +1,79 @@
 {
   "source": "FFmpeg-Builds (BtbN) win64-lgpl-shared + libass Windows DirectWrite build",
-  "sourceUrl": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-28-13-27",
-  "checkedAt": "2026-12-29",
-  "version": "n9.1-68-g08fe207199",
+  "sourceUrl": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-29-12-42",
+  "checkedAt": "2026-12-30",
+  "version": "n9.1-69-g8cae55430e",
   "packages": [
     {
       "name": "ffmpeg-lgpl-shared",
-      "version": "n9.1-68-g08fe207199",
-      "archive": "ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1.zip",
-      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-28-13-27/ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1.zip",
-      "sha256": "0e83f15ceff8fadbcf0fdd58a25e85b73caa6462d2cffa45d00c055f8ed3607b",
+      "version": "n9.1-69-g8cae55430e",
+      "archive": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1.zip",
+      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-29-12-42/ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1.zip",
+      "sha256": "d56585bd480ea490c11ab051f08275f5097d72cb4e180816316432a7369adc1a",
       "licenses": [
         "LGPL-3.0-or-later"
       ],
       "source": {
-        "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-28-13-27",
-        "sha256": "0e83f15ceff8fadbcf0fdd58a25e85b73caa6462d2cffa45d00c055f8ed3607b"
+        "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-29-12-42",
+        "sha256": "d56585bd480ea490c11ab051f08275f5097d72cb4e180816316432a7369adc1a"
       },
       "files": [
         {
-          "member": "ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1/bin/ffmpeg.exe",
+          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/ffmpeg.exe",
           "path": "ffmpeg.exe",
           "bytes": 581632,
-          "sha256": "1b7701a7763f3290a680b3ff78f75c000da6b43074afbf1c85372be3e89368ca"
+          "sha256": "510a8022b0633b8bdc1b7cdc328063871c483ef393b32c40fa9e03ce1aee4bca"
         },
         {
-          "member": "ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1/bin/ffprobe.exe",
+          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/ffprobe.exe",
           "path": "ffprobe.exe",
           "bytes": 279040,
-          "sha256": "35ac581c325220fc604f1125929a89c12810ac9746e177ed42e939351221e0f0"
+          "sha256": "4614f089e75fd1cb8e510fdff5448b109a7a8611f97433be4a5362460155a813"
         },
         {
-          "member": "ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1/bin/avcodec-63.dll",
+          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/avcodec-63.dll",
           "path": "avcodec-63.dll",
           "bytes": 96332800,
-          "sha256": "f96c8f7070866e2cb354de0845d33a72887daff0c21985987a32e5fc7759252b"
+          "sha256": "521df124a9a347047cd7fb0767c612bfb6ce9ba158156132fd6739071c54c1f7"
         },
         {
-          "member": "ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1/bin/avdevice-63.dll",
+          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/avdevice-63.dll",
           "path": "avdevice-63.dll",
           "bytes": 8058880,
-          "sha256": "bcbd75bfcbf9b4d29550eea0cc6bf86c070e29134a11341af2007e8590578f3b"
+          "sha256": "6a96bc6df91d9ab4d52d12cfa076108cb4f106dc33503b1ddfd3f05c18c5791d"
         },
         {
-          "member": "ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1/bin/avfilter-12.dll",
+          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/avfilter-12.dll",
           "path": "avfilter-12.dll",
           "bytes": 32012800,
-          "sha256": "d78fee86d50433b421a259564d8595a70a5adb44350594ffbdd4b8498779f865"
+          "sha256": "05d8d41bf2e2c9afed8826d33de7a65686a261a3c99faf9e4673484edf4fdd8c"
         },
         {
-          "member": "ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1/bin/avformat-63.dll",
+          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/avformat-63.dll",
           "path": "avformat-63.dll",
           "bytes": 23191552,
-          "sha256": "af87d8ebd22077e077997ed1d78455f2bd045348bb6fac0ed1f6a69190b2b9e6"
+          "sha256": "7af6c916e17010cf0b91734ff5ccf3e5a27ccf9c968cf562083dcd079ba0bbb7"
         },
         {
-          "member": "ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1/bin/avutil-61.dll",
+          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/avutil-61.dll",
           "path": "avutil-61.dll",
           "bytes": 3060224,
-          "sha256": "4a4621d3b2f0c6da11936559407b5c832f09e1087e60be75906425f8dd23171e"
+          "sha256": "8bf6ae0acbb0c2b868811136a6305b3a147abfb8d49742889265829eaacd65a8"
         },
         {
-          "member": "ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1/bin/swresample-7.dll",
+          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/swresample-7.dll",
           "path": "swresample-7.dll",
           "bytes": 755200,
-          "sha256": "e0c4b4c2f40009e5ff5f9c4f3959dca9ca2b4d4112581cc7535a9241ba3af302"
+          "sha256": "80983740306dac240e3340efbba37302f7367a7cdccf01368359ec87ee3dca3e"
         },
         {
-          "member": "ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1/bin/swscale-10.dll",
+          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/swscale-10.dll",
           "path": "swscale-10.dll",
           "bytes": 2427904,
-          "sha256": "2ee515968c6a3ce5668ed18f93adc380dc20cd302a1d583cdd25052eb29c154a"
+          "sha256": "085d122e56f10dc77b3b749519fedc66d81a3898aeb64ac24cf281bac880715a"
         },
         {
-          "member": "ffmpeg-n9.1-68-g08fe207199-win64-lgpl-shared-9.1/LICENSE.txt",
+          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/LICENSE.txt",
           "path": "licenses/ffmpeg/LICENSE.txt",
           "bytes": 7651,
           "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"

@@ -714,6 +714,24 @@ func (a *NativeApp) compactOneBotContext() {
 		}
 	}
 	keepFrom := max(0, len(b.history)-4)
+	// Align keepFrom to a safe boundary so a RoleTool result is never orphaned
+	// from its preceding RoleAssistant tool call.
+	aligned := keepFrom
+	for aligned > 0 && b.history[aligned].Role != weft.RoleUser {
+		aligned--
+	}
+	if aligned > 0 {
+		keepFrom = aligned
+	} else {
+		for keepFrom > 0 && b.history[keepFrom].Role == weft.RoleTool {
+			keepFrom--
+		}
+		if keepFrom == 0 {
+			for keepFrom < len(b.history) && b.history[keepFrom].Role == weft.RoleTool {
+				keepFrom++
+			}
+		}
+	}
 	compactNote := weft.User("Summary of earlier conversation:\n" + strings.Join(summaryLines, "\n"))
 	b.history = append([]weft.Message{compactNote}, b.history[keepFrom:]...)
 	a.syncActiveOneBotSession()

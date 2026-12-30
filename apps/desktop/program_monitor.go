@@ -304,7 +304,7 @@ func renderProgram(ctx context.Context, ff string, clips []programClip, w, h int
 			}
 			cl := clips[i]
 			if cl.adjustment {
-				applyAdjustmentLayerRGBA(img, cl)
+				applyAdjustmentLayerAtRGBA(img, scratch, cl, t)
 				continue
 			}
 			l := lanes[i]
@@ -618,6 +618,42 @@ func applyAdjustmentLayerRGBA(img *image.RGBA, cl programClip) {
 		media.ApplyCubeLUTRGBA(img, cl.lutPath, cl.lutIntensity)
 	}
 	applyColorAndEffectRGBA(img, "", cl.adjust, cl.effect, cl.effectAmt)
+}
+
+// applyAdjustmentLayerAtRGBA grades img with cl's opacity, opacity keyframes,
+// and fade envelope at timeline time t.
+func applyAdjustmentLayerAtRGBA(img, scratch *image.RGBA, cl programClip, t time.Duration) {
+	if img == nil {
+		return
+	}
+	relMs := max(int64(0), (t - cl.start).Milliseconds())
+	lenMs := cl.length.Milliseconds()
+	baseOp := 1.0
+	if cl.opacitySet {
+		baseOp = cl.opacity
+	}
+	op := evalKeyframes(cl.keyframes, "opacity", baseOp, relMs)
+	env := fadeEnvelope(relMs, lenMs, cl.fadeIn.Milliseconds(), cl.fadeOut.Milliseconds(), cl.fadeCurve)
+	weight := clampF(op*env, 0, 1)
+	if weight <= 0.001 {
+		return
+	}
+	if weight >= 0.999 {
+		applyAdjustmentLayerRGBA(img, cl)
+		return
+	}
+	graded := scratch
+	if graded == nil || !graded.Rect.Eq(img.Rect) {
+		graded = image.NewRGBA(img.Rect)
+	}
+	copy(graded.Pix, img.Pix)
+	applyAdjustmentLayerRGBA(graded, cl)
+	inv := 1 - weight
+	for p := 0; p+3 < len(img.Pix); p += 4 {
+		img.Pix[p] = uint8(math.Round(float64(img.Pix[p])*inv + float64(graded.Pix[p])*weight))
+		img.Pix[p+1] = uint8(math.Round(float64(img.Pix[p+1])*inv + float64(graded.Pix[p+1])*weight))
+		img.Pix[p+2] = uint8(math.Round(float64(img.Pix[p+2])*inv + float64(graded.Pix[p+2])*weight))
+	}
 }
 
 // adopt keeps showing the frame of the monitor this one replaces until its

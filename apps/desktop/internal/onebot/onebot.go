@@ -224,6 +224,12 @@ type Result struct {
 // or ctx is canceled.
 func Run(ctx context.Context, model weft.Model, cfg Config, context string, tools []weft.Option, history []weft.Message, prompt string, emit func(Event)) (Result, error) {
 	instructions := Prompt + "\n\n" + context
+	switch cfg.Mode {
+	case "plan":
+		instructions += "\n\nExecution mode: Plan only. Inspect state and present a structured plan without staging edits to subtitles, timeline, or workflow canvas."
+	case "canvas":
+		instructions += "\n\nExecution mode: Canvas only. Focus exclusively on inspecting and building the node workflow canvas; do not modify subtitles or timeline clips."
+	}
 	if custom := strings.TrimSpace(cfg.Instructions); custom != "" {
 		instructions += "\n\nInstructions of the user:\n" + custom
 	}

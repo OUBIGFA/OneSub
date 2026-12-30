@@ -415,7 +415,7 @@ func (a *NativeApp) outputControls(opts []option) {
 		})
 	}
 	a.outputFolder()
-	if slices.ContainsFunc(p.graph.Nodes, func(n flowNode) bool { return n.Kind == "translate" }) {
+	if slices.ContainsFunc(p.graph.Nodes, nodeUsesExternalService) {
 		preferenceSwitch(&p.paid, locales.StudioPaid()).Disabled(a.nodeActionBusy())
 	}
 }
@@ -512,7 +512,7 @@ func (a *NativeApp) deliveryInspector() {
 	p := &a.production
 	inspectorStep(2, locales.StudioDestination(), func() {
 		a.outputFolder()
-		if slices.ContainsFunc(p.graph.Nodes, func(n flowNode) bool { return n.Kind == "translate" }) {
+		if slices.ContainsFunc(p.graph.Nodes, nodeUsesExternalService) {
 			preferenceSwitch(&p.paid, locales.StudioPaid()).Disabled(a.composeSlotBusy() || a.nodeActionBusy())
 		}
 	})

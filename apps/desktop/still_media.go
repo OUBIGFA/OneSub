@@ -55,6 +55,34 @@ func stillClip(ctx context.Context, ff, cacheDir, src string) (string, error) {
 	return out, os.Rename(tmp, out)
 }
 
+// stillClipForDuration encodes a still image clip with a specific duration when
+// durationMs > 0, or delegates to stillClip for timeline-length stills.
+func stillClipForDuration(ctx context.Context, ff, cacheDir, src string, durationMs int64) (string, error) {
+	if durationMs <= 0 {
+		return stillClip(ctx, ff, cacheDir, src)
+	}
+	info, err := os.Stat(src)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s|%d|%d|%d|v1", src, info.Size(), info.ModTime().UnixNano(), durationMs))
+	out := filepath.Join(cacheDir, fmt.Sprintf("%x.mov", sum[:12]))
+	if st, err := os.Stat(out); err == nil && st.Size() > 0 {
+		return out, nil
+	}
+	if err = os.MkdirAll(cacheDir, 0700); err != nil {
+		return "", err
+	}
+	tmp := out + ".part.mov"
+	cmd := jobs.CommandContext(ctx, ff, "-nostdin", "-y", "-v", "error", "-loop", "1", "-framerate", "30", "-i", src, "-t", seconds(durationMs),
+		"-vf", "scale='min(2160,iw)':'min(2160,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=argb", "-an", "-c:v", "qtrle", tmp)
+	if err = jobs.Run(ctx, cmd, nil); err != nil {
+		os.Remove(tmp)
+		return "", err
+	}
+	return out, os.Rename(tmp, out)
+}
+
 // hasAlpha reports a video stream that carries transparency.
 func hasAlpha(info media.Info) bool {
 	for _, s := range info.Streams {

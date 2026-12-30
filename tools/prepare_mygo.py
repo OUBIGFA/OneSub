@@ -12,7 +12,7 @@ import stat
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = "github.com/egoist/mygo@v1.0.0-beta.18.0.20261229093613-5b07cb05679f"
+MODULE = "github.com/egoist/mygo@v1.0.0-beta.19.0.20261230010404-a51cbd6aed23"
 BASE_HASHES = {
     "cmd/mygo/nsis.go": "3e79a57e25886cb18db5f2566b9cd527dce2dbcc1b504fda6267bea84902b7a9",
     "cmd/mygo/nsis_test.go": "47da5cd2b2b5988bed0f316bf2e3eeb62ddefca11ff514f23f7b69ab65d7307f",
@@ -25,7 +25,7 @@ BASE_HASHES = {
     "ui/tester.go": "38ba56874ce74ea954f6f6649c3af7af113eb3f876d28dd3dd5cbbff23956d52",
     "ui/tooltip.go": "717fcccb24c41e149cb580b54a9dbbf7771925b06f9665ca76d11a1a05d25479",
     "ui/transition.go": "9dcc5fd893b7368a09bc8dd991cd941cb2ab18a5c3a0671ebcda1800f08f27eb",
-    "ui/virtual.go": "7074c95c5a5338947d06b70c1f527e068653af71e187bd99247eff7dbb2649ba",
+    "ui/virtual.go": "3565df2d82010bfd03b97c99191e4cb88fabdc25046e53c7c707b8d346b76044",
 }
 
 

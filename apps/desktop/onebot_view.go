@@ -1605,7 +1605,12 @@ func (a *NativeApp) oneBotQuickPromptMenu() {
 	}, func(chosen string) {
 		switch {
 		case chosen == "checked":
-			b.input = locales.OneBotMentionChecked() + " "
+			mention := locales.OneBotMentionChecked()
+			if cur := strings.TrimSpace(b.input); cur == "" {
+				b.input = mention + " "
+			} else if !strings.Contains(cur, mention) {
+				b.input = cur + " " + mention + " "
+			}
 			b.focus = true
 		case strings.HasPrefix(chosen, "p:"):
 			if idx, err := strconv.Atoi(strings.TrimPrefix(chosen, "p:")); err == nil && idx >= 0 && idx < len(presets) {

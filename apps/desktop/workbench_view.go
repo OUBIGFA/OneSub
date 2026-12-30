@@ -782,6 +782,8 @@ func (a *NativeApp) statusActions(compact bool, width float32) {
 		canCancel := a.busy && a.cancel != nil && !a.choosingFile && !a.recognitionRunning
 		canCancelCompose := a.composeRunning && !backgroundCompose && !a.composeShowsInWorkspace() && a.composeCanCancel()
 		canCancelNodes := a.nodeTaskRunning && a.nodeTaskCancel != nil
+		canCancelVoice := a.voiceTaskRunning && a.voiceTaskCancel != nil
+		canCancelEdit := a.editTaskRunning && a.editTaskCancel != nil
 		canOpenOutput := a.lastOutput != "" && !a.busy && !a.composeRunning
 		compact = compact || hasDownloads && width < em(1920)
 		if hasDownloads {
@@ -837,19 +839,41 @@ func (a *NativeApp) statusActions(compact bool, width float32) {
 				}
 			})
 		} else if canCancelCompose {
-			lobeButton(locales.StatusOwnerTask()+locales.ActionCancelTask()).Style(style.MinHeight(em(24)), style.Height(em(24)), style.FontSize(em(captionSize)), style.LineHeight(1.1), style.Padding(em(4), em(12)), style.NoShrink(true)).OnClick(viewAction(a.cancelCompose))
+			lobeButton(locales.StatusOwnerTask()+locales.ActionCancelTask()).Key("status-cancel-compose").Style(style.MinHeight(em(24)), style.Height(em(24)), style.FontSize(em(captionSize)), style.LineHeight(1.1), style.Padding(em(4), em(12)), style.NoShrink(true)).OnClick(viewAction(a.cancelCompose))
 		} else if canCancel {
-			lobeButton(locales.StatusOwnerTask()+locales.ActionCancelTask()).Style(style.MinHeight(em(24)), style.Height(em(24)), style.FontSize(em(captionSize)), style.LineHeight(1.1), style.Padding(em(4), em(12)), style.NoShrink(true)).OnClick(viewAction(func() { a.cancel() }))
+			lobeButton(locales.StatusOwnerTask()+locales.ActionCancelTask()).Key("status-cancel-main").Style(style.MinHeight(em(24)), style.Height(em(24)), style.FontSize(em(captionSize)), style.LineHeight(1.1), style.Padding(em(4), em(12)), style.NoShrink(true)).OnClick(viewAction(func() {
+				if a.cancel != nil {
+					a.cancel()
+				}
+			}))
 		}
 		if canCancelNodes {
-			lobeButton(locales.StatusOwnerTask()+locales.ActionCancelTask()).Style(style.MinHeight(em(24)), style.Height(em(24)), style.FontSize(em(captionSize)), style.LineHeight(1.1), style.Padding(em(4), em(12)), style.NoShrink(true)).OnClick(viewAction(func() { a.nodeTaskCancel() }))
+			lobeButton(locales.StatusOwnerTask()+locales.ActionCancelTask()).Key("status-cancel-nodes").Style(style.MinHeight(em(24)), style.Height(em(24)), style.FontSize(em(captionSize)), style.LineHeight(1.1), style.Padding(em(4), em(12)), style.NoShrink(true)).OnClick(viewAction(func() {
+				if a.nodeTaskCancel != nil {
+					a.nodeTaskCancel()
+				}
+			}))
+		}
+		if canCancelVoice {
+			lobeButton(locales.StatusOwnerTask()+locales.ActionCancelTask()).Key("status-cancel-voice").Style(style.MinHeight(em(24)), style.Height(em(24)), style.FontSize(em(captionSize)), style.LineHeight(1.1), style.Padding(em(4), em(12)), style.NoShrink(true)).OnClick(viewAction(func() {
+				if a.voiceTaskCancel != nil {
+					a.voiceTaskCancel()
+				}
+			}))
+		}
+		if canCancelEdit {
+			lobeButton(locales.StatusOwnerTask()+locales.ActionCancelTask()).Key("status-cancel-edit").Style(style.MinHeight(em(24)), style.Height(em(24)), style.FontSize(em(captionSize)), style.LineHeight(1.1), style.Padding(em(4), em(12)), style.NoShrink(true)).OnClick(viewAction(func() {
+				if a.editTaskCancel != nil {
+					a.editTaskCancel()
+				}
+			}))
 		}
 		// A translation runs beside other work; it can be stopped from any
 		// workspace without its progress view.
 		if a.translationCancel != nil && !a.showsTranslationProgress() {
 			lobeButton(locales.TranslationStop()).Style(style.MinHeight(em(24)), style.Height(em(24)), style.FontSize(em(captionSize)), style.LineHeight(1.1), style.Padding(em(4), em(12)), style.NoShrink(true)).OnClick(viewAction(a.cancelTranslation))
 		}
-		if (backgroundCompose || canCancel || canCancelCompose || canCancelNodes || (a.translationCancel != nil && !a.showsTranslationProgress())) && len(counts) > 0 {
+		if (backgroundCompose || canCancel || canCancelCompose || canCancelNodes || canCancelVoice || canCancelEdit || (a.translationCancel != nil && !a.showsTranslationProgress())) && len(counts) > 0 {
 			separator().Style(style.Height(em(16)), style.AlignSelf(style.Center))
 		}
 		if len(counts) > 0 {

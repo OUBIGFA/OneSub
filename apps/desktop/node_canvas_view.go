@@ -332,6 +332,7 @@ func (a *NativeApp) graphViewEnhanced(w, h float32) {
 
 	if p.nodeViewMode == 1 {
 		a.storyboardView(look)
+		a.runReviewDialog()
 		return
 	}
 
@@ -837,19 +838,23 @@ func (a *NativeApp) storyboardView(look studio) {
 							p.expandDirectorShots(n.ID, a.speechModels.preferred)
 						}))
 					})
+					dirID := n.ID
+					markShotStale := viewAction(func() {
+						p.markDownstreamStale([]string{dirID}, locales.NodeStaleUpstreamChanged())
+					})
 					for si := range n.Shots {
 						sh := &n.Shots[si]
 						ui.Column().Key(fmt.Sprintf("shot-%s-%d", n.ID, si)).Style(s.Padding(em(12)), s.Gap(em(8)), s.Radius(em(8)), s.Background(look.well)).Children(func() {
 							ui.Row().Style(s.Align(s.Center), s.Gap(em(8))).Children(func() {
 								metaPill(fmt.Sprintf("#%02d", si+1), pillAccent)
-								lobeTextInput(&sh.Title).Style(s.Grow(1), s.MinWidth(0)).Label(locales.NodeShotTitle())
+								lobeTextInput(&sh.Title).Style(s.Grow(1), s.MinWidth(0)).Label(locales.NodeShotTitle()).OnChange(markShotStale)
 								metaPill(fmt.Sprintf("%ds", max(1, sh.DurationSec)), pillNeutral)
 							})
 							designField(locales.NodeShotVisual(), func() ui.Element {
-								return lobeTextArea(&sh.VisualPrompt).Style(s.Height(em(52))).Label(locales.NodeShotVisual())
+								return lobeTextArea(&sh.VisualPrompt).Style(s.Height(em(52))).Label(locales.NodeShotVisual()).OnChange(markShotStale)
 							})
 							designField(locales.NodeShotDialogue(), func() ui.Element {
-								return lobeTextInput(&sh.Dialogue).Label(locales.NodeShotDialogue())
+								return lobeTextInput(&sh.Dialogue).Label(locales.NodeShotDialogue()).OnChange(markShotStale)
 							})
 						})
 					}

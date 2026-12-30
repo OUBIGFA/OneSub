@@ -963,6 +963,15 @@ func (p *productionState) recordNodeTake(id, model, prompt, file, text string, s
 	n.ActiveTake = len(n.Takes) - 1
 	n.Stale = false
 	n.StaleReason = ""
+	if file != "" {
+		if p.files == nil {
+			p.files = map[string]string{}
+		}
+		if p.files[id] != file {
+			p.files[id] = file
+			delete(p.resultInfo, id)
+		}
+	}
 	if text != "" {
 		n.OutputText = text
 	}
@@ -983,7 +992,10 @@ func (p *productionState) selectNodeTake(id string, index int) bool {
 		if p.files == nil {
 			p.files = map[string]string{}
 		}
-		p.files[id] = tk.OutputFile
+		if p.files[id] != tk.OutputFile {
+			p.files[id] = tk.OutputFile
+			delete(p.resultInfo, id)
+		}
 	}
 	if tk.OutputText != "" {
 		n.OutputText = tk.OutputText
@@ -1048,9 +1060,6 @@ func (a *NativeApp) buildPreflightRows(targets []string) ([]nodePreflightRow, bo
 			State:    "run",
 			External: nodeUsesExternalService(*n),
 		}
-		if row.External {
-			needsPaid = true
-		}
 		if missingUpstream {
 			row.State = "blocked"
 			row.Reason = locales.StudioConnect()
@@ -1070,10 +1079,13 @@ func (a *NativeApp) buildPreflightRows(targets []string) ([]nodePreflightRow, bo
 					outType = nodeOutputChannel(n.Kind)
 				}
 				types[n.ID] = outType
-				if !n.Stale && p.files[n.ID] != "" && !slices.Contains(targets, n.ID) && n.Kind != "media" && n.Kind != "subtitles" {
+				if canReuseNode(*n, p.files, targets) {
 					row.State = "reuse"
 				}
 			}
+		}
+		if row.External && row.State != "reuse" {
+			needsPaid = true
 		}
 		rows = append(rows, row)
 	}

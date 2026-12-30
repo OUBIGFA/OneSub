@@ -61,6 +61,9 @@ func (a *NativeApp) clipInspectorTabs() {
 		return
 	}
 	tabs := strings.Split(locales.StudioInspectorTabs(), "|")
+	if clipExtra(&p.clips[i]).Adjustment && len(tabs) >= 5 {
+		tabs = []string{tabs[0], tabs[1], tabs[3], tabs[4]}
+	}
 	if p.inspectorTab < 0 || p.inspectorTab >= len(tabs) {
 		p.inspectorTab = 0
 	}
@@ -102,6 +105,22 @@ func (a *NativeApp) videoClipInspector(i int) {
 	p := &a.production
 	cl := &p.clips[i]
 	ex := clipExtra(cl)
+	if ex.Adjustment {
+		if p.inspectorTab < 0 || p.inspectorTab >= 4 {
+			p.inspectorTab = 0
+		}
+		switch p.inspectorTab {
+		case 1:
+			a.clipTransformTab(i, ex)
+		case 2:
+			a.clipColorTab(i)
+		case 3:
+			a.clipKeyframeTab(i, false)
+		default:
+			a.clipEditTab(i, ex)
+		}
+		return
+	}
 	tabs := strings.Split(locales.StudioInspectorTabs(), "|")
 	if p.inspectorTab < 0 || p.inspectorTab >= len(tabs) {
 		p.inspectorTab = 0
@@ -150,28 +169,30 @@ func (a *NativeApp) clipEditTab(i int, ex *sequenceClip) {
 				p.commitSequence()
 			}))
 		})
-		transNames := strings.Split(locales.StudioTransitions(), "|")
-		var transOpts []option
-		for idx, id := range clipTransitions {
-			transOpts = append(transOpts, option{id, transNames[idx]})
-		}
-		designField(locales.StudioTransition(), func() ui.Element {
-			return idSelect(&cl.Transition, transOpts).Label(locales.StudioTransition()).Disabled(locked).OnChange(viewAction(func() {
-				if cl.Transition != "" && ex.TransDur <= 0 {
-					ex.TransDur = 500
-				}
-				p.noteEdit(locales.StudioTransition())
-				p.commitSequence()
-			}))
-		})
-		if cl.Transition != "" {
-			td := float64(effectiveTransDur(ex.TransDur, cl.Length.Milliseconds())) / 1000
-			maxTD := min(3.0, cl.Length.Seconds())
-			labeledSliderRow(locales.StudioTransitionDur(), fmt.Sprintf("%.2fs", td), &td, 0.1, max(0.2, maxTD), locked, func() {
-				ex.TransDur = int64(math.Round(clampF(td, 0.1, maxTD) * 1000))
-				p.noteEdit(locales.StudioTransition())
-				p.commitSequence()
+		if !ex.Adjustment {
+			transNames := strings.Split(locales.StudioTransitions(), "|")
+			var transOpts []option
+			for idx, id := range clipTransitions {
+				transOpts = append(transOpts, option{id, transNames[idx]})
+			}
+			designField(locales.StudioTransition(), func() ui.Element {
+				return idSelect(&cl.Transition, transOpts).Label(locales.StudioTransition()).Disabled(locked).OnChange(viewAction(func() {
+					if cl.Transition != "" && ex.TransDur <= 0 {
+						ex.TransDur = 500
+					}
+					p.noteEdit(locales.StudioTransition())
+					p.commitSequence()
+				}))
 			})
+			if cl.Transition != "" {
+				td := float64(effectiveTransDur(ex.TransDur, cl.Length.Milliseconds())) / 1000
+				maxTD := min(3.0, cl.Length.Seconds())
+				labeledSliderRow(locales.StudioTransitionDur(), fmt.Sprintf("%.2fs", td), &td, 0.1, max(0.2, maxTD), locked, func() {
+					ex.TransDur = int64(math.Round(clampF(td, 0.1, maxTD) * 1000))
+					p.noteEdit(locales.StudioTransition())
+					p.commitSequence()
+				})
+			}
 		}
 	})
 }
@@ -180,6 +201,30 @@ func (a *NativeApp) clipTransformTab(i int, ex *sequenceClip) {
 	p := &a.production
 	cl := &p.clips[i]
 	locked := p.isLaneLocked(cl.Track)
+	if ex.Adjustment {
+		inspectorBlock(locales.StudioOpacity(), nil, func() {
+			op := effectiveOpacity(ex.Opacity) * 100
+			labeledSliderRow(locales.StudioOpacity(), fmt.Sprintf("%.0f%%", op), &op, 0, 100, locked, func() {
+				v := clampF(op/100, 0, 1)
+				if math.Abs(v-1) < 0.005 {
+					ex.Opacity = nil
+					cl.Opacity = 1
+				} else {
+					ex.Opacity = &v
+					cl.Opacity = v
+				}
+				p.noteEdit(locales.StudioOpacity())
+				p.commitSequence()
+			})
+			lobeButton(locales.StudioReset()).Style(s.Width(s.Fill)).Disabled(locked || ex.Opacity == nil).OnClick(viewAction(func() {
+				cl.Opacity = 1
+				ex.Opacity = nil
+				p.noteEdit(locales.StudioReset())
+				p.commitSequence()
+			}))
+		})
+		return
+	}
 	inspectorBlock(locales.StudioTransform(), nil, func() {
 		inlineSwitch(&cl.Fill, locales.StudioFillFrame()).Disabled(locked).OnChange(viewAction(func() {
 			p.noteEdit(locales.StudioFillFrame())
@@ -532,6 +577,10 @@ func (a *NativeApp) clipKeyframeTab(i int, audioOnly bool) {
 		if audioOnly {
 			lobeButton(locales.StudioAddKeyframe() + " · " + paramNames[5]).Style(s.Width(s.Fill)).Disabled(!inside).OnClick(viewAction(func() {
 				addKF("volume", cl.Gain)
+			}))
+		} else if ex.Adjustment {
+			lobeButton(locales.StudioAddKeyframe() + " · " + paramNames[4]).Style(s.Width(s.Fill)).Disabled(!inside).OnClick(viewAction(func() {
+				addKF("opacity", effectiveOpacity(ex.Opacity))
 			}))
 		} else {
 			ui.Column().Style(s.Gap(em(6))).Children(func() {

@@ -1208,7 +1208,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 		}
 		b.WriteString("\n")
 	}
-	readOnlyMode := a.oneBot.mode == "plan"
+	noNonCanvasEdit := a.oneBot.mode == "plan" || a.oneBot.mode == "canvas"
 	tools := []weft.Option{
 		oneBotTool("read_subtitles", "Read lines of a subtitle text layer: number, start-end seconds and text. Translation lines also show their source.",
 			func(ctx context.Context, in oneBotReadInput) (string, error) {
@@ -1336,7 +1336,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 				})
 			}),
 	}
-	if !readOnlyMode {
+	if !noNonCanvasEdit {
 		tools = append(tools,
 			oneBotTool("edit_subtitles", "Stage new text for lines of a subtitle text layer. The user reviews and applies the changes.",
 				func(ctx context.Context, in oneBotEditInput) (string, error) {
@@ -1407,7 +1407,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 	}
 	tools = append(tools, a.oneBotPlanAndCanvasTools(ui, a.oneBot.mode)...)
 	if a.studioPage == 1 {
-		tools = append(tools, a.oneBotTimelineTools(ui, readOnlyMode)...)
+		tools = append(tools, a.oneBotTimelineTools(ui, noNonCanvasEdit)...)
 	}
 	return tools
 }

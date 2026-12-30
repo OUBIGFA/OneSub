@@ -347,7 +347,8 @@ func (s mcpServer) editFilter(ctx context.Context, dir string, paths []string, s
 	width, height = capSequenceDimensions(width, height, maxHeight)
 	for i, r := range spans {
 		info := infos[r.Source]
-		if r.Start < 0 || r.Start >= r.End || r.End > info.DurationMs() {
+		stillSrc := hasAlpha(info)
+		if r.Start < 0 || r.Start >= r.End || (!stillSrc && r.End > info.DurationMs()) {
 			return media.FilterSource{}, fmt.Errorf("range %d outside source duration", i+1)
 		}
 		d := r.End - r.Start
@@ -357,8 +358,16 @@ func (s mcpServer) editFilter(ctx context.Context, dir string, paths []string, s
 		if r.Start > 0 {
 			fInputs = append(fInputs, "-ss", seconds(r.Start))
 		}
-		fInputs = append(fInputs, "-t", seconds(d+50), "-i", paths[r.Source])
-		fmt.Fprintf(&filters, "[%d:V:0]trim=start=0:duration=%s,setpts=PTS-STARTPTS,scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v%d];\n", inIdx, seconds(d), width, height, width, height, i)
+		if stillSrc {
+			if info.DurationMs() > r.Start+d+2000 {
+				fInputs = append(fInputs, "-t", seconds(d+2000))
+			}
+			fInputs = append(fInputs, "-i", paths[r.Source])
+			fmt.Fprintf(&filters, "[%d:V:0]fps=30,tpad=stop_mode=clone:stop_duration=%s,trim=start=0:duration=%s,setpts=PTS-STARTPTS,scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v%d];\n", inIdx, seconds(d), seconds(d), width, height, width, height, i)
+		} else {
+			fInputs = append(fInputs, "-t", seconds(d+50), "-i", paths[r.Source])
+			fmt.Fprintf(&filters, "[%d:V:0]trim=start=0:duration=%s,setpts=PTS-STARTPTS,scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v%d];\n", inIdx, seconds(d), width, height, width, height, i)
+		}
 		if narration != "" {
 			fmt.Fprintf(&join, "[v%d]", i)
 			continue

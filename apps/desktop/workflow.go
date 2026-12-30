@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/imagegen"
@@ -83,14 +84,30 @@ type workflowInput struct {
 	Entities         []storyEntity `json:"entities,omitempty" jsonschema:"reusable character, scene and prop consistency cards"`
 	Execute          bool          `json:"execute,omitempty" jsonschema:"default false previews dependencies without generating files"`
 	AllowTranslation bool          `json:"allow_translation,omitempty" jsonschema:"authorize sending text to configured paid translation or AI generation services"`
+	reuseFiles       map[string]string
+	reuseTexts       map[string]string
+	reuseShots       map[string][]scriptShot
 }
 
 type workflowResult struct {
-	Order    []string               `json:"order"`
-	Files    map[string]string      `json:"files"`
-	Texts    map[string]string      `json:"texts,omitempty"`
+	Order    []string                `json:"order"`
+	Files    map[string]string       `json:"files"`
+	Texts    map[string]string       `json:"texts,omitempty"`
 	Shots    map[string][]scriptShot `json:"shots,omitempty"`
-	External []string               `json:"external,omitempty"`
+	External []string                `json:"external,omitempty"`
+	Reused   []string                `json:"reused,omitempty"`
+}
+
+func canReuseNode(n flowNode, files map[string]string, targets []string) bool {
+	if n.Stale || n.Kind == "media" || n.Kind == "subtitles" || slices.Contains(targets, n.ID) {
+		return false
+	}
+	path := strings.TrimSpace(files[n.ID])
+	if path == "" {
+		return false
+	}
+	st, err := os.Stat(path)
+	return err == nil && !st.IsDir() && st.Size() > 0
 }
 
 var flowID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
@@ -338,7 +355,7 @@ func (s mcpServer) runWorkflowObserved(ctx context.Context, req *mcp.CallToolReq
 	}
 	for _, n := range nodes {
 		out.Order = append(out.Order, n.ID)
-		if nodeUsesExternalService(n) {
+		if nodeUsesExternalService(n) && in.reuseFiles[n.ID] == "" {
 			out.External = append(out.External, n.ID)
 		}
 	}
@@ -386,6 +403,38 @@ func (s mcpServer) runWorkflowObserved(ctx context.Context, req *mcp.CallToolReq
 				onNode(n.ID, "done")
 			}
 			continue
+		}
+		if reused := in.reuseFiles[n.ID]; reused != "" {
+			if st, statErr := os.Stat(reused); statErr == nil && !st.IsDir() && st.Size() > 0 {
+				out.Files[n.ID] = reused
+				out.Reused = append(out.Reused, n.ID)
+				if txt := in.reuseTexts[n.ID]; txt != "" {
+					out.Texts[n.ID] = txt
+				} else if n.Kind == "text" || n.Kind == "script" || n.Kind == "director" {
+					if raw, readErr := os.ReadFile(reused); readErr == nil {
+						out.Texts[n.ID] = strings.TrimSpace(string(raw))
+					}
+				}
+				if sh := in.reuseShots[n.ID]; len(sh) > 0 {
+					out.Shots[n.ID] = slices.Clone(sh)
+				}
+				switch n.Kind {
+				case "sequence":
+					maps[n.ID] = sequenceSpans(n.Clips)
+				case "edit":
+					maps[n.ID] = n.Spans
+				case "autocut":
+					if len(n.Inputs) >= 2 && out.Files[n.Inputs[1]] != "" {
+						if doc, _, docErr := s.readDocument(ctx, out.Files[n.Inputs[1]]); docErr == nil {
+							maps[n.ID] = speechSpans(doc.Cues)
+						}
+					}
+				}
+				if onNode != nil {
+					onNode(n.ID, "done")
+				}
+				continue
+			}
 		}
 		if n.Kind == "dub" && len(n.Inputs) == 2 {
 			n.Spans = maps[n.Inputs[1]]
@@ -540,6 +589,9 @@ func (s mcpServer) runCreativeTextNode(ctx context.Context, n flowNode, entities
 	if st := strings.TrimSpace(n.Style); st != "" {
 		sys += "\nVisual style: " + st
 	}
+	if aspect := strings.TrimSpace(n.Aspect); aspect != "" {
+		sys += "\nTarget aspect ratio: " + aspect
+	}
 	cfg := onebot.Config{Endpoint: phase.Endpoint, Model: phase.Model, Key: key, Client: client, MaxOutputTokens: phase.MaxOutputTokens}
 	model, err := onebot.Model(cfg)
 	if err != nil {
@@ -569,7 +621,7 @@ func (s mcpServer) runCreativeTextNode(ctx context.Context, n flowNode, entities
 
 func (s mcpServer) runImageNode(ctx context.Context, n flowNode, entities []storyEntity, upstreamTexts map[string]string, base string) (string, error) {
 	if n.Path != "" {
-		return stillClip(ctx, s.tools.ffmpeg, filepath.Join(s.tools.dataRoot, "cache", "worker", "stills"), n.Path)
+		return stillClipForDuration(ctx, s.tools.ffmpeg, filepath.Join(s.tools.dataRoot, "cache", "worker", "stills"), n.Path, n.DurationMs)
 	}
 	var parts []string
 	for _, id := range n.Inputs {
@@ -627,5 +679,5 @@ func (s mcpServer) runImageNode(ctx context.Context, n flowNode, entities []stor
 	if err := subtitle.Publish(imgPath, raw); err != nil {
 		return "", err
 	}
-	return stillClip(ctx, s.tools.ffmpeg, filepath.Join(s.tools.dataRoot, "cache", "worker", "stills"), imgPath)
+	return stillClipForDuration(ctx, s.tools.ffmpeg, filepath.Join(s.tools.dataRoot, "cache", "worker", "stills"), imgPath, n.DurationMs)
 }
