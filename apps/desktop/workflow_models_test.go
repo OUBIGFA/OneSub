@@ -162,6 +162,27 @@ func TestManualModelCommitsWholeIdentifierWithoutPartialSavedModels(t *testing.T
 	}
 }
 
+func TestModelListResizesWhilePressed(t *testing.T) {
+	a := modelApp(t)
+	a.settingsOpen, a.settingsTab = true, 2
+	tt := settled(t, a.view, 1360, 900)
+	list, _ := tt.Find(locales.A11yModelCatalog())
+	grip, ok := tt.Find(locales.A11yResizeList())
+	if !ok {
+		t.Fatal("model list resize handle not found")
+	}
+	p := grip.Center()
+	tt.Press(p, 0)
+	p.Y -= 32
+	tt.MoveTo(p)
+	during, _ := tt.Find(locales.A11yModelCatalog())
+	tt.Release(p)
+	after, _ := tt.Find(locales.A11yModelCatalog())
+	if during.H < list.H-33 || during.H > list.H-31 || after.H != during.H {
+		t.Fatalf("model list height before, during and after drag: %.1f, %.1f, %.1f", list.H, during.H, after.H)
+	}
+}
+
 func TestPopulatedModelLibraryGeometry(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		for _, width := range []int{900, 1400} {

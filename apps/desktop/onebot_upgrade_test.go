@@ -155,6 +155,67 @@ func TestOneBotFourDocksAndAssistant(t *testing.T) {
 					t.Fatal("dock moved state")
 				}
 				captureRedesign(t, tt, "dock-"+lang+"-"+pos)
+				handle, ok := tt.Find(locales.OneBotResizeInput())
+				if !ok {
+					t.Fatalf("%s: missing input resize handle", pos)
+				}
+				// The handle shares the straight top border. Compare its middle
+				// with the plain border to catch a visible grip even at rest.
+				checkGrip := func(visible bool) {
+					t.Helper()
+					r, _ := tt.Find(locales.OneBotResizeInput())
+					img := tt.Image()
+					x, y := int(r.Center().X), int(r.Center().Y)
+					if shown := img.RGBAAt(x, y) != img.RGBAAt(x+32, y); shown != visible {
+						t.Fatalf("%s %s: grip visible=%v, want %v at %v", lang, pos, shown, visible, r)
+					}
+				}
+				checkGrip(false)
+				if gap := input.Y - handle.Center().Y; gap < 8 || gap > 10 || handle.X < input.X-1 || handle.X+handle.W > input.X+input.W+1 {
+					t.Fatalf("%s: grip %v not aligned with input top border %v", pos, handle, input)
+				}
+				edge := ui.Point{X: input.X + 20, Y: input.Y - 9}
+				tt.MoveTo(ui.Point{X: edge.X, Y: edge.Y - 8})
+				checkGrip(false)
+				tt.MoveTo(edge)
+				checkGrip(true)
+				if hovered, _ := tt.Find(locales.OneBotInput()); hovered != input {
+					t.Fatalf("%s: hover moved input from %v to %v", pos, input, hovered)
+				}
+				captureRedesign(t, tt, "grip-hover-"+lang+"-"+pos)
+				tt.MoveTo(input.Center())
+				checkGrip(false)
+				p := handle.Center()
+				tt.Press(p, 0)
+				leaveEdge := pos == "left" || pos == "right"
+				if leaveEdge {
+					p.X = handle.X - 12
+				}
+				p.Y -= 32
+				tt.MoveTo(p)
+				checkGrip(true)
+				dragged, _ := tt.Find(locales.OneBotInput())
+				if dragged.H < input.H+31 || dragged.H > input.H+33 {
+					t.Fatalf("%s: height while dragging %.1f -> %.1f", pos, input.H, dragged.H)
+				}
+				tt.Release(p)
+				tt.Advance(500 * time.Millisecond)
+				tt.Frame()
+				checkGrip(!leaveEdge)
+				saved, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
+				if err != nil || saved.OneBotInputHeight <= 0 || saved.OneBotInputHeight != a.settings.OneBotInputHeight {
+					t.Fatalf("%s: drag height not saved: %v, %.1f", pos, err, saved.OneBotInputHeight)
+				}
+				afterGrip, _ := tt.Find(locales.OneBotResizeInput())
+				p.X = handle.Center().X
+				tt.ClickAt(p)
+				tt.PressButton(p, 0, 2)
+				tt.Release(p)
+				tt.Frame()
+				restored, _ := tt.Find(locales.OneBotInput())
+				if restored.H != input.H || a.settings.OneBotInputHeight != 0 || a.oneBot.input != "未发送" {
+					t.Fatalf("%s: double click at %v, grip %v: height %.2f -> %.2f, saved %.2f, draft %q", pos, p, afterGrip, input.H, restored.H, a.settings.OneBotInputHeight, a.oneBot.input)
+				}
 				if pos == "top" {
 					if err := tt.Click(locales.OneBotSessionTools()); err != nil {
 						t.Error(err)

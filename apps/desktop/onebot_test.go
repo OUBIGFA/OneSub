@@ -295,11 +295,20 @@ func TestOneBotInputAutoGrowAndManualResize(t *testing.T) {
 	}
 	cx, cy := grip.X+grip.W/2, grip.Y+grip.H/2
 	tt.Press(ui.Point{X: cx, Y: cy}, 0)
-	tt.MoveTo(ui.Point{X: cx, Y: cy - 90})
+	for _, dy := range []float32{1, 4, 30, 70, 45, 400, -20, 90} {
+		tt.MoveTo(ui.Point{X: cx, Y: cy - dy})
+		box, _ := tt.Find(locales.OneBotInput())
+		handle, _ := tt.Find(locales.OneBotResizeInput())
+		want := min(max(beforeDrag.H+dy, oneBotInputMinHeight), oneBotInputMaxHeight)
+		if math.Abs(float64(box.H-want)) > 1 || math.Abs(float64(handle.Y-grip.Y+want-beforeDrag.H)) > 1 {
+			t.Fatalf("while pressed, drag up %.1f: height %.1f -> %.1f, handle Y %.1f -> %.1f", dy, beforeDrag.H, box.H, grip.Y, handle.Y)
+		}
+	}
+	captureRedesign(t, tt, "onebot-input-drag")
 	tt.Release(ui.Point{X: cx, Y: cy - 90})
 	tt.Frame()
 	afterGrow, _ := tt.Find(locales.OneBotInput())
-	if afterGrow.H <= beforeDrag.H+40 || a.settings.OneBotInputHeight <= 0 {
+	if math.Abs(float64(afterGrow.H-beforeDrag.H-90)) > 1 || a.settings.OneBotInputHeight <= 0 {
 		t.Fatalf("dragging up did not enlarge input: before=%.1f after=%.1f saved=%.1f", beforeDrag.H, afterGrow.H, a.settings.OneBotInputHeight)
 	}
 
@@ -308,11 +317,15 @@ func TestOneBotInputAutoGrowAndManualResize(t *testing.T) {
 	cx, cy = grip.X+grip.W/2, grip.Y+grip.H/2
 	tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	tt.MoveTo(ui.Point{X: cx, Y: cy + 50})
+	duringShrink, _ := tt.Find(locales.OneBotInput())
+	if math.Abs(float64(duringShrink.H-afterGrow.H+50)) > 1 {
+		t.Fatalf("input did not shrink while pressed: %.1f -> %.1f", afterGrow.H, duringShrink.H)
+	}
 	tt.Release(ui.Point{X: cx, Y: cy + 50})
 	tt.Frame()
 	afterShrink, _ := tt.Find(locales.OneBotInput())
-	if afterShrink.H >= afterGrow.H-20 {
-		t.Fatalf("dragging down did not shrink input: grown=%.1f shrunk=%.1f", afterGrow.H, afterShrink.H)
+	if afterShrink.H != duringShrink.H {
+		t.Fatalf("input jumped on release: %.1f -> %.1f", duringShrink.H, afterShrink.H)
 	}
 
 	// Clicking the reset button returns to auto-grow mode.
@@ -322,6 +335,14 @@ func TestOneBotInputAutoGrowAndManualResize(t *testing.T) {
 	tt.Frame()
 	if a.oneBot.inputHeight != 0 || a.settings.OneBotInputHeight != 0 {
 		t.Fatalf("auto-height reset did not clear manual height: runtime=%.1f saved=%.1f", a.oneBot.inputHeight, a.settings.OneBotInputHeight)
+	}
+	if err := tt.Focus(locales.OneBotResizeInput()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyUp)
+	keyboard, _ := tt.Find(locales.OneBotInput())
+	if math.Abs(float64(keyboard.H-beforeDrag.H-24)) > 1 {
+		t.Fatalf("up arrow resized input from %.1f to %.1f", beforeDrag.H, keyboard.H)
 	}
 }
 

@@ -302,6 +302,11 @@ func TestCorrectionPromptAutoGrowAndManualResize(t *testing.T) {
 				grip := scrollTo(locales.CorrectionPromptResize())
 				cx, cy := grip.X+grip.W/2, grip.Y+grip.H/2
 				tt.Press(ui.Point{X: cx, Y: cy}, 0)
+				tt.MoveTo(ui.Point{X: cx, Y: cy + 32})
+				during, ok := tt.AccessByRole(ui.RoleTextField, locales.CorrectionPrompt())
+				if !ok || math.Abs(float64(during.Bounds.H-beforeDrag.H-32)) > 1 {
+					t.Fatalf("prompt while pressed: %+v -> %+v, height %.1f", beforeDrag, during.Bounds, a.correctionPromptHeight)
+				}
 				tt.MoveTo(ui.Point{X: cx, Y: cy + 90})
 				tt.Release(ui.Point{X: cx, Y: cy + 90})
 				tt.Frame()

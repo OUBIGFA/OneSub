@@ -72,7 +72,7 @@ if ($CoreOnly) {
                 'SubtitleSpacingUsesActiveLayerSelectionAndOneUndo', 'SubtitleSpacingAllAndNoOp',
                 'SubtitleSpacingToolbarFits',
                 'PunctuationControlsAreSharedByRecognitionAndTranslation', 'RecognitionRevisionKeepsTimingAndEvidence',
-                'CorrectionPromptAutoGrowAndManualResize',
+                'CorrectionPromptAutoGrowAndManualResize', 'ModelListResizesWhilePressed',
                 'ClonedVoiceLibraryKeepsAVerifiedClip', 'ClonedVoiceNeedsACloningModel', 'ClonedVoiceReachesComfyTemplate',
                 'WorkflowSwitchesKeepSettingsAndAlignedActions',
                 'CohereNeedsOnlyNativeModelByDefault', 'CohereRouteKeepsNativeTiming', 'CohereNativeControlsPersist', 'CohereFinalPartialMillisecond', 'CohereCUDAIsOptional', 'CohereCUDAMultiLibrarySelection',

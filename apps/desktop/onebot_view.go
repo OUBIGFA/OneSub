@@ -208,25 +208,6 @@ func (a *NativeApp) oneBotCheckedCount() int {
 	return count
 }
 
-// estimateOneBotInputHeight gives a smooth starting height in pixels when the
-// user begins dragging from auto-grow mode without reading previous Bounds.
-func (a *NativeApp) estimateOneBotInputHeight(minH, maxH float32) float32 {
-	lines := max(strings.Count(a.oneBot.input, "\n")+1, oneBotInputAutoMinRows)
-	width := a.oneBotPanelWidth() - em(2*panelPad+28)
-	if width > em(80) && a.oneBot.input != "" {
-		approxCharsPerLine := max(int(width/em(10)), 14)
-		wrapped := 0
-		for _, para := range strings.Split(a.oneBot.input, "\n") {
-			n := utf8.RuneCountInString(para)
-			wrapped += max((n+approxCharsPerLine-1)/approxCharsPerLine, 1)
-		}
-		lines = max(lines, wrapped)
-	}
-	lines = min(lines, oneBotInputAutoMaxRows)
-	estimated := float32(lines)*em(20) + em(12)
-	return min(max(estimated, minH), maxH)
-}
-
 func formatDurationShort(ms int64) string {
 	if ms < 1000 {
 		return fmt.Sprintf("%dms", max(int64(1), ms))
@@ -1524,48 +1505,19 @@ func (a *NativeApp) oneBotComposerView(look studio) {
 	}
 
 	ui.Column().Style(style.NoShrink(true), style.Gap(0)).Children(func() {
-		// Drag handle on top of the composer: drag up/down to freely adjust height,
-		// double-click to return to content-driven auto-grow.
-		grip := ui.Box().Style(style.Width(style.Fill), style.Height(em(10)), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorResizeNS)).
+		// Center the hit area on the card's top edge, clear of its rounded corners.
+		// Only the mark changes on hover or while the pointer is captured.
+		gripHeight := em(12)
+		grip := ui.Box().Group().Style(style.Margin(0, em(panelPad+10)), style.Height(gripHeight),
+			style.Top(gripHeight/2), style.ZIndex(1), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorResizeNS)).
 			Label(locales.OneBotResizeInput()).Tooltip(locales.OneBotResizeInput()).Focusable()
-		pillColor := style.Palette.TextMuted.Alpha(0.28)
-		over := ui.NewSignal(false)
-		grip.OnHover(over.Set)
-		pillColorActive := style.Palette.Accent.Alpha(0.85)
-		resizeGrip(grip, func() {
-			b.inputHeight = 0
-			a.settings.OneBotInputHeight = 0
-			a.saveSettings()
-		}, func(dy float32) {
-			if b.inputHeight <= 0 {
-				b.inputHeight = a.estimateOneBotInputHeight(minH, maxH)
-			}
-			b.inputHeight = min(max(b.inputHeight-dy, minH), maxH)
-			a.settings.OneBotInputHeight = float64(b.inputHeight / em(1))
-			a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
-		})
-		grip.OnShortcut(0, ui.KeyUp, viewAction(func() {
-			if b.inputHeight <= 0 {
-				b.inputHeight = a.estimateOneBotInputHeight(minH, maxH)
-			}
-			b.inputHeight = min(b.inputHeight+em(24), maxH)
-			a.settings.OneBotInputHeight = float64(b.inputHeight / em(1))
-			a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
-		}))
-		grip.OnShortcut(0, ui.KeyDown, viewAction(func() {
-			if b.inputHeight <= 0 {
-				b.inputHeight = a.estimateOneBotInputHeight(minH, maxH)
-			}
-			b.inputHeight = max(b.inputHeight-em(24), minH)
-			a.settings.OneBotInputHeight = float64(b.inputHeight / em(1))
-			a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
-		}))
-
 		grip.Children(func() {
-			ui.Box().Style(style.Width(em(36)), style.Height(em(3)), style.Radius(em(2)), style.Background(pillColor), style.When(over, style.Background(pillColorActive)))
+			ui.Box().IgnoreInput(true).Style(style.Width(em(36)), style.Height(em(3)), style.Radius(em(2)),
+				style.Background(style.Palette.Accent.Alpha(0.85)), style.Opacity(0),
+				style.GroupHover(style.Opacity(1)), style.GroupPressed(style.Opacity(1)))
 		})
 
-		ui.Column().Style(style.Padding(em(2), em(panelPad), em(10), em(panelPad)), style.Gap(em(6))).Children(func() {
+		ui.Column().Style(style.Padding(0, em(panelPad), em(10)), style.Gap(em(6))).Children(func() {
 			// Unified composer card: lifted interactive surface, active @mention chips,
 			// auto-growing / resizable borderless TextArea, borderless inline provider & model
 			// switchers, mode selector, reasoning / quick prompt / @mention / send controls.
@@ -1584,8 +1536,20 @@ func (a *NativeApp) oneBotComposerView(look studio) {
 				if b.inputHeight > 0 {
 					area.Style(style.Height(min(max(b.inputHeight, minH), maxH)))
 				} else {
+					// Start a drag inside the same limits as manual resizing.
+					area.Style(style.MinHeight(minH), style.MaxHeight(maxH))
 					edit.Lines(oneBotInputAutoMinRows, min(oneBotInputAutoMaxRows, max(oneBotInputAutoMinRows, int(maxH/em(20)))))
 				}
+				resizeGrip(grip, area, true, func() {
+					b.inputHeight = 0
+					a.settings.OneBotInputHeight = 0
+					a.saveSettings()
+				}, func(height float32) float32 {
+					b.inputHeight = min(max(height, minH), maxH)
+					a.settings.OneBotInputHeight = float64(b.inputHeight / em(1))
+					a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+					return b.inputHeight
+				})
 				if b.focus {
 					area.AutoFocus()
 					b.focus = false

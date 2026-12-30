@@ -1005,7 +1005,7 @@ func parameterGrid(minimum float32, maximum int, cells ...func()) ui.Element {
 func resizableArea(height *float32, minimum float32, changed func(), body func()) {
 	*height = max(minimum, *height)
 	ui.Column().Style(style.NoShrink(true), style.Gap(0)).Children(func() {
-		ui.Column().Style(style.Height(*height), style.NoShrink(true), style.MinHeight(0)).Children(body)
+		area := ui.Column().Style(style.Height(*height), style.NoShrink(true), style.MinHeight(0)).Children(body)
 		// The edge is the handle, as the panels' grooves: the resize cursor
 		// and a hairline while hovered, no grip icon.
 		grip := ui.Box().Style(style.Width(style.Fill), style.Height(em(10)), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorResizeNS)).Label(locales.A11yResizeList()).Focusable()
@@ -1013,18 +1013,11 @@ func resizableArea(height *float32, minimum float32, changed func(), body func()
 		over := ui.NewSignal(false)
 		grip.OnHover(over.Set)
 		lineActive := style.Palette.TextMuted.Alpha(0.5)
-		resizeGrip(grip, nil, func(dy float32) {
-			*height = max(minimum, *height+dy)
+		resizeGrip(grip, area, false, nil, func(h float32) float32 {
+			*height = max(minimum, h)
 			changed()
+			return *height
 		})
-		grip.OnShortcut(0, ui.KeyDown, viewAction(func() {
-			*height += em(24)
-			changed()
-		}))
-		grip.OnShortcut(0, ui.KeyUp, viewAction(func() {
-			*height = max(minimum, *height-em(24))
-			changed()
-		}))
 
 		grip.Children(func() {
 			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(line), style.When(over, style.Background(lineActive)))

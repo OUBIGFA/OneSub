@@ -3,7 +3,6 @@ package main
 import (
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
@@ -460,25 +459,6 @@ func (a *NativeApp) recognitionCorrectionGroup() {
 	})
 }
 
-// estimateCorrectionPromptHeight estimates the current auto-grown height of the
-// correction prompt textarea so dragging starts smoothly without jumping.
-func (a *NativeApp) estimateCorrectionPromptHeight(minH, maxH float32) float32 {
-	text := a.settings.CorrectionPrompt
-	lines := max(strings.Count(text, "\n")+1, correctionPromptAutoMinRows)
-	if text != "" {
-		const approxCharsPerLine = 24
-		wrapped := 0
-		for _, para := range strings.Split(text, "\n") {
-			n := utf8.RuneCountInString(para)
-			wrapped += max((n+approxCharsPerLine-1)/approxCharsPerLine, 1)
-		}
-		lines = max(lines, wrapped)
-	}
-	lines = min(lines, correctionPromptAutoMaxRows)
-	estimated := float32(lines)*em(20) + em(16)
-	return min(max(estimated, minH), maxH)
-}
-
 // recognitionCorrectionPromptField renders the user-defined correction prompt
 // input directly below the model selector. It auto-grows with content length
 // by default and lets the user drag its bottom edge to set a custom height.
@@ -529,34 +509,16 @@ func (a *NativeApp) recognitionCorrectionPromptField() {
 			over := ui.NewSignal(false)
 			grip.OnHover(over.Set)
 			pillColorActive := s.Palette.Accent.Alpha(0.85)
-			resizeGrip(grip, func() {
+			resizeGrip(grip, area, false, func() {
 				a.correctionPromptHeight = 0
 				a.settings.CorrectionPromptHeight = 0
 				a.saveSettings()
-			}, func(dy float32) {
-				if a.correctionPromptHeight <= 0 {
-					a.correctionPromptHeight = a.estimateCorrectionPromptHeight(minH, maxH)
-				}
-				a.correctionPromptHeight = min(max(a.correctionPromptHeight+dy, minH), maxH)
+			}, func(height float32) float32 {
+				a.correctionPromptHeight = min(max(height, minH), maxH)
 				a.settings.CorrectionPromptHeight = float64(a.correctionPromptHeight / em(1))
 				a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
+				return a.correctionPromptHeight
 			})
-			grip.OnShortcut(0, ui.KeyDown, viewAction(func() {
-				if a.correctionPromptHeight <= 0 {
-					a.correctionPromptHeight = a.estimateCorrectionPromptHeight(minH, maxH)
-				}
-				a.correctionPromptHeight = min(a.correctionPromptHeight+em(24), maxH)
-				a.settings.CorrectionPromptHeight = float64(a.correctionPromptHeight / em(1))
-				a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
-			}))
-			grip.OnShortcut(0, ui.KeyUp, viewAction(func() {
-				if a.correctionPromptHeight <= 0 {
-					a.correctionPromptHeight = a.estimateCorrectionPromptHeight(minH, maxH)
-				}
-				a.correctionPromptHeight = max(a.correctionPromptHeight-em(24), minH)
-				a.settings.CorrectionPromptHeight = float64(a.correctionPromptHeight / em(1))
-				a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)
-			}))
 
 			grip.Children(func() {
 				ui.Box().Style(s.Width(em(36)), s.Height(em(3)), s.Radius(em(2)), s.Background(pillColor), s.When(over, s.Background(pillColorActive)))

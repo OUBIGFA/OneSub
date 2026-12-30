@@ -305,27 +305,42 @@ func restartViewAfter(d time.Duration) {
 	ui.OnCleanup(ui.Current().After(d, refreshView))
 }
 
-func resizeGrip(grip ui.Element, reset func(), delta func(float32)) {
-	var last float32
+// Keep the captured grip mounted during a drag. Only its target's height
+// changes until the workbench can refresh on release.
+func resizeGrip(grip, area ui.Element, fromTop bool, reset func(), resize func(float32) float32) {
+	size := area.Size()
+	live := ui.NewSignal(s.Attr{})
+	area.Style(s.Dynamic(live))
+	adjust := func(height, dy float32) {
+		if fromTop {
+			dy = -dy
+		}
+		live.Set(s.Height(resize(height + dy)))
+		// A plain click must not replace the grip between double-clicks.
+		// The workbench holds this refresh until the pointer is released.
+		refreshView()
+	}
+	grip.OnShortcut(0, ui.KeyUp, func() { adjust(size.Peek().Height, -em(24)) })
+	grip.OnShortcut(0, ui.KeyDown, func() { adjust(size.Peek().Height, em(24)) })
+
+	var startY, startHeight, lastY float32
 	grip.OnPointer(func(ev ui.PointerEvent) {
 		if ev.Button != 0 {
 			return
 		}
 		switch ev.Kind {
 		case ui.PointerPress:
-			last = ev.Window.Y
+			startY, lastY = ev.Window.Y, ev.Window.Y
+			startHeight = size.Peek().Height
 			if ev.Clicks == 2 && reset != nil {
 				reset()
 				refreshView()
 			}
 		case ui.PointerMove:
-			dy := ev.Window.Y - last
-			last = ev.Window.Y
-			if dy != 0 {
-				delta(dy)
+			if ev.Window.Y != lastY {
+				lastY = ev.Window.Y
+				adjust(startHeight, lastY-startY)
 			}
-		case ui.PointerRelease:
-			refreshView()
 		}
 	})
 }
