@@ -181,6 +181,7 @@ func (a *NativeApp) applyWorkflowTemplate(tpl workflowTemplate) {
 	p := &a.production
 	p.pushGraphUndo(tpl.Name())
 	built := tpl.Build(a.mediaPath, a.speechModels.preferred)
+	built.Sound = p.graph.Sound
 	built.OutputDir = p.graph.OutputDir
 	if built.OutputDir == "" {
 		built.OutputDir = a.settings.OutputDir

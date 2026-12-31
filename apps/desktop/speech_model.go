@@ -146,6 +146,12 @@ func (n flowNode) validateSpeechModel() error {
 			return fmt.Errorf("unsupported Qwen3-TTS language %q", n.Language)
 		}
 	default:
+		if id, ok := strings.CutPrefix(n.Model, "mirli:"); ok {
+			if !flowID.MatchString(id) {
+				return fmt.Errorf("unknown Mirli speech model %q", n.Model)
+			}
+			break
+		}
 		if id, ok := strings.CutPrefix(n.Model, "audiocpp:"); ok {
 			if !flowID.MatchString(id) {
 				return fmt.Errorf("unknown speech model %q", n.Model)

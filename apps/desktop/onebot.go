@@ -150,7 +150,7 @@ func (c *oneBotChanges) count() int {
 var oneBotTracks = []string{"original", "translation"}
 
 // The workspace names in the context of a request.
-var oneBotWorkspaces = []string{"translate (subtitle workbench)", "cut (timeline editor)", "voice (dubbing)", "nodes (workflow graph)", "deliver (export)"}
+var oneBotWorkspaces = []string{"translate (subtitle workbench)", "cut (timeline editor)", "voice (dubbing)", "nodes (workflow graph)", "deliver (export)", "sound (Mirli audio studio)"}
 
 func (a *NativeApp) toggleOneBot() {
 	if a.playerFullscreen {

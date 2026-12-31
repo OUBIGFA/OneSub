@@ -20,7 +20,7 @@ func TestWorkspaceTabsAndWindowTitle(t *testing.T) {
 	for _, lang := range []string{"zh-Hans", "en"} {
 		inLocale(t, lang, func() {
 			a := draftApp(t)
-			labels := []string{locales.StudioTranslate(), locales.StudioCut(), locales.StudioVoice(), locales.StudioNodes(), locales.StudioDeliver()}
+			labels := []string{locales.StudioTranslate(), locales.StudioCut(), locales.StudioSound(), locales.StudioVoice(), locales.StudioNodes(), locales.StudioDeliver()}
 			tt := newViewTester(t, a.view, 1360, 820)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			a.snapshot.Manifest.MediaPath, a.snapshot.Manifest.SubtitlePath = "", ""
@@ -70,14 +70,14 @@ func TestWorkspaceTabsAndWindowTitle(t *testing.T) {
 						}
 					}
 					if len(tabs) != len(labels) || tabs[2].H < 26 || tabs[2].H >= 32 {
-						t.Fatalf("expected five workspace segments: %v", tabs)
+						t.Fatalf("expected six workspace segments: %v", tabs)
 					}
 					if width == 1360 || width == 1700 && a.studioPage <= 1 {
 						captureRedesign(t, tt, fmt.Sprintf("bar-%s-%d-%d", lang, width, a.studioPage))
 					}
 					r := tabs[page]
 					tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
-					if a.studioPage != page {
+					if a.studioPage != [...]int{0, 1, 5, 2, 3, 4}[page] {
 						t.Fatalf("clicking %s selected page %d", name, a.studioPage)
 					}
 				}

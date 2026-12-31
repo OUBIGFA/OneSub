@@ -511,6 +511,7 @@ func (a *NativeApp) clearWorkbench() {
 	a.snapshot = nil
 	a.production.closeProjectPreview()
 	a.production = productionState{}
+	a.sound.clearProject()
 	a.selected = -1
 	a.loadDraft()
 	a.pending, a.candidatesOpen = nil, false

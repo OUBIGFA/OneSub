@@ -241,7 +241,7 @@ func (a *NativeApp) workbenchBusy() bool { return a.busy || a.translationRunning
 // anyTaskRunning reports whether any workspace background task is active
 // (used for exit prompts and automatic update deferral).
 func (a *NativeApp) anyTaskRunning() bool {
-	return a.busy || a.translationRunning || a.composeRunning || a.editTaskRunning || a.voiceTaskRunning || a.nodeTaskRunning
+	return a.busy || a.translationRunning || a.composeRunning || a.editTaskRunning || a.voiceTaskRunning || a.nodeTaskRunning || a.sound.busy()
 }
 
 // editActionBusy reports whether an async Edit-workspace operation is active.
@@ -260,6 +260,9 @@ func (a *NativeApp) composeSlotBusy() bool { return a.composeRunning || a.compos
 
 // cancelAllWorkspaceTasks cancels every active background slot on quit.
 func (a *NativeApp) cancelAllWorkspaceTasks() {
+	if a.sound.cancel != nil {
+		a.sound.cancel()
+	}
 	if a.cancel != nil {
 		a.cancel()
 	}

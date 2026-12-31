@@ -22,6 +22,7 @@ type NativeApp struct {
 	viewState                            viewState
 	styleContentScroll                   lazyScroll
 	studioPage                           int
+	sound                                soundPanel
 	production                           productionState
 	speechModels                         speechCatalog
 	cudaScan                             cohereCUDAScan

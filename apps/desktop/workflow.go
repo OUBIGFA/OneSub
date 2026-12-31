@@ -78,6 +78,7 @@ type flowNode struct {
 }
 
 type workflowInput struct {
+	Sound            *soundDraft   `json:"soundbox,omitempty"`
 	Nodes            []flowNode    `json:"nodes"`
 	Targets          []string      `json:"targets" jsonschema:"run only these IDs and their dependencies"`
 	OutputDir        string        `json:"output_dir" jsonschema:"existing absolute directory for new results"`

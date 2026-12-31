@@ -266,6 +266,7 @@ func (p *productionState) undoGraph(redo bool) bool {
 		next := p.graphRedo[len(p.graphRedo)-1]
 		p.graphRedo = p.graphRedo[:len(p.graphRedo)-1]
 		p.graphUndo = append(p.graphUndo, cur)
+		next.graph.Sound = p.graph.Sound
 		p.graph = next.graph
 		p.selectNode(next.selected)
 		p.syncSequenceFromGraph()
@@ -278,6 +279,7 @@ func (p *productionState) undoGraph(redo bool) bool {
 	prev := p.graphUndo[len(p.graphUndo)-1]
 	p.graphUndo = p.graphUndo[:len(p.graphUndo)-1]
 	p.graphRedo = append(p.graphRedo, cur)
+	prev.graph.Sound = p.graph.Sound
 	p.graph = prev.graph
 	p.selectNode(prev.selected)
 	p.syncSequenceFromGraph()

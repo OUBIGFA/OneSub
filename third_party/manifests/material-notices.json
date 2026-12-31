@@ -5515,16 +5515,16 @@
     {
       "group": "mygo-current",
       "noticeSha256": "f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4",
-      "archive": "v1.0.0-beta.19.0.20261231062549-d782673c2447.zip",
-      "member": "github.com/egoist/mygo@v1.0.0-beta.19.0.20261231062549-d782673c2447/LICENSE",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261231062549-d782673c2447.zip"
+      "archive": "v1.0.0-beta.19.0.20261231131836-9c3150977914.zip",
+      "member": "github.com/egoist/mygo@v1.0.0-beta.19.0.20261231131836-9c3150977914/LICENSE",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261231131836-9c3150977914.zip"
     },
     {
       "group": "mygo-current",
       "noticeSha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
-      "archive": "v1.0.0-beta.19.0.20261231062549-d782673c2447.zip",
-      "member": "github.com/egoist/mygo@v1.0.0-beta.19.0.20261231062549-d782673c2447/internal/shader/LICENSE",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261231062549-d782673c2447.zip"
+      "archive": "v1.0.0-beta.19.0.20261231131836-9c3150977914.zip",
+      "member": "github.com/egoist/mygo@v1.0.0-beta.19.0.20261231131836-9c3150977914/internal/shader/LICENSE",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261231131836-9c3150977914.zip"
     },
     {
       "group": "go",
@@ -5640,6 +5640,13 @@
       "archive": "FireRedVad-source-559820de03c14a1f872d3c482f6e13b387c9955a.zip",
       "member": "FireRedVad-559820de03c14a1f872d3c482f6e13b387c9955a/LICENSE",
       "url": "https://codeload.github.com/eclipse005/FireRedVad/zip/559820de03c14a1f872d3c482f6e13b387c9955a"
+    },
+    {
+      "group": "runtime",
+      "noticeSha256": "391c2ced35cdfb66f3c0bd58a58407a2ed93f58558a9e6c23e2b9e54e0cc680c",
+      "archive": "soundbox-v0.11.1.zip",
+      "member": "soundbox-0.11.1/LICENSE",
+      "url": "https://github.com/mirli-ai/soundbox/archive/refs/tags/v0.11.1.zip"
     }
   ]
 }

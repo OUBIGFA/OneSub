@@ -687,6 +687,7 @@ func (a *NativeApp) applyOneBotGraphOps(ops []oneBotGraphOp) int {
 			for _, tpl := range builtinWorkflowTemplates {
 				if tpl.ID == op.TemplateID {
 					built := tpl.Build(a.mediaPath, a.speechModels.preferred)
+					built.Sound = p.graph.Sound
 					built.OutputDir = p.graph.OutputDir
 					if built.OutputDir == "" {
 						built.OutputDir = a.settings.OutputDir

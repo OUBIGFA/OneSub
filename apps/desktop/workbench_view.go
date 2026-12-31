@@ -114,6 +114,8 @@ func (a *NativeApp) workbench() {
 			a.withOneBot(look, func() {
 				if a.studioPage == 0 {
 					a.translationWorkspace(look)
+				} else if a.studioPage == soundPage {
+					a.soundWorkspace(look)
 				} else {
 					a.productionView(look)
 				}
@@ -123,7 +125,9 @@ func (a *NativeApp) workbench() {
 	surface.OnFileDrop(func(paths []string) {
 		defer refreshView()
 		if len(paths) > 0 {
-			if a.studioPage == 1 {
+			if a.studioPage == soundPage {
+				a.soundImport(paths)
+			} else if a.studioPage == 1 {
 				a.addStudioMedia(paths)
 			} else {
 				a.acceptFiles(paths)
@@ -244,6 +248,8 @@ func (a *NativeApp) workbench() {
 					return
 				}
 				switch {
+				case a.studioPage == soundPage:
+					a.soundPreview()
 				case a.studioPage == 1 && a.production.timelineHovered && a.visibleProgram() != nil:
 					a.playTimelineFromSpace()
 				case a.showsProgram():
@@ -482,6 +488,10 @@ func (a *NativeApp) paneSizes() (player, top, subtitles, editor float32) {
 }
 
 func (a *NativeApp) openWorkspaceFiles() {
+	if a.studioPage == soundPage {
+		a.soundImport(nil)
+		return
+	}
 	if a.studioPage == 1 {
 		a.importAssets()
 		return
@@ -528,7 +538,7 @@ func (a *NativeApp) topBar(look studio) {
 		ui.Row().Style(style.Width(side), style.Gap(em(4)), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 			if a.studioPage != 0 {
 				a.initProduction()
-				if a.studioPage != 3 {
+				if a.studioPage != 3 && a.studioPage != soundPage {
 					a.prepareTimeline(timelineViewport(width), a.studioPage == 1)
 					a.syncProgram()
 				}
@@ -537,6 +547,9 @@ func (a *NativeApp) topBar(look studio) {
 				}
 			}
 			add := locales.ActionAddFiles()
+			if a.studioPage == soundPage {
+				add = locales.SfxImport()
+			}
 			if a.studioPage == 1 {
 				add = locales.StudioImportMedia()
 			}
@@ -547,6 +560,9 @@ func (a *NativeApp) topBar(look studio) {
 				open = iconButton(add, "folder-open").Style(style.MinHeight(em(30)), style.Height(em(30)), style.Padding(0, em(10)))
 			}
 			openBusy := a.workbenchBusy()
+			if a.studioPage == soundPage {
+				openBusy = a.sound.busy() || !a.sound.ready()
+			}
 			if a.studioPage == 1 {
 				openBusy = a.editActionBusy()
 			}
@@ -641,6 +657,10 @@ func (a *NativeApp) topBar(look studio) {
 					Tooltip(tooltipWithShortcut(locales.ActionSettings(), "Ctrl+,")).OnClick(viewAction(func() { a.reloadTranslationProfiles(); a.settingsOpen = true }))
 			})
 			separator().Style(style.Height(em(18)), style.AlignSelf(style.Center), style.NoShrink(true))
+			if a.studioPage == soundPage {
+				a.soundAction()
+				return
+			}
 			if a.studioPage != 0 {
 				a.productionAction()
 				return
@@ -668,14 +688,32 @@ const (
 	statusBarSize = 44
 )
 
+// The stored pane slots and command targets for Cut, Dubbing, Nodes and
+// Delivery keep their existing IDs. Display order is independent of them.
+const soundPage = 5
+
+var workspaceOrder = []int{0, 1, soundPage, 2, 3, 4}
+
+func workspaceLabels() []string {
+	return []string{locales.StudioTranslate(), locales.StudioCut(), locales.StudioSound(), locales.StudioVoice(), locales.StudioNodes(), locales.StudioDeliver()}
+}
+func workspaceIndex(id int) int {
+	for i, page := range workspaceOrder {
+		if page == id {
+			return i
+		}
+	}
+	return 0
+}
 func (a *NativeApp) workspaceBar() {
 	c := ui.Current()
-	labels := []string{locales.StudioTranslate(), locales.StudioCut(), locales.StudioVoice(), locales.StudioNodes(), locales.StudioDeliver()}
-	glyphs := []*ui.SVG{icons["languages"], icons["clapperboard"], icons["audio-lines"], icons["route"], icons["file-down"]}
+	labels := workspaceLabels()
+	index := workspaceIndex(a.studioPage)
+	glyphs := []*ui.SVG{icons["languages"], icons["clapperboard"], icons["music"], icons["audio-lines"], icons["route"], icons["file-down"]}
 	theme := *c.Theme()
 	theme.FontSize = em(captionSize)
 	ui.Themed(&theme).Style(style.Background(style.Transparent), style.NoShrink(true)).Children(func() {
-		segments(&a.studioPage, labels, glyphs, false).Label(locales.StudioWorkspace()).OnChange(viewAction(a.workspaceChanged))
+		segments(&index, labels, glyphs, false).Label(locales.StudioWorkspace()).OnChange(viewAction(func() { a.studioPage = workspaceOrder[index]; a.workspaceChanged() }))
 	})
 }
 
@@ -685,13 +723,15 @@ func (a *NativeApp) workspaceChanged() {
 		a.production.program.Pause()
 	}
 	a.production.linesNode = ""
-	if a.studioPage == 3 {
+	if a.studioPage == 3 || a.studioPage == soundPage {
 		a.pausePlayback()
 	} else if a.studioPage == 4 {
 		a.previewTargets(a.production.graph.Targets)
 	}
 	if !a.commitEdit(true) {
 		a.studioPage = 0
+	} else if a.studioPage == soundPage && a.win != nil {
+		a.soundConnect(false)
 	}
 }
 

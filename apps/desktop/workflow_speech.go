@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/soundbox"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 )
 
@@ -198,6 +199,22 @@ func (s mcpServer) speechTrack(ctx context.Context, n flowNode, lines []subtitle
 				return nil, 0, fmt.Errorf("%s: %w", n.Model, err)
 			}
 		}
+		mirliID, mirli := strings.CutPrefix(n.Model, "mirli:")
+		if mirli {
+			var engine soundbox.Engine
+			defer engine.Close()
+			c := soundbox.Local()
+			if _, err := engine.Connect(ctx, s.tools.dataRoot, c); err != nil {
+				return nil, 0, err
+			}
+			var m soundbox.Model
+			if err := c.Do(ctx, "GET", "models/"+mirliID, nil, &m); err != nil {
+				return nil, 0, err
+			}
+			if !localMirliVoice(m) {
+				return nil, 0, fmt.Errorf("Mirli: %s requires an installed local speech model", mirliID)
+			}
+		}
 		comfy := comfySpeech{dataRoot: s.tools.dataRoot}
 		defer func() {
 			if comfy.stop != nil {
@@ -205,7 +222,11 @@ func (s mcpServer) speechTrack(ctx context.Context, n flowNode, lines []subtitle
 			}
 		}()
 		for i, item := range pending {
-			if n.neuralSpeech() && !n.audiocpp() {
+			if mirli {
+				if err := s.mirliSpeech(ctx, mirliID, n, item); err != nil {
+					return nil, 0, fmt.Errorf("%s, utterance %d: %w", n.Model, i+1, err)
+				}
+			} else if n.neuralSpeech() && !n.audiocpp() {
 				if err := s.modelSpeech(ctx, n, item, template, &comfy); err != nil {
 					return nil, 0, fmt.Errorf("%s, utterance %d: %w", n.Model, i+1, err)
 				}

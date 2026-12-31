@@ -32,6 +32,10 @@ func (p *productionState) node(id string) *flowNode {
 // still be panned, rewired and edited.
 func (p *productionState) snapshotGraph() workflowInput {
 	g := p.graph
+	if g.Sound != nil {
+		draft := *g.Sound
+		g.Sound = &draft
+	}
 	g.Targets = slices.Clone(g.Targets)
 	g.Entities = slices.Clone(g.Entities)
 	g.Nodes = slices.Clone(g.Nodes)
@@ -802,6 +806,9 @@ func (a *NativeApp) dialogueView(look studio) {
 
 func (a *NativeApp) voiceField(model string, value *string, label string) ui.Element {
 	p := &a.production
+	if id, ok := strings.CutPrefix(model, "mirli:"); ok {
+		return idSelect(value, a.sound.voiceOptions(id, false), *value).Label(label).Disabled(a.voiceActionBusy())
+	}
 	template, comfy := strings.CutPrefix(model, "comfy:")
 	if probe := (flowNode{Model: model}); probe.audiocpp() || comfy && a.speechModels.cloning[template] {
 		if p.cloned == nil {
@@ -851,6 +858,11 @@ func (a *NativeApp) voiceField(model string, value *string, label string) ui.Ele
 // The node inspector and voice desk edit the same persisted model.
 func (a *NativeApp) speechControls(n *flowNode) {
 	models := []option{{dotsModel, "dots.tts SOAR · " + locales.StudioVoiceClone()}, {qwenLarge, "Qwen3-TTS 1.7B · ComfyUI"}, {qwenSmall, "Qwen3-TTS 0.6B · ComfyUI"}, {mossModel, "MOSS-TTS-Nano · CPU"}, {"windows", locales.StudioSystemVoice()}}
+	for _, m := range a.sound.models {
+		if localMirliVoice(m) {
+			models = append(models, option{"mirli:" + m.ID, "Mirli · " + m.Name})
+		}
+	}
 	for _, id := range a.speechModels.audiocpp {
 		models = append(models, option{"audiocpp:" + id, "audio.cpp · " + id})
 	}
@@ -863,6 +875,13 @@ func (a *NativeApp) speechControls(n *flowNode) {
 	}
 	ui.Row().Style(style.Align(style.Center), style.Gap(em(8))).Children(func() {
 		muted(locales.StudioSpeechModel())
+		toolIcon(locales.SfxModels()+" · Mirli", "music").Disabled(a.sound.busy()).OnClick(viewAction(func() {
+			a.studioPage = soundPage
+			a.workspaceChanged()
+			if a.studioPage == soundPage {
+				a.soundDraft().Mode = "models"
+			}
+		}))
 		ui.Box().Style(style.Grow(1))
 		if strings.HasPrefix(model, "comfy:") || model == qwenLarge || model == qwenSmall {
 			toolIcon("ComfyUI", "settings").OnClick(viewAction(func() {

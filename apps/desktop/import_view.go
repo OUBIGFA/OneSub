@@ -178,6 +178,7 @@ func (a *NativeApp) replaceProject(next *project.Store, state project.Snapshot, 
 	a.store = next
 	a.production.closeProjectPreview()
 	a.production = productionState{}
+	a.sound.clearProject()
 	a.subtitleTab = 0
 	a.proofreadingSourceTracked = false
 	a.proofreadingFiles = [3]*proofreadingFile{}

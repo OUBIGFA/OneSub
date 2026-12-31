@@ -12,6 +12,7 @@ import (
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/soundbox"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
@@ -56,6 +57,10 @@ func runMCP(resources, dataRoot, ffmpeg string) error {
 	if err != nil {
 		return err
 	}
+	bridge := soundBridge{client: soundbox.Local(), root: dataRoot}
+	defer bridge.engine.Close()
+	bridge.register(server, ffmpeg)
+	bridge.discover(server)
 	return server.Run(context.Background(), &mcp.StdioTransport{})
 }
 

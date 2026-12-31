@@ -92,8 +92,8 @@ def media_components(package, manifest):
                            'hashes': [{'alg': 'SHA-256', 'content': entry['sha256']}],
                            'licenses': [{'license': {'name': name}} for name in entry.get('licenses', [])],
                            'externalReferences': [{'type': 'distribution', 'url': entry['url']},
-                                                  {'type': 'other', 'url': entry['source']['url'], 'comment': 'Corresponding source distribution and MSYS2 build recipe'}],
-                           'properties': [{'name': 'onesub:evidence', 'value': 'Byte-verified files from a pinned MSYS2 binary package'},
+                                                  {'type': 'other', 'url': entry['source']['url'], 'comment': 'Corresponding upstream source archive'}],
+                           'properties': [{'name': 'onesub:evidence', 'value': 'Packaged media files verified against the pinned SHA-256 manifest'},
                                           {'name': 'onesub:source-archive-sha256', 'value': entry['source']['sha256']}]})
     for entry in manifest.get('notices', []):
         if hashlib.sha256((root / entry['path']).read_bytes()).hexdigest() != entry['sha256']:

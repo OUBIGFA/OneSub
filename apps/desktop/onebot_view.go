@@ -151,8 +151,7 @@ func oneBotSizes() []option {
 }
 
 func (a *NativeApp) oneBotWorkspaceLabel() string {
-	labels := []string{locales.StudioTranslate(), locales.StudioCut(), locales.StudioVoice(), locales.StudioNodes(), locales.StudioDeliver()}
-	return labels[min(max(a.studioPage, 0), len(labels)-1)]
+	return workspaceLabels()[workspaceIndex(a.studioPage)]
 }
 
 func (a *NativeApp) oneBotModelLabel() string {

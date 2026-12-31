@@ -1,79 +1,81 @@
 {
   "source": "FFmpeg-Builds (BtbN) win64-lgpl-shared + libass Windows DirectWrite build",
-  "sourceUrl": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-30-12-43",
+  "sourceUrl": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-31-12-43",
   "checkedAt": "2026-12-31",
-  "version": "n9.1-69-g8cae55430e",
+  "version": "n9.1-70-g8012bd6348",
   "packages": [
     {
       "name": "ffmpeg-lgpl-shared",
-      "version": "n9.1-69-g8cae55430e",
-      "archive": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1.zip",
-      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-30-12-43/ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1.zip",
-      "sha256": "86748204ab149acac43659c692d9b2808a1be0f0156df53e4e4878ac2b6e3122",
+      "version": "n9.1-70-g8012bd6348",
+      "archive": "ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1.zip",
+      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-31-12-43/ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1.zip",
+      "sha256": "c673ee8c24b61fcbbd7dba23e7f18a30dd4087f995c728b647ad2e4f2faab6bb",
       "licenses": [
         "LGPL-3.0-or-later"
       ],
       "source": {
-        "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-30-12-43",
-        "sha256": "86748204ab149acac43659c692d9b2808a1be0f0156df53e4e4878ac2b6e3122"
+        "revision": "8012bd6348d71fba31006a7eb94d8d9c3b877be2",
+        "url": "https://codeload.github.com/FFmpeg/FFmpeg/zip/8012bd6348d71fba31006a7eb94d8d9c3b877be2",
+        "bytes": 24707091,
+        "sha256": "80b726c14204cd342f922240105f04f2ba178ed43e10bc6ad5b90e49df7bd420"
       },
       "files": [
         {
-          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/ffmpeg.exe",
+          "member": "ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1/bin/ffmpeg.exe",
           "path": "ffmpeg.exe",
           "bytes": 581632,
-          "sha256": "8822ca3095696cbb023188b4477ec4ebd89333b97cf835935d5294265284fbe2"
+          "sha256": "4d7c14836f92a7dec6c0abb56213b1f301c2553964b5064337722817cc2f4774"
         },
         {
-          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/ffprobe.exe",
+          "member": "ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1/bin/ffprobe.exe",
           "path": "ffprobe.exe",
           "bytes": 279040,
-          "sha256": "86a42ab00edda40f8fc2b0d3eca22ee5e969a6dcbb38566b22fa961915795424"
+          "sha256": "41f8c69fd67313660c69438d903ff100bf6910ca555b719caca52e61a10131af"
         },
         {
-          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/avcodec-63.dll",
+          "member": "ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1/bin/avcodec-63.dll",
           "path": "avcodec-63.dll",
           "bytes": 96332800,
-          "sha256": "64d9492f128d6cf61758138ea8f784345817a58be6b5d4be0d92b095e282586d"
+          "sha256": "c4286196853fbd55705f903f891b14a2cbb5257a934a998701940fe86b49a8dc"
         },
         {
-          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/avdevice-63.dll",
+          "member": "ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1/bin/avdevice-63.dll",
           "path": "avdevice-63.dll",
           "bytes": 8058880,
-          "sha256": "d270335ccf74f09e3ef4770b82bc567ad4182ca598988bae4a43fc464f1833e0"
+          "sha256": "9af2f3ca386464656d303eab54457d80ee3a26478ea8a659afa3dbbf83388900"
         },
         {
-          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/avfilter-12.dll",
+          "member": "ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1/bin/avfilter-12.dll",
           "path": "avfilter-12.dll",
           "bytes": 32012800,
-          "sha256": "fbb9fc68ccb11eeb90cdeb88eac908719495ea6196b219801f659b59be1a8295"
+          "sha256": "77e6d845e00173adeb38d2cca3dd3ef6478edbf92310c8f7ec68c7f64ef39b6d"
         },
         {
-          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/avformat-63.dll",
+          "member": "ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1/bin/avformat-63.dll",
           "path": "avformat-63.dll",
           "bytes": 23191552,
-          "sha256": "354c211b34f81607066b777101dcdf48e3ff2d99b748b28d29dc7a0603c9929b"
+          "sha256": "693514b79f83f68209ead97d971e90af1198467be3943bef0b6c5944a9ff3da3"
         },
         {
-          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/avutil-61.dll",
+          "member": "ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1/bin/avutil-61.dll",
           "path": "avutil-61.dll",
           "bytes": 3060224,
-          "sha256": "436d4790a2e4576d0ddce6f23377eba2a0afe81c4aa142038dfecfd608021393"
+          "sha256": "b791e55d4d737d92a5a8f3ae06b40e92e46c2cad56e0a9827a7bf2ca25b87c84"
         },
         {
-          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/swresample-7.dll",
+          "member": "ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1/bin/swresample-7.dll",
           "path": "swresample-7.dll",
           "bytes": 755200,
-          "sha256": "d3c96491c5e52cfff8d05ac112d4797a1c8bdd1e31f2ce45bb3d698ad1414903"
+          "sha256": "3dd6f64166b9dee2455dac33fcd85b0fb2f32632f93b1222ea2df163d0936165"
         },
         {
-          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/bin/swscale-10.dll",
+          "member": "ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1/bin/swscale-10.dll",
           "path": "swscale-10.dll",
           "bytes": 2427904,
-          "sha256": "b057f0bfd59ec5f9932f7b31eb9e29666122cc11caca544841c14808c5cd9acc"
+          "sha256": "840920664efb8dc8c61716646c17b7b13847b2c655325a1c231ba63c7b8460f2"
         },
         {
-          "member": "ffmpeg-n9.1-69-g8cae55430e-win64-lgpl-shared-9.1/LICENSE.txt",
+          "member": "ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1/LICENSE.txt",
           "path": "licenses/ffmpeg/LICENSE.txt",
           "bytes": 7651,
           "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"

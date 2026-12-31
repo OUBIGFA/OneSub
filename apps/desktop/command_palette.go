@@ -369,6 +369,7 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 			Icon: "languages", Disabled: a.proofreading, Run: func() { a.changeSubtitleTab(1) }, Hotkey: "mod+2",
 		},
 
+		{ID: "open-soundbox", Group: locales.CommandPaletteGroupView(), Label: locales.StudioSound(), Keywords: "soundbox mirli music sfx studio 音效 音乐 有声书", Icon: "music", Run: func() { a.studioPage = soundPage; a.workspaceChanged() }},
 		// Settings & View
 		{
 			ID: "settings", Group: locales.CommandPaletteGroupSettings(), Label: locales.ActionSettings(),
