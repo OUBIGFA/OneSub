@@ -878,10 +878,9 @@ func parameterGroup(title string, action, fields func()) {
 	})
 }
 
-// collapsibleParameterGroup pairs a flat level-3 inspector heading with native
-// disclosure semantics without multi-frame height animations.
-func collapsibleParameterGroup(key, title string, open bool, onToggle func(bool), fields func()) {
-	ui.Column().Style(style.MinWidth(0), style.Gap(em(12))).Role(ui.RoleGroup).Children(func() {
+// A collapsible settings group keeps the same heading and surface as its siblings.
+func collapsibleSettingsGroup(key, title string, open bool, onToggle func(bool), fields func()) {
+	ui.Column().Style(style.MinWidth(0), style.Gap(em(6))).Role(ui.RoleGroup).Children(func() {
 		expanded := open
 		disclosure := disclosureControl(&expanded)
 		disclosure.Trigger.Key(key)
@@ -898,13 +897,13 @@ func collapsibleParameterGroup(key, title string, open bool, onToggle func(bool)
 			angle = 180
 		}
 		trigger.Children(func() {
-			designHeading(title, groupHeadingSize, 3).Style(style.Grow(1), style.MinWidth(0)).IgnoreInput(true)
+			designHeading(title, headingSize, 2).Style(style.Grow(1), style.MinWidth(0)).IgnoreInput(true)
 			ui.Box().Style(style.Width(em(24)), style.Height(em(24)), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).IgnoreInput(true).Children(func() {
 				icon("chevron-down").Style(style.TextColor(style.Palette.TextMuted)).Style(style.Rotate(angle))
 			})
 		})
 		if open {
-			ui.Column().Style(style.MinWidth(0), style.Gap(em(fieldGap))).Children(fields)
+			settingsListSurface(fields)
 		}
 	})
 }

@@ -378,7 +378,7 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		},
 		{
 			ID: "settings-recognition", Group: locales.CommandPaletteGroupSettings(), Label: locales.SettingsRecognition(),
-			Detail: "CUDA / Cohere / Qwen", Keywords: "cuda cohere gpu vulkan asr recognition settings 识别 设置 显卡",
+			Detail: "CUDA / Cohere / Qwen", Keywords: "cuda cohere transcribe 2.0 gpu vulkan asr recognition settings stem fission vocal separation separate vocals 识别 设置 显卡 人声分离 去混响",
 			Icon: "audio-lines",
 			Run:  func() { a.settingsOpen, a.settingsTab = true, 1 },
 		},

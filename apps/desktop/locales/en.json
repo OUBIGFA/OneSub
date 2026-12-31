@@ -1182,7 +1182,7 @@
   "errAsrModelNeeded": "Download or choose the transcription model",
   "errLanguageUnsupported": "{model} does not support the source language; Choose another language or model",
   "@errLanguageUnsupported": {"placeholders":{"model":{"type":"String"}}},
-  "errVocalSeparationEngine": "HTDemucs requires Qwen3-ASR, choose Stem Fission or turn off vocal separation",
+  "errVocalSeparationEngine": "HTDemucs requires Qwen3-ASR, open Settings → Transcription and models and choose Stem Fission or turn off vocal separation",
   "errCompose": "Export failed: {detail}",
   "errMissingGlyphs": "The font lacks characters: {chars}",
   "errTranslationStale": "REVISION_CONFLICT: the subtitles changed; Translate again",
@@ -1646,7 +1646,7 @@
       }
     }
   },
-  "cohereCudaNeeded": "Download CUDA support in the Cohere recognition settings, or select CPU or Vulkan",
+  "cohereCudaNeeded": "Open Settings → Transcription and models → Cohere Transcribe 2.0, then download CUDA support or select CPU or Vulkan",
   "cohereCudaLibrary": "CUDA library",
   "commandPaletteTitle": "Command palette",
   "commandPalettePlaceholder": "Search commands or actions",

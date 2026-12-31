@@ -12,10 +12,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func stemModels(includeDemucs bool) []option {
+func stemExportModels() []option {
 	choices := []option{}
 	for _, m := range models.Catalog() {
-		if m.Kind == "separation" && (includeDemucs || m.ID != models.Demucs) {
+		if m.Kind == "separation" && m.ID != models.Demucs {
 			choices = append(choices, option{m.ID, m.Label})
 		}
 	}
@@ -23,21 +23,15 @@ func stemModels(includeDemucs bool) []option {
 }
 
 func (a *NativeApp) stemRecognitionControls() {
-	parameterGroup(locales.ModelKindDemucs(), func() {
-		toolIcon(locales.ModelManage(), "settings").OnClick(viewAction(func() { a.modelSelection = a.settings.VocalModel; a.modelOpen = true }))
-	}, func() {
-		preferenceSwitch(&a.settings.VocalSeparation, locales.SettingsVocalSeparation()).Disabled(a.workbenchBusy()).OnChange(viewAction(a.saveSettings))
-		designField(locales.StemModel(), func() ui.Element {
-			return idSelect(&a.settings.VocalModel, stemModels(true)).Label(locales.StemModel()).Disabled(a.workbenchBusy()).OnChange(viewAction(a.saveSettings))
-		})
-		if a.settings.VocalModel == models.Demucs {
-			muted(locales.ModelSummaryDemucs()).Style(s.FontSize(em(captionSize)), s.Wrap(true))
-			return
-		}
-		parameterGrid(165, 2, a.stemDeviceField, a.stemQualityField)
-		preferenceSwitch(&a.settings.StemDereverb, locales.StemDereverb()).Disabled(a.workbenchBusy()).OnChange(viewAction(a.saveSettings))
-		muted(locales.StemSizeHint()).Style(s.FontSize(em(captionSize)), s.Wrap(true))
-	})
+	a.recognitionModelField(locales.ModelKindDemucs(), "separation", &a.settings.VocalModel)
+	settingsSwitchRow(&a.settings.VocalSeparation, locales.SettingsVocalSeparation()).Disabled(a.busy).OnChange(viewAction(a.saveSettings))
+	if a.settings.VocalModel == models.Demucs {
+		muted(locales.ModelSummaryDemucs()).Style(s.FontSize(em(captionSize)), s.Wrap(true))
+		return
+	}
+	parameterGrid(165, 2, a.stemDeviceField, a.stemQualityField)
+	settingsSwitchRow(&a.settings.StemDereverb, locales.StemDereverb()).Disabled(a.busy).OnChange(viewAction(a.saveSettings))
+	muted(locales.StemSizeHint()).Style(s.FontSize(em(captionSize)), s.Wrap(true))
 }
 
 func (a *NativeApp) stemDeviceField() {
@@ -55,7 +49,7 @@ func (a *NativeApp) stemQualityField() {
 func (a *NativeApp) stemExportFields() {
 	ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.GapX(em(20)), s.GapY(em(12))).Children(func() {
 		designField(locales.StemModel(), func() ui.Element {
-			return idSelect(&a.settings.StemModel, stemModels(false)).Label(locales.StemModel()).Tooltip(locales.StemSizeHint()).OnChange(viewAction(a.saveSettings))
+			return idSelect(&a.settings.StemModel, stemExportModels()).Label(locales.StemModel()).Tooltip(locales.StemSizeHint()).OnChange(viewAction(a.saveSettings))
 		})
 		a.stemDeviceField()
 		a.stemQualityField()

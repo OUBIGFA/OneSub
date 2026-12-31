@@ -93,7 +93,7 @@ func (a *NativeApp) cohereNeedsSetup() bool {
 	return false
 }
 
-// cohereSettingsOpen returns whether the Cohere Transcribe 2.0 inspector group
+// cohereSettingsOpen returns whether the Cohere Transcribe 2.0 settings group
 // should render expanded. Explicit user choices always take precedence.
 func (a *NativeApp) cohereSettingsOpen() bool {
 	if a.settings.CohereSettingsExpanded != nil {

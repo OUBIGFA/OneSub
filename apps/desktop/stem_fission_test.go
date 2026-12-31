@@ -55,15 +55,21 @@ func TestStemControls(t *testing.T) {
 		inLocale(t, lang, func() {
 			for _, dark := range []bool{false, true} {
 				a := nativeForTest(t)
-				view := newViewTester(t, func() { applyStudioTheme(); a.stemRecognitionControls() }, 330, 530)
+				a.settingsOpen, a.settingsTab = true, 1
+				view := newViewTester(t, a.view, 1152, 960)
 				view.SetDark(dark)
 				view.SetPreferences(ui.Preferences{TextScale: 1, ReduceMotion: true})
 				view.Frame()
-				visibleRedesign(t, view, locales.StemModel(), locales.StemQuality(), locales.StemDevice(), locales.SettingsVocalSeparation(), locales.StemDereverb())
+				insideRedesign(t, view, locales.A11ySettingsContent(), locales.A11yModelOf(locales.ModelKindDemucs()), locales.StemQuality(), locales.StemDevice(), locales.SettingsVocalSeparation(), locales.StemDereverb())
+				for _, item := range []string{locales.StemQuality(), locales.StemHigh(), locales.StemDevice(), "CUDA 12.8 · 2.79 GB"} {
+					if err := view.Click(item); err != nil {
+						t.Fatal(item, err)
+					}
+				}
 				if err := view.Click(locales.SettingsVocalSeparation()); err != nil || !a.settings.VocalSeparation {
 					t.Fatal("separation", err)
 				}
-				if err := view.Click(locales.StemModel()); err != nil {
+				if err := view.Click(locales.A11yModelOf(locales.ModelKindDemucs())); err != nil {
 					t.Fatal(err)
 				}
 				if err := view.Click("Stem Fission Large"); err != nil || a.settings.VocalModel != models.StemLarge {
@@ -71,6 +77,10 @@ func TestStemControls(t *testing.T) {
 				}
 				if err := view.Click(locales.StemDereverb()); err != nil || !a.settings.StemDereverb {
 					t.Fatal("dereverb", err)
+				}
+				saved, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
+				if err != nil || !saved.VocalSeparation || !saved.StemDereverb || saved.VocalModel != models.StemLarge || saved.StemQuality != "high" || saved.StemDevice != "cuda" {
+					t.Fatal("separation settings not saved", err)
 				}
 				if _, err := os.Stat(filepath.Join(a.dataRoot, "models")); !os.IsNotExist(err) {
 					t.Fatal("selection fetched files")

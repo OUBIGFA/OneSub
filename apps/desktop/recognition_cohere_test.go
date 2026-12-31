@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,13 +90,67 @@ func TestCohereFinalPartialMillisecond(t *testing.T) {
 	}
 }
 
+func TestRecognitionOptionsOnlyInSettings(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		inLocale(t, language, func() {
+			a := nativeForTest(t)
+			expanded := true
+			a.settings.CohereSettingsExpanded = &expanded
+			a.settings.CohereBackend = "cuda"
+			a.settings.VocalSeparation = true
+			a.settings.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
+			for _, mode := range []string{recognitionRouted, recognitionManual} {
+				a.settings.RecognitionMode = mode
+				view := settled(t, func() { applyStudioTheme(); a.recognizeTab() }, 400, 1800)
+				// The selected model name includes the Cohere heading as a substring.
+				texts := view.Texts()
+				for _, name := range []string{
+					locales.ModelKindDemucs(), locales.SettingsVocalSeparation(), locales.StemModel(),
+					locales.StemDevice(), locales.StemQuality(), locales.StemDereverb(),
+					locales.CohereTitle(), locales.CohereMode(), locales.CohereRealign(), locales.CohereCudaScanning(),
+				} {
+					if slices.Contains(texts, name) {
+						t.Fatalf("%s still shows %q in recognition", mode, name)
+					}
+				}
+				if !view.HasText(locales.WorkflowOutput()) || !view.HasText(locales.SpeakerTitle()) || (mode == recognitionManual && !view.HasText(locales.WorkflowRecognitionModel())) {
+					t.Fatal("missing recognition controls", view.Texts())
+				}
+				captureRedesign(t, view, "recognition-"+mode+"-"+language)
+			}
+			// Both settings remain available even before selecting a Cohere model.
+			a.settings.AsrModel = models.FallbackModel
+			for _, query := range []string{locales.ModelKindDemucs(), locales.CohereTitle()} {
+				commands := filterPaletteCommands(a.paletteCommands(), query)
+				if len(commands) == 0 || commands[0].ID != "settings-recognition" {
+					t.Fatalf("cannot find recognition settings for %q", query)
+				}
+				a.runPaletteCommand(commands[0])
+				if !a.settingsOpen || a.settingsTab != 1 {
+					t.Fatalf("wrong settings page for %q", query)
+				}
+			}
+			view := settled(t, a.view, 900, 640)
+			area, _ := view.Find(locales.A11ySettingsContent())
+			view.Scroll(ui.Point{X: area.X + area.W/2, Y: area.Y + area.H/2}, 0, 2000)
+			insideRedesign(t, view, locales.A11ySettingsContent(), locales.StemDevice(), locales.StemQuality(), locales.StemDereverb(), locales.CohereTitle(), locales.CohereMode(), locales.CohereCudaScanning(), locales.CohereRealign())
+			captureRedesign(t, view, "recognition-settings-"+language)
+		})
+	}
+}
+
+func recognitionSettingsForTest(t *testing.T, a *NativeApp) *ui.Tester {
+	t.Helper()
+	return settled(t, func() { applyStudioTheme(); a.settingsContent(1) }, 580, 1160)
+}
+
 func TestCohereNativeControlsPersist(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			a := nativeForTest(t)
 			a.settings.RecognitionMode = recognitionManual
 			a.settings.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
-			view := settled(t, func() { applyStudioTheme(); a.recognizeTab() }, 400, 1800)
+			view := recognitionSettingsForTest(t, a)
 			if view.HasText(locales.CohereVerbatim()) {
 				t.Fatal("Cohere settings should start collapsed when ready with default backend")
 			}
@@ -106,12 +161,14 @@ func TestCohereNativeControlsPersist(t *testing.T) {
 			if !found || control.Checked || !view.HasText(locales.CohereVerbatim()) {
 				t.Fatal("native defaults", control, view.Texts())
 			}
-			if err := view.Click(locales.CohereRealign()); err != nil {
-				t.Fatal(err)
+			for _, item := range []string{locales.CohereMode(), locales.CohereClean(), locales.SettingsBackend(), "Vulkan", locales.CohereRealign()} {
+				if err := view.Click(item); err != nil {
+					t.Fatal(item, err)
+				}
 			}
 			saved, err := settings.Load(filepath.Join(a.dataRoot, "settings.json"))
-			if err != nil || !saved.CohereRealign || saved.CohereSettingsExpanded == nil || !*saved.CohereSettingsExpanded {
-				t.Fatal(saved.CohereRealign, saved.CohereSettingsExpanded, err)
+			if err != nil || saved.CohereMode != "clean" || saved.CohereBackend != "vulkan" || !saved.CohereRealign || saved.CohereSettingsExpanded == nil || !*saved.CohereSettingsExpanded {
+				t.Fatal(saved.CohereMode, saved.CohereBackend, saved.CohereRealign, saved.CohereSettingsExpanded, err)
 			}
 		})
 	}
@@ -122,7 +179,7 @@ func TestCohereSettingsDisclosureAndPersistence(t *testing.T) {
 		inLocale(t, language, func() {
 			// 1. Default collapsed in smart routing and when selecting Cohere with ready CPU/Vulkan defaults.
 			a := nativeForTest(t)
-			view := settled(t, func() { applyStudioTheme(); a.recognizeTab() }, 400, 1800)
+			view := recognitionSettingsForTest(t, a)
 			if !view.HasText(locales.CohereTitle()) || view.HasText(locales.CohereMode()) {
 				t.Fatal("expected Cohere group header collapsed by default", view.Texts())
 			}
@@ -162,7 +219,7 @@ func TestCohereSettingsDisclosureAndPersistence(t *testing.T) {
 			reopened.settings = saved
 			reopened.settings.CohereBackend = "cuda"
 			reopened.maybeAutoExpandCohereSettings()
-			view2 := settled(t, func() { applyStudioTheme(); reopened.recognizeTab() }, 400, 1800)
+			view2 := recognitionSettingsForTest(t, reopened)
 			if view2.HasText(locales.CohereMode()) {
 				t.Fatal("user-collapsed state was overridden by auto-expand", view2.Texts())
 			}
@@ -178,7 +235,7 @@ func TestCohereSettingsDisclosureAndPersistence(t *testing.T) {
 			reopened.settings = saved
 			reopened.settings.CohereBackend = "auto"
 			reopened.settings.CohereRealign = false
-			view3 := settled(t, func() { applyStudioTheme(); reopened.recognizeTab() }, 400, 1800)
+			view3 := recognitionSettingsForTest(t, reopened)
 			if !view3.HasText(locales.CohereMode()) {
 				t.Fatal("user-expanded state was not restored", view3.Texts())
 			}
@@ -192,26 +249,23 @@ func TestCohereCUDAIsOptional(t *testing.T) {
 			a := nativeForTest(t)
 			a.settings.RecognitionMode = recognitionManual
 			a.settings.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
-			view := settled(t, func() { applyStudioTheme(); a.recognizeTab() }, 400, 1800)
+			view := recognitionSettingsForTest(t, a)
 			if view.HasText(locales.CohereCudaDownload()) {
 				t.Fatal("default backend requested CUDA")
 			}
 			a.settings.CohereBackend = "cuda"
-			view = settled(t, func() { applyStudioTheme(); a.recognizeTab() }, 400, 1800)
+			view = recognitionSettingsForTest(t, a)
 			if !view.HasText(locales.CohereCudaScanning()) || view.HasText(locales.CohereCudaDownload()) {
 				t.Fatal("download offered before discovery", view.Texts())
 			}
-			render := func() *ui.Tester {
-				return settled(t, func() { applyStudioTheme(); a.recognizeTab() }, 400, 1800)
-			}
 			a.cudaScan.status = &cohereCUDAStatus{Download: 12345}
-			view = render()
+			view = recognitionSettingsForTest(t, a)
 			if _, found := view.AccessByRole(ui.RoleButton, locales.CohereCudaDownload()); !found {
 				t.Fatal(view.Texts())
 			}
 			captureRedesign(t, view, "cohere-cuda-missing-"+language)
 			a.cudaScan.status = &cohereCUDAStatus{Ready: true, Files: transcribe.CUDAFiles{Source: "LM Studio"}}
-			view = render()
+			view = recognitionSettingsForTest(t, a)
 			if !view.HasText(locales.CohereCudaReuse("LM Studio")) || view.HasText(locales.CohereCudaDownload()) || !view.HasText(locales.CohereCudaFolder()) || view.HasText("CUDA 13") {
 				t.Fatal(view.Texts())
 			}
@@ -490,7 +544,7 @@ func TestCohereCUDAMultiLibrarySelection(t *testing.T) {
 					},
 				},
 			}
-			view := settled(t, func() { applyStudioTheme(); a.recognizeTab() }, 420, 1800)
+			view := recognitionSettingsForTest(t, a)
 			if !view.HasText(locales.CohereCudaLibrary()) {
 				if err := view.Click(locales.CohereTitle()); err != nil {
 					t.Fatal(err)

@@ -114,7 +114,7 @@ Open **Media tools** to compress a video or extract its audio.
 
 Open **Media tools** and select **Stem Fission**. Choose vocals only, vocals and backing, or four tracks. Click **Export stems** to save each track as a WAV file. For multi-track exports, **Remove vocal reverb** also saves the reverb as a separate track.
 
-To transcribe only the vocals, select **Stem Fission Small** or **Large** in **Speech to text**. Turn on **Separate vocals**. This option is off by default and also applies to the file queue. OneSub downloads the required files on first use. You can then use them offline.
+To transcribe only the vocals, open **Settings → Transcription and models**. Under **Vocal separation**, select **Stem Fission Small** or **Large**. Turn on **Separate vocals**. This option is off by default and also applies to the file queue. OneSub downloads the required files on first use. You can then use them offline.
 
 ### Find commands and review changes
 
@@ -125,7 +125,7 @@ To transcribe only the vocals, select **Stem Fission Small** or **Large** in **S
 ## Before you start
 
 - **Windows compatibility**　Use 64-bit Windows 10 or 11. Playback on Windows 10 depends on the installed media components. Windows may show a security prompt because the installer is unsigned.
-- **Offline use**　Connect to the internet to download a model. You can then transcribe, edit, and export offline. Cohere keeps filler words and repetitions by default. Select **Clean** to remove them. [Cohere model guide](https://docs.cohere.com/docs/transcribe)
+- **Offline use**　Connect to the internet to download a model. You can then transcribe, edit, and export offline. Cohere keeps filler words and repetitions by default. To remove them, open **Settings → Transcription and models**. Expand **Cohere Transcribe 2.0** and set **Transcript mode** to **Clean**. [Cohere model guide](https://docs.cohere.com/docs/transcribe)
 - **Data and fees**　Standard translation sends the current batch of source text to your provider. When you rebuild timing, the service also uses context from the entire subtitle file. Your provider may charge for usage.
 - **Voice cloning**　Get the speaker’s permission first. Follow the prompts to download the voice model.
 - **Saving edits**　Click **Save** to update the subtitle file. Choose **Save as** to keep the original file. To resume editing or dubbing later, select **Project → Save project**.

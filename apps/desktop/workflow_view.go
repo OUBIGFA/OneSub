@@ -219,40 +219,6 @@ func (a *NativeApp) recognizeTab() {
 		}
 	})
 	separator()
-	a.stemRecognitionControls()
-	if routed || cohereSelected(a.settings.AsrModel) {
-		a.maybeAutoExpandCohereSettings()
-		separator()
-		collapsibleParameterGroup("cohere-settings", locales.CohereTitle(), a.cohereSettingsOpen(), func(open bool) {
-			chosen := open
-			a.settings.CohereSettingsExpanded = &chosen
-			a.saveSettings()
-		}, func() {
-			designField(locales.CohereMode(), func() ui.Element {
-				return idSelect(&a.settings.CohereMode, []option{{"verbatim", locales.CohereVerbatim()}, {"clean", locales.CohereClean()}}).Label(locales.CohereMode()).Tooltip(locales.CohereModeHint()).Disabled(a.workbenchBusy()).OnChange(viewAction(a.saveSettings))
-			})
-			designField(locales.SettingsBackend(), func() ui.Element {
-				return idSelect(&a.settings.CohereBackend, []option{{"auto", locales.BackendAuto()}, {"cpu", "CPU"}, {"vulkan", "Vulkan"}, {"cuda", "CUDA"}}).Label(locales.SettingsBackend()).Disabled(a.workbenchBusy()).OnChange(viewAction(func() {
-					a.saveSettings()
-					if a.settings.CohereBackend == "cuda" {
-						a.refreshCohereCUDA()
-					}
-				}))
-			})
-			if a.settings.CohereBackend == "cuda" {
-				a.cohereCUDAView()
-			}
-			ui.Row().Style(s.MinHeight(em(36)), s.Gap(em(fieldGap)), s.Align(s.Center)).Children(func() {
-				var caption ui.Element
-				ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(em(4)), s.Align(s.Center)).Children(func() {
-					caption = ui.Text(locales.CohereRealign()).Style(s.MinWidth(0))
-					infoHint(locales.CohereRealignHint())
-				})
-				switchControl(&a.settings.CohereRealign).LabelledBy(caption).Tooltip(locales.CohereRealignHint()).Disabled(a.workbenchBusy()).OnChange(viewAction(a.saveSettings)).Style(s.NoShrink(true))
-			})
-		})
-	}
-	separator()
 	parameterGroup(locales.WorkflowOutput(), nil, func() {
 		designField(locales.ExportFormat(), func() ui.Element {
 			return idSelect(&a.settings.RecognitionFormat, []option{{"srt", "SRT"}, {"vtt", "VTT"}, {"ass", "ASS"}}).Label(locales.ExportFormat()).OnChange(viewAction(a.saveSettings))

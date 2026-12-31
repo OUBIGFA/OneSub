@@ -76,7 +76,7 @@ if ($CoreOnly) {
                 'ClonedVoiceLibraryKeepsAVerifiedClip', 'ClonedVoiceNeedsACloningModel', 'ClonedVoiceReachesComfyTemplate',
                 'WorkflowSwitchesKeepSettingsAndAlignedActions',
                 'CohereNeedsOnlyNativeModelByDefault', 'CohereRouteKeepsNativeTiming', 'CohereNativeControlsPersist', 'CohereFinalPartialMillisecond', 'CohereCUDAIsOptional', 'CohereCUDAMultiLibrarySelection',
-                'CohereSettingsDisclosureAndPersistence', 'DropdownSelectionsKeepDialogAndLayoutGeometry',
+                'CohereSettingsDisclosureAndPersistence', 'RecognitionOptionsOnlyInSettings', 'DropdownSelectionsKeepDialogAndLayoutGeometry',
                 'RecognitionLocalSegmentationFile', 'CohereNativeWordsSurviveSubtitleSegmentation',
                 'CommandPaletteAndShortcuts', 'UndoOverConfirmation', 'ProgressiveDisclosureAndContextAware', 'EdgeStatesAndZeroMatch',
                 'TranslationReviewFitsViewportWithoutStretching',

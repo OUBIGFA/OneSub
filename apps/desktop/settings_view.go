@@ -214,9 +214,7 @@ func (a *NativeApp) settingsContent(tab int) {
 			a.networkProxySettingsView()
 		})
 	case 1:
-		// The models and their folders. The options of a recognition and its
-		// output are beside the subtitles, in recognition and translation.
-		ui.Column().Style(s.MinWidth(0), s.Gap(em(16))).Children(func() {
+		settingsPage(func() {
 			settingsGroup(locales.SettingsModels(), func() {
 				settingsSurface(func() {
 					a.recognitionModelField(locales.ModelKindAsr(), "asr", &a.settings.AsrModel)
@@ -226,14 +224,15 @@ func (a *NativeApp) settingsContent(tab int) {
 			settingsGroup(locales.SettingsAuxModels(), func() {
 				hotword := "SenseVoiceSmall"
 				settingsSurface(func() {
-					a.recognitionModelField(locales.ModelKindDemucs(), "separation", &a.settings.VocalModel)
-					settingsSwitchRow(&a.settings.VocalSeparation, locales.SettingsVocalSeparation()).OnChange(viewAction(a.saveSettings))
 					a.recognitionModelField(locales.ModelKindHotword(), "hotword", &hotword)
 					designField(locales.SettingsHotwords(), func() ui.Element {
 						return lobeTextInput(&a.settings.Hotwords).Placeholder(locales.SettingsHotwordsPlaceholder()).Label(locales.SettingsHotwords()).OnChange(viewAction(a.saveSettings))
 					})
+					separator()
+					a.stemRecognitionControls()
 				}).Style(s.Padding(em(10), em(14)), s.Gap(em(8)))
 			})
+			a.cohereSettingsView()
 		})
 	case 2:
 		a.translationSettingsView()
@@ -269,6 +268,39 @@ func (a *NativeApp) settingsContent(tab int) {
 			})
 		})
 	}
+}
+
+// Keep Cohere configurable before a model is selected, including for smart routing.
+func (a *NativeApp) cohereSettingsView() {
+	a.maybeAutoExpandCohereSettings()
+	collapsibleSettingsGroup("cohere-settings", locales.CohereTitle(), a.cohereSettingsOpen(), func(open bool) {
+		a.settings.CohereSettingsExpanded = &open
+		a.saveSettings()
+	}, func() {
+		settingsRow(locales.CohereMode(), func() ui.Element {
+			return idSelect(&a.settings.CohereMode, []option{{"verbatim", locales.CohereVerbatim()}, {"clean", locales.CohereClean()}}).Label(locales.CohereMode()).Tooltip(locales.CohereModeHint()).Disabled(a.busy).OnChange(viewAction(a.saveSettings))
+		})
+		settingsRow(locales.SettingsBackend(), func() ui.Element {
+			return idSelect(&a.settings.CohereBackend, []option{{"auto", locales.BackendAuto()}, {"cpu", "CPU"}, {"vulkan", "Vulkan"}, {"cuda", "CUDA"}}).Label(locales.SettingsBackend()).Disabled(a.busy).OnChange(viewAction(func() {
+				a.saveSettings()
+				if a.settings.CohereBackend == "cuda" {
+					a.refreshCohereCUDA()
+				}
+			}))
+		})
+		if a.settings.CohereBackend == "cuda" {
+			ui.Column().Style(s.Gap(em(8)), s.Padding(em(8), 0), s.MinWidth(0)).Children(a.cohereCUDAView)
+			separator()
+		}
+		ui.Row().Style(s.MinHeight(em(44)), s.Gap(em(fieldGap)), s.Align(s.Center)).Children(func() {
+			var caption ui.Element
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(em(4)), s.Align(s.Center)).Children(func() {
+				caption = ui.Text(locales.CohereRealign()).Style(s.MinWidth(0))
+				infoHint(locales.CohereRealignHint())
+			})
+			switchControl(&a.settings.CohereRealign).LabelledBy(caption).Tooltip(locales.CohereRealignHint()).Disabled(a.busy).OnChange(viewAction(a.saveSettings)).Style(s.NoShrink(true))
+		})
+	})
 }
 
 // networkProxySettingsView renders outbound network proxy preferences in General.
