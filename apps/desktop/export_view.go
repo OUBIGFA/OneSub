@@ -26,26 +26,23 @@ func optimizedTimeline(doc subtitle.Document) bool {
 	return false
 }
 
-func translationOutputLabel(doc subtitle.Document) string {
-	if optimizedTimeline(doc) {
+func translationOutputLabel(optimized bool) string {
+	if optimized {
 		return locales.OutputTranslation(locales.OutputOptimized())
 	}
 	return locales.OutputTranslation(locales.OutputOriginal())
 }
 
 func (a *NativeApp) outputModes() []option {
-	doc := subtitle.Document{}
-	if a.snapshot != nil {
-		doc = a.snapshot.Document
-	}
+	optimized := hasOptimizedTimeline(a.snapshot)
 	sourceLabel := locales.OutputWorkingSource()
-	if optimizedTimeline(doc) {
+	if optimized {
 		sourceLabel = locales.OutputRebuiltSource()
 	}
 	return []option{
 		{"original", locales.TabOriginal()},
 		{"source", sourceLabel},
-		{"translation", translationOutputLabel(doc)},
+		{"translation", translationOutputLabel(optimized)},
 		{"bilingual", locales.OutputBilingual()},
 	}
 }

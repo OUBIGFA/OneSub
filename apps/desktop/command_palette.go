@@ -73,6 +73,7 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 	hasSnapshot := a.snapshot != nil
 	hasMedia := hasSnapshot && a.snapshot.Manifest.MediaPath != ""
 	hasCues := hasSnapshot && len(a.snapshot.Document.Cues) > 0
+	canExportSubtitles := a.hasSubtitleTracks()
 	live := a.showsTranslationProgress()
 	activeCues := a.activeDocument().Cues
 	hasActiveCues := len(activeCues) > 0
@@ -135,8 +136,8 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		},
 		{
 			ID: "export-subtitles", Group: locales.CommandPaletteGroupFile(), Label: locales.MenuExportSubtitles(),
-			Detail: disabledReason(!hasCues, locales.HintNeedsSubtitles()), Keywords: "export srt vtt ass bilingual 导出 字幕",
-			Icon: "file-down", Hotkey: "mod+e", Disabled: a.busy || !hasCues, Run: a.requestExport,
+			Detail: disabledReason(!canExportSubtitles, locales.HintNeedsSubtitles()), Keywords: "export srt vtt ass bilingual 导出 字幕",
+			Icon: "file-down", Hotkey: "mod+e", Disabled: a.busy || !canExportSubtitles, Run: a.requestExport,
 		},
 		{
 			ID: "compose-video", Group: locales.CommandPaletteGroupFile(), Label: locales.ActionCompose(),

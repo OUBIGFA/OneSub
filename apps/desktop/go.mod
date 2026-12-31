@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/agnivade/levenshtein v1.2.1
 	github.com/ebitengine/purego v0.11.1
-	github.com/egoist/mygo v1.0.0-beta.19.0.20261231031227-682119e06013
+	github.com/egoist/mygo v1.0.0-beta.19.0.20261231062549-d782673c2447
 	github.com/go-text/typesetting v0.3.5
 	github.com/google/uuid v1.6.0
 	github.com/jdkato/prose/v3 v3.2.3

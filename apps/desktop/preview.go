@@ -23,7 +23,7 @@ func (a *NativeApp) styledDocument(ctx context.Context, state project.Snapshot, 
 	if err != nil {
 		return styles.Document{}, err
 	}
-	if state.Document.Format == "ass" || state.Document.Format == "ssa" {
+	if document.Format == "ass" || document.Format == "ssa" {
 		data, err := a.worker.Write(ctx, selected)
 		if err != nil {
 			return styles.Document{}, err
@@ -68,7 +68,7 @@ func (a *NativeApp) refreshSubtitles() {
 		a.clearError("preview")
 		return
 	}
-	if a.snapshot == nil || a.mediaPath == "" || !a.playerReady || len(a.snapshot.Document.Cues) == 0 {
+	if a.snapshot == nil || a.mediaPath == "" || !a.playerReady {
 		a.previewPending = false
 		return
 	}

@@ -661,18 +661,13 @@ func (a *NativeApp) undo(redo bool) {
 	}
 	a.clearError("edit")
 	a.setSnapshot(state)
-	if a.subtitleTab == 1 && !a.proofreading {
-		hasTranslation := false
-		for _, cue := range state.Document.Cues {
-			if cue.Translated {
-				hasTranslation = true
-				break
-			}
-		}
-		if !hasTranslation {
-			a.subtitleTab = 0
-			a.settings.SubtitleOutput.Mode = "source"
-		}
+	if a.subtitleTab == 1 && !a.proofreading && !a.hasRebuiltSubtitles() {
+		// Undoing translation restores the original. Redoing a deletion can
+		// leave an independent working timeline empty or fully untranslated.
+		a.problems.leaveOutput()
+		a.problems.showWorking = false
+		a.subtitleTab = 0
+		a.settings.SubtitleOutput.Mode, a.settings.SubtitleOutput.SourceTrack = "source", "original"
 	}
 	a.loadDraft()
 }
@@ -684,6 +679,8 @@ func (a *NativeApp) changeSubtitleTab(tab int) {
 	if !a.commitEdit(true) {
 		return
 	}
+	a.problems.leaveOutput()
+	a.problems.showWorking, a.problems.rows = false, nil
 	a.subtitleTab = tab
 	a.selected = min(a.selected, len(a.activeDocument().Cues)-1)
 	if a.selected < 0 && len(a.activeDocument().Cues) > 0 {

@@ -56,12 +56,12 @@ func (a *NativeApp) locateMissingTranslation() {
 		return
 	}
 	a.changeSubtitleTab(1)
+	a.problems.filter = false
 	a.followHeld = true
 	index := nextMissing(subtitle.MissingTranslationIndices(a.snapshot.Document), a.selected)
 	if index >= 0 {
-		a.list.StopScroll()
-		a.selected, a.locateCue = index, index
-		a.loadDraft()
+		a.editRebuiltSource = false
+		a.selectProblemRow(index, nil)
 	}
 }
 

@@ -318,7 +318,7 @@ func (a *NativeApp) workbench() {
 			a.saveTrack(a.subtitleTab, false)
 		}))
 		ui.Shortcut(ui.Cmd, ui.KeyE, viewAction(func() {
-			if !(!a.busy && a.snapshot != nil && len(a.snapshot.Document.Cues) > 0) {
+			if a.busy || !a.hasSubtitleTracks() {
 				return
 			}
 			a.requestExport()
@@ -518,7 +518,7 @@ func (a *NativeApp) topBar(look studio) {
 		return btn
 	}
 	hasMedia := a.snapshot != nil && a.snapshot.Manifest.MediaPath != ""
-	hasCues := a.snapshot != nil && len(a.snapshot.Document.Cues) > 0
+	hasCues := a.hasSubtitleTracks()
 	ui.Row().Style(style.Height(em(toolbarSize)), style.NoShrink(true), style.Align(style.Center), style.Gap(em(10)), style.Padding(0, em(10)), style.Background(look.panel)).Label(locales.A11yToolbar()).Children(func() {
 		busyHint := locales.HintBusy()
 		clearReason := locales.HintNoWorkbench()
@@ -770,7 +770,7 @@ func (a *NativeApp) statusActions(compact bool, width float32) {
 	}
 	if optimized > 0 {
 		label := locales.StatusTranslationCount(optimized)
-		if a.hasOptimizedTimeline() {
+		if hasOptimizedTimeline(a.snapshot) {
 			label = locales.StatusOptimizedCount(optimized)
 		}
 		counts = append(counts, label)

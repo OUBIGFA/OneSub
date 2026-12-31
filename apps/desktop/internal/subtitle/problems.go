@@ -28,6 +28,19 @@ func (p CueProblem) BlocksCompose() bool {
 // worker's missing-glyph report. Valid combining marks, emoji joiners, bidi
 // controls and private-use font characters are not guessed to be corruption.
 func InspectProblems(doc Document, expectTranslation bool, missingGlyphs []string) [][]CueProblem {
+	return inspectProblems(doc, expectTranslation, missingGlyphs, OutputOptions{})
+}
+
+// InspectComposeProblems keeps row indices on the chosen timeline, including
+// incomplete rows. A subtitle file's skip option never applies to video.
+func InspectComposeProblems(doc Document, options OutputOptions, missingGlyphs []string) [][]CueProblem {
+	options = options.Normalized()
+	return inspectProblems(doc, options.Mode != "source", missingGlyphs, options)
+}
+
+// An empty mode inspects both editable fields for the general issue list.
+func inspectProblems(doc Document, expectTranslation bool, missingGlyphs []string, output OutputOptions) [][]CueProblem {
+	includeAdvice := output.Mode == ""
 	missing := make(map[rune]bool, len(missingGlyphs))
 	for _, text := range missingGlyphs {
 		for _, r := range text {
@@ -41,12 +54,12 @@ func InspectProblems(doc Document, expectTranslation bool, missingGlyphs []strin
 			continue // Protected ASS drawings/comments are not editable dialogue.
 		}
 		validTime := cue.StartMs >= 0 && cue.EndMs > cue.StartMs
-		if cue.Speaker != nil && (cue.Speaker.Review || cue.Speaker.Status != "single") {
+		if includeAdvice && cue.Speaker != nil && (cue.Speaker.Review || cue.Speaker.Status != "single") {
 			rows[i] = append(rows[i], CueProblem{Kind: "speaker"})
 		}
 		if !validTime {
 			rows[i] = append(rows[i], CueProblem{Kind: "time"})
-		} else if doc.Format != "ass" && doc.Format != "ssa" {
+		} else if includeAdvice && doc.Format != "ass" && doc.Format != "ssa" {
 			// Compare with the furthest previous end, so a long overlapping
 			// subtitle is not hidden by a short intervening one.
 			if latest >= 0 && cue.StartMs < doc.Cues[latest].EndMs {
@@ -57,17 +70,26 @@ func InspectProblems(doc Document, expectTranslation bool, missingGlyphs []strin
 				latest = i
 			}
 		}
-		texts := []struct{ track, text string }{{"source", SourceText(cue)}}
-		if cue.Translated {
-			texts = append(texts, struct{ track, text string }{"translation", cue.Text})
-		} else if expectTranslation {
+		type field struct{ track, text string }
+		texts := make([]field, 0, 2)
+		if output.Mode != "translation" {
+			texts = append(texts, field{"source", SourceText(cue)})
+		}
+		if cue.Translated && output.Mode != "source" {
+			texts = append(texts, field{"translation", cue.Text})
+		} else if !cue.Translated && expectTranslation {
 			rows[i] = append(rows[i], CueProblem{Kind: "missing", Track: "translation"})
 		}
-		for _, value := range texts {
+		for j, value := range texts {
 			text := visibleReadingText(value.text)
 			if strings.TrimSpace(text) == "" {
 				rows[i] = append(rows[i], CueProblem{Kind: "empty", Track: value.track})
 				continue
+			}
+			// A speaker prefix cannot fill an empty line. Check its glyphs on
+			// the first emitted language only, after checking the actual text.
+			if output.ShowSpeakers && cue.Speaker != nil && (len(texts) == 1 || (j == 0) == output.SourceFirst) {
+				text = speakerPrefix(cue, doc.Speakers) + text
 			}
 			var invalid, unavailable []rune
 			for _, r := range text {
@@ -84,7 +106,7 @@ func InspectProblems(doc Document, expectTranslation bool, missingGlyphs []strin
 			if len(unavailable) > 0 {
 				rows[i] = append(rows[i], CueProblem{Kind: "glyphs", Track: value.track, Characters: string(unavailable)})
 			}
-			if !validTime {
+			if !validTime || !includeAdvice {
 				continue // Speed/duration warnings would repeat the invalid timing.
 			}
 			load := InspectReading(value.text, cue.EndMs-cue.StartMs)

@@ -62,13 +62,17 @@ func (s Snapshot) TrackDocument(track int) subtitle.Document {
 	return s.Document
 }
 
-// OutputDocument selects the timeline before the language projection. Bilingual
-// output always pairs the rebuilt source with its translation, never raw cues.
-func (s Snapshot) OutputDocument(options subtitle.OutputOptions) subtitle.Document {
+// OutputTrack selects the same timeline for rendering and issue navigation.
+// Bilingual output pairs the working source with its translation, never raw cues.
+func (s Snapshot) OutputTrack(options subtitle.OutputOptions) int {
 	if options.Normalized().Mode == "source" && options.SourceTrack == "original" {
-		return s.TrackDocument(0)
+		return 0
 	}
-	return s.Document
+	return 1
+}
+
+func (s Snapshot) OutputDocument(options subtitle.OutputOptions) subtitle.Document {
+	return s.TrackDocument(s.OutputTrack(options))
 }
 
 // Create reserves a new directory; existing projects and their sources are never

@@ -17,6 +17,8 @@ import (
 // does, rather than inspecting every subtitle from every toolbar/cell call.
 type subtitleProblemState struct {
 	filter                       bool
+	showWorking                  bool                    // keep the located row editable until the user changes tabs
+	compose                      *subtitle.OutputOptions // set only by the composition dialog
 	snapshot                     *project.Snapshot
 	tab                          int
 	live                         *translationLive
@@ -35,8 +37,21 @@ type subtitleProblemDraft struct {
 	start, end     float64
 }
 
+func (p *subtitleProblemState) inspectingOutput() bool {
+	return p.filter && p.compose != nil
+}
+
+func (p *subtitleProblemState) leaveOutput() {
+	if p.compose != nil {
+		p.compose, p.rows, p.filter = nil, nil, false
+	}
+}
+
 func (a *NativeApp) subtitleProblems() [][]subtitle.CueProblem {
 	p := &a.problems
+	if p.compose != nil && (!p.filter || a.showsTranslationProgress() || a.snapshot == nil || a.snapshot.OutputTrack(*p.compose) != a.subtitleTab) {
+		p.leaveOutput()
+	}
 	var live *translationLive
 	var serial uint64
 	var stopped string
@@ -64,13 +79,15 @@ func (a *NativeApp) subtitleProblems() [][]subtitle.CueProblem {
 		}
 		expectTranslation = stopped != ""
 	} else {
-		if a.subtitleTab == 1 {
+		if a.subtitleTab == 1 && !p.inspectingOutput() {
 			expectTranslation = slices.ContainsFunc(doc.Cues, func(cue subtitle.Cue) bool { return cue.Translated })
 		}
 		if draft.active && draft.index >= 0 && draft.index < len(doc.Cues) {
 			doc.Cues = slices.Clone(doc.Cues)
 			cue := &doc.Cues[draft.index]
-			if draft.source && cue.Translated {
+			if !draft.source && !cue.Translated {
+				cue.TranslationSource, cue.Text, cue.Translated = cue.Text, draft.text, true
+			} else if draft.source && cue.Translated {
 				cue.TranslationSource = draft.text
 			} else {
 				cue.Text = draft.text
@@ -78,45 +95,35 @@ func (a *NativeApp) subtitleProblems() [][]subtitle.CueProblem {
 			cue.StartMs, cue.EndMs = int64(draft.start*1000), int64(draft.end*1000)
 		}
 	}
-	p.rows = subtitle.InspectProblems(doc, expectTranslation, p.glyphs)
-	if live == nil && a.subtitleTab == 0 && a.snapshot != nil && slices.ContainsFunc(a.snapshot.Document.Cues, func(cue subtitle.Cue) bool { return cue.Translated }) {
-		for _, index := range unrepresentedSourceCues(*a.snapshot) {
-			p.rows[index] = append(p.rows[index], subtitle.CueProblem{Kind: "missing", Track: "translation"})
-		}
+	if p.inspectingOutput() {
+		p.rows = subtitle.InspectComposeProblems(doc, *p.compose, p.glyphs)
+	} else {
+		p.rows = subtitle.InspectProblems(doc, expectTranslation, p.glyphs)
 	}
 	p.snapshot, p.tab, p.live, p.liveRevision = a.snapshot, a.subtitleTab, live, serial
 	p.stopped, p.checkedGlyphs, p.draft = stopped, p.glyphRevision, draft
 	return p.rows
 }
 
-// Optimizing or manually splitting/merging changes row counts. Only persisted
-// cue IDs establish coverage; positions, text similarity and timings do not.
-func unrepresentedSourceCues(state project.Snapshot) []int {
-	present := map[string]bool{}
-	for _, cue := range state.Document.Cues {
-		present[cue.ID] = true
-		for _, ids := range [][]string{cue.SourceCueIDs, cue.MergedCueIDs, cue.SplitCueIDs} {
-			for _, id := range ids {
-				present[id] = true
+// A working row has two editors. Open the field named by the blocking
+// issue, even if the user was previously editing the other language.
+func (a *NativeApp) selectProblemRow(index int, problems []subtitle.CueProblem) {
+	if a.subtitleTab == 1 {
+		// An empty translation tab normally hides the store's copy of the
+		// source. Closing the filter must not hide a draft on the first row.
+		if !a.problems.showWorking {
+			a.problems.showWorking, a.problems.rows = true, nil
+		}
+		for _, problem := range problems {
+			if problem.BlocksCompose() && problem.Track != "" {
+				a.editRebuiltSource = problem.Track == "source"
+				break
 			}
 		}
 	}
-	var missing []int
-	for i, cue := range state.SourceDocument.Cues {
-		if cue.ReadOnly || present[cue.ID] {
-			continue
-		}
-		// The user can also split or merge the original track after translating.
-		// Those new IDs retain the original file blocks as their provenance.
-		ids := cue.MergedCueIDs
-		if len(ids) == 0 {
-			ids = cue.SplitCueIDs
-		}
-		if len(ids) == 0 || slices.ContainsFunc(ids, func(id string) bool { return !present[id] }) {
-			missing = append(missing, i)
-		}
-	}
-	return missing
+	a.selected, a.locateCue = index, index
+	a.list.StopScroll()
+	a.loadDraft()
 }
 
 func subtitleProblemReason(problem subtitle.CueProblem) string {
@@ -276,9 +283,7 @@ func (a *NativeApp) locateSubtitleProblem(direction int, includeCurrent bool) {
 		if live {
 			a.translationLive.selected, a.translationLive.locate = index, index
 		} else {
-			a.selected, a.locateCue = index, index
-			a.list.StopScroll()
-			a.loadDraft()
+			a.selectProblemRow(index, rows[index])
 		}
 		return
 	}

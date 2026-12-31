@@ -265,7 +265,7 @@ func (a *NativeApp) saveTracksWork(tracks []int, saveAs bool, next func(), skipM
 				}
 				title := locales.SaveSourceTitle()
 				if track == 1 {
-					title = locales.SaveTranslationTitle(translationOutputLabel(state.Document))
+					title = locales.SaveTranslationTitle(translationOutputLabel(hasOptimizedTimeline(&state)))
 				}
 				chosen, err := a.saveDialog(mygo.SaveDialogOptions{Parent: a.win, Title: title, DefaultPath: paths[track], Filters: filters})
 				if err != nil {
@@ -399,7 +399,7 @@ func (a *NativeApp) unsavedText() string {
 			name = locales.TabSource()
 		}
 		if track == 1 {
-			name = translationOutputLabel(a.snapshot.Document)
+			name = translationOutputLabel(hasOptimizedTimeline(a.snapshot))
 		}
 		line := locales.SaveNewFile(name)
 		if a.savedPath[track] != "" {

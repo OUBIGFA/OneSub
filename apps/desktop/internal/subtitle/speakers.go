@@ -296,15 +296,18 @@ func WithSpeakerNames(doc Document) Document {
 		if c.ReadOnly || c.Speaker == nil {
 			continue
 		}
-		name := SpeakerLabel(*c, doc.Speakers)
-		if name == "" {
-			name = locales.SpeakerUnknown()
-			if c.Speaker.Status == "mixed" || c.Speaker.Status == "overlap" {
-				name = locales.SpeakerMixed()
-			}
-		}
-		name = strings.NewReplacer("<", "＜", ">", "＞", "{", "｛", "}", "｝", "\\", "＼").Replace(name)
-		c.Text = name + "：" + c.Text
+		c.Text = speakerPrefix(*c, doc.Speakers) + c.Text
 	}
 	return out
+}
+
+func speakerPrefix(c Cue, speakers *SpeakerState) string {
+	name := SpeakerLabel(c, speakers)
+	if name == "" {
+		name = locales.SpeakerUnknown()
+		if c.Speaker.Status == "mixed" || c.Speaker.Status == "overlap" {
+			name = locales.SpeakerMixed()
+		}
+	}
+	return strings.NewReplacer("<", "＜", ">", "＞", "{", "｛", "}", "｝", "\\", "＼").Replace(name) + "："
 }

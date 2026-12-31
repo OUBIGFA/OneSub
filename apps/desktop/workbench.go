@@ -3,6 +3,7 @@ package main
 import (
 	"reflect"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
@@ -40,14 +41,19 @@ func cueDisplayText(cue subtitle.Cue, tab int) string {
 	return cue.Text
 }
 
+func (a *NativeApp) hasSubtitleTracks() bool {
+	return a.snapshot != nil && (len(a.snapshot.Document.Cues) > 0 || len(a.snapshot.SourceDocument.Cues) > 0)
+}
+
 func (a *NativeApp) activeDocument() subtitle.Document {
 	if a.snapshot == nil {
 		return subtitle.Document{}
 	}
 	document := a.snapshot.TrackDocument(a.subtitleTab)
-	if a.subtitleTab == 1 && !a.proofreading && !a.hasRebuiltSubtitles() {
+	if a.subtitleTab == 1 && !a.proofreading && !a.problems.showWorking && !a.hasRebuiltSubtitles() {
 		// The store mirrors original cues until a working track exists. That
-		// implementation detail is not an optimized result to show or edit.
+		// implementation detail is hidden except when explicitly locating
+		// missing translations on an otherwise empty translation tab.
 		document.Cues = nil
 	}
 	return document
@@ -65,11 +71,11 @@ func (a *NativeApp) hasRebuiltSubtitles() bool {
 	return a.snapshot.SourceDocument.Cues != nil && !reflect.DeepEqual(a.snapshot.Document.Cues, a.snapshot.SourceDocument.Cues)
 }
 
-func (a *NativeApp) hasOptimizedTimeline() bool {
-	if a.snapshot == nil {
+func hasOptimizedTimeline(state *project.Snapshot) bool {
+	if state == nil {
 		return false
 	}
-	doc, source := a.snapshot.Document, a.snapshot.SourceDocument
+	doc, source := state.Document, state.SourceDocument
 	if optimizedTimeline(doc) {
 		return true
 	}
@@ -96,8 +102,8 @@ func (a *NativeApp) translationTrackLabel() string {
 	optimized := a.settings.OptimizeTimeline
 	if a.translationLive != nil && a.translationTask != nil {
 		optimized = a.translationTask.Config.OptimizeTimeline
-	} else if a.hasRebuiltSubtitles() {
-		optimized = a.hasOptimizedTimeline()
+	} else if a.problems.showWorking || a.hasRebuiltSubtitles() {
+		optimized = hasOptimizedTimeline(a.snapshot)
 	}
 	if optimized {
 		return locales.TabRebuilt()

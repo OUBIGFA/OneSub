@@ -98,6 +98,7 @@ func TestBatchDeleteLastTranslationKeepsSaveAndUndo(t *testing.T) {
 	a.setSnapshot(state)
 	a.changeSubtitleTab(1)
 	a.markSaved(1, "translated.srt")
+	a.settings.SubtitleOutput.Mode = "translation"
 	a.checkAllSubtitles()
 	a.deleteCheckedSubtitles()
 	if !a.trackUnsaved(1) {
@@ -114,5 +115,20 @@ func TestBatchDeleteLastTranslationKeepsSaveAndUndo(t *testing.T) {
 	a.undo(false)
 	if a.trackUnsaved(1) || len(a.activeDocument().Cues) != 1 {
 		t.Fatal("undo did not restore saved translation")
+	}
+	a.undo(true)
+	if a.subtitleTab != 1 || a.settings.SubtitleOutput.Mode != "translation" || !a.hasSubtitleTracks() || len(a.snapshot.OutputDocument(a.settings.SubtitleOutput).Cues) != 0 {
+		t.Fatal("redo silently switched output to original subtitles")
+	}
+	a.composeOpen = true
+	dialog := settled(t, a.composeView, 1200, 900)
+	if !dialog.HasText(locales.ComposeVideoOnly()) || !dialog.HasText(locales.OutputContent()) {
+		t.Fatal("empty output must still offer the original timeline", dialog.Texts())
+	}
+	a.settings.SubtitleOutput = subtitle.OutputOptions{Mode: "source", SourceTrack: "original"}
+	publishTestEdit(dialog)
+	dialog.Frame()
+	if dialog.HasText(locales.ComposeVideoOnly()) || !dialog.HasText(locales.ComposeMode()) {
+		t.Fatal("explicit original selection did not restore subtitle composition", dialog.Texts())
 	}
 }

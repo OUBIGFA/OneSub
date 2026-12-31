@@ -396,26 +396,22 @@ func (a *NativeApp) composeView() {
 	title := a.composeDialogTitle()
 	startLabel := a.composePrimaryLabel()
 	bySize := a.settings.ComposeBySize
-	hasWorkbenchSubtitles := a.composeScope == composeScopeWorkbench && (a.snapshot == nil || len(a.snapshot.Document.Cues) > 0)
+	canSelectSubtitles := a.composeScope == composeScopeWorkbench && (a.snapshot == nil || a.hasSubtitleTracks())
+	hasWorkbenchSubtitles := canSelectSubtitles && (a.snapshot == nil || len(a.snapshot.OutputDocument(a.settings.SubtitleOutput).Cues) > 0)
 	fixedDialog(&a.composeOpen, title, 820, 0, func() {
 		hard := strings.HasPrefix(a.settings.ComposeMode, "hard")
 		modes := composeModes()
 		encoders := composeEncoders()
 		qualities := composeQualities(a.settings.ComposeEncoder)
 		resolutions := composeResolutions()
-		var potentialIssues []composeSubtitleIssue
 		if hasWorkbenchSubtitles && a.snapshot != nil {
 			options := a.settings.SubtitleOutput
+			options.SkipMissing = false
 			issues = composeSubtitleIssues(*a.snapshot, options, a.problems.glyphs)
-			_, outputErr = subtitle.SelectOutput(a.snapshot.OutputDocument(options), options)
-			potentialIssues = issues
 			if len(issues) > 0 {
 				outputErr = composeSubtitleError(issues)
 			} else {
-				// Measure the translation-error state now, before a content-mode
-				// change can reveal it and move the form or its action row.
-				options.Mode = "translation"
-				potentialIssues = composeSubtitleIssues(*a.snapshot, options, a.problems.glyphs)
+				_, outputErr = subtitle.SelectOutput(a.snapshot.OutputDocument(options), options)
 			}
 		}
 		if a.composeScope == composeScopeEdit && outputErr == nil {
@@ -451,12 +447,15 @@ func (a *NativeApp) composeView() {
 			note, warning = sizeErr.Error(), true
 		case outputErr != nil && len(issues) == 0:
 			note, warning = outputErr.Error(), true
+		case canSelectSubtitles && !hasWorkbenchSubtitles:
+			note = locales.ComposeVideoOnly()
 		case hasWorkbenchSubtitles && a.settings.ComposeMode == "soft-mp4":
 			note, warning = locales.ComposeMovTextNote(), true
 		}
 		normalNote := func() {
 			variants := []string{"", locales.ComposeMovTextNote(), locales.ErrSizeValue(), locales.ErrSizeOptions(), locales.HintNeedsMedia(), locales.HintNeedsSubtitles()}
-			if hasWorkbenchSubtitles {
+			if canSelectSubtitles {
+				variants = append(variants, locales.ComposeVideoOnly())
 				variants = a.outputNoteVariants(variants...)
 			}
 			stableDialogNote(note, warning, variants...)
@@ -464,7 +463,7 @@ func (a *NativeApp) composeView() {
 		switch a.composeScope {
 		case composeScopeWorkbench:
 			dialogSection(locales.OutputTrackGroup(), nil, func() {
-				if !hasWorkbenchSubtitles {
+				if !canSelectSubtitles {
 					muted(locales.ComposeVideoOnly())
 					return
 				}
@@ -584,12 +583,12 @@ func (a *NativeApp) composeView() {
 		// Problems that block the export sit last, beside the action they
 		// block; their reserved room is spare space at rest, not a hole
 		// between groups.
-		if len(potentialIssues) > 0 {
+		if canSelectSubtitles && a.snapshot != nil {
 			selected := 0
 			if len(issues) > 0 {
 				selected = 1
 			}
-			stableVariants(selected, normalNote, func() { a.composeSubtitleActions(potentialIssues) })
+			stableVariants(selected, normalNote, func() { a.composeSubtitleActions(issues) })
 		} else {
 			normalNote()
 		}
@@ -816,7 +815,8 @@ func (a *NativeApp) startVideoExport(sample, compress bool, sizeOptions ...*medi
 	}
 	state, style, mode, aspect := *a.snapshot, a.currentStyle, a.settings.ComposeMode, a.frameAspect
 	secondary, outputOptions := a.secondaryStyle, a.settings.SubtitleOutput
-	hasSubtitles := !compress && len(state.Document.Cues) > 0
+	outputOptions.SkipMissing = false
+	hasSubtitles := !compress && len(state.OutputDocument(outputOptions).Cues) > 0
 	// Composition cannot omit incomplete or broken subtitles. Check before
 	// starting a task or opening a file picker, including the sample path.
 	if hasSubtitles {

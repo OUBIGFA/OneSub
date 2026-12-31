@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"slices"
 	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/project"
@@ -12,51 +11,37 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The track and original position are kept separately from the translated
+// The track and current position are kept separately from the translated
 // message, so correcting a problem never guesses a row number from error text.
 type composeSubtitleIssue struct {
 	track, index, number int
+	optimized            bool
 	problems             []subtitle.CueProblem
 }
 
 func (issue composeSubtitleIssue) label() string {
 	track := locales.TabOriginal()
-	if issue.track == 1 {
+	if issue.optimized {
+		track = locales.TabRebuilt()
+	} else if issue.track == 1 {
 		track = locales.TabTranslation()
 	}
 	return locales.ComposeSubtitleIssue(track, issue.number, subtitleProblemDetails(issue.problems))
 }
 
 func composeSubtitleIssues(state project.Snapshot, options subtitle.OutputOptions, glyphs []string) []composeSubtitleIssue {
-	translated := options.Normalized().Mode != "source" || slices.ContainsFunc(state.Document.Cues, func(cue subtitle.Cue) bool { return cue.Translated })
-	tracks := []int{1}
-	if translated && state.SourceDocument.Cues != nil {
-		tracks = []int{0, 1}
-	} else if !translated && options.SourceTrack == "original" {
-		tracks = []int{0}
-	}
+	// Coverage is verified when accepting a translation. A later deletion,
+	// split or merge is an edit to that result, not an untranslated original.
+	track := state.OutputTrack(options)
+	doc := state.TrackDocument(track)
+	optimized := track == 1 && hasOptimizedTimeline(&state)
 	var issues []composeSubtitleIssue
-	for _, track := range tracks {
-		doc := state.TrackDocument(track)
-		if options.ShowSpeakers {
-			doc = subtitle.WithSpeakerNames(doc)
-		}
-		rows := subtitle.InspectProblems(doc, translated && track == 1, glyphs)
-		if track == 0 && translated {
-			for _, index := range unrepresentedSourceCues(state) {
-				rows[index] = append(rows[index], subtitle.CueProblem{Kind: "missing", Track: "translation"})
-			}
-		}
-		for index, problems := range rows {
-			var blocking []subtitle.CueProblem
-			for _, problem := range problems {
-				if problem.BlocksCompose() {
-					blocking = append(blocking, problem)
-				}
-			}
-			if len(blocking) > 0 {
-				issues = append(issues, composeSubtitleIssue{track, index, doc.Cues[index].Position + 1, blocking})
-			}
+	for index, problems := range subtitle.InspectComposeProblems(doc, options, glyphs) {
+		if len(problems) > 0 {
+			issues = append(issues, composeSubtitleIssue{
+				track: track, index: index, number: doc.Cues[index].Position + 1,
+				optimized: optimized, problems: problems,
+			})
 		}
 	}
 	return issues
@@ -74,16 +59,20 @@ func composeSubtitleError(issues []composeSubtitleIssue) error {
 }
 
 // Error details are the permitted internally scrolling list; the form and
-// action row keep their natural size. Every error names a concrete cue.
+// action row keep their natural size. The hidden empty variant reserves the
+// same space without inspecting or listing errors from another timeline.
 func (a *NativeApp) composeSubtitleActions(issues []composeSubtitleIssue) {
-	if len(issues) == 0 {
-		return
-	}
 	locate := func() {
-		issue := issues[0]
-		if !a.commitEdit(true) {
+		if !a.commitEdit(true) || a.snapshot == nil {
 			return
 		}
+		// A pending edit may have resolved the first issue.
+		options := a.settings.SubtitleOutput.Normalized()
+		current := composeSubtitleIssues(*a.snapshot, options, a.problems.glyphs)
+		if len(current) == 0 {
+			return
+		}
+		issue := current[0]
 		a.composeOpen = false
 		if issue.track == 0 && a.proofreading {
 			a.toggleProofreading() // Original segmentation is outside the paired proofreading track.
@@ -91,9 +80,8 @@ func (a *NativeApp) composeSubtitleActions(issues []composeSubtitleIssue) {
 		a.changeSubtitleTab(issue.track)
 		a.problems.filter, a.query, a.followHeld = true, "", true
 		a.pendingClick, a.rowClick = nil, nil
-		a.selected, a.locateCue = issue.index, issue.index
-		a.list.StopScroll()
-		a.loadDraft()
+		a.problems.compose, a.problems.rows = &options, nil
+		a.selectProblemRow(issue.index, issue.problems)
 	}
 	ui.Column().Style(s.Gap(em(8))).Children(func() {
 		ui.Row().Style(s.Gap(em(12)), s.Align(s.Center)).Children(func() {
