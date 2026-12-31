@@ -12,20 +12,20 @@ import stat
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = "github.com/egoist/mygo@v1.0.0-beta.19.0.20261230092411-67c464b0cbe5"
+MODULE = "github.com/egoist/mygo@v1.0.0-beta.19.0.20261231031227-682119e06013"
 BASE_HASHES = {
-    "cmd/mygo/nsis.go": "3e79a57e25886cb18db5f2566b9cd527dce2dbcc1b504fda6267bea84902b7a9",
+    "cmd/mygo/nsis.go": "54eec0768e412e03150fefde9aec66929308f20581bce94a86eaa205cdce9e96",
     "cmd/mygo/nsis_test.go": "47da5cd2b2b5988bed0f316bf2e3eeb62ddefca11ff514f23f7b69ab65d7307f",
-    "ui/inputmore.go": "4584a5794c62a7e1f9742bfaacd5e5def8c893fa35d1b9396ccf1b13f3499f60",
+    "ui/inputmore.go": "f3153c42b68925e9a96f64f7e68b5e86944efe84ac86bb558101b2cfcc82386d",
     "ui/list.go": "3602804c4dfee211ca1b5bd75d335b1eeaa532c3baf78d0d3ed2816ffb7d8091",
     "ui/node.go": "2a05c953521784ddc9a405fadd71568508639336421dfadb99fbfc239995aaff",
     "ui/overlay.go": "8e086461ae4eebf5ecb55e3a2bc5b9d06b5f4cb11c0efd61af5afd8b30b3275f",
     "ui/scrollstate.go": "0bf6dde42119eb6115a6c33455816e97c2ee50fe8e703b2e454980dc1d60c6b2",
     "ui/table.go": "b7f3fcd2cfccd54c9ab0a2b98a36da6d248e98ea27cc68e98ded9905bbfdac63",
-    "ui/tester.go": "38ba56874ce74ea954f6f6649c3af7af113eb3f876d28dd3dd5cbbff23956d52",
-    "ui/tooltip.go": "717fcccb24c41e149cb580b54a9dbbf7771925b06f9665ca76d11a1a05d25479",
+    "ui/tester.go": "72adedfbf152f403921408320d3574fe7b5b8312b2fb326b1ba41ab895707c00",
+    "ui/tooltip.go": "42677ed0dc3881d68144b597b955583f888bfb92c522ab9d723a4cdce97e27d7",
     "ui/transition.go": "9dcc5fd893b7368a09bc8dd991cd941cb2ab18a5c3a0671ebcda1800f08f27eb",
-    "ui/virtual.go": "3565df2d82010bfd03b97c99191e4cb88fabdc25046e53c7c707b8d346b76044",
+    "ui/virtual.go": "da74d37a5711fb71133b0df1b25b91811ee0b7a7e7752407ddebe97553e58f69",
 }
 
 

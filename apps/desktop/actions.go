@@ -13,7 +13,10 @@ import (
 // Both recognition inputs use the same local checks. Repeat only these
 // checks after a model or setting changes, without opening a dialog again.
 func (a *NativeApp) recognitionSetupError(prefs settings.Settings) error {
-	t := a.toolset()
+	return a.toolset().checkRecognitionSetup(prefs)
+}
+
+func (t toolset) checkRecognitionSetup(prefs settings.Settings) error {
 	if prefs.RecognitionMode == recognitionRouted {
 		detector, err := models.ByID(models.LanguageDetector)
 		if err != nil {

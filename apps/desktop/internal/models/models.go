@@ -187,7 +187,7 @@ func (m Model) Supports(language string) bool {
 
 func Catalog() []Model {
 	models := []Model{}
-	for _, data := range [][]byte{catalogJSON, sherpaJSON, cohereJSON} {
+	for _, data := range [][]byte{catalogJSON, sherpaJSON, cohereJSON, stemJSON} {
 		var c struct {
 			Models []Model `json:"models"`
 		}
@@ -351,6 +351,13 @@ type Progress struct {
 // Download resumes only the requested model's partials. A file becomes visible
 // under its final name only after exact length and SHA-256 validation.
 func Download(ctx context.Context, client *http.Client, m Model, dir string, progress func(Progress)) error {
+	if strings.HasPrefix(m.ID, "stem-fission-") {
+		release, err := holdStemDownload(dir, m.ID)
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
 	if progress == nil {
 		progress = func(Progress) {}
 	}

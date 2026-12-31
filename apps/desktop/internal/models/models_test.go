@@ -16,7 +16,7 @@ import (
 
 func TestCatalogHasOneSubAndSherpaChoices(t *testing.T) {
 	c := Catalog()
-	if len(c) != 21 {
+	if len(c) != 24 {
 		t.Fatal(len(c))
 	}
 	ids := map[string]bool{}

@@ -22,7 +22,7 @@ func TestMediaToolsKeepGeometryAcrossModes(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			for _, scale := range []float32{1, 1.5, 2} {
-				for _, first := range []string{"compress", "audio"} {
+				for _, first := range []string{"compress", "audio", "stems"} {
 					t.Run(fmt.Sprintf("%s/%g/%s", language, scale, first), func(t *testing.T) {
 						a := nativeForTest(t)
 						a.compressOpen, a.settings.MediaProcessMode = true, first
@@ -30,6 +30,9 @@ func TestMediaToolsKeepGeometryAcrossModes(t *testing.T) {
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
 						tt.Frame()
 						labels := []string{locales.ActionCompress(), locales.MediaProcessMode(), locales.CompressFormat(), locales.ComposeAskPath()}
+						if first == "stems" {
+							labels[2] = locales.StemTracks()
+						}
 						before := make([]ui.Rect, len(labels))
 						for i, label := range labels {
 							var ok bool
@@ -37,18 +40,18 @@ func TestMediaToolsKeepGeometryAcrossModes(t *testing.T) {
 								t.Fatal("missing dialog control", label)
 							}
 						}
-						var action ui.Rect
-						if first == "audio" {
-							action, _ = tt.Find(locales.AudioExtractStart())
-						} else {
-							action, _ = tt.Find(locales.CompressStart())
-						}
-						for _, mode := range []string{locales.MediaExtractAudio(), locales.MediaCompressVideo(), locales.MediaExtractAudio(), locales.MediaCompressVideo()} {
+						actions := map[string]string{"audio": locales.AudioExtractStart(), "compress": locales.CompressStart(), "stems": locales.StemExport()}
+						action, _ := tt.Find(actions[first])
+						for _, mode := range []string{locales.MediaExtractAudio(), locales.StemTitle(), locales.MediaCompressVideo(), locales.StemTitle(), locales.MediaExtractAudio(), locales.MediaCompressVideo()} {
 							if err := tt.Click(locales.MediaProcessMode()); err != nil {
 								t.Fatal(err)
 							}
 							if err := tt.Click(mode); err != nil {
 								t.Fatal(err)
+							}
+							labels[2] = locales.CompressFormat()
+							if a.settings.MediaProcessMode == "stems" {
+								labels[2] = locales.StemTracks()
 							}
 							for i, label := range labels {
 								after, ok := tt.Find(label)
@@ -56,16 +59,13 @@ func TestMediaToolsKeepGeometryAcrossModes(t *testing.T) {
 									t.Errorf("%s moved after choosing %s: %v -> %v", label, mode, before[i], after)
 								}
 							}
-							label := locales.CompressStart()
-							if a.settings.MediaProcessMode == "audio" {
-								label = locales.AudioExtractStart()
-							}
+							label := actions[a.settings.MediaProcessMode]
 							if after, _ := tt.Find(label); after != action {
 								t.Errorf("primary action moved: %v -> %v", action, after)
 							}
 							cancel, _ := tt.Find(locales.ActionCancel())
 							neighbor := action
-							if a.settings.MediaProcessMode == "audio" {
+							if a.settings.MediaProcessMode != "compress" {
 								if tt.HasText(locales.ComposeSample()) {
 									t.Fatal("audio mode exposes the video sample action")
 								}

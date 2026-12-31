@@ -680,6 +680,9 @@ func (a *NativeApp) composeProgressView() {
 		if a.audioExtractRunning {
 			title, cancel = locales.AudioExtractRunning(), locales.ActionCancelTask()
 		}
+		if a.stemRunning {
+			title = locales.StemTitle()
+		}
 		if a.sizeExportRunning {
 			title = locales.SizeExportRunning()
 		}

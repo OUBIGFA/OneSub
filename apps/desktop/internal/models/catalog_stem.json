@@ -1,0 +1,75 @@
+{
+  "source": "facebook/stem-fission@42d524af9997186360cc6a5dcc227c6100ac178a",
+  "license": "MIT (Stem Fission and PupuM2D)",
+  "models": [
+    {
+      "id": "stem-fission-v1-Small",
+      "label": "Stem Fission Small",
+      "kind": "separation",
+      "files": [
+        {
+          "name": "stem-fission-v1-Small-encoder-da2aaa09.pt",
+          "size": 1612655987,
+          "sha256": "da2aaa09c546e89a4cb7329797e0dc8c7430befb42652e62fe184f6b71b3ceee",
+          "url": "https://huggingface.co/facebook/stem-fission/resolve/42d524af9997186360cc6a5dcc227c6100ac178a/stem-fission-v1-Small-encoder-da2aaa09.pt"
+        },
+        {
+          "name": "stem-fission-v1-Small-separator-967e9642.pt",
+          "size": 161745483,
+          "sha256": "967e9642af28005e741453542be00846cccb0dbd58bff67c0164514f60ebcef3",
+          "url": "https://huggingface.co/facebook/stem-fission/resolve/42d524af9997186360cc6a5dcc227c6100ac178a/stem-fission-v1-Small-separator-967e9642.pt"
+        }
+      ]
+    },
+    {
+      "id": "stem-fission-v1-Large",
+      "label": "Stem Fission Large",
+      "kind": "separation",
+      "files": [
+        {
+          "name": "stem-fission-v1-Large-bass-ebeedc44.pt",
+          "size": 259293690,
+          "sha256": "ebeedc44bbda1b64a4640c20b218326ae4bb34ce2ac99e070b604f1d72b54f5d",
+          "url": "https://huggingface.co/facebook/stem-fission/resolve/42d524af9997186360cc6a5dcc227c6100ac178a/stem-fission-v1-Large-bass-ebeedc44.pt"
+        },
+        {
+          "name": "stem-fission-v1-Large-drums-d6cba0a7.pt",
+          "size": 259293975,
+          "sha256": "d6cba0a7d0a549e09a0ade99a0e9678b76b4d3e05b6840b868324fe23a35fac2",
+          "url": "https://huggingface.co/facebook/stem-fission/resolve/42d524af9997186360cc6a5dcc227c6100ac178a/stem-fission-v1-Large-drums-d6cba0a7.pt"
+        },
+        {
+          "name": "stem-fission-v1-Large-encoder-8045edcd.pt",
+          "size": 3358700595,
+          "sha256": "8045edcdb23bb2c459b9a8ffc6d4654a3938d0bc255d7e64f1b551ba56318269",
+          "url": "https://huggingface.co/facebook/stem-fission/resolve/42d524af9997186360cc6a5dcc227c6100ac178a/stem-fission-v1-Large-encoder-8045edcd.pt"
+        },
+        {
+          "name": "stem-fission-v1-Large-vocals-9b7b98a7.pt",
+          "size": 259305076,
+          "sha256": "9b7b98a72ad7f755ece33f4487fbeaedb1675a5706ea5548097a0d4332ce6331",
+          "url": "https://huggingface.co/facebook/stem-fission/resolve/42d524af9997186360cc6a5dcc227c6100ac178a/stem-fission-v1-Large-vocals-9b7b98a7.pt"
+        }
+      ]
+    },
+    {
+      "id": "stem-fission-dereverb-v1-Large",
+      "label": "Stem Fission Dereverb",
+      "kind": "dereverb",
+      "files": [
+        {
+          "name": "stem-fission-dereverb-v1-Large-encoder-1b0c2502.pt",
+          "size": 3358700595,
+          "sha256": "1b0c2502a00881cf2d9448030fd36070159c257a52eabc74890b93ddbfa0e8eb",
+          "url": "https://huggingface.co/facebook/stem-fission/resolve/42d524af9997186360cc6a5dcc227c6100ac178a/stem-fission-dereverb-v1-Large-encoder-1b0c2502.pt"
+        },
+        {
+          "name": "stem-fission-dereverb-v1-Large-separator-c089cc9b.pt",
+          "size": 275979659,
+          "sha256": "c089cc9b9369fda43719edb570abfd07ae90e8e97d4683e08dae66e0d6cf6528",
+          "url": "https://huggingface.co/facebook/stem-fission/resolve/42d524af9997186360cc6a5dcc227c6100ac178a/stem-fission-dereverb-v1-Large-separator-c089cc9b.pt"
+        }
+      ]
+    }
+  ]
+}

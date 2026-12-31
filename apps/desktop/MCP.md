@@ -4,7 +4,7 @@
 
 服务使用 OneSub 保存的模型、翻译服务和样式配置，每次调用重新读取配置；不会打开工作台，也不会修改正在打开的桌面工程
 
-本页面向 0.2.1。使用其他正式版时，请查阅对应版本标签下的指南。连接后可用 `tools/list` 核对当前服务支持的工具和参数。
+连接后用 `tools/list` 核对当前服务支持的工具和参数。使用正式版时，请查阅对应版本标签下的指南。
 
 ## 工具
 
@@ -14,6 +14,7 @@
 | `list_languages` | 查询识别与翻译使用的语言 ID |
 | `inspect_media` | 查询时长、音视频流、字幕流和画面比例 |
 | `transcribe_media` | 使用本地模型生成 SRT、VTT 或 ASS |
+| `separate_audio` | 用 Stem Fission 提取人声或分轨，返回各轨 WAV 文件的绝对路径 |
 | `annotate_speakers` | 分析本地音频，为已有字幕标注说话人 |
 | `translate_subtitles` | 使用已配置的服务翻译字幕，并检查输出 |
 | `read_subtitles` | 分页读取字幕文字、时间、保护状态和文件 SHA-256 |
@@ -25,6 +26,22 @@
 | `project_workflow` | 读取或保存已关闭工程的工作流修订 |
 | `read_timeline` | 读取已关闭工程的多轨时间线、稳定片段 ID 和当前工作流修订 |
 | `edit_timeline` | 按工作流修订号原子修改片段、标题、标记和时间线设置，不执行节点 |
+
+## 分离人声
+
+将以下参数传给 `separate_audio`，把 `media_path` 换成本机音频或视频的绝对路径。
+
+```json
+{"media_path":"<音频或视频的绝对路径>","model":"stem-fission-v1-Small","output":"pair","device":"cpu"}
+```
+
+- `output` 可选 `vocals`（仅人声）、`pair`（默认，人声与伴奏）或 `four`（人声、贝斯、鼓、其他乐器）。`dereverb: true` 使用额外模型去除人声混响，多轨导出会另存混响。
+- `model` 可选 `stem-fission-v1-Small` 或 `stem-fission-v1-Large`，`device` 可选 `cpu` 或 `cuda`，`quality` 可选 `default`、`medium`、`high` 或 `highest`。省略时沿用音视频处理设置。
+- 默认在源文件旁新建 `文件名-stems` 目录。可用 `output_dir` 指定已有父目录的绝对路径。重名时自动编号。返回值 `tracks` 按音轨名列出文件。
+
+要在识别前分离人声，请在 `transcribe_media` 中将 `vocal_model` 设为同一个模型 ID。可另传 `stem_device`、`stem_quality` 和 `dereverb`。省略 `vocal_model` 时沿用识别设置，传 `off` 可仅对本次调用关闭分离。原有 `htdemucs_ft` 仅支持 Qwen3-ASR。
+
+两个工具都在本机处理第一条音轨。首次使用时按需下载运行环境和模型，不上传媒体。大型模型用于人声或双轨时只下载人声所需文件，导出四轨时才补齐鼓和贝斯。取消后保留可续传的下载，不发布未完成的音轨。
 
 ## 直接编辑工程时间线
 

@@ -10,6 +10,25 @@ import (
 	"testing"
 )
 
+func TestStemDownloadProtectsSharedPartials(t *testing.T) {
+	dir := t.TempDir()
+	unlock, err := holdStemDownload(dir, StemLarge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An empty model needs no network. A concurrent request must still
+	// respect the writer for a subset of the same model.
+	m := Model{ID: StemLarge}
+	err = Download(t.Context(), nil, m, dir, nil)
+	unlock()
+	if err == nil {
+		t.Fatal("a second writer entered the active download")
+	}
+	if err := Download(t.Context(), nil, m, dir, nil); err != nil {
+		t.Fatal("the download did not release its writer", err)
+	}
+}
+
 func TestRecognitionQueueVerifiesOnlyProtectedModelFiles(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "model.bin")

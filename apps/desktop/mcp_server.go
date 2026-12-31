@@ -81,8 +81,8 @@ func newMCPServer(resources, dataRoot, ffmpeg string) (*mcp.Server, error) {
 	}, s.listLanguages)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "transcribe_media",
-		Description: "Recognize speech in a local video or audio file and save SRT, VTT or ASS subtitles; uses the models and timing pipeline chosen in OneSub; long files take minutes; returns the new file path",
-		Annotations: &mcp.ToolAnnotations{Title: "Transcribe media", DestructiveHint: &no, OpenWorldHint: &no},
+		Description: "Recognize speech in a local video or audio file and save SRT, VTT or ASS subtitles; optional Stem Fission downloads missing model and runtime files, audio stays local; returns the new file path",
+		Annotations: &mcp.ToolAnnotations{Title: "Transcribe media", DestructiveHint: &no, OpenWorldHint: &yes},
 	}, s.transcribe)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "translate_subtitles",
@@ -90,6 +90,7 @@ func newMCPServer(resources, dataRoot, ffmpeg string) (*mcp.Server, error) {
 		Annotations: &mcp.ToolAnnotations{Title: "Translate subtitles", DestructiveHint: &no, OpenWorldHint: &yes},
 	}, s.translate)
 	s.addFileTools(server)
+	mcp.AddTool(server, &mcp.Tool{Name: "separate_audio", Description: "Separate a local audio or video file with Stem Fission into new stereo WAV files. Downloads missing runtime and model files on demand. No media is uploaded.", Annotations: &mcp.ToolAnnotations{Title: "Separate audio", DestructiveHint: &no, OpenWorldHint: &yes}}, s.separateAudio)
 	mcp.AddTool(server, &mcp.Tool{Name: "project_workflow", Description: "Read or append workflow revisions in a closed local project. Saves never execute nodes or grant future translation permission.", Annotations: &mcp.ToolAnnotations{Title: "Project workflow", DestructiveHint: &no, OpenWorldHint: &no}}, s.projectWorkflow)
 	s.addTimelineMCP(server)
 	mcp.AddTool(server, &mcp.Tool{Name: "run_workflow", Description: "Preview or run a graph. media/subtitles(path); transcribe(media); translate(subtitles, paid); edit(media..., spans); autocut(media, subtitles) keeps speech; project(subtitles, edit or autocut) remaps source 0; speak(text); dub(subtitles); mix(audio or media...); soundtrack(video, audio) replaces sound; compose(video, subtitles). Use explicit targets.", Annotations: &mcp.ToolAnnotations{Title: "Run studio workflow", DestructiveHint: &no, OpenWorldHint: &yes}}, s.runWorkflow)
@@ -173,6 +174,10 @@ func (s mcpServer) listLanguages(ctx context.Context, req *mcp.CallToolRequest, 
 }
 
 type transcribeIn struct {
+	VocalModel       string `json:"vocal_model,omitempty" jsonschema:"off, htdemucs_ft (Qwen only), stem-fission-v1-Small or stem-fission-v1-Large; defaults to the saved setting"`
+	StemQuality      string `json:"stem_quality,omitempty" jsonschema:"default, medium, high or highest"`
+	StemDevice       string `json:"stem_device,omitempty" jsonschema:"cpu or cuda"`
+	Dereverb         *bool  `json:"dereverb,omitempty" jsonschema:"remove reverb after Stem Fission vocal isolation"`
 	Model            string `json:"model,omitempty" jsonschema:"optional downloaded ASR model ID, overrides language routing"`
 	CohereMode       string `json:"cohere_mode,omitempty" jsonschema:"verbatim or clean for Cohere, defaults to saved preference"`
 	CohereBackend    string `json:"cohere_backend,omitempty" jsonschema:"auto, cpu, vulkan or cuda for Cohere"`
@@ -209,6 +214,30 @@ func (s mcpServer) transcribe(ctx context.Context, req *mcp.CallToolRequest, in 
 		prefs.AsrModel, prefs.RecognitionMode = in.Model, recognitionManual
 		if in.Language == "" && model.Supports(languageAuto) {
 			prefs.Language = languageAuto
+		}
+	}
+	if in.VocalModel != "" {
+		switch in.VocalModel {
+		case "off":
+			prefs.VocalSeparation = false
+		case models.Demucs, models.StemSmall, models.StemLarge:
+			prefs.VocalSeparation, prefs.VocalModel = true, in.VocalModel
+		default:
+			return nil, subtitleOut{}, errors.New("invalid vocal_model")
+		}
+	}
+	if in.StemQuality != "" || in.StemDevice != "" || in.Dereverb != nil {
+		if !prefs.VocalSeparation || prefs.VocalModel == models.Demucs {
+			return nil, subtitleOut{}, errors.New("stem options require a Stem Fission vocal_model")
+		}
+		if in.StemQuality != "" {
+			prefs.StemQuality = in.StemQuality
+		}
+		if in.StemDevice != "" {
+			prefs.StemDevice = in.StemDevice
+		}
+		if in.Dereverb != nil {
+			prefs.StemDereverb = *in.Dereverb
 		}
 	}
 	if in.CohereMode != "" {

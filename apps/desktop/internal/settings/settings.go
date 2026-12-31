@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
@@ -84,6 +85,12 @@ type Settings struct {
 	ChunkSeconds       float64           `json:"chunkSeconds"`
 	MaxTokens          float64           `json:"maxTokens"`
 	VocalSeparation    bool              `json:"vocalSeparation"`
+	VocalModel         string            `json:"vocalModel"`
+	StemModel          string            `json:"stemModel"`
+	StemOutput         string            `json:"stemOutput"`
+	StemDevice         string            `json:"stemDevice"`
+	StemQuality        string            `json:"stemQuality"`
+	StemDereverb       bool              `json:"stemDereverb"`
 	Hotwords           string            `json:"hotwords"`
 	ProviderAPI        string            `json:"providerApi"` // translator.APIChatCompletions or APIResponses
 	ProviderURL        string            `json:"providerUrl"`
@@ -127,7 +134,7 @@ type Settings struct {
 	CompressionQuality     string                 `json:"compressionQuality"`
 	CompressionH264Quality string                 `json:"compressionH264Quality"`
 	CompressionEncoder     string                 `json:"compressionEncoder"`
-	MediaProcessMode       string                 `json:"mediaProcessMode"` // compress or audio
+	MediaProcessMode       string                 `json:"mediaProcessMode"` // compress, audio or stems
 	AudioFormat            string                 `json:"audioFormat"`
 	SizeExport             SizeExportPreferences  `json:"sizeExport"`
 	Volume                 float64                `json:"volume"` // percent
@@ -292,6 +299,11 @@ func Default() Settings {
 		CompressionH264Quality: videoencoding.QualityCRF23,
 		CompressionEncoder:     videoencoding.EncoderCPU,
 		MediaProcessMode:       "compress",
+		VocalModel:             models.StemSmall,
+		StemModel:              models.StemSmall,
+		StemOutput:             "pair",
+		StemDevice:             "cpu",
+		StemQuality:            "default",
 		AudioFormat:            "mp3",
 		SizeExport:             defaultSizeExport(),
 		Volume:                 50,
@@ -344,8 +356,16 @@ func Load(path string) (Settings, error) {
 	// An absent mode belongs to an older settings file. Do not replace a
 	// user's fixed model/language with routing merely by opening it.
 	s.RecognitionMode = ""
+	s.VocalModel = ""
 	if err = json.Unmarshal(raw, &s); err != nil {
 		return Default(), err
+	}
+	// Older profiles with separation enabled must keep their Qwen HTDemucs pipeline.
+	if s.VocalModel == "" {
+		s.VocalModel = models.StemSmall
+		if s.VocalSeparation {
+			s.VocalModel = models.Demucs
+		}
 	}
 	if s.PunctuationWidth != subtitle.WidthFull && s.PunctuationWidth != subtitle.WidthHalf {
 		s.PunctuationWidth = subtitle.WidthFull

@@ -55,7 +55,7 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 		switch {
 		case !asr.Supports(prefs.Language):
 			return asr, aligner, errors.New(locales.ErrLanguageUnsupported(asr.Label))
-		case prefs.VocalSeparation:
+		case prefs.VocalSeparation && prefs.VocalModel == models.Demucs:
 			return asr, aligner, errors.New(locales.ErrVocalSeparationEngine())
 		}
 		if _, statErr := os.Stat(t.modelPath(prefs, asr.ID)); statErr != nil {
@@ -296,6 +296,25 @@ func (t toolset) segmentRecognition(ctx context.Context, srt string, words []byt
 // recognizeNative retains each engine's text and boundaries before local
 // subtitle segmentation. The scratch artifacts are owned by cleanup.
 func (t toolset) recognizeNative(ctx context.Context, prefs settings.Settings, source string, step func(recognitionStep)) (srt string, words []byte, cleanup func(), err error) {
+	if prefs.VocalSeparation && prefs.VocalModel != models.Demucs {
+		// Headless callers can bypass the workbench preflight. A missing
+		// recognizer must not trigger a multi-gigabyte separation download.
+		if err := t.checkRecognitionSetup(prefs); err != nil {
+			return "", nil, nil, err
+		}
+		work, e := os.MkdirTemp(t.worker.Scratch, "stem-asr-")
+		if e != nil {
+			return "", nil, nil, e
+		}
+		defer os.RemoveAll(work)
+		opts := stemOptions{Model: prefs.VocalModel, Output: "vocals", Device: prefs.StemDevice, Quality: prefs.StemQuality, Dereverb: prefs.StemDereverb}
+		if e = t.separateAudio(ctx, prefs, source, work, work, opts, step); e != nil {
+			return "", nil, nil, e
+		}
+		source = filepath.Join(work, "vocals.wav")
+		// Avoid a second pass through the Qwen CLI's built-in HTDemucs.
+		prefs.VocalSeparation = false
+	}
 	if prefs.RecognitionMode == recognitionRouted {
 		// Detect the language first, then recognize with its model.
 		var route recognitionRoute

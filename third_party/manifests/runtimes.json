@@ -6,21 +6,21 @@
   "windowsAcceptanceRequired": false,
   "authenticode": "The installer is unsigned; its SHA-256 and signed update archive are disclosed separately.",
   "mygo": {
-    "version": "v1.0.0-beta.19.0.20261230092411-67c464b0cbe5",
+    "version": "v1.0.0-beta.19.0.20261231031227-682119e06013",
     "repository": "https://github.com/egoist/mygo",
-    "revision": "67c464b0cbe5add32e8ac27f595e6070c00fc52f",
-    "download": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261230092411-67c464b0cbe5.zip",
-    "archiveBytes": 18720264,
-    "archiveSha256": "35c7464ce0eb1a95d5b5b768feaf00b265fe2b9ef1a9c55c0d8c52e5a0b95d88",
-    "moduleSum": "h1:Gk3jwuk6+SPlf2uIy8E9rgMrYpvFTQTmxiqkoG2kLgY=",
+    "revision": "682119e06013b4bb441202a7c7b6c1b874e885cb",
+    "download": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261231031227-682119e06013.zip",
+    "archiveBytes": 18865536,
+    "archiveSha256": "928b8b94229941af97309a969984758e92a94b35b8d3ff5bc3636d1bb9b92cac",
+    "moduleSum": "h1:IE1NVJaPrxnzFg+mPVgpipt6tM8I5WzUcjeB9iRagGU=",
     "goModSum": "h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=",
     "spdx": "MIT",
     "license": "third_party/licenses/mygo.txt",
     "licenseSha256": "f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4",
     "usage": "Native desktop controls, layout, themes, menus, system video playback and audio output",
     "modifications": "Native row and cell event hooks, picker visibility, initial hover styling, captured pointer release outside the window and NSIS license page, see third_party/patches/mygo/README.md",
-    "checkedAt": "2026-12-30",
-    "latestMainRevision": "67c464b0cbe5add32e8ac27f595e6070c00fc52f"
+    "checkedAt": "2026-12-31",
+    "latestMainRevision": "682119e06013b4bb441202a7c7b6c1b874e885cb"
   },
   "mcpGoSdk": {
     "module": "github.com/modelcontextprotocol/go-sdk",
@@ -50,65 +50,65 @@
     {
       "file": "ffmpeg.exe",
       "bytes": 581632,
-      "sha256": "510a8022b0633b8bdc1b7cdc328063871c483ef393b32c40fa9e03ce1aee4bca",
+      "sha256": "8822ca3095696cbb023188b4477ec4ebd89333b97cf835935d5294265284fbe2",
       "package": "ffmpeg-lgpl-shared",
-      "version": "ffmpeg version n9.1-69-g8cae55430e-20261229 Copyright (c) 2000-2026 the FFmpeg developers",
-      "configuration": "configuration: --prefix=/ffbuild/prefix --pkg-config-flags=--static --pkg-config=pkg-config --cross-prefix=x86_64-w64-mingw32- --arch=x86_64 --target-os=mingw32 --enable-version3 --disable-debug --enable-shared --disable-static --disable-w32threads --enable-pthreads --enable-iconv --enable-zlib --enable-libxml2 --enable-libzimg --enable-libvmaf --enable-fontconfig --enable-libharfbuzz --enable-libfreetype --enable-libfribidi --enable-lcms2 --enable-vulkan --enable-libdav1d --enable-libvorbis --enable-librav1e --enable-librsvg --disable-libxcb --disable-xlib --disable-libpulse --enable-gmp --enable-lzma --enable-liblcevc-dec --enable-opencl --enable-amf --enable-libaom --disable-avisynth --enable-chromaprint --disable-libdavs2 --disable-libdvdread --disable-libdvdnav --disable-libfdk-aac --enable-ffnvcodec --enable-cuda-llvm --disable-frei0r --enable-libgme --enable-libkvazaar --enable-libaribb24 --enable-libaribcaption --enable-libass --enable-libbluray --enable-libcurl --enable-libjxl --enable-libmp3lame --enable-libopus --enable-libplacebo --enable-librist --enable-libssh --enable-libtheora --enable-libvpx --enable-libwebp --enable-libzmq --enable-lv2 --enable-libvpl --enable-openal --enable-liboapv --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenh264 --enable-libopenjpeg --enable-libopenmpt --disable-librubberband --enable-schannel --enable-sdl2 --enable-libsnappy --enable-libsoxr --enable-libsrt --enable-libsvtav1 --enable-libtwolame --enable-libuavs3d --disable-libdrm --enable-vaapi --enable-vapoursynth --disable-libvidstab --enable-libvvenc --disable-whisper --disable-libx264 --disable-libx265 --disable-libxavs2 --disable-libxvid --disable-libzvbi --extra-cflags=-DLIBTWOLAME_STATIC --extra-cxxflags= --extra-libs=-lgomp --extra-ldflags=-pthread --extra-ldexeflags= --cc=x86_64-w64-mingw32-gcc --cxx=x86_64-w64-mingw32-g++ --ar=x86_64-w64-mingw32-gcc-ar --ranlib=x86_64-w64-mingw32-gcc-ranlib --nm=x86_64-w64-mingw32-gcc-nm --extra-version=20261229"
+      "version": "ffmpeg version n9.1-69-g8cae55430e-20261230 Copyright (c) 2000-2026 the FFmpeg developers",
+      "configuration": "configuration: --prefix=/ffbuild/prefix --pkg-config-flags=--static --pkg-config=pkg-config --cross-prefix=x86_64-w64-mingw32- --arch=x86_64 --target-os=mingw32 --enable-version3 --disable-debug --enable-shared --disable-static --disable-w32threads --enable-pthreads --enable-iconv --enable-zlib --enable-libxml2 --enable-libzimg --enable-libvmaf --enable-fontconfig --enable-libharfbuzz --enable-libfreetype --enable-libfribidi --enable-lcms2 --enable-vulkan --enable-libdav1d --enable-libvorbis --enable-librav1e --enable-librsvg --disable-libxcb --disable-xlib --disable-libpulse --enable-gmp --enable-lzma --enable-liblcevc-dec --enable-opencl --enable-amf --enable-libaom --disable-avisynth --enable-chromaprint --disable-libdavs2 --disable-libdvdread --disable-libdvdnav --disable-libfdk-aac --enable-ffnvcodec --enable-cuda-llvm --disable-frei0r --enable-libgme --enable-libkvazaar --enable-libaribb24 --enable-libaribcaption --enable-libass --enable-libbluray --enable-libcurl --enable-libjxl --enable-libmp3lame --enable-libopus --enable-libplacebo --enable-librist --enable-libssh --enable-libtheora --enable-libvpx --enable-libwebp --enable-libzmq --enable-lv2 --enable-libvpl --enable-openal --enable-liboapv --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenh264 --enable-libopenjpeg --enable-libopenmpt --disable-librubberband --enable-schannel --enable-sdl2 --enable-libsnappy --enable-libsoxr --enable-libsrt --enable-libsvtav1 --enable-libtwolame --enable-libuavs3d --disable-libdrm --enable-vaapi --enable-vapoursynth --disable-libvidstab --enable-libvvenc --disable-whisper --disable-libx264 --disable-libx265 --disable-libxavs2 --disable-libxvid --disable-libzvbi --extra-cflags=-DLIBTWOLAME_STATIC --extra-cxxflags= --extra-libs=-lgomp --extra-ldflags=-pthread --extra-ldexeflags= --cc=x86_64-w64-mingw32-gcc --cxx=x86_64-w64-mingw32-g++ --ar=x86_64-w64-mingw32-gcc-ar --ranlib=x86_64-w64-mingw32-gcc-ranlib --nm=x86_64-w64-mingw32-gcc-nm --extra-version=20261230"
     },
     {
       "file": "ffprobe.exe",
       "bytes": 279040,
-      "sha256": "4614f089e75fd1cb8e510fdff5448b109a7a8611f97433be4a5362460155a813",
+      "sha256": "86a42ab00edda40f8fc2b0d3eca22ee5e969a6dcbb38566b22fa961915795424",
       "package": "ffmpeg-lgpl-shared",
-      "version": "ffprobe version n9.1-69-g8cae55430e-20261229 Copyright (c) 2007-2026 the FFmpeg developers",
-      "configuration": "configuration: --prefix=/ffbuild/prefix --pkg-config-flags=--static --pkg-config=pkg-config --cross-prefix=x86_64-w64-mingw32- --arch=x86_64 --target-os=mingw32 --enable-version3 --disable-debug --enable-shared --disable-static --disable-w32threads --enable-pthreads --enable-iconv --enable-zlib --enable-libxml2 --enable-libzimg --enable-libvmaf --enable-fontconfig --enable-libharfbuzz --enable-libfreetype --enable-libfribidi --enable-lcms2 --enable-vulkan --enable-libdav1d --enable-libvorbis --enable-librav1e --enable-librsvg --disable-libxcb --disable-xlib --disable-libpulse --enable-gmp --enable-lzma --enable-liblcevc-dec --enable-opencl --enable-amf --enable-libaom --disable-avisynth --enable-chromaprint --disable-libdavs2 --disable-libdvdread --disable-libdvdnav --disable-libfdk-aac --enable-ffnvcodec --enable-cuda-llvm --disable-frei0r --enable-libgme --enable-libkvazaar --enable-libaribb24 --enable-libaribcaption --enable-libass --enable-libbluray --enable-libcurl --enable-libjxl --enable-libmp3lame --enable-libopus --enable-libplacebo --enable-librist --enable-libssh --enable-libtheora --enable-libvpx --enable-libwebp --enable-libzmq --enable-lv2 --enable-libvpl --enable-openal --enable-liboapv --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenh264 --enable-libopenjpeg --enable-libopenmpt --disable-librubberband --enable-schannel --enable-sdl2 --enable-libsnappy --enable-libsoxr --enable-libsrt --enable-libsvtav1 --enable-libtwolame --enable-libuavs3d --disable-libdrm --enable-vaapi --enable-vapoursynth --disable-libvidstab --enable-libvvenc --disable-whisper --disable-libx264 --disable-libx265 --disable-libxavs2 --disable-libxvid --disable-libzvbi --extra-cflags=-DLIBTWOLAME_STATIC --extra-cxxflags= --extra-libs=-lgomp --extra-ldflags=-pthread --extra-ldexeflags= --cc=x86_64-w64-mingw32-gcc --cxx=x86_64-w64-mingw32-g++ --ar=x86_64-w64-mingw32-gcc-ar --ranlib=x86_64-w64-mingw32-gcc-ranlib --nm=x86_64-w64-mingw32-gcc-nm --extra-version=20261229"
+      "version": "ffprobe version n9.1-69-g8cae55430e-20261230 Copyright (c) 2007-2026 the FFmpeg developers",
+      "configuration": "configuration: --prefix=/ffbuild/prefix --pkg-config-flags=--static --pkg-config=pkg-config --cross-prefix=x86_64-w64-mingw32- --arch=x86_64 --target-os=mingw32 --enable-version3 --disable-debug --enable-shared --disable-static --disable-w32threads --enable-pthreads --enable-iconv --enable-zlib --enable-libxml2 --enable-libzimg --enable-libvmaf --enable-fontconfig --enable-libharfbuzz --enable-libfreetype --enable-libfribidi --enable-lcms2 --enable-vulkan --enable-libdav1d --enable-libvorbis --enable-librav1e --enable-librsvg --disable-libxcb --disable-xlib --disable-libpulse --enable-gmp --enable-lzma --enable-liblcevc-dec --enable-opencl --enable-amf --enable-libaom --disable-avisynth --enable-chromaprint --disable-libdavs2 --disable-libdvdread --disable-libdvdnav --disable-libfdk-aac --enable-ffnvcodec --enable-cuda-llvm --disable-frei0r --enable-libgme --enable-libkvazaar --enable-libaribb24 --enable-libaribcaption --enable-libass --enable-libbluray --enable-libcurl --enable-libjxl --enable-libmp3lame --enable-libopus --enable-libplacebo --enable-librist --enable-libssh --enable-libtheora --enable-libvpx --enable-libwebp --enable-libzmq --enable-lv2 --enable-libvpl --enable-openal --enable-liboapv --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenh264 --enable-libopenjpeg --enable-libopenmpt --disable-librubberband --enable-schannel --enable-sdl2 --enable-libsnappy --enable-libsoxr --enable-libsrt --enable-libsvtav1 --enable-libtwolame --enable-libuavs3d --disable-libdrm --enable-vaapi --enable-vapoursynth --disable-libvidstab --enable-libvvenc --disable-whisper --disable-libx264 --disable-libx265 --disable-libxavs2 --disable-libxvid --disable-libzvbi --extra-cflags=-DLIBTWOLAME_STATIC --extra-cxxflags= --extra-libs=-lgomp --extra-ldflags=-pthread --extra-ldexeflags= --cc=x86_64-w64-mingw32-gcc --cxx=x86_64-w64-mingw32-g++ --ar=x86_64-w64-mingw32-gcc-ar --ranlib=x86_64-w64-mingw32-gcc-ranlib --nm=x86_64-w64-mingw32-gcc-nm --extra-version=20261230"
     },
     {
       "file": "avcodec-63.dll",
       "bytes": 96332800,
-      "sha256": "521df124a9a347047cd7fb0767c612bfb6ce9ba158156132fd6739071c54c1f7",
+      "sha256": "64d9492f128d6cf61758138ea8f784345817a58be6b5d4be0d92b095e282586d",
       "package": "ffmpeg-lgpl-shared",
       "version": "n9.1-69-g8cae55430e"
     },
     {
       "file": "avdevice-63.dll",
       "bytes": 8058880,
-      "sha256": "6a96bc6df91d9ab4d52d12cfa076108cb4f106dc33503b1ddfd3f05c18c5791d",
+      "sha256": "d270335ccf74f09e3ef4770b82bc567ad4182ca598988bae4a43fc464f1833e0",
       "package": "ffmpeg-lgpl-shared",
       "version": "n9.1-69-g8cae55430e"
     },
     {
       "file": "avfilter-12.dll",
       "bytes": 32012800,
-      "sha256": "05d8d41bf2e2c9afed8826d33de7a65686a261a3c99faf9e4673484edf4fdd8c",
+      "sha256": "fbb9fc68ccb11eeb90cdeb88eac908719495ea6196b219801f659b59be1a8295",
       "package": "ffmpeg-lgpl-shared",
       "version": "n9.1-69-g8cae55430e"
     },
     {
       "file": "avformat-63.dll",
       "bytes": 23191552,
-      "sha256": "7af6c916e17010cf0b91734ff5ccf3e5a27ccf9c968cf562083dcd079ba0bbb7",
+      "sha256": "354c211b34f81607066b777101dcdf48e3ff2d99b748b28d29dc7a0603c9929b",
       "package": "ffmpeg-lgpl-shared",
       "version": "n9.1-69-g8cae55430e"
     },
     {
       "file": "avutil-61.dll",
       "bytes": 3060224,
-      "sha256": "8bf6ae0acbb0c2b868811136a6305b3a147abfb8d49742889265829eaacd65a8",
+      "sha256": "436d4790a2e4576d0ddce6f23377eba2a0afe81c4aa142038dfecfd608021393",
       "package": "ffmpeg-lgpl-shared",
       "version": "n9.1-69-g8cae55430e"
     },
     {
       "file": "swresample-7.dll",
       "bytes": 755200,
-      "sha256": "80983740306dac240e3340efbba37302f7367a7cdccf01368359ec87ee3dca3e",
+      "sha256": "d3c96491c5e52cfff8d05ac112d4797a1c8bdd1e31f2ce45bb3d698ad1414903",
       "package": "ffmpeg-lgpl-shared",
       "version": "n9.1-69-g8cae55430e"
     },
     {
       "file": "swscale-10.dll",
       "bytes": 2427904,
-      "sha256": "085d122e56f10dc77b3b749519fedc66d81a3898aeb64ac24cf281bac880715a",
+      "sha256": "b057f0bfd59ec5f9932f7b31eb9e29666122cc11caca544841c14808c5cd9acc",
       "package": "ffmpeg-lgpl-shared",
       "version": "n9.1-69-g8cae55430e"
     },
@@ -127,7 +127,7 @@
       "version": "0.17.5"
     }
   ],
-  "mediaSource": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-29-12-42",
+  "mediaSource": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-30-12-43",
   "mediaLicense": "third_party/licenses/media-lgpl/ffmpeg-LICENSE.txt",
   "fireredvad": {
     "file": "fireredvad.exe",

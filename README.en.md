@@ -110,6 +110,12 @@ For interviews, turn on **Annotate speakers**. This option is off by default. Ch
 
 Open **Media tools** to compress a video or extract its audio.
 
+### Separate vocals and backing
+
+Open **Media tools** and select **Stem Fission**. Choose vocals only, vocals and backing, or four tracks. Click **Export stems** to save each track as a WAV file. For multi-track exports, **Remove vocal reverb** also saves the reverb as a separate track.
+
+To transcribe only the vocals, select **Stem Fission Small** or **Large** in **Speech to text**. Turn on **Separate vocals**. This option is off by default and also applies to the file queue. OneSub downloads the required files on first use. You can then use them offline.
+
 ### Find commands and review changes
 
 - Press `Ctrl+K` to find a command. For example, search for **Smart split** to divide long subtitles.

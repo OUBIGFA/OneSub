@@ -105,6 +105,7 @@ func (a *NativeApp) finishCompose(label string, apply func(), err error) {
 	a.composeRunning, a.composeInBackground, a.compressRunning, a.audioExtractRunning = false, false, false, false
 	a.sizeExportRunning = false
 	a.composeCancel = nil
+	a.stemRunning = false
 	a.settleTask(label, apply, err)
 }
 

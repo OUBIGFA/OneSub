@@ -141,6 +141,7 @@ type NativeApp struct {
 	sizeExportRunning                    bool
 	compressRunning                      bool
 	audioExtractRunning                  bool
+	stemRunning                          bool
 	composeRunning                       bool
 	composeInBackground                  bool // video composition keeps running while the player is available
 	composeCancel                        context.CancelFunc

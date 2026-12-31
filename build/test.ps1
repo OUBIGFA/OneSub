@@ -129,6 +129,7 @@ if ($CoreOnly) {
                 'OrderedUpdateVersionKeepsTheProductAndComparesBuilds',
                 'AutomaticCheckScheduleStopsOnActualExit',
                 'ModelDownloadsShowProgressRunConcurrentlyAndSurviveClosingManager',
+                'StemPreferencesAndEngines', 'StemControls', 'StemRejectsInvalidRequests',
                 'SettingsNetworkProxyUIAndPersistence',
                 'BundledStaticFontsRenderTrueSemiBoldWithoutSyntheticBold',
                 'StudioOpaqueTextRendering', 'DisabledMenuUsesSingleDisabledColor', 'ExpandedToastTextRendering',

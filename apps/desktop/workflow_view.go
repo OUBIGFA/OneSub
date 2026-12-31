@@ -218,6 +218,8 @@ func (a *NativeApp) recognizeTab() {
 			lobeButton(locales.WorkflowOpenModels()).Disabled(a.workbenchBusy()).OnClick(viewAction(func() { a.settingsOpen, a.settingsTab = true, 1 }))
 		}
 	})
+	separator()
+	a.stemRecognitionControls()
 	if routed || cohereSelected(a.settings.AsrModel) {
 		a.maybeAutoExpandCohereSettings()
 		separator()

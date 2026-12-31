@@ -89,7 +89,7 @@ func TestModelSummariesFitFixedSettings(t *testing.T) {
 							for _, model := range models.Catalog() {
 								// Speaker assets live in the model manager, not these
 								// ASR/aligner selector fields (covered by manager tests).
-								if model.Kind == "diarization" {
+								if model.Kind == "diarization" || model.Kind == "dereverb" {
 									continue
 								}
 								a.settingsTab = 1
@@ -100,7 +100,7 @@ func TestModelSummariesFitFixedSettings(t *testing.T) {
 								case "aligner":
 									a.settings.Aligner, title = model.ID, locales.ModelKindAligner()
 								case "separation":
-									title = locales.ModelKindDemucs()
+									a.settings.VocalModel, title = model.ID, locales.ModelKindDemucs()
 								case "hotword":
 									title = locales.ModelKindHotword()
 								case "lid":

@@ -18,7 +18,7 @@ func TestAllFormDialogsExposeCompleteContents(t *testing.T) {
 			for _, size := range [][2]int{{900, 640}, {1440, 1000}} {
 				for _, scale := range []float32{1, 1.5, 2} {
 					for _, dark := range []bool{false, true} {
-						for _, name := range []string{"export", "compose", "compress", "audio", "find", "insert", "preset", "model"} {
+						for _, name := range []string{"export", "compose", "compress", "audio", "stems", "find", "insert", "preset", "model"} {
 							t.Run(fmt.Sprintf("%s/%s/%d/%g/dark%t", language, name, size[0], scale, dark), func(t *testing.T) {
 								a := nativeForTest(t)
 								var view func()
@@ -33,6 +33,10 @@ func TestAllFormDialogsExposeCompleteContents(t *testing.T) {
 									a.composeOpen = true
 									view, title, action = a.composeView, locales.ActionCompose(), locales.ComposeStart()
 									fields = []string{locales.OutputContent(), locales.OutputOrder(), locales.OutputPrimary(), locales.ComposeMode(), locales.ComposeEncoder(), locales.ComposeQuality(), locales.ComposeCrfNote() + "\n" + locales.ComposeCrfRecommendation(), locales.ComposeAskPath()}
+								case "stems":
+									a.compressOpen, a.settings.MediaProcessMode = true, "stems"
+									view, title, action = a.compressView, locales.ActionCompress(), locales.StemExport()
+									fields = []string{locales.MediaProcessMode(), locales.StemTracks(), locales.StemModel(), locales.StemQuality(), locales.StemDevice(), locales.StemDereverb(), locales.ComposeAskPath()}
 								case "compress", "audio":
 									a.compressOpen = true
 									view, title, action = a.compressView, locales.ActionCompress(), locales.CompressStart()

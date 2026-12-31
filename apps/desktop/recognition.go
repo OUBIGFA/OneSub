@@ -148,8 +148,10 @@ func routeLabel(route recognitionRoute) string {
 func recognitionStepLabel(step recognitionStep) string {
 	label := map[string]func() string{
 		"verify": locales.RecognitionVerify, "extract": locales.RecognitionExtract,
-		"vad":   locales.RecognitionDetectSpeech,
-		"infer": locales.RecognitionInfer, "save": locales.RecognitionSave,
+		"stem-install": locales.StemInstall, "stem-download": locales.StemDownload, "stem-dereverb": locales.StemDereverbStage,
+		"stem-write": locales.StemWrite,
+		"vad":        locales.RecognitionDetectSpeech,
+		"infer":      locales.RecognitionInfer, "save": locales.RecognitionSave,
 		"convert": locales.RecognitionStageConvert, "separate": locales.RecognitionStageSeparate,
 		"plan": locales.RecognitionStagePlan, "hotwords": locales.RecognitionStageHotwords,
 		"load-asr": locales.RecognitionStageLoadAsr, "transcribe": locales.RecognitionStageTranscribe,

@@ -85,6 +85,7 @@ func TestSherpaModelChecksLanguageAndSeparation(t *testing.T) {
 	if _, _, err := tools.recognitionModels(prefs); err == nil || !strings.Contains(err.Error(), "Parakeet") {
 		t.Fatal(err)
 	}
+	prefs.VocalModel = "htdemucs_ft"
 	prefs.Language, prefs.VocalSeparation = "en", true
 	if _, _, err := tools.recognitionModels(prefs); err == nil {
 		t.Fatal("separation accepted")

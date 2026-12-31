@@ -15,6 +15,8 @@ func (a *NativeApp) compressView() {
 		mode := 0
 		if audio {
 			mode = 1
+		} else if a.settings.MediaProcessMode == "stems" {
+			mode = 2
 		}
 		encoders := composeEncoders()
 		qualities := composeQualities(a.settings.CompressionEncoder)
@@ -26,31 +28,45 @@ func (a *NativeApp) compressView() {
 		}
 		if a.settings.MediaProcessMode == "audio" {
 			note = locales.AudioExtractNote()
+		} else if mode == 2 {
+			note = locales.StemNote()
 		}
 		dialogSection(locales.MediaOutputGroup(), func() { infoHint(note) }, func() {
 			ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.GapX(em(20)), s.GapY(em(12))).Children(func() {
 				designField(locales.MediaProcessMode(), func() ui.Element {
-					return idSelect(&a.settings.MediaProcessMode, []option{{"compress", locales.MediaCompressVideo()}, {"audio", locales.MediaExtractAudio()}}).Label(locales.MediaProcessMode()).OnChange(viewAction(a.saveSettings))
+					return idSelect(&a.settings.MediaProcessMode, []option{{"compress", locales.MediaCompressVideo()}, {"audio", locales.MediaExtractAudio()}, {"stems", locales.StemTitle()}}).Label(locales.MediaProcessMode()).OnChange(viewAction(a.saveSettings))
 				})
-				designField(locales.CompressFormat(), func() ui.Element {
+				format := locales.CompressFormat()
+				if mode == 2 {
+					format = locales.StemTracks()
+				}
+				designField(format, func() ui.Element {
 					return stableVariants(mode, func() {
 						idSelect(&a.settings.CompressionFormat, []option{{"mp4", "MP4"}, {"mkv", "MKV"}}).Label(locales.CompressFormat()).OnChange(viewAction(a.saveSettings))
 					}, func() {
 						idSelect(&a.settings.AudioFormat, []option{{"mp3", "MP3"}, {"m4a", "M4A (AAC)"}, {"aac", "AAC"}, {"wav", "WAV"}, {"flac", "FLAC"}, {"ogg", "OGG (Vorbis)"}, {"opus", "Opus"}}).Label(locales.CompressFormat()).OnChange(viewAction(a.saveSettings))
+					}, func() {
+						idSelect(&a.settings.StemOutput, []option{{"vocals", locales.StemVocals()}, {"pair", locales.StemPair()}, {"four", locales.StemFour()}}).Label(locales.StemTracks()).OnChange(viewAction(a.saveSettings))
 					})
 				})
 			})
-			encoding := ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.GapX(em(20)), s.GapY(em(12))).Children(func() {
-				designField(locales.ComposeEncoder(), func() ui.Element {
-					return idSelect(&a.settings.CompressionEncoder, encoders).Label(locales.ComposeEncoder()).OnChange(viewAction(a.saveSettings))
-				})
-				designField(locales.ComposeQuality(), func() ui.Element {
-					return idSelect(a.settings.VideoQuality(true), qualities).Label(locales.ComposeQuality()).OnChange(viewAction(a.saveSettings))
-				})
-			})
-			if audio {
-				encoding.Style(s.Invisible(true))
+			encodingMode := 0
+			if mode == 2 {
+				encodingMode = 1
 			}
+			stableVariants(encodingMode, func() {
+				encoding := ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.GapX(em(20)), s.GapY(em(12))).Children(func() {
+					designField(locales.ComposeEncoder(), func() ui.Element {
+						return idSelect(&a.settings.CompressionEncoder, encoders).Label(locales.ComposeEncoder()).OnChange(viewAction(a.saveSettings))
+					})
+					designField(locales.ComposeQuality(), func() ui.Element {
+						return idSelect(a.settings.VideoQuality(true), qualities).Label(locales.ComposeQuality()).OnChange(viewAction(a.saveSettings))
+					})
+				})
+				if audio {
+					encoding.Style(s.Invisible(true))
+				}
+			}, a.stemExportFields)
 		})
 		a.outputDestination()
 	}, func() {
@@ -59,8 +75,10 @@ func (a *NativeApp) compressView() {
 		mode := 0
 		if audio {
 			mode = 1
+		} else if a.settings.MediaProcessMode == "stems" {
+			mode = 2
 		}
-		if !audio {
+		if mode == 0 {
 			lobeButton(locales.ComposeSample()).OnClick(viewAction(func() { a.compressOpen = false; a.startVideoExport(true, true) }))
 		}
 		// Keep the primary slot aligned, but only lay out visible actions:
@@ -69,6 +87,8 @@ func (a *NativeApp) compressView() {
 			lobePrimaryButton(locales.CompressStart()).OnClick(viewAction(func() { a.compressOpen = false; a.startVideoExport(false, true) }))
 		}, func() {
 			lobePrimaryButton(locales.AudioExtractStart()).OnClick(viewAction(func() { a.compressOpen = false; a.startVideoExport(false, true) }))
+		}, func() {
+			lobePrimaryButton(locales.StemExport()).Disabled(a.composeSlotBusy() || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "").OnClick(viewAction(a.startStemExport))
 		})
 	})
 }

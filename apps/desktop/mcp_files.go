@@ -40,8 +40,9 @@ func (s mcpServer) addFileTools(server *mcp.Server) {
 }
 
 type mcpModel struct {
-	ID         string `json:"id"`
-	Downloaded bool   `json:"downloaded"`
+	ID          string `json:"id"`
+	Downloaded  bool   `json:"downloaded"`
+	VocalsReady bool   `json:"vocals_ready,omitempty" jsonschema:"Stem Fission weights for vocals and pair are present, even if four-track files are missing"`
 }
 type capabilitiesOut struct {
 	SpeechModels          []string          `json:"speech_models" jsonschema:"supported model IDs, not proof of installed weights"`
@@ -108,8 +109,14 @@ func (s mcpServer) capabilities(ctx context.Context, req *mcp.CallToolRequest, _
 	}
 	out.CohereMode, out.CohereBackend, out.CohereRealign = prefs.CohereMode, prefs.CohereBackend, prefs.CohereRealign
 	for _, model := range models.Catalog() {
-		if model.Kind == "asr" || model.Kind == "diarization" {
-			out.Models = append(out.Models, mcpModel{model.ID, model.FilesPresent(s.tools.modelPath(prefs, model.ID))})
+		if model.Kind == "asr" || model.Kind == "diarization" || model.Kind == "separation" || model.Kind == "dereverb" {
+			dir := s.tools.modelPath(prefs, model.ID)
+			status := mcpModel{ID: model.ID, Downloaded: model.FilesPresent(dir)}
+			if model.ID == models.StemLarge || model.ID == models.StemSmall {
+				vocals, _ := models.StemWeights(model.ID, false)
+				status.VocalsReady = vocals.FilesPresent(dir)
+			}
+			out.Models = append(out.Models, status)
 		}
 	}
 	seg, _ := models.ByID("speaker-segmentation")

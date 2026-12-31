@@ -224,9 +224,9 @@ func (a *NativeApp) settingsContent(tab int) {
 				}).Style(s.Padding(em(10), em(14)), s.Gap(em(8)))
 			})
 			settingsGroup(locales.SettingsAuxModels(), func() {
-				hotword, demucs := "SenseVoiceSmall", "htdemucs_ft"
+				hotword := "SenseVoiceSmall"
 				settingsSurface(func() {
-					a.recognitionModelField(locales.ModelKindDemucs(), "separation", &demucs)
+					a.recognitionModelField(locales.ModelKindDemucs(), "separation", &a.settings.VocalModel)
 					settingsSwitchRow(&a.settings.VocalSeparation, locales.SettingsVocalSeparation()).OnChange(viewAction(a.saveSettings))
 					a.recognitionModelField(locales.ModelKindHotword(), "hotword", &hotword)
 					designField(locales.SettingsHotwords(), func() ui.Element {
@@ -423,7 +423,13 @@ func modelSummary(id string) string {
 		return locales.ModelSummaryCtc()
 	case "Qwen3-ForcedAligner-Ultra":
 		return locales.ModelSummaryQwenAligner()
-	case "htdemucs_ft":
+	case models.StemSmall:
+		return locales.StemSummarySmall()
+	case models.StemLarge:
+		return locales.StemSummaryLarge()
+	case models.StemDereverb:
+		return locales.StemSummaryDereverb()
+	case models.Demucs:
 		return locales.ModelSummaryDemucs()
 	case "SenseVoiceSmall":
 		return locales.ModelSummaryHotword()
@@ -439,6 +445,9 @@ func (a *NativeApp) recognitionModelField(title, kind string, id *string) {
 	path := a.modelPath(*id)
 	ready := false
 	if m, err := models.ByID(*id); err == nil {
+		if m.ID == models.StemLarge {
+			m, _ = models.StemWeights(m.ID, false)
+		}
 		ready = m.FilesPresent(path)
 	}
 	summary := modelSummary(*id)
@@ -520,6 +529,7 @@ func modelSeriesGroups() []modelSeriesGroup {
 		{Title: locales.ModelSeriesParakeet(), Models: pick("sherpa-parakeet-tdt-0.6b-v3-int8", "sherpa-parakeet-tdt-0.6b-v3-fp32")},
 		{Title: locales.ModelSeriesSherpaAsr(), Models: pick("sherpa-sense-voice-small-int8", "sherpa-paraformer-zh-int8")},
 		{Title: locales.ModelSeriesAligner(), Models: pick("Qwen3-ForcedAligner-Ultra", "omniASR-CTC-300M-v2-hf")},
+		{Title: "Stem Fission", Models: pick(models.StemSmall, models.StemLarge, models.StemDereverb)},
 		{Title: locales.ModelSeriesAux(), Models: pick("sherpa-whisper-tiny-int8", "htdemucs_ft", "SenseVoiceSmall", "speaker-segmentation", "speaker-embedding")},
 	}
 }
@@ -528,6 +538,8 @@ func modelRoleTag(m models.Model) string {
 	switch m.Kind {
 	case "lid":
 		return locales.ModelKindLid()
+	case "dereverb":
+		return locales.StemDereverb()
 	case "separation":
 		return locales.ModelKindDemucs()
 	case "hotword":
@@ -806,6 +818,11 @@ func (a *NativeApp) modelManagerView() {
 				case !downloaded && (state == "" || state == locales.ModelStateVerified()):
 					state = locales.ModelNotDownloaded()
 					stateTone = pillWarning
+					if model.ID == models.StemLarge {
+						if vocals, _ := models.StemWeights(model.ID, false); vocals.FilesPresent(path) {
+							state, stateTone = locales.StemVocalsReady(), pillAccent
+						}
+					}
 				case downloaded && state == "":
 					state = locales.ModelDownloaded()
 					stateTone = pillSuccess
