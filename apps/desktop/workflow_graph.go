@@ -295,6 +295,11 @@ func (p *productionState) syncSequenceFromGraph() {
 
 func cloneFlowNode(n flowNode) flowNode {
 	cp := n
+	if n.Midi != nil {
+		m := *n.Midi
+		m.Notes = slices.Clone(m.Notes)
+		cp.Midi = &m
+	}
 	if n.Position != nil {
 		pt := *n.Position
 		cp.Position = &pt

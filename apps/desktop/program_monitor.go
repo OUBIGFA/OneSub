@@ -28,6 +28,7 @@ import (
 type frameRate int64
 
 type programClip struct {
+	trackGainDB       float64
 	path              string
 	track             int
 	start, in, length time.Duration
@@ -75,7 +76,7 @@ func programClipEqual(a, b programClip) bool {
 		a.start == b.start &&
 		a.in == b.in &&
 		a.length == b.length &&
-		a.gain == b.gain &&
+		a.gain == b.gain && a.trackGainDB == b.trackGainDB &&
 		a.muted == b.muted &&
 		a.speed == b.speed &&
 		a.speedCurve == b.speedCurve &&
@@ -453,6 +454,9 @@ func (d *programAudio) Read(buf []float32) (int, error) {
 				args = []string{"-v", "error", "-nostdin", "-ss", ffSeconds(srcOffset), "-t", ffSeconds(srcRem), "-i", c.path, "-t", ffSeconds(remOut)}
 			}
 			af = append(af, audioEnhanceFilters(c.eq, c.denoise, c.denoiseAmt, c.voiceEnhance)...)
+			if c.trackGainDB != 0 {
+				af = append(af, fmt.Sprintf("volume=%fdB", clampF(c.trackGainDB, -40, 24)))
+			}
 			args = append(args, "-map", "0:a:0", "-vn", "-sn", "-dn")
 			if len(af) > 0 {
 				args = append(args, "-af", strings.Join(af, ","))

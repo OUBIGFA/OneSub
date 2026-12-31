@@ -52,7 +52,7 @@ if ($CoreOnly) {
             # Exact names avoid accidentally opting in a future native view
             # test with a similar prefix. The design checks use software rendering only.
             $applicationTests = @(
-                'SoundboxWorkspace', 'SoundboxTimeline', 'SoundboxRequest', 'SoundboxDubbing',
+                'SoundboxWorkspace', 'SoundboxTimeline', 'SoundboxRequest', 'SoundboxDubbing', 'SoundboxMidi', 'SoundboxLive',
                 'BusinessPackagesDoNotImportViews', 'VideoEncodingChoices',
                 'SpeechRegionsKeepPartiallyConfirmedDialogue', 'SpeechRegionsConfirmUnpaddedCandidatesBeforeJoining', 'SpeechRegionsRecoverClippedSpeech',
                 'NativePlayerBuildExcludesWebView', 'NativePlayerControlsAndSubtitleSeek', 'NativePlayerRendersOpaqueVideoAndSubtitleLayer',

@@ -114,7 +114,7 @@ func (a *NativeApp) workbench() {
 			a.withOneBot(look, func() {
 				if a.studioPage == 0 {
 					a.translationWorkspace(look)
-				} else if a.studioPage == soundPage {
+				} else if a.voiceTools() {
 					a.soundWorkspace(look)
 				} else {
 					a.productionView(look)
@@ -125,7 +125,7 @@ func (a *NativeApp) workbench() {
 	surface.OnFileDrop(func(paths []string) {
 		defer refreshView()
 		if len(paths) > 0 {
-			if a.studioPage == soundPage {
+			if a.audioTools() {
 				a.soundImport(paths)
 			} else if a.studioPage == 1 {
 				a.addStudioMedia(paths)
@@ -202,7 +202,7 @@ func (a *NativeApp) workbench() {
 		ui.Shortcut(0, ui.KeyEscape, viewAction(func() { a.setPlayerFullscreen(false) }))
 	}
 	if a.studioPage != 0 && !a.playerFullscreen && !a.anyModalOpen() {
-		if a.studioPage != 1 {
+		if !a.timelineWorkspace() {
 			a.production.timelineHovered = false
 		}
 		ui.Shortcut(ui.Cmd, ui.KeyComma, viewAction(func() {
@@ -221,7 +221,7 @@ func (a *NativeApp) workbench() {
 			}
 			a.saveProject(true)
 		}))
-		if a.studioPage == 1 {
+		if a.timelineWorkspace() {
 			ui.Shortcut(ui.Cmd, ui.KeyZ, viewAction(func() {
 				a.production.history(false)
 			}))
@@ -248,10 +248,10 @@ func (a *NativeApp) workbench() {
 					return
 				}
 				switch {
-				case a.studioPage == soundPage:
-					a.soundPreview()
-				case a.studioPage == 1 && a.production.timelineHovered && a.visibleProgram() != nil:
+				case a.timelineWorkspace() && a.production.timelineHovered && a.visibleProgram() != nil:
 					a.playTimelineFromSpace()
+				case a.audioTools() && (a.visibleProgram() == nil || a.sound.tab == 0 && a.sound.selected.ID != ""):
+					a.soundPreview()
 				case a.showsProgram():
 					a.toggleProgram()
 				case a.production.monitorPlayer != nil:
@@ -488,7 +488,7 @@ func (a *NativeApp) paneSizes() (player, top, subtitles, editor float32) {
 }
 
 func (a *NativeApp) openWorkspaceFiles() {
-	if a.studioPage == soundPage {
+	if a.audioTools() {
 		a.soundImport(nil)
 		return
 	}
@@ -511,6 +511,11 @@ func (a *NativeApp) topBar(look studio) {
 	side := em(580)
 	if compact {
 		side = em(354)
+		if a.studioPage == 2 && !a.voiceTools() {
+			// Leave 40 DIP for the centered filename in addition to the
+			// toolbar's two outer insets and two gaps.
+			side = min((width-em(80))/2, em(418))
+		}
 	} else if wide {
 		side = em(704)
 		if width >= em(1920) {
@@ -538,8 +543,8 @@ func (a *NativeApp) topBar(look studio) {
 		ui.Row().Style(style.Width(side), style.Gap(em(4)), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 			if a.studioPage != 0 {
 				a.initProduction()
-				if a.studioPage != 3 && a.studioPage != soundPage {
-					a.prepareTimeline(timelineViewport(width), a.studioPage == 1)
+				if a.studioPage != 3 {
+					a.prepareTimeline(timelineViewport(width), a.timelineWorkspace())
 					a.syncProgram()
 				}
 				if a.studioPage == 2 {
@@ -547,7 +552,7 @@ func (a *NativeApp) topBar(look studio) {
 				}
 			}
 			add := locales.ActionAddFiles()
-			if a.studioPage == soundPage {
+			if a.audioTools() {
 				add = locales.SfxImport()
 			}
 			if a.studioPage == 1 {
@@ -560,7 +565,7 @@ func (a *NativeApp) topBar(look studio) {
 				open = iconButton(add, "folder-open").Style(style.MinHeight(em(30)), style.Height(em(30)), style.Padding(0, em(10)))
 			}
 			openBusy := a.workbenchBusy()
-			if a.studioPage == soundPage {
+			if a.audioTools() {
 				openBusy = a.sound.busy() || !a.sound.ready()
 			}
 			if a.studioPage == 1 {
@@ -580,7 +585,7 @@ func (a *NativeApp) topBar(look studio) {
 			}
 		}
 		metaText := ""
-		if a.studioPage == 1 && len(a.production.clips) > 0 {
+		if a.timelineWorkspace() && len(a.production.clips) > 0 {
 			metaText = a.sequenceMeta()
 		} else if hasMedia && a.duration > 0 {
 			original, _ := a.subtitleCounts()
@@ -657,11 +662,14 @@ func (a *NativeApp) topBar(look studio) {
 					Tooltip(tooltipWithShortcut(locales.ActionSettings(), "Ctrl+,")).OnClick(viewAction(func() { a.reloadTranslationProfiles(); a.settingsOpen = true }))
 			})
 			separator().Style(style.Height(em(18)), style.AlignSelf(style.Center), style.NoShrink(true))
-			if a.studioPage == soundPage {
+			if a.audioTools() {
 				a.soundAction()
 				return
 			}
 			if a.studioPage != 0 {
+				if a.studioPage == 2 {
+					a.dubSwitcher()
+				}
 				a.productionAction()
 				return
 			}
@@ -692,6 +700,8 @@ const (
 // Delivery keep their existing IDs. Display order is independent of them.
 const soundPage = 5
 
+func (a *NativeApp) timelineWorkspace() bool { return a.studioPage == 1 || a.studioPage == soundPage }
+
 var workspaceOrder = []int{0, 1, soundPage, 2, 3, 4}
 
 func workspaceLabels() []string {
@@ -718,6 +728,9 @@ func (a *NativeApp) workspaceBar() {
 }
 
 func (a *NativeApp) workspaceChanged() {
+	if a.studioPage != soundPage {
+		a.sound.midi.stopInputs()
+	}
 	a.production.closeMonitor()
 	if a.production.program != nil {
 		a.production.program.Pause()
@@ -730,8 +743,8 @@ func (a *NativeApp) workspaceChanged() {
 	}
 	if !a.commitEdit(true) {
 		a.studioPage = 0
-	} else if a.studioPage == soundPage && a.win != nil {
-		a.soundConnect(false)
+	} else if a.audioTools() && a.win != nil {
+		a.refreshSounds()
 	}
 }
 

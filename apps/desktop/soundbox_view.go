@@ -23,31 +23,33 @@ func soundOptions(ids, labels string) []option {
 }
 
 func soundModes() []option {
-	return []option{{"sfx", l.StudioSound()}, {"music", l.SfxMusic()}, {"tts", l.SfxSpeech()}, {"vc", l.SfxConvert()}, {"sep", l.SfxSep()}, {"asr", l.SfxAsr()}, {"edit", l.SfxEdit()}, {"studio", l.SfxStudio()}, {"books", l.SfxBooks()}, {"voices", l.SfxVoices()}, {"models", l.SfxModels()}, {"jobs", l.SfxJobs()}, {"trash", l.SfxTrash()}}
+	return []option{{"sfx", l.StudioSound()}, {"music", l.SfxMusic()}, {"sep", l.SfxSep()}, {"asr", l.SfxAsr()}, {"edit", l.SfxEdit()}, {"mixer", l.SfxMixer()}, {"clip", l.SfxPanelClip()}, {"midi", l.SfxMidi()}, {"studio", l.SfxStudio()}, {"export", l.SfxExportPreset()}, {"models", l.SfxModels()}, {"jobs", l.SfxJobs()}, {"trash", l.SfxTrash()}}
 }
-func soundRoute(d *soundDraft) string {
-	return map[string]string{"sfx": "/library/sfx", "music": "/library/music", "tts": "/library/speech", "vc": "/voice/convert", "sep": "/library", "asr": "/library", "edit": "/library", "studio": "/studio", "books": "/audiobooks", "voices": "/voice/lab", "models": "/models", "jobs": "/activity", "trash": "/trash"}[d.Mode]
+func dubModes() []option {
+	return []option{{"", l.SfxDubLines()}, {"tts", l.SfxSpeech()}, {"vc", l.SfxConvert()}, {"voices", l.SfxVoices()}, {"dialogue", l.SfxDialogue()}, {"books", l.SfxBooks()}, {"models", l.SfxModels()}, {"jobs", l.SfxJobs()}, {"trash", l.SfxTrash()}}
 }
-func soundOpen(route string) {
-	ui.Current().OpenURL(soundbox.Local().URL() + "/#" + route)
+func (a *NativeApp) voiceTools() bool {
+	return a.studioPage == 2 && a.production.graph.Sound != nil && a.production.graph.Sound.VoiceMode != ""
+}
+func (a *NativeApp) audioTools() bool { return a.studioPage == soundPage || a.voiceTools() }
+func (a *NativeApp) dubSwitcher() {
+	d := a.soundDraft()
+	idSelect(&d.VoiceMode, dubModes()).Label(l.SfxDubTools()).Style(style.Width(em(162))).OnChange(viewAction(func() {
+		a.production.closeMonitor()
+		if d.VoiceMode != "" && a.win != nil {
+			a.refreshSounds()
+		}
+	}))
 }
 func (a *NativeApp) soundAction() {
-	p := &a.sound
-	if p.busy() {
-		iconButton(l.SfxStop(), "pause").OnClick(viewAction(p.cancel))
+	if a.sound.busy() {
+		toolIcon(l.SfxStop(), "pause").OnClick(viewAction(a.sound.cancel))
+	}
+	if a.voiceTools() {
+		a.dubSwitcher()
 		return
 	}
-	if !p.ready() {
-		iconButton(l.SfxConnect(), "server").OnClick(viewAction(func() { a.soundConnect(false) }))
-		return
-	}
-	lobeMenuButton(l.SfxFull(), "ellipsis", false, func() []menuCommand {
-		list := []menuCommand{{Label: l.SfxFull(), Icon: "music", Run: func() { soundOpen("/") }}}
-		for _, item := range []struct{ label, route string }{{l.SfxStudio(), "/studio"}, {l.SfxBooks(), "/audiobooks"}, {l.SfxVoices(), "/voice/lab"}, {l.SfxLibrary(), "/library"}, {l.SfxModels(), "/models"}, {"MCP", "/agents"}, {l.ActionSettings(), "/settings"}} {
-			list = append(list, menuCommand{Label: item.label, Run: func() { soundOpen(item.route) }})
-		}
-		return list
-	})
+	a.productionAction()
 }
 
 func soundRow(body func()) {
@@ -76,19 +78,57 @@ func soundChoice(label string, v *string, opts []option) ui.Element {
 func (a *NativeApp) soundWorkspace(look studio) {
 	p, d := &a.sound, a.soundDraft()
 	w, _ := a.workspaceSize()
-	def := max(em(326), min(em(520), w*.4))
+	voice := a.voiceTools()
+	mode := d.Mode
+	if voice {
+		mode = d.VoiceMode
+	}
+	def := max(em(312), min(em(404), w*.31))
 	if p.split <= 0 {
 		p.split = def
 	}
 	studioSplit(false, false, &p.split, panelGap, def, ui.SplitLimits{FirstMin: em(310), SecondMin: em(380)}, func() {
-		studioPane(look, func() { a.soundLibraryView(look, d) })
+		studioPane(look, func() {
+			ui.Row().Style(style.Padding(em(6), em(10)), style.Align(style.Center), style.Gap(em(6)), style.NoShrink(true)).Children(func() {
+				if !voice {
+					segments(&p.tab, []string{l.SfxLibrary(), l.StudioMedia(), l.StudioMonitor()}, nil, false).Label(l.SfxTools())
+				} else {
+					studioHeading(l.SfxLibrary(), "soundwave")
+				}
+			})
+			tab := p.tab
+			if voice {
+				tab = 0
+			}
+			switch tab {
+			case 1:
+				a.mediaBin(look, false, p.split)
+			case 2:
+				a.monitor(look, p.split)
+			default:
+				a.soundLibraryView(look, d)
+			}
+		})
 	}, func() {
 		studioPane(look, func() {
 			ui.Column().Style(style.Padding(em(12), em(16)), style.Gap(em(8)), style.NoShrink(true)).Children(func() {
 				ui.Row().Style(style.Align(style.Center), style.Gap(em(10))).Children(func() {
-					stepHeading(1, l.SfxMode())
-					idSelect(&d.Mode, soundModes()).Label(l.SfxMode()).Style(style.Grow(1), style.MinWidth(0))
-					toolIcon(l.SfxOpen(), "maximize").Disabled(!p.ready()).OnClick(viewAction(func() { soundOpen(soundRoute(d)) }))
+					if voice {
+						for _, v := range dubModes() {
+							if mode == v.ID {
+								stepHeading(1, v.Label)
+							}
+						}
+						ui.Box().Style(style.Grow(1))
+					} else {
+						stepHeading(1, l.SfxMode())
+						idSelect(&d.Mode, soundModes()).Label(l.SfxMode()).Style(style.Grow(1), style.MinWidth(0)).OnChange(viewAction(func() {
+							if d.Mode != "midi" {
+								p.midi.stopInputs()
+							}
+						}))
+					}
+					toolIcon(l.SfxRefresh(), "rotate-cw").Disabled(p.busy()).OnClick(viewAction(a.refreshSounds))
 				})
 				if p.failure != "" {
 					ui.Text(p.failure).Style(style.TextColor(style.Palette.Danger), style.MinWidth(0), style.SingleLine(true)).Tooltip(p.failure)
@@ -101,22 +141,32 @@ func (a *NativeApp) soundWorkspace(look studio) {
 			})
 			studioScroll(func() {
 				switch {
+				case mode == "clip":
+					a.clipInspector()
+				case mode == "mixer":
+					a.soundMixer()
 				case !p.ready():
-					ui.Text(l.SfxSetupTitle()).Style(style.FontWeight(600))
-					muted(l.SfxSetupHint())
-					primaryPillButton(l.SfxInstall(), "download").Disabled(p.busy()).OnClick(viewAction(func() { a.soundConnect(true) }))
-				case d.Mode == "edit":
+					if p.busy() {
+						muted(l.SfxSetupHint())
+					} else {
+						soundButton(l.SfxRefresh(), false, a.refreshSounds)
+					}
+				case mode == "export":
+					a.soundExportView()
+				case mode == "midi":
+					a.soundMidiView(d)
+				case mode == "edit":
 					a.soundEditView(d)
-				case d.Mode == "studio" || d.Mode == "books":
+				case mode == "studio" || mode == "books" || mode == "dialogue":
 					a.soundStudioView(d)
-				case d.Mode == "jobs" || d.Mode == "trash":
-					a.soundActivity(d)
-				case d.Mode == "voices":
+				case mode == "jobs" || mode == "trash":
+					a.soundActivity(d, mode)
+				case mode == "voices":
 					a.soundVoiceView(d)
-				case d.Mode == "models":
+				case mode == "models":
 					a.soundModelsView()
 				default:
-					a.soundCreateView(d)
+					a.soundCreateView(d, mode)
 				}
 			})
 		})
@@ -129,13 +179,7 @@ func (a *NativeApp) soundLibraryView(look studio, d *soundDraft) {
 	if p.sort == "" {
 		p.sort = "newest"
 	}
-	ui.Column().Style(style.Padding(em(12)), style.Gap(em(8)), style.NoShrink(true)).Children(func() {
-		ui.Row().Style(style.Align(style.Center), style.Gap(em(8))).Children(func() {
-			studioHeading(l.SfxLibrary(), "soundwave")
-			metaPill(strconv.Itoa(p.library.Total), pillAccent)
-			ui.Box().Style(style.Grow(1))
-			toolIcon(l.SfxRefresh(), "rotate-cw").Disabled(p.busy()).OnClick(viewAction(func() { a.soundConnect(false) }))
-		})
+	ui.Column().Style(style.Padding(em(4), em(12), em(8)), style.Gap(em(6)), style.NoShrink(true)).Children(func() {
 		ui.Row().Style(style.Align(style.Center), style.Gap(em(6))).Children(func() {
 			lobeTextInput(&p.query).Label(l.SfxSearch()).Placeholder(l.SfxSearch()).Style(style.Grow(1), style.MinWidth(0), style.Basis(0))
 			lobeTextInput(&p.tag).Label(l.SfxTag()).Placeholder(l.SfxTag()).Style(style.Width(em(92)))
@@ -158,10 +202,23 @@ func (a *NativeApp) soundLibraryView(look studio, d *soundDraft) {
 				}
 				muted(text).Style(style.Padding(em(12)))
 			}
+			mediaIDs := map[string]string{}
+			for _, n := range a.production.graph.Nodes {
+				if n.Kind == "media" && n.SoundID != "" && a.production.assets[n.ID] != nil {
+					mediaIDs[n.SoundID] = n.ID
+				}
+			}
 			for _, s := range p.library.Items {
 				row := ui.ButtonBase().Key(s.ID).Label(s.Name).Style(style.Width(style.Fill), style.Justify(style.Start), style.Align(style.Center), style.Gap(em(8)), style.Padding(em(8), em(12)), style.Radius(em(7)), style.MinWidth(0), style.Hover(style.Background(style.Palette.SurfaceHover)), style.Cursor(style.CursorPointer))
 				if s.ID == d.Selected {
 					row.Style(style.Background(look.selected)).AccessSelected(true)
+				}
+				if a.timelineWorkspace() && !a.editActionBusy() {
+					if id := mediaIDs[s.ID]; id != "" {
+						row.Drag(binItem{id: id})
+					} else if !busy {
+						row.Drag(binItem{soundID: s.ID})
+					}
 				}
 				row.OnClick(viewAction(func() {
 					if p.selected.ID != s.ID {
@@ -185,7 +242,7 @@ func (a *NativeApp) soundLibraryView(look studio, d *soundDraft) {
 			}
 		})
 	})
-	ui.Column().Style(style.Padding(em(10), em(12)), style.Gap(em(8)), style.NoShrink(true)).Children(func() {
+	ui.Column().Style(style.Padding(em(6), em(12)), style.Gap(em(5)), style.NoShrink(true)).Children(func() {
 		if p.offset > 0 || p.library.Total > 50 {
 			soundRow(func() {
 				toolIcon(l.SfxPrevious(), "chevron-left").Disabled(busy || p.offset == 0).OnClick(viewAction(func() { p.offset = max(0, p.offset-50); a.soundLibrary(false) }))
@@ -197,7 +254,6 @@ func (a *NativeApp) soundLibraryView(look studio, d *soundDraft) {
 		if s.ID == "" {
 			return
 		}
-		elidedText(s.Name).Style(style.FontWeight(600))
 		if q := s.QA; q != nil {
 			info := q.Verdict + "  " + strings.Join(q.Reasons, ", ")
 			if q.LUFS != nil {
@@ -219,7 +275,13 @@ func (a *NativeApp) soundLibraryView(look studio, d *soundDraft) {
 			toolIcon(l.SfxPreview(), glyph).Disabled(busy).OnClick(viewAction(a.soundPreview))
 			fav := s.Favorite
 			inlineSwitch(&fav, l.SfxFavorite()).Disabled(busy).OnChange(viewAction(func() { a.soundChange("PATCH", "sounds/"+url.PathEscape(s.ID), soundbox.Body{"favorite": fav}, nil) }))
-			toolIcon(l.SfxEdit(), "sliders-horizontal").OnClick(viewAction(func() { d.Mode = "edit" }))
+			toolIcon(l.SfxEdit(), "sliders-horizontal").OnClick(viewAction(func() {
+				d.Mode = "edit"
+				if a.voiceTools() {
+					a.studioPage = soundPage
+					a.workspaceChanged()
+				}
+			}))
 			toolIcon(l.SfxExport(), "file-down").Disabled(busy).OnClick(viewAction(func() { a.useSound("export") }))
 			toolIcon(l.SfxRetain(), "trash-2").Disabled(busy).OnClick(viewAction(func() {
 				a.soundChange("DELETE", "sounds/"+url.PathEscape(s.ID), nil, func(soundbox.Entry) { p.selectTake(d, soundbox.Sound{}); a.production.closeMonitor() })
@@ -240,6 +302,9 @@ func (p *soundPanel) modelOptions(mode string) []option {
 					continue
 				}
 			} else if m.Task != mode {
+				continue
+			}
+			if (mode == "tts" || mode == "vc") && (m.Metered || m.Provider != "local") {
 				continue
 			}
 		}
@@ -332,9 +397,29 @@ func (a *NativeApp) soundModelInfo(m soundbox.Model, manage bool) bool {
 		return false
 	}
 	if manage && m.Provider == "local" {
+		path := "models/" + url.PathEscape(m.ID)
 		soundRow(func() {
-			soundButton(l.SfxLoad(), p.busy(), func() { a.soundChange("POST", "models/"+url.PathEscape(m.ID)+"/load", nil, nil) })
-			soundButton(l.SfxUnload(), p.busy(), func() { a.soundChange("POST", "models/"+url.PathEscape(m.ID)+"/unload", nil, nil) })
+			soundButton(l.SfxLoad(), p.busy() || m.Status == "loaded", func() { a.soundChange("POST", path+"/load", nil, nil) })
+			soundButton(l.SfxUnload(), p.busy() || m.Status != "loaded", func() { a.soundChange("POST", path+"/unload", nil, nil) })
+			if !m.Metered && (m.Task == "gen" || m.Task == "tts") && !m.RequiresReference {
+				soundButton(l.SfxSelfTest(), p.busy(), func() {
+					a.runSound(l.SfxSelfTest(), func(ctx context.Context, c soundbox.Client) (func(), error) {
+						var report struct {
+							OK            bool
+							Device, Error string
+							Elapsed       float64 `json:"elapsed_s"`
+						}
+						if err := c.Do(ctx, "POST", path+"/selftest", nil, &report); err != nil {
+							return nil, err
+						}
+						if !report.OK {
+							return nil, fmt.Errorf("%s: %s", m.Name, report.Error)
+						}
+						return func() { p.message = fmt.Sprintf("%s · %s · %.2f s", m.Name, report.Device, report.Elapsed) }, nil
+					})
+				})
+			}
+			soundButton(l.SfxDeleteWeights(), p.busy(), func() { a.confirmSoundRemoval(path+"/weights", l.SfxDeleteWeights(), m.Name, nil) })
 		})
 	}
 	return true
@@ -350,12 +435,12 @@ func (a *NativeApp) soundModelsView() {
 	if m.Description != "" {
 		muted(m.Description)
 	}
-	soundButton(l.SfxOpen(), false, func() { soundOpen("/models") })
+	a.soundPromptModels()
 }
-func (a *NativeApp) soundCreateView(d *soundDraft) {
+func (a *NativeApp) soundCreateView(d *soundDraft, mode string) {
 	p := &a.sound
-	f := d.form()
-	opts := p.modelOptions(d.Mode)
+	f := d.modeForm(mode)
+	opts := p.modelOptions(mode)
 	if f.Model == "" {
 		for _, opt := range opts {
 			if m := p.model(opt.ID); m.Enabled && !m.Metered {
@@ -366,28 +451,35 @@ func (a *NativeApp) soundCreateView(d *soundDraft) {
 	}
 	if len(opts) == 0 {
 		muted(l.SfxNotReady())
-		soundButton(l.SfxModels(), false, func() { d.Mode = "models" })
+		soundButton(l.SfxModels(), false, func() {
+			if a.voiceTools() {
+				d.VoiceMode = "models"
+			} else {
+				d.Mode = "models"
+			}
+		})
 		return
 	}
 	stepHeading(2, l.SfxModel())
 	idSelect(&f.Model, opts, l.SfxModel()).Label(l.SfxModel()).OnChange(viewAction(func() {
 		f.Steps, f.CFG, f.Edit = "", "", ""
 		f.Duration = 0
-		if d.Mode == "tts" || d.Mode == "vc" {
+		if mode == "tts" || mode == "vc" {
 			d.Voice = ""
 		}
 	}))
 	m := p.model(f.Model)
 	ready := a.soundModelInfo(m, false)
 	disabled := !ready || p.busy()
-	switch d.Mode {
+	switch mode {
 	case "sfx", "music":
 		stepHeading(3, l.SfxPrompt())
 		hint := l.SfxPromptHint()
-		if d.Mode == "music" {
+		if mode == "music" {
 			hint = l.SfxMusicHint()
 		}
 		lobeTextArea(&f.Prompt).Label(l.SfxPrompt()).Placeholder(hint).Style(style.Height(em(104)), style.Width(style.Fill))
+		a.soundPromptTools(f, mode, m)
 		disabled = disabled || strings.TrimSpace(f.Prompt) == ""
 		if m.Supports["lyrics"] {
 			soundText(l.SfxLyrics(), &f.Lyrics, "", true)
@@ -448,8 +540,9 @@ func (a *NativeApp) soundCreateView(d *soundDraft) {
 		soundText(l.SfxName(), &f.Name, "", false)
 		soundText(l.SfxTags(), &f.Tags, "", false)
 	case "tts", "vc":
-		soundChoice(l.SfxVoice(), &d.Voice, p.voiceOptions(m.ID, d.Mode == "vc"))
-		if d.Mode == "tts" {
+		disabled = disabled || m.Provider != "local" || m.Metered
+		soundChoice(l.SfxVoice(), &d.Voice, p.voiceOptions(m.ID, mode == "vc"))
+		if mode == "tts" {
 			soundText(l.SfxScript(), &d.Script, "", true)
 			soundButton(l.SfxFromCues(), !a.hasSubtitleTracks(), func() {
 				lines := []string{}
@@ -469,7 +562,7 @@ func (a *NativeApp) soundCreateView(d *soundDraft) {
 		soundText(l.SfxLanguage(), &d.Language, "", false)
 		soundText(l.SfxTranscript(), &d.Recognition.Prompt, "", true)
 	}
-	if d.Mode == "vc" || d.Mode == "sep" || d.Mode == "asr" {
+	if mode == "vc" || mode == "sep" || mode == "asr" {
 		if d.Selected == "" {
 			muted(l.SfxChoose())
 			disabled = true
@@ -483,9 +576,9 @@ func (a *NativeApp) soundCreateView(d *soundDraft) {
 	primaryPillButton(label, "play").Disabled(disabled).OnClick(viewAction(a.generateSound))
 }
 
-func (a *NativeApp) soundActivity(d *soundDraft) {
+func (a *NativeApp) soundActivity(d *soundDraft, mode string) {
 	p := &a.sound
-	if d.Mode == "trash" {
+	if mode == "trash" {
 		if len(p.trash) == 0 {
 			muted(l.SfxNoTrash())
 		}
@@ -514,14 +607,53 @@ func (a *NativeApp) soundActivity(d *soundDraft) {
 						if err != nil {
 							return nil, err
 						}
-						id := ""
-						if len(done.Result.Sounds) > 0 {
-							id = done.Result.Sounds[0]
-						}
-						return a.soundResult(d, id), nil
+						return a.collectSounds(ctx, c, d, done, nil)
 					})
 				})
 			})
 		}
 	}
+}
+
+func (a *NativeApp) openClipAudio(command string, idx int) {
+	p := &a.production
+	n := p.node(p.sequence)
+	if n == nil || idx < 0 || idx >= len(p.clips) {
+		return
+	}
+	cl := p.clips[idx]
+	if cl.Input < 0 || cl.Input >= len(n.Inputs) {
+		return
+	}
+	src := p.node(n.Inputs[cl.Input])
+	if src == nil {
+		return
+	}
+	d := a.soundDraft()
+	switch command {
+	case "midi":
+		if src.Midi == nil || p.isLaneLocked(cl.Track) {
+			return
+		}
+		m := &a.sound.midi
+		m.stopInputs()
+		m.remember(d.MIDI)
+		d.MIDI = *midiFromSegment(src.Midi.segment())
+		d.MIDI.Model, d.MIDI.Snap = src.Midi.Model, src.Midi.Snap
+		m.resetRoll()
+		d.Mode = "midi"
+	case "audio-mixer":
+		v, _ := p.trackCounts()
+		a.sound.rack.Track = strconv.Itoa(cl.Track - laneMedia - v + 1)
+		d.Mode = "mixer"
+	case "edit-sound", "stems":
+		d.Selected = src.SoundID
+		a.sound.tab = 0
+		d.Mode = "edit"
+		if command == "stems" {
+			d.Mode = "sep"
+		}
+	}
+	a.studioPage = soundPage
+	a.workspaceChanged()
 }

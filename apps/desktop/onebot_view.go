@@ -165,7 +165,7 @@ func (a *NativeApp) oneBotModelLabel() string {
 // and quick-prompt menu. Never uses lucide.Sparkles (reserved for topbar anchor).
 func (a *NativeApp) oneBotExamples() []oneBotPromptPreset {
 	switch a.studioPage {
-	case 1:
+	case 1, soundPage:
 		return []oneBotPromptPreset{
 			{lucide.Scissors(), locales.OneBotExampleCutFillers()},
 			{lucide.Bookmark(), locales.OneBotExampleMarkers()},
@@ -568,7 +568,7 @@ func (a *NativeApp) oneBotPrepGroupView(start, end int, look studio) {
 func (a *NativeApp) oneBotContextBar(look studio) {
 	ui.Row().Style(style.Padding(em(6), em(panelPad)), style.Gap(em(6)), style.Align(style.Center), style.NoShrink(true), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: look.hairline, Inset: true})).Children(func() {
 		shown := false
-		if a.studioPage == 1 {
+		if a.timelineWorkspace() {
 			p := &a.production
 			if p.node(p.sequence) != nil {
 				metaPill(locales.OneBotContextTimeline(durationSeconds(p.end()), len(p.clips)), pillNeutral)

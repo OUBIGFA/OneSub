@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
-	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/soundbox"
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo"
@@ -23,6 +22,10 @@ import (
 // Only stable IDs and editable parameters belong to a project. Library audio,
 // model weights and multi-track documents live in the active Mirli profile.
 type soundDraft struct {
+	Loops                                                          map[string]soundbox.LoopPoints `json:"loops,omitempty"`
+	VoiceMode                                                      string
+	MIDI                                                           midiTake
+	Chapter, Paragraph                                             string
 	Mode, Selected, Voice, Story, Book, Title, Reference, Language string
 	SFX, Music, Speech, Conversion, Separation, Recognition        soundForm
 	Script, VoiceName, Stems                                       string
@@ -52,8 +55,9 @@ type soundForm struct {
 	Loop                                                                bool
 }
 
-func (d *soundDraft) form() *soundForm {
-	switch d.Mode {
+func (d *soundDraft) form() *soundForm { return d.modeForm(d.Mode) }
+func (d *soundDraft) modeForm(mode string) *soundForm {
+	switch mode {
 	case "music":
 		return &d.Music
 	case "tts":
@@ -73,27 +77,44 @@ func (a *NativeApp) soundDraft() *soundDraft {
 	if g.Sound == nil {
 		g.Sound = &soundDraft{Mode: "sfx", Builder: "music"}
 	}
+	switch g.Sound.Mode {
+	case "tts", "books", "vc", "voices":
+		g.Sound.VoiceMode = g.Sound.Mode
+		g.Sound.Mode = "sfx"
+	}
 	return g.Sound
 }
 
 type soundPanel struct {
-	engine                                      soundbox.Engine
-	health                                      soundbox.Health
-	models                                      []soundbox.Model
-	voices, stories, books, trash               []soundbox.Entry
-	jobs                                        []soundbox.Job
-	library                                     soundbox.Page
-	studio                                      soundbox.Studio
-	query, sort, tag                            string
-	favorites                                   bool
-	offset                                      int
-	split                                       float32
-	cancel                                      context.CancelFunc
-	progress                                    float64
-	message, failure                            string
-	selected                                    soundbox.Sound
-	name, tags, op, character, loudness, manage string
-	start, end, value                           float64
+	assistant                                                    promptAssistant
+	export                                                       soundExportPanel
+	rack                                                         rackEditor
+	book                                                         bookEditor
+	midi                                                         midiEditor
+	instruments                                                  []soundbox.Instrument
+	clipID, voiceID, voiceNotes, voiceName, sampleID, sampleText string
+	segment                                                      soundbox.Segment
+	pause, cutAt                                                 float64
+	tidy                                                         bool
+	voiceModel                                                   string
+	engine                                                       soundbox.Engine
+	health                                                       soundbox.Health
+	models                                                       []soundbox.Model
+	voices, stories, books, trash                                []soundbox.Entry
+	jobs                                                         []soundbox.Job
+	library                                                      soundbox.Page
+	studio                                                       soundbox.Studio
+	query, sort, tag                                             string
+	favorites                                                    bool
+	offset                                                       int
+	split                                                        float32
+	tab                                                          int
+	cancel                                                       context.CancelFunc
+	progress                                                     float64
+	message, failure                                             string
+	selected                                                     soundbox.Sound
+	name, tags, op, character, loudness, manage                  string
+	start, end, value                                            float64
 }
 
 func (p *soundPanel) busy() bool  { return p.cancel != nil }
@@ -107,6 +128,9 @@ func (p *soundPanel) model(id string) soundbox.Model {
 	return soundbox.Model{}
 }
 func (p *soundPanel) selectTake(d *soundDraft, s soundbox.Sound) {
+	if points, ok := d.Loops[s.ID]; ok {
+		s.Loop = &points
+	}
 	d.Selected = s.ID
 	p.selected = s
 	p.name, p.tags = s.Name, strings.Join(s.Tags, ", ")
@@ -116,10 +140,41 @@ func (p *soundPanel) selectTake(d *soundDraft, s soundbox.Sound) {
 	}
 }
 
+// Windows v0.11.1 ignores loop_points on PATCH. Keep them with the project.
+func (a *NativeApp) setSoundLoop(d *soundDraft, points *soundbox.LoopPoints) {
+	p := &a.sound
+	s := p.selected
+	if s.ID == "" {
+		return
+	}
+	if points == nil {
+		delete(d.Loops, s.ID)
+	} else {
+		if d.Loops == nil {
+			d.Loops = make(map[string]soundbox.LoopPoints)
+		}
+		d.Loops[s.ID] = *points
+	}
+	s.Loop = points
+	p.selectTake(d, s)
+	if a.production.monitorID == "mirli:"+s.ID {
+		a.production.closeMonitor()
+	}
+}
+
 // The library belongs to the Mirli profile. The selection and track belong
 // to one OneSub project, including when a new file replaces the workbench.
 func (p *soundPanel) clearProject() {
 	p.selected, p.studio = soundbox.Sound{}, soundbox.Studio{}
+	p.midi.stopInputs()
+	p.rack = rackEditor{}
+	p.export = soundExportPanel{presets: p.export.presets}
+	p.book = bookEditor{}
+	p.midi = midiEditor{}
+	p.voiceID = ""
+	p.clipID = ""
+	p.assistant.suggestion = ""
+	p.assistant.form = nil
 	p.name, p.tags, p.failure, p.message = "", "", "", ""
 }
 func (p *soundPanel) filters() string {
@@ -164,8 +219,8 @@ func (a *NativeApp) runSound(label string, work soundWork) {
 				} else if p.message == "" {
 					p.message = locales.StatusDone()
 				}
-			} else if a.studioPage == soundPage && !a.quitAfterTask && a.win != nil {
-				a.soundConnect(false)
+			} else if a.audioTools() && !a.quitAfterTask && a.win != nil {
+				a.refreshSounds()
 			}
 			if a.quitAfterTask && !a.anyTaskRunning() && !a.hasActiveModelDownloads() {
 				a.quitAfterTask = false
@@ -177,7 +232,7 @@ func (a *NativeApp) runSound(label string, work soundWork) {
 func (a *NativeApp) soundProgress(j soundbox.Job) {
 	a.dispatchUI(func() { a.sound.progress = j.Progress; a.sound.message = strings.TrimSpace(j.Phase + "  " + j.Message) })
 }
-func (a *NativeApp) soundConnect(install bool) {
+func (a *NativeApp) refreshSounds() {
 	p := &a.sound
 	if p.busy() {
 		return
@@ -186,24 +241,10 @@ func (a *NativeApp) soundConnect(install bool) {
 	d := a.soundDraft()
 	filters := p.filters()
 	selected, story := d.Selected, d.Story
+	book, chapter := d.Book, d.Chapter
 	a.runSound(locales.SfxConnect(), func(ctx context.Context, c soundbox.Client) (func(), error) {
-		if install {
-			last := -1
-			if err := soundbox.Prepare(ctx, root, func(v models.Progress) {
-				pc := int(100 * v.Done / max(1, v.Total))
-				if pc != last {
-					last = pc
-					a.soundProgress(soundbox.Job{Progress: float64(pc) / 100, Message: v.File})
-				}
-			}); err != nil {
-				return nil, err
-			}
-		}
 		health, err := p.engine.Connect(ctx, root, c)
 		if err != nil {
-			if errors.Is(err, soundbox.ErrMissing) {
-				err = nil
-			}
 			return func() { p.health = soundbox.Health{}; p.message = locales.SfxSetupHint() }, err
 		}
 		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -215,11 +256,17 @@ func (a *NativeApp) soundConnect(install bool) {
 		var voices, stories, books []soundbox.Entry
 		var trash struct{ Items []soundbox.Entry }
 		var jobs []soundbox.Job
+		var instruments []soundbox.Instrument
+		presets, err := soundPresets(root)
+		if err != nil {
+			return nil, err
+		}
+
 		var page soundbox.Page
 		for _, r := range []struct {
 			path string
 			out  any
-		}{{filters, &page}, {"voices", &voices}, {"stories", &stories}, {"audiobooks", &books}, {"trash", &trash}, {"jobs?limit=50", &jobs}} {
+		}{{filters, &page}, {"voices", &voices}, {"stories?limit=200", &stories}, {"audiobooks", &books}, {"instruments", &instruments}, {"trash", &trash}, {"jobs?limit=50", &jobs}} {
 			if err := c.Do(ctx, "GET", r.path, nil, r.out); err != nil {
 				return nil, err
 			}
@@ -228,6 +275,12 @@ func (a *NativeApp) soundConnect(install bool) {
 		if story != "" && slices.ContainsFunc(stories, func(s soundbox.Entry) bool { return s.ID == story }) {
 			studio, err = c.Studio(ctx, story)
 			if err != nil {
+				return nil, err
+			}
+		}
+		var detail bookEditor
+		if book != "" && slices.ContainsFunc(books, func(e soundbox.Entry) bool { return e.ID == book }) {
+			if err := detail.load(ctx, c, book, chapter); err != nil {
 				return nil, err
 			}
 		}
@@ -242,7 +295,14 @@ func (a *NativeApp) soundConnect(install bool) {
 			}
 		}
 		return func() {
+			p.instruments = instruments
+			p.export.presets = presets
+
 			p.health, p.models, p.voices, p.stories, p.books, p.trash, p.jobs, p.library = health, models, voices, stories, books, trash.Items, jobs, page
+			if book == d.Book && chapter == d.Chapter && detail.ID != "" {
+				p.book = detail
+				d.Chapter = detail.chapter
+			}
 			if selected == d.Selected {
 				p.selectTake(d, take)
 			}
@@ -250,7 +310,7 @@ func (a *NativeApp) soundConnect(install bool) {
 				p.studio = studio
 				d.readTrack(studio)
 			}
-			p.message = fmt.Sprintf("Mirli %s · %s", health.Version, strings.ToUpper(health.Device))
+			p.message = fmt.Sprintf("Soundbox %s · %s", health.Version, strings.ToUpper(health.Device))
 		}, nil
 	})
 }
@@ -280,7 +340,7 @@ func (a *NativeApp) soundResult(d *soundDraft, id string) func() {
 			a.sound.favorites = false
 		}
 		if !a.quitAfterTask {
-			a.soundConnect(false)
+			a.refreshSounds()
 		}
 	}
 }
@@ -291,17 +351,17 @@ func (a *NativeApp) soundJob(path string, body soundbox.Body) {
 		if err != nil {
 			return nil, err
 		}
-		id := j.Result.SoundID
-		if len(j.Result.Sounds) > 0 {
-			id = j.Result.Sounds[0]
-		}
-		return a.soundResult(d, id), nil
+		return a.collectSounds(ctx, c, d, j, nil)
 	})
 }
 func (a *NativeApp) soundChange(method, path string, body soundbox.Body, apply func(soundbox.Entry)) {
 	a.runSound(locales.SfxUpdate(), func(ctx context.Context, c soundbox.Client) (func(), error) {
 		var r soundbox.Entry
-		if err := c.Do(ctx, method, path, body, &r); err != nil {
+		var out any
+		if apply != nil {
+			out = &r
+		}
+		if err := c.Do(ctx, method, path, body, out); err != nil {
 			return nil, err
 		}
 		return func() {
@@ -309,7 +369,7 @@ func (a *NativeApp) soundChange(method, path string, body soundbox.Body, apply f
 				apply(r)
 			}
 			if !a.quitAfterTask {
-				a.soundConnect(false)
+				a.refreshSounds()
 			}
 		}, nil
 	})
@@ -352,7 +412,7 @@ func soundTags(raw string) []string {
 	return out
 }
 func (f soundForm) generation(m soundbox.Model, source string) (soundbox.Body, error) {
-	b := soundbox.Body{"prompt": strings.TrimSpace(f.Prompt), "model": m.ID, "duration_s": f.Duration, "variations": int(f.Variations), "loop": f.Loop}
+	b := soundbox.Body{"prompt": strings.TrimSpace(f.Prompt), "model": m.ID, "duration_s": f.Duration, "variations": int(f.Variations)}
 	if f.Tags != "" {
 		b["tags"] = soundTags(f.Tags)
 	}
@@ -401,17 +461,44 @@ func soundLines(script string) []string {
 
 func (a *NativeApp) generateSound() {
 	d := a.soundDraft()
-	f := *d.form()
+	mode := d.Mode
+	if a.voiceTools() {
+		mode = d.VoiceMode
+	}
+	f := *d.modeForm(mode)
 	m := a.sound.model(f.Model)
 	id := d.Selected
-	switch d.Mode {
+	switch mode {
 	case "sfx", "music":
 		body, err := f.generation(m, id)
 		if err != nil {
 			a.sound.failure = err.Error()
 			return
 		}
-		a.soundJob("generate", body)
+		if f.Loop && f.Edit == "" {
+			a.runSound(locales.SfxLoop(), func(ctx context.Context, c soundbox.Client) (func(), error) {
+				j, err := c.Run(ctx, "generate", body, a.soundProgress)
+				if err != nil {
+					return nil, err
+				}
+				var loops []string
+				for _, source := range j.Result.Sounds {
+					var take soundbox.Sound
+					if err = c.Do(ctx, "GET", "sounds/"+url.PathEscape(source), nil, &take); err == nil {
+						take, err = processLibraryAudio(ctx, c, a.ffmpeg, a.dataRoot, take, "loop", "", "")
+					}
+					if err != nil {
+						break
+					}
+					loops = append(loops, take.ID)
+				}
+				j.Result.Sounds = append(loops, j.Result.Sounds...)
+				apply, collectErr := a.collectSounds(ctx, c, d, j, nil)
+				return apply, errors.Join(err, collectErr)
+			})
+		} else {
+			a.soundJob("generate", body)
+		}
 	case "tts":
 		var lines []soundbox.Body
 		for _, text := range soundLines(d.Script) {
@@ -447,7 +534,7 @@ func (a *NativeApp) generateSound() {
 }
 
 func (a *NativeApp) soundPreview() {
-	if a.studioPage != soundPage || !a.sound.ready() {
+	if !a.audioTools() || !a.sound.ready() {
 		return
 	}
 	p := &a.production
@@ -459,7 +546,10 @@ func (a *NativeApp) soundPreview() {
 }
 
 func (a *NativeApp) useSound(action string) {
-	s := a.sound.selected
+	a.useSoundAsset(action, a.sound.selected, true)
+}
+
+func (a *NativeApp) useSoundAsset(action string, s soundbox.Sound, follow bool) {
 	if s.ID == "" {
 		return
 	}
@@ -479,7 +569,7 @@ func (a *NativeApp) useSound(action string) {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return nil, err
 		}
-		stem := uuid.NewString()
+		stem := soundAssetStem(s.ID)
 		if action == "preview" {
 			stem = uuid.NewSHA1(uuid.NameSpaceURL, []byte(s.ID)).String()
 		}
@@ -489,10 +579,19 @@ func (a *NativeApp) useSound(action string) {
 			}
 		}
 		path := filepath.Join(dir, stem+".wav")
-		if _, err := os.Stat(path); action != "preview" || err != nil {
+		if _, err := os.Stat(path); action == "export" || err != nil {
 			if err := c.Export(ctx, s.ID, path); err != nil {
 				return nil, err
 			}
+		}
+		if action == "preview" && s.Loop != nil {
+			clip := filepath.Join(dir, fmt.Sprintf("%s-%g-%g.wav", stem, s.Loop.Start, s.Loop.End))
+			if _, err := os.Stat(clip); os.IsNotExist(err) {
+				if err := renderLoop(ctx, a.ffmpeg, path, clip, *s.Loop, false); err != nil {
+					return nil, err
+				}
+			}
+			path = clip
 		}
 		info, err := media.Probe(ctx, probe, path)
 		if err != nil {
@@ -501,37 +600,33 @@ func (a *NativeApp) useSound(action string) {
 		return func() {
 			switch action {
 			case "preview":
-				if a.studioPage != soundPage || a.sound.selected.ID != s.ID {
+				if !a.audioTools() || follow && a.sound.selected.ID != s.ID {
 					return
 				}
+				a.production.activateSource()
 				a.showStudioMedia("mirli:"+s.ID, path, info)
 				if a.production.monitorPlayer != nil {
+					a.production.monitorPlayer.SetLoop(s.Loop != nil)
 					a.production.toggleMonitor()
 				}
 			case "export":
 				a.lastOutput = path
 				a.sound.message = path
 			default:
-				a.placeSound(s.Name, path, info, action == "track")
+				a.placeSoundID(s.ID, s.Name, path, info, action == "track")
 			}
 		}, nil
 	})
 }
 
-func (a *NativeApp) placeSound(name, path string, info media.Info, track bool) {
+func (a *NativeApp) placeSoundID(soundID, name, path string, info media.Info, track bool) {
 	p := &a.production
 	a.initProduction()
 	// This path can run from a background Soundbox job before the workbench
 	// owns a window.  Use a stable initial fit here.  The visible timeline
 	// recalculates its viewport when the edit workspace is rendered.
 	a.prepareTimeline(750, true)
-	targets := p.graph.Targets
-	p.add("media")
-	id := p.selected
-	n := p.node(id)
-	n.Path, n.Name = path, name
-	p.graph.Targets = targets
-	p.recordAsset(id, path, info)
+	id := a.addSoundMedia(soundID, name, path, info)
 	p.assetID = id
 	if track {
 		count := len(p.clips)
@@ -546,7 +641,7 @@ func (a *NativeApp) placeSound(name, path string, info media.Info, track bool) {
 
 func (a *NativeApp) soundClone(sample bool) {
 	d := a.soundDraft()
-	body := soundbox.Body{"source_sound_id": d.Selected, "reference_text": d.Reference}
+	body := soundbox.Body{"source_sound_id": d.Selected, "reference_text": d.Reference, "tidy": a.sound.tidy}
 	path := "voices"
 	if sample {
 		path += "/" + url.PathEscape(d.Voice) + "/samples"
@@ -555,8 +650,7 @@ func (a *NativeApp) soundClone(sample bool) {
 		body["kind"] = "clone"
 	}
 	a.runSound(locales.StudioVoiceClone(), func(ctx context.Context, c soundbox.Client) (func(), error) {
-		result, err := mygo.Dialog.Message(mygo.MessageOptions{Parent: a.win, Type: mygo.MessageWarning, Title: locales.VoiceConsentTitle(), Message: locales.VoiceConsentMessage(), Detail: locales.VoiceConsentDetail(), Buttons: []string{locales.VoiceConsentConfirm(), locales.ActionCancel()}, CancelButton: 1})
-		if err != nil || result.Button != 0 {
+		if accepted, err := a.soundVoiceConsent(); err != nil || !accepted {
 			return nil, err
 		}
 		var v soundbox.Entry
@@ -564,12 +658,16 @@ func (a *NativeApp) soundClone(sample bool) {
 			return nil, err
 		}
 		return func() {
-			if !sample {
-				d.Voice = v.ID
-			}
-			a.soundConnect(false)
+			d.Voice = v.ID
+			a.sound.voiceID = ""
+			a.refreshSounds()
 		}, nil
 	})
+}
+
+func (a *NativeApp) soundVoiceConsent() (bool, error) {
+	result, err := mygo.Dialog.Message(mygo.MessageOptions{Parent: a.win, Type: mygo.MessageWarning, Title: locales.VoiceConsentTitle(), Message: locales.VoiceConsentMessage(), Detail: locales.VoiceConsentDetail(), Buttons: []string{locales.VoiceConsentConfirm(), locales.ActionCancel()}, CancelButton: 1})
+	return err == nil && result.Button == 0, err
 }
 
 func (a *NativeApp) soundModelDownload(m soundbox.Model) {
@@ -585,7 +683,7 @@ func (a *NativeApp) soundModelDownload(m soundbox.Model) {
 		if _, err := c.Run(ctx, path, nil, a.soundProgress); err != nil {
 			return nil, err
 		}
-		return func() { a.soundConnect(false) }, nil
+		return func() { a.refreshSounds() }, nil
 	})
 }
 
@@ -594,6 +692,158 @@ func (a *NativeApp) soundEnable(id string) {
 		if err := c.Enable(ctx, id); err != nil {
 			return nil, err
 		}
-		return func() { a.soundConnect(false) }, nil
+		return func() { a.refreshSounds() }, nil
+	})
+}
+
+// A take has one persistent media copy even when a job is resumed or the
+// user places it again. It survives removal of the original library entry.
+func soundAssetStem(id string) string {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("soundbox:"+id)).String()
+}
+
+func (a *NativeApp) addSoundMedia(soundID, name, path string, info media.Info) string {
+	p := &a.production
+	for _, n := range p.graph.Nodes {
+		if n.Kind == "media" && samePath(n.Path, path) {
+			return n.ID
+		}
+	}
+	if p.assets == nil {
+		p.assets = map[string]*studioAsset{}
+	}
+	targets, selection, input := p.graph.Targets, p.selected, p.input
+	p.add("media")
+	id := p.selected
+	n := p.node(id)
+	n.Path, n.Name, n.SoundID = path, name, soundID
+	// Media arrivals are independent of earlier timeline edits.
+	for _, history := range [][]sequenceEdit{p.undo, p.redo} {
+		for i := range history {
+			if history[i].mediaNodes != nil {
+				history[i].mediaNodes = append(history[i].mediaNodes, *n)
+			}
+		}
+	}
+	p.graph.Targets = targets
+	if selection != "" {
+		p.selectNode(selection)
+	} else {
+		p.selected = ""
+	}
+	p.input = input
+	p.recordAsset(id, path, info)
+	return id
+}
+
+// The clip and its source remain editable after undoing earlier commands.
+func (p *productionState) setSoundMidi(id string, take *midiTake) {
+	p.node(id).Midi = take
+	for _, history := range [][]sequenceEdit{p.undo, p.redo} {
+		for i := range history {
+			for j := range history[i].mediaNodes {
+				if n := &history[i].mediaNodes[j]; n.ID == id {
+					n.Midi = take
+				}
+			}
+		}
+	}
+}
+
+type soundAsset struct {
+	id, name, path string
+	info           media.Info
+}
+
+func (a *NativeApp) copyTake(ctx context.Context, c soundbox.Client, id string) (soundAsset, error) {
+	var s soundbox.Sound
+	if err := c.Do(ctx, "GET", "sounds/"+url.PathEscape(id), nil, &s); err != nil {
+		return soundAsset{}, err
+	}
+	dir := filepath.Join(a.dataRoot, "sounds")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return soundAsset{}, err
+	}
+	path := filepath.Join(dir, soundAssetStem(id)+".wav")
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		if err = c.Export(ctx, id, path); err != nil {
+			return soundAsset{}, err
+		}
+	} else if err != nil {
+		return soundAsset{}, err
+	}
+	info, err := media.Probe(ctx, a.probe, path)
+	return soundAsset{id, s.Name, path, info}, err
+}
+
+func (a *NativeApp) collectSounds(ctx context.Context, c soundbox.Client, d *soundDraft, j soundbox.Job, after func([]string)) (func(), error) {
+	var assets []soundAsset
+	ids := append(slices.Clone(j.Result.Sounds), j.Result.Sources...)
+	if j.Result.SoundID != "" {
+		ids = append(ids, j.Result.SoundID)
+	}
+	var first string
+	var failure error
+	for i, id := range ids {
+		if id == "" || slices.Contains(ids[:i], id) {
+			continue
+		}
+		asset, err := a.copyTake(ctx, c, id)
+		if err != nil {
+			failure = errors.Join(failure, err)
+			continue
+		}
+		if first == "" {
+			first = id
+		}
+		assets = append(assets, asset)
+	}
+	return func() {
+		var mediaIDs []string
+		for _, v := range assets {
+			mediaIDs = append(mediaIDs, a.addSoundMedia(v.id, v.name, v.path, v.info))
+		}
+		if failure != nil {
+			return
+		}
+		if after != nil {
+			after(mediaIDs)
+		}
+		a.soundResult(d, first)()
+	}, failure
+}
+func (a *NativeApp) soundDerive(path string, b soundbox.Body) {
+	d := a.soundDraft()
+	a.runSound(locales.SfxApply(), func(ctx context.Context, c soundbox.Client) (func(), error) {
+		var s soundbox.Sound
+		if err := c.Do(ctx, "POST", path, b, &s); err != nil {
+			return nil, err
+		}
+		var j soundbox.Job
+		j.Result.SoundID = s.ID
+		return a.collectSounds(ctx, c, d, j, nil)
+	})
+}
+
+func (a *NativeApp) dropLibrarySound(soundID string, target int, at time.Duration) {
+	a.runSound(locales.SfxToTrack(), func(ctx context.Context, c soundbox.Client) (func(), error) {
+		s, err := a.copyTake(ctx, c, soundID)
+		if err != nil {
+			return nil, err
+		}
+		return func() {
+			p := &a.production
+			id := a.addSoundMedia(s.id, s.name, s.path, s.info)
+			if p.edit.Dragging() || a.editActionBusy() {
+				a.sound.failure = locales.SfxChanged()
+				return
+			}
+			p.assetID = id
+			count := len(p.clips)
+			p.place(id, target, at)
+			if len(p.clips) == count {
+				a.sound.failure = locales.SfxTrackLocked()
+			}
+		}, nil
 	})
 }

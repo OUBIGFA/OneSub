@@ -709,7 +709,7 @@ func (a *NativeApp) composeShowsInWorkspace() bool {
 	}
 	switch a.composeScope {
 	case composeScopeEdit:
-		return a.studioPage == 1
+		return a.timelineWorkspace()
 	case composeScopeDeliver:
 		return a.studioPage == 4
 	default:

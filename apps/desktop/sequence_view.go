@@ -880,7 +880,14 @@ func (a *NativeApp) addStudioMedia(paths []string) {
 	})
 }
 
-type binItem struct{ id string }
+type binItem struct{ id, soundID string }
+
+func (item binItem) asset(p *productionState) *studioAsset {
+	if item.soundID != "" {
+		return &studioAsset{audio: true}
+	}
+	return p.assets[item.id]
+}
 
 func inspectorRow(label, value string) {
 	ui.Row().Style(style.Gap(em(10)), style.Align(style.Center), style.MinHeight(em(22))).Children(func() {
@@ -1124,6 +1131,9 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 	palette[laneTitle] = look.trackRose
 	for i := range labels {
 		labels[i] = trackLabelDynamic(i, vCount, aCount)
+		if n != nil && i < len(n.Tracks) && n.Tracks[i].Name != "" {
+			labels[i] += " · " + n.Tracks[i].Name
+		}
 		if i >= laneMedia {
 			tid := laneToTrackID(i, vCount, aCount)
 			if o := videoTrackOrder(tid); o > 0 {
@@ -1504,6 +1514,17 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 					{Key: "paste", Label: locales.StudioPasteClip(), Icon: lucide.Clipboard(), Extra: "Ctrl+V", Disabled: len(p.copiedClips) == 0},
 					{Key: "dup", Label: locales.StudioDuplicateClip(), Extra: "Ctrl+D", Disabled: locked},
 				}
+				if !isV && cl.Input >= 0 && n != nil && cl.Input < len(n.Inputs) {
+					if src := p.node(n.Inputs[cl.Input]); src != nil && src.Kind == "media" {
+						items = append(items, commandItem{Divider: true}, commandItem{Key: "audio-mixer", Label: locales.SfxMixer()})
+						if src.Midi != nil {
+							items = append(items, commandItem{Key: "midi", Label: locales.SfxMidiEdit(), Disabled: locked})
+						}
+						if src.SoundID != "" {
+							items = append(items, commandItem{Key: "edit-sound", Label: locales.SfxEdit(), Disabled: a.sound.busy()}, commandItem{Key: "stems", Label: locales.SfxSep(), Disabled: a.sound.busy()})
+						}
+					}
+				}
 				if isV {
 					items = append(items,
 						commandItem{Divider: true},
@@ -1524,6 +1545,9 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 			},
 		}, func(chosen string) {
 			switch chosen {
+			case "audio-mixer", "midi", "edit-sound", "stems":
+				p.edit.Select(idx)
+				a.openClipAudio(chosen, idx)
 			case "split":
 				p.edit.Select(idx)
 				p.splitClipAt(idx, p.playhead)
@@ -1748,8 +1772,7 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 	}
 	pane.OnDrop(func(v binItem, at ui.Point) {
 		px, py, _ := pane.WindowToLocal(at.X, at.Y)
-		p.assetID = v.id
-		m := p.assets[v.id]
+		m := v.asset(p)
 		dropLane := p.edit.LaneAt(py)
 		target := p.dropTargetForDynamicLane(m, dropLane, p.libraryTab == 1)
 		dropAt := p.edit.TimeAt(px)
@@ -1758,7 +1781,12 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 				dropAt = p.playhead
 			}
 		}
-		p.place(v.id, target, dropAt)
+		if v.soundID != "" {
+			a.dropLibrarySound(v.soundID, target, dropAt)
+		} else {
+			p.assetID = v.id
+			p.place(v.id, target, dropAt)
+		}
 		refreshView()
 	})
 	var tracks []int
@@ -1770,7 +1798,7 @@ func (a *NativeApp) sequenceView(look studio, w, h, height float32) {
 	})
 	pane.OnDragMove(func(item binItem, at ui.Point) {
 		_, py, _ := pane.WindowToLocal(at.X, at.Y)
-		if m := p.assets[item.id]; m != nil {
+		if m := item.asset(p); m != nil {
 			dropLane := p.edit.LaneAt(py)
 			target := p.dropTargetForDynamicLane(m, dropLane, p.libraryTab == 1)
 			tracks = p.placementTracks(m, target)

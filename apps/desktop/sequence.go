@@ -24,52 +24,52 @@ type canvasPoint struct {
 }
 
 type sequenceClip struct {
-	ID          string             `json:"id,omitempty" jsonschema:"stable clip handle for MCP edits; generated when omitted"`
-	Source      int                `json:"source" jsonschema:"zero-based input index"`
-	Track       int                `json:"track" jsonschema:"0 V2 foreground, 1 V1 background, 2 A1, 3 A2"`
-	Start       int64              `json:"start_ms"`
-	Length      int64              `json:"length_ms"`
-	In          int64              `json:"in_ms,omitempty"`
-	Gain        *float64           `json:"gain,omitempty" jsonschema:"audio only, linear gain 0..16"`
-	Muted       bool               `json:"muted,omitempty" jsonschema:"audio only, mute clip"`
-	Detached    bool               `json:"detached,omitempty" jsonschema:"audio edited independently from its video"`
-	Disabled    bool               `json:"disabled,omitempty" jsonschema:"skip clip in preview and export without deleting"`
-	Speed       float64            `json:"speed,omitempty" jsonschema:"playback speed 0.1..100, default 1"`
-	SpeedCurve  string             `json:"speed_curve,omitempty" jsonschema:"video speed curve"`
-	Reverse     bool               `json:"reverse,omitempty" jsonschema:"reverse playback"`
-	Freeze      bool               `json:"freeze,omitempty" jsonschema:"video only, hold single frame at in_ms"`
-	FadeIn      int64              `json:"fade_in_ms,omitempty" jsonschema:"fade in duration in ms"`
-	FadeOut     int64              `json:"fade_out_ms,omitempty" jsonschema:"fade out duration in ms"`
-	FadeCurve   string             `json:"fade_curve,omitempty" jsonschema:"fade easing: linear, ease-in, ease-out or ease-in-out"`
-	Fill        bool               `json:"fill,omitempty" jsonschema:"video only, crop to fill frame instead of letterboxing"`
-	Opacity     *float64           `json:"opacity,omitempty" jsonschema:"video only, opacity 0..1, default 1"`
-	Scale       float64            `json:"scale,omitempty" jsonschema:"video only, scale 0.1..4, default 1"`
-	PosX        float64            `json:"pos_x,omitempty" jsonschema:"video only, horizontal offset fraction -1..1"`
-	PosY        float64            `json:"pos_y,omitempty" jsonschema:"video only, vertical offset fraction -1..1"`
-	Rotation    float64            `json:"rotation,omitempty" jsonschema:"video only, rotation degrees -180..180"`
-	FlipH       bool               `json:"flip_h,omitempty" jsonschema:"video only, mirror horizontally"`
-	FlipV       bool               `json:"flip_v,omitempty" jsonschema:"video only, mirror vertically"`
-	Look        string             `json:"look,omitempty" jsonschema:"video only, colour look override"`
-	Adjust      *sequenceAdjust    `json:"adjust,omitempty" jsonschema:"video only, colour adjustments"`
-	Effect      string             `json:"effect,omitempty" jsonschema:"video only, blur, grain, sharpen, vignette or bw"`
-	EffectAmt   float64            `json:"effect_amount,omitempty" jsonschema:"video only, effect intensity 0..1"`
-	Transition  string             `json:"transition,omitempty" jsonschema:"video only, entry transition"`
-	TransDur    int64              `json:"transition_ms,omitempty" jsonschema:"video only, transition duration in ms"`
-	BlendMode   string             `json:"blend_mode,omitempty" jsonschema:"video only, blend mode"`
-	MaskKind    string             `json:"mask_kind,omitempty" jsonschema:"video only, mask shape"`
-	MaskSize    float64            `json:"mask_size,omitempty" jsonschema:"video only, mask size 0.05..1"`
-	MaskFeather float64            `json:"mask_feather,omitempty" jsonschema:"video only, mask feather 0..0.5"`
-	MaskInvert  bool               `json:"mask_invert,omitempty" jsonschema:"video only, invert mask"`
-	EQ          string             `json:"eq,omitempty" jsonschema:"audio only, voice, podcast, music or bass"`
-	Duck        bool               `json:"duck,omitempty" jsonschema:"audio only, duck background audio during A1 speech"`
-	Denoise     bool               `json:"denoise,omitempty" jsonschema:"audio only, enable FFT noise reduction"`
-	DenoiseAmt  float64            `json:"denoise_amount,omitempty" jsonschema:"audio only, denoise strength 0..1"`
-	VoiceEnhance bool              `json:"voice_enhance,omitempty" jsonschema:"audio only, dialogue clarity enhancement"`
-	LUTPath     string             `json:"lut_path,omitempty" jsonschema:"video only, path to .cube 3D LUT file"`
-	LUTIntensity float64           `json:"lut_intensity,omitempty" jsonschema:"video only, LUT intensity 0..1, default 1"`
-	Adjustment  bool               `json:"adjustment,omitempty" jsonschema:"video only, source-less adjustment layer clip"`
-	Compound    json.RawMessage    `json:"compound,omitempty" jsonschema:"nested child clips JSON array in a compound clip"`
-	Keyframes   []sequenceKeyframe `json:"keyframes,omitempty" jsonschema:"animated parameter keyframes"`
+	ID           string             `json:"id,omitempty" jsonschema:"stable clip handle for MCP edits; generated when omitted"`
+	Source       int                `json:"source" jsonschema:"zero-based input index"`
+	Track        int                `json:"track" jsonschema:"0 V2 foreground, 1 V1 background, 2 A1, 3 A2"`
+	Start        int64              `json:"start_ms"`
+	Length       int64              `json:"length_ms"`
+	In           int64              `json:"in_ms,omitempty"`
+	Gain         *float64           `json:"gain,omitempty" jsonschema:"audio only, linear gain 0..16"`
+	Muted        bool               `json:"muted,omitempty" jsonschema:"audio only, mute clip"`
+	Detached     bool               `json:"detached,omitempty" jsonschema:"audio edited independently from its video"`
+	Disabled     bool               `json:"disabled,omitempty" jsonschema:"skip clip in preview and export without deleting"`
+	Speed        float64            `json:"speed,omitempty" jsonschema:"playback speed 0.1..100, default 1"`
+	SpeedCurve   string             `json:"speed_curve,omitempty" jsonschema:"video speed curve"`
+	Reverse      bool               `json:"reverse,omitempty" jsonschema:"reverse playback"`
+	Freeze       bool               `json:"freeze,omitempty" jsonschema:"video only, hold single frame at in_ms"`
+	FadeIn       int64              `json:"fade_in_ms,omitempty" jsonschema:"fade in duration in ms"`
+	FadeOut      int64              `json:"fade_out_ms,omitempty" jsonschema:"fade out duration in ms"`
+	FadeCurve    string             `json:"fade_curve,omitempty" jsonschema:"fade easing: linear, ease-in, ease-out or ease-in-out"`
+	Fill         bool               `json:"fill,omitempty" jsonschema:"video only, crop to fill frame instead of letterboxing"`
+	Opacity      *float64           `json:"opacity,omitempty" jsonschema:"video only, opacity 0..1, default 1"`
+	Scale        float64            `json:"scale,omitempty" jsonschema:"video only, scale 0.1..4, default 1"`
+	PosX         float64            `json:"pos_x,omitempty" jsonschema:"video only, horizontal offset fraction -1..1"`
+	PosY         float64            `json:"pos_y,omitempty" jsonschema:"video only, vertical offset fraction -1..1"`
+	Rotation     float64            `json:"rotation,omitempty" jsonschema:"video only, rotation degrees -180..180"`
+	FlipH        bool               `json:"flip_h,omitempty" jsonschema:"video only, mirror horizontally"`
+	FlipV        bool               `json:"flip_v,omitempty" jsonschema:"video only, mirror vertically"`
+	Look         string             `json:"look,omitempty" jsonschema:"video only, colour look override"`
+	Adjust       *sequenceAdjust    `json:"adjust,omitempty" jsonschema:"video only, colour adjustments"`
+	Effect       string             `json:"effect,omitempty" jsonschema:"video only, blur, grain, sharpen, vignette or bw"`
+	EffectAmt    float64            `json:"effect_amount,omitempty" jsonschema:"video only, effect intensity 0..1"`
+	Transition   string             `json:"transition,omitempty" jsonschema:"video only, entry transition"`
+	TransDur     int64              `json:"transition_ms,omitempty" jsonschema:"video only, transition duration in ms"`
+	BlendMode    string             `json:"blend_mode,omitempty" jsonschema:"video only, blend mode"`
+	MaskKind     string             `json:"mask_kind,omitempty" jsonschema:"video only, mask shape"`
+	MaskSize     float64            `json:"mask_size,omitempty" jsonschema:"video only, mask size 0.05..1"`
+	MaskFeather  float64            `json:"mask_feather,omitempty" jsonschema:"video only, mask feather 0..0.5"`
+	MaskInvert   bool               `json:"mask_invert,omitempty" jsonschema:"video only, invert mask"`
+	EQ           string             `json:"eq,omitempty" jsonschema:"audio only, voice, podcast, music or bass"`
+	Duck         bool               `json:"duck,omitempty" jsonschema:"audio only, duck background audio during A1 speech"`
+	Denoise      bool               `json:"denoise,omitempty" jsonschema:"audio only, enable FFT noise reduction"`
+	DenoiseAmt   float64            `json:"denoise_amount,omitempty" jsonschema:"audio only, denoise strength 0..1"`
+	VoiceEnhance bool               `json:"voice_enhance,omitempty" jsonschema:"audio only, dialogue clarity enhancement"`
+	LUTPath      string             `json:"lut_path,omitempty" jsonschema:"video only, path to .cube 3D LUT file"`
+	LUTIntensity float64            `json:"lut_intensity,omitempty" jsonschema:"video only, LUT intensity 0..1, default 1"`
+	Adjustment   bool               `json:"adjustment,omitempty" jsonschema:"video only, source-less adjustment layer clip"`
+	Compound     json.RawMessage    `json:"compound,omitempty" jsonschema:"nested child clips JSON array in a compound clip"`
+	Keyframes    []sequenceKeyframe `json:"keyframes,omitempty" jsonschema:"animated parameter keyframes"`
 }
 
 func (c sequenceClip) hasCompound() bool {
@@ -428,7 +428,7 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 	}
 	width, height = capSequenceDimensions(width, height, maxHeight)
 	fps := sequenceFPS(n.FPS)
-	var f, mix strings.Builder
+	var f strings.Builder
 	video := "base"
 	vCount, aCount := sequenceTrackCounts(&n)
 	buildVideoShotChain := func(c sequenceClip, srcDur int64, forConcat bool, lutTag string) []string {
@@ -702,62 +702,7 @@ func (s mcpServer) sequenceFilter(ctx context.Context, dir string, paths []strin
 		fmt.Fprintf(&f, "[%s]ass=filename=%s[text];\n", video, filterPath(ass))
 		video = "text"
 	}
-	fmt.Fprintf(&f, "anullsrc=r=48000:cl=stereo:d=%s[bed];\n", seconds(duration))
-	var a1Spans [][2]int64
-	a1Lane := trackIDToLane(2, vCount, aCount)
-	for _, c := range clips {
-		if !c.Disabled && c.Track == 2 && !c.Muted && !audioTrackEffectiveMuted(n.Tracks, a1Lane, vCount, aCount) {
-			a1Spans = append(a1Spans, [2]int64{c.Start, c.Start + c.Length})
-		}
-	}
-	count := 1
-	for i, c := range clips {
-		if c.Disabled || !isAudioTrackID(c.Track) || c.Muted {
-			continue
-		}
-		lane := trackIDToLane(c.Track, vCount, aCount)
-		if audioTrackEffectiveMuted(n.Tracks, lane, vCount, aCount) {
-			continue
-		}
-		info := infos[c.Source]
-		srcDur := min(max(1, info.DurationMs()-c.In), sourceSpanMs(c.Length, c.Speed, false))
-		aInIdx := addClipInput(c.Source, c.In, srcDur, false)
-		gain := effectiveGain(c.Gain)
-		var achain []string
-		achain = append(achain, fmt.Sprintf("atrim=start=0:duration=%s,asetpts=PTS-STARTPTS", seconds(srcDur)))
-		if c.Reverse {
-			achain = append(achain, "areverse,asetpts=PTS-STARTPTS")
-		}
-		if at := atempoChain(c.Speed); at != "" {
-			achain = append(achain, at)
-		}
-		achain = append(achain, audioEnhanceFilters(c.EQ, c.Denoise, c.DenoiseAmt, c.VoiceEnhance)...)
-		curve := ffmpegFadeCurve(c.FadeCurve)
-		fadeInMs := min(c.FadeIn, c.Length)
-		fadeOutMs := min(c.FadeOut, c.Length)
-		if fadeInMs > 0 {
-			achain = append(achain, fmt.Sprintf("afade=t=in:st=0:d=%s:curve=%s", seconds(fadeInMs), curve))
-		}
-		if fadeOutMs > 0 {
-			achain = append(achain, fmt.Sprintf("afade=t=out:st=%s:d=%s:curve=%s", seconds(max(0, c.Length-fadeOutMs)), seconds(fadeOutMs), curve))
-		}
-		achain = append(achain, "aresample=48000")
-		if hasKeyframeParam(c.Keyframes, "volume") {
-			achain = append(achain, fmt.Sprintf("volume='%s':eval=frame", keyframeFFExpr(c.Keyframes, "volume", gain)))
-		} else {
-			achain = append(achain, fmt.Sprintf("volume=%f", gain))
-		}
-		if c.Duck && len(a1Spans) > 0 {
-			if expr := duckVolumeExpr(a1Spans, c.Start, c.Length, media.DefaultDuckLevel, duckRampMs); expr != "" {
-				achain = append(achain, fmt.Sprintf("volume='%s':eval=frame", expr))
-			}
-		}
-		achain = append(achain, fmt.Sprintf("adelay=%d:all=1", c.Start))
-		fmt.Fprintf(&f, "[%d:a:0]%s[a%d];\n", aInIdx, strings.Join(achain, ","), i)
-		fmt.Fprintf(&mix, "[a%d]", i)
-		count++
-	}
-	fmt.Fprintf(&f, "[bed]%samix=inputs=%d:duration=first:normalize=0,alimiter=level=false:latency=true[sound]", mix.String(), count)
+	writeSequenceMix(&f, n, clips, infos, duration, 0, addClipInput)
 	path := filepath.Join(dir, "sequence.txt")
 	if err := os.WriteFile(path, []byte(f.String()), 0600); err != nil {
 		return media.FilterSource{}, err
@@ -932,4 +877,74 @@ func captionCues(cues []subtitle.Cue, clips []sequenceClip, source int) []subtit
 func filterPath(path string) string {
 	p := strings.NewReplacer(`\`, "/", ":", `\:`, "'", `\'`).Replace(path)
 	return "'" + p + "'"
+}
+
+// A nonzero stem selects one audio track before its mixer gain. Ducking
+// still follows audible A1 clips from the whole edit, as in the final mix.
+func writeSequenceMix(f *strings.Builder, n flowNode, clips []sequenceClip, infos []media.Info, duration int64, stem int, addClipInput func(int, int64, int64, bool) int) {
+	var mix strings.Builder
+	vCount, aCount := sequenceTrackCounts(&n)
+	fmt.Fprintf(f, "anullsrc=r=48000:cl=stereo:d=%s[bed];\n", seconds(duration))
+	var a1Spans [][2]int64
+	a1Lane := trackIDToLane(2, vCount, aCount)
+	for _, c := range clips {
+		if !c.Disabled && c.Track == 2 && !c.Muted && !audioTrackEffectiveMuted(n.Tracks, a1Lane, vCount, aCount) {
+			a1Spans = append(a1Spans, [2]int64{c.Start, c.Start + c.Length})
+		}
+	}
+	count := 1
+	for i, c := range clips {
+		if c.Disabled || !isAudioTrackID(c.Track) || c.Muted {
+			continue
+		}
+		lane := trackIDToLane(c.Track, vCount, aCount)
+		if stem != 0 {
+			if c.Track != audioTrackID(stem) {
+				continue
+			}
+		} else if audioTrackEffectiveMuted(n.Tracks, lane, vCount, aCount) {
+			continue
+		}
+		info := infos[c.Source]
+		srcDur := min(max(1, info.DurationMs()-c.In), sourceSpanMs(c.Length, c.Speed, false))
+		aInIdx := addClipInput(c.Source, c.In, srcDur, false)
+		gain := effectiveGain(c.Gain)
+		var achain []string
+		achain = append(achain, fmt.Sprintf("atrim=start=0:duration=%s,asetpts=PTS-STARTPTS", seconds(srcDur)))
+		if c.Reverse {
+			achain = append(achain, "areverse,asetpts=PTS-STARTPTS")
+		}
+		if at := atempoChain(c.Speed); at != "" {
+			achain = append(achain, at)
+		}
+		achain = append(achain, audioEnhanceFilters(c.EQ, c.Denoise, c.DenoiseAmt, c.VoiceEnhance)...)
+		curve := ffmpegFadeCurve(c.FadeCurve)
+		fadeInMs := min(c.FadeIn, c.Length)
+		fadeOutMs := min(c.FadeOut, c.Length)
+		if fadeInMs > 0 {
+			achain = append(achain, fmt.Sprintf("afade=t=in:st=0:d=%s:curve=%s", seconds(fadeInMs), curve))
+		}
+		if fadeOutMs > 0 {
+			achain = append(achain, fmt.Sprintf("afade=t=out:st=%s:d=%s:curve=%s", seconds(max(0, c.Length-fadeOutMs)), seconds(fadeOutMs), curve))
+		}
+		achain = append(achain, "aresample=48000")
+		if hasKeyframeParam(c.Keyframes, "volume") {
+			achain = append(achain, fmt.Sprintf("volume='%s':eval=frame", keyframeFFExpr(c.Keyframes, "volume", gain)))
+		} else {
+			achain = append(achain, fmt.Sprintf("volume=%f", gain))
+		}
+		if c.Duck && len(a1Spans) > 0 {
+			if expr := duckVolumeExpr(a1Spans, c.Start, c.Length, media.DefaultDuckLevel, duckRampMs); expr != "" {
+				achain = append(achain, fmt.Sprintf("volume='%s':eval=frame", expr))
+			}
+		}
+		if stem == 0 && lane < len(n.Tracks) && n.Tracks[lane].GainDB != 0 {
+			achain = append(achain, fmt.Sprintf("volume=%fdB", clampF(n.Tracks[lane].GainDB, -40, 24)))
+		}
+		achain = append(achain, fmt.Sprintf("adelay=%d:all=1", c.Start))
+		fmt.Fprintf(f, "[%d:a:0]%s[a%d];\n", aInIdx, strings.Join(achain, ","), i)
+		fmt.Fprintf(&mix, "[a%d]", i)
+		count++
+	}
+	fmt.Fprintf(f, "[bed]%samix=inputs=%d:duration=first:normalize=0,alimiter=level=false:latency=true[sound]", mix.String(), count)
 }

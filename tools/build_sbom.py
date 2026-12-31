@@ -124,6 +124,17 @@ def verified_declarations(package):
     """Verify packaged native runtimes and registered distribution materials."""
     components = []
     runtime = json.loads((ROOT / 'third_party/manifests/runtimes.json').read_text('utf-8'))
+    sound = runtime['mirli']
+    for filename, expected in [('engine.zip', sound['bundleSha256']), ('node-LICENSE.txt', sound['node']['licenseSha256'])]:
+        with (package / 'soundbox' / filename).open('rb') as file:
+            if hashlib.file_digest(file, 'sha256').hexdigest() != expected:
+                raise ValueError('Soundbox package changed: ' + filename)
+    for name, version, digest in [('Soundbox', sound['version'], sound['bundleSha256']),
+                                  ('Node.js', sound['node']['version'], sound['node']['sha256'])]:
+        components.append({'bom-ref': 'onesub:' + name, 'type': 'application', 'name': name,
+                           'version': version, 'licenses': [{'expression': 'MIT'}],
+                           'hashes': [{'alg': 'SHA-256', 'content': digest}],
+                           'externalReferences': [{'type': 'distribution', 'url': sound['download']}]})
     for key in ('mygo', 'lobeMygo'):
         entry = runtime[key]
         name = entry.get('module', 'github.com/egoist/mygo')

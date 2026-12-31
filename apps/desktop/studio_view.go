@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -34,6 +35,8 @@ func (p *productionState) snapshotGraph() workflowInput {
 	g := p.graph
 	if g.Sound != nil {
 		draft := *g.Sound
+		draft.Loops = maps.Clone(g.Sound.Loops)
+		draft.MIDI.Notes = slices.Clone(g.Sound.MIDI.Notes)
 		g.Sound = &draft
 	}
 	g.Targets = slices.Clone(g.Targets)
@@ -70,7 +73,7 @@ func studioScroll(body func()) {
 func (a *NativeApp) productionAction() {
 	p := &a.production
 	ui.Row().Style(style.Gap(em(8)), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-		if a.studioPage >= 3 {
+		if a.studioPage >= 3 && a.studioPage != soundPage {
 			var check ui.Element
 			if w, _ := a.workspaceSize(); w < em(1640) {
 				check = toolIcon(locales.StudioCheck(), "list-checks").Style(style.Width(em(28)), style.Height(em(28)))
@@ -83,7 +86,7 @@ func (a *NativeApp) productionAction() {
 		action := func() { a.executeProduction(true) }
 		disabled := a.nodeActionBusy()
 		switch a.studioPage {
-		case 1:
+		case 1, soundPage:
 			run, glyph = locales.StudioGenerate(), "clapperboard"
 			action = a.openEditExport
 			disabled = a.composeSlotBusy()
@@ -95,7 +98,7 @@ func (a *NativeApp) productionAction() {
 			action = a.openDeliverExport
 			disabled = a.composeSlotBusy() || a.nodeActionBusy()
 		}
-		if (a.studioPage == 1 || a.studioPage == 4) && a.composeRunning && a.composeInBackground && !a.compressRunning && !a.audioExtractRunning {
+		if (a.timelineWorkspace() || a.studioPage == 4) && a.composeRunning && a.composeInBackground && !a.compressRunning && !a.audioExtractRunning {
 			run, disabled, action = locales.ComposeShowProgress(), false, a.showComposeProgress
 		}
 		stylePrimaryDisabled(primaryPillButton(run, glyph), disabled).OnClick(viewAction(action))
@@ -110,6 +113,10 @@ func (a *NativeApp) productionView(look studio) {
 	outer := float32(0)
 	gap := float32(panelGap)
 	page := a.studioPage
+	sound := page == soundPage
+	if sound {
+		page = 1
+	}
 	prefs := &a.settings.StudioPanes[page-1]
 	side := max(em(256), min(em(352), w*.22))
 	leftDefault := [...]float32{0, min(w*.24, em(392)), max(em(420), min(w*.42, em(640))), max(em(272), min(w*.21, em(296))), max(side, min(w*.26, em(400)))}[page]
@@ -270,6 +277,10 @@ func (a *NativeApp) productionView(look studio) {
 		})
 	}
 	top := func() {
+		if sound {
+			a.soundWorkspace(look)
+			return
+		}
 		if hideLibrary {
 			main()
 			return
@@ -282,7 +293,7 @@ func (a *NativeApp) productionView(look studio) {
 			save(&prefs.Left, left, w, leftDefault)
 		})
 	}
-	ui.Column().Key(page).Style(style.Grow(1), style.MinHeight(0), style.Padding(outer)).Children(func() {
+	ui.Column().Key(a.studioPage).Style(style.Grow(1), style.MinHeight(0), style.Padding(outer)).Children(func() {
 		if page == 2 && !a.settings.WaveExpanded {
 			ui.Column().Style(style.Grow(1), style.MinHeight(0)).Children(top)
 			ui.Box().Style(style.Height(gap), style.NoShrink(true))
@@ -860,7 +871,7 @@ func (a *NativeApp) speechControls(n *flowNode) {
 	models := []option{{dotsModel, "dots.tts SOAR · " + locales.StudioVoiceClone()}, {qwenLarge, "Qwen3-TTS 1.7B · ComfyUI"}, {qwenSmall, "Qwen3-TTS 0.6B · ComfyUI"}, {mossModel, "MOSS-TTS-Nano · CPU"}, {"windows", locales.StudioSystemVoice()}}
 	for _, m := range a.sound.models {
 		if localMirliVoice(m) {
-			models = append(models, option{"mirli:" + m.ID, "Mirli · " + m.Name})
+			models = append(models, option{"mirli:" + m.ID, "Soundbox · " + m.Name})
 		}
 	}
 	for _, id := range a.speechModels.audiocpp {
@@ -875,12 +886,10 @@ func (a *NativeApp) speechControls(n *flowNode) {
 	}
 	ui.Row().Style(style.Align(style.Center), style.Gap(em(8))).Children(func() {
 		muted(locales.StudioSpeechModel())
-		toolIcon(locales.SfxModels()+" · Mirli", "music").Disabled(a.sound.busy()).OnClick(viewAction(func() {
-			a.studioPage = soundPage
+		toolIcon(locales.SfxModels()+" · Soundbox", "music").Disabled(a.sound.busy()).OnClick(viewAction(func() {
+			a.soundDraft().VoiceMode = "models"
+			a.studioPage = 2
 			a.workspaceChanged()
-			if a.studioPage == soundPage {
-				a.soundDraft().Mode = "models"
-			}
 		}))
 		ui.Box().Style(style.Grow(1))
 		if strings.HasPrefix(model, "comfy:") || model == qwenLarge || model == qwenSmall {

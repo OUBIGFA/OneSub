@@ -29,6 +29,8 @@ type flowSpan struct {
 }
 
 type flowNode struct {
+	Midi        *midiTake              `json:"midi,omitempty"`
+	SoundID     string                 `json:"sound_id,omitempty"`
 	ID          string                 `json:"id"`
 	Kind        string                 `json:"kind" jsonschema:"media, subtitles, text, script, image, director, transcribe, translate, edit, sequence, autocut, project, speak, dub, mix, soundtrack, compose, story(audio then videos), overlay(background then foreground)"`
 	Name        string                 `json:"name,omitempty" jsonschema:"optional custom display name for nodes and media clips"`

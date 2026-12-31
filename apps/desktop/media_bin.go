@@ -407,7 +407,7 @@ func (a *NativeApp) sourceSubclipTools(m *studioAsset, pos time.Duration, disabl
 func (a *NativeApp) monitorRangeKeys() {
 	c := ui.Current()
 	p := &a.production
-	if a.studioPage != 1 {
+	if !a.timelineWorkspace() {
 		return
 	}
 	// Hover and the source clock can change without rebuilding the view.
@@ -894,7 +894,7 @@ func (a *NativeApp) mediaBin(look studio, sounds bool, panelW float32) {
 	t := c.Theme()
 	var allIDs []string
 	for _, n := range p.graph.Nodes {
-		if m := p.assets[n.ID]; m != nil && (m.length == 0 || sounds == (m.audio && !m.video)) {
+		if m := p.assets[n.ID]; m != nil && (m.length == 0 || n.SoundID != "" || sounds == (m.audio && !m.video)) {
 			allIDs = append(allIDs, n.ID)
 		}
 	}
@@ -1262,7 +1262,7 @@ func (a *NativeApp) binGridCard(look studio, id string, m *studioAsset, sounds, 
 	}
 	card := ui.Column().Style(style.Width(cardW), style.NoShrink(true), style.Gap(gap), style.Padding(pad), style.Radius(em(7)), style.MinWidth(0))
 	if !renaming {
-		card.Role(ui.RoleButton).Label(name).Focusable().Style(style.Cursor(style.CursorPointer)).Drag(binItem{id})
+		card.Role(ui.RoleButton).Label(name).Focusable().Style(style.Cursor(style.CursorPointer)).Drag(binItem{id: id})
 	}
 	hovered := ui.NewSignal(false)
 	card.OnHover(hovered.Set)
@@ -1319,7 +1319,7 @@ func (a *NativeApp) binListRow(look studio, id string, m *studioAsset, sounds bo
 	renaming := p.renamingAsset == id
 	row := ui.Row().Style(style.Gap(em(10)), style.Padding(em(6), em(8)), style.Radius(em(8)), style.Align(style.Center), style.MinWidth(0))
 	if !renaming {
-		row.Role(ui.RoleButton).Label(name).Focusable().Style(style.Cursor(style.CursorPointer)).Drag(binItem{id})
+		row.Role(ui.RoleButton).Label(name).Focusable().Style(style.Cursor(style.CursorPointer)).Drag(binItem{id: id})
 	}
 	hovered := ui.NewSignal(false)
 	row.OnHover(hovered.Set)

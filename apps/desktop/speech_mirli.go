@@ -23,7 +23,7 @@ func (s mcpServer) mirliSpeech(ctx context.Context, model string, n flowNode, it
 		return err
 	}
 	if len(job.Result.Sounds) != 1 {
-		return fmt.Errorf("Mirli: expected one speech take, got %d", len(job.Result.Sounds))
+		return fmt.Errorf("Soundbox: expected one speech take, got %d", len(job.Result.Sounds))
 	}
 	path := item.File + ".wav"
 	if err := c.Export(ctx, job.Result.Sounds[0], path); err != nil {

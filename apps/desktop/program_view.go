@@ -70,6 +70,12 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 	if n != nil {
 		tracks = n.Tracks
 	}
+	trackGain := func(track, lane int) float64 {
+		if isAudioTrackID(track) && lane >= 0 && lane < len(tracks) {
+			return tracks[lane].GainDB
+		}
+		return 0
+	}
 	addAdjustment := func(extra *sequenceClip, track int, start, length time.Duration) {
 		var adj sequenceAdjust
 		if extra.Adjust != nil {
@@ -139,6 +145,7 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 					in:           time.Duration(ec.In) * time.Millisecond,
 					length:       time.Duration(ec.Length) * time.Millisecond,
 					gain:         effectiveGain(ec.Gain),
+					trackGainDB:  trackGain(ec.Track, eLane),
 					muted:        eMuted,
 					speed:        effectiveSpeed(ec.Speed),
 					speedCurve:   ec.SpeedCurve,
@@ -211,6 +218,7 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 			in:           c.In,
 			length:       c.Length,
 			gain:         c.Gain,
+			trackGainDB:  trackGain(track, c.Track),
 			muted:        muted,
 			speed:        effectiveSpeed(c.Speed),
 			speedCurve:   c.SpeedCurve,
@@ -439,9 +447,12 @@ func (p *productionState) closeProjectPreview() {
 func (a *NativeApp) visibleProgram() *programMonitor {
 	p := &a.production
 	switch a.studioPage {
-	case 1, 4:
+	case 1, 4, soundPage:
 		return p.program
 	case 2:
+		if a.voiceTools() {
+			return nil
+		}
 		if n := p.node(p.voiceNode); n != nil && n.Kind == "dub" && len(n.Inputs) == 2 && n.Inputs[1] == p.sequence {
 			return p.program
 		}
@@ -1066,7 +1077,7 @@ func (a *NativeApp) monitorTransport(width float32, playing bool, pos, length ti
 				}
 			}).Style(style.Gap(em(2)), style.Padding(0), style.Align(style.Center), style.JustifySelf(style.Center))
 			ui.Row().Style(style.Gap(em(6)), style.Align(style.Center), style.JustifySelf(style.End)).Children(func() {
-				if !isProgram && a.studioPage == 1 && srcAsset != nil && width >= em(500) {
+				if !isProgram && a.timelineWorkspace() && srcAsset != nil && width >= em(500) {
 					a.sourceSubclipTools(srcAsset, pos, disabled)
 				}
 				if isProgram {

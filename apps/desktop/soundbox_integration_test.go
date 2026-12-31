@@ -1,10 +1,12 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/jobs"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/media"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/soundbox"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -79,18 +82,21 @@ func TestSoundboxDubbing(t *testing.T) {
 
 // Set the opt-in flag only for an isolated Mirli profile.
 func TestSoundboxLive(t *testing.T) {
-	if os.Getenv("ONESUB_TEST_MIRLI") != "1" || soundbox.Port() == 17494 {
+	if os.Getenv("ONESUB_TEST_MIRLI") != "1" || os.Getenv("ONESUB_SOUNDBOX_RESOURCES") == "" {
 		t.Skip("needs an isolated Mirli server")
 	}
 	root := t.TempDir()
+	t.Setenv("MIRLI_DATA_DIR", filepath.Join(root, "profile"))
+	t.Setenv("MIRLI_DESKTOP_PORT", "")
+	t.Setenv("SOUNDBOX_DESKTOP_PORT", "")
 	ff := os.Getenv("ONESUB_FFMPEG")
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	s, err := newMCPServer(t.TempDir(), root, ff)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := soundBridge{root: root, client: soundbox.Local()}
+	b := soundBridge{engine: soundbox.Engine{Resources: os.Getenv("ONESUB_SOUNDBOX_RESOURCES")}, root: root, client: soundbox.Local()}
 	defer b.engine.Close()
 	b.register(s, ff)
 	names, err := b.refresh(ctx, s)
@@ -142,7 +148,7 @@ func TestSoundboxLive(t *testing.T) {
 			t.Fatalf("%s schema, annotations or description changed: %v", source.Name, err)
 		}
 	}
-	if count != len(names) {
+	if count != len(names) || count != 49 {
 		t.Fatalf("registered %d of %d tools", len(names), count)
 	}
 	call := func(name string, args any) *mcp.CallToolResult {
@@ -212,6 +218,7 @@ func TestSoundboxLive(t *testing.T) {
 	if err := c.Do(ctx, "GET", "sounds/"+job.Result.Sounds[0], nil, &mix); err != nil || mix.Duration < 2.45 {
 		t.Fatalf("wrong mix: %+v %v", mix, err)
 	}
+	testSoundboxEditor(t, ctx, c, root, ff, input, imported.ID, take.ID)
 	var book soundbox.Entry
 	if err := c.Do(ctx, "POST", "audiobooks", soundbox.Body{"title": "Isolated book"}, &book); err != nil || book.ID == "" {
 		t.Fatal(book, err)
@@ -224,6 +231,55 @@ func TestSoundboxLive(t *testing.T) {
 	if err := c.Do(ctx, "GET", "audiobooks/"+book.ID+"/chapters/"+chapter.ID+"/paragraphs", nil, &paragraphs); err != nil || len(paragraphs) != 2 {
 		t.Fatal(paragraphs, err)
 	}
+	t.Run("Manuscript", func(t *testing.T) {
+		var b bookEditor
+		if err := b.load(ctx, c, book.ID, chapter.ID); err != nil || len(b.lines) != 2 || b.chapter != chapter.ID {
+			t.Fatal(err, b)
+		}
+		body := soundbox.Body{"text": "The rain stopped.", "locked": true}
+		if err := c.Do(ctx, "PATCH", "audiobooks/"+book.ID+"/paragraphs/"+b.lines[1].ID, body, nil); err != nil {
+			t.Fatal(err)
+		}
+		var reopened bookEditor
+		if err := reopened.load(ctx, c, book.ID, chapter.ID); err != nil || !reopened.lines[1].Locked || reopened.lines[1].Text != "The rain stopped." {
+			t.Fatal(err, reopened.lines)
+		}
+		base := "audiobooks/" + book.ID
+		for _, op := range []struct {
+			method, path string
+			body         soundbox.Body
+		}{
+			{"PATCH", base, soundbox.Body{"settings": soundbox.Body{"cast_mode": "multi", "dialogue_only": true, "pacing": soundbox.Body{"paragraph_gap_s": 1.5}}}},
+			{"POST", base + "/snapshots", soundbox.Body{"label": "First draft"}},
+			{"POST", base + "/characters", soundbox.Body{"name": "Editor"}},
+			{"POST", base + "/pronunciations", soundbox.Body{"term": "pm", "replacement": "afternoon"}},
+			{"POST", base + "/chapters/" + chapter.ID + "/beds", soundbox.Body{"kind": "ambience", "sound_id": imported.ID, "gain_db": -20, "loop": true, "duck": soundbox.Body{"depth_db": 6}}},
+			{"POST", base + "/replace", soundbox.Body{"find": "The", "replace": "My"}},
+		} {
+			if err := c.Do(ctx, op.method, op.path, op.body, nil); err != nil {
+				t.Error(op.path, err)
+			}
+		}
+		var updated bookEditor
+		if err := updated.load(ctx, c, book.ID, chapter.ID); err != nil || len(updated.lines) != 2 || updated.lines[1].Text != "The rain stopped." || updated.lines[0].Text != "My room was quiet." || len(updated.beds) != 1 || len(updated.versions) != 1 || len(updated.rules) != 1 || len(updated.Characters) != 1 || updated.Settings.Cast != "multi" || updated.Settings.Pacing.Paragraph != 1.5 {
+			t.Fatal(err, updated)
+		}
+		var parsed bookEditor
+		if err := c.Do(ctx, "POST", "audiobooks/import/parse?filename=demo.txt", bytes.NewBufferString("Chapter 1\n\nLight rain.\n\nThe room was empty."), &parsed.preview); err != nil || parsed.preview.ID == "" || len(parsed.preview.Sections) == 0 {
+			t.Fatal(err, parsed.preview)
+		}
+		var committed soundbox.Entry
+		if err := c.Do(ctx, "POST", "audiobooks/import/commit", soundbox.Body{"preview_id": parsed.preview.ID, "edits": soundbox.Body{"metadata": soundbox.Body{"title": "Test book"}}}, &committed); err != nil || committed.ID == "" {
+			t.Fatal(err, committed)
+		}
+		var encoder struct {
+			Available bool
+			Encoders  struct{ Mp3, Flac, Aac bool }
+		}
+		if err := c.Do(ctx, "GET", "audiobooks/ffmpeg", nil, &encoder); err != nil || !encoder.Available || !encoder.Encoders.Mp3 || !encoder.Encoders.Flac || !encoder.Encoders.Aac {
+			t.Fatal(encoder, err)
+		}
+	})
 	for _, op := range []string{"mirli.list_audiobooks", "mirli.list_stories", "mirli.list_sounds"} {
 		call(op, map[string]any{})
 	}
@@ -258,4 +314,246 @@ func TestSoundboxLive(t *testing.T) {
 	if err := c.Do(ctx, "GET", "sounds/"+mix.ID, nil, &mix); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func testSoundboxEditor(t *testing.T, ctx context.Context, c soundbox.Client, root, ff, input, left, right string) {
+	probe := os.Getenv("ONESUB_FFPROBE")
+	t.Run("Library", func(t *testing.T) {
+		var status promptAssistant
+		var page soundbox.Page
+		var shelves []soundbox.Entry
+		var activity []soundbox.Job
+		var instruments []soundbox.Instrument
+		var trash struct{ Items []soundbox.Entry }
+		for path, out := range map[string]any{"sounds?limit=50&sort=newest": &page, "voices": &shelves, "stories?limit=200": &shelves, "audiobooks": &shelves, "instruments": &instruments, "trash": &trash, "jobs?limit=50": &activity, "llm/status": &status} {
+			if err := c.Do(ctx, "GET", path, nil, out); err != nil {
+				t.Fatal(path, err)
+			}
+		}
+		if len(status.Catalog) == 0 || len(page.Items) < 2 || len(instruments) == 0 {
+			t.Fatal(status, len(page.Items), len(instruments))
+		}
+		if models, err := c.Models(ctx); err != nil || len(models) == 0 {
+			t.Fatal(err, len(models))
+		}
+	})
+	t.Run("VoiceFile", func(t *testing.T) {
+		var voice, duplicate soundbox.Entry
+		if err := c.Do(ctx, "POST", "voices", soundbox.Body{"name": "Sample", "kind": "clone", "source_sound_id": left, "reference_text": "Noise", "tidy": true}, &voice); err != nil || voice.ID == "" {
+			t.Fatal(err, voice)
+		}
+		path := filepath.Join(root, "sample.soundbox-voice.json")
+		if err := c.SaveDocument(ctx, "voices/"+voice.ID+"/export", path); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Do(ctx, "POST", "voices/import", json.RawMessage(raw), &duplicate); err != nil || duplicate.ID == "" || duplicate.ID == voice.ID || len(duplicate.Samples) != 1 || duplicate.Samples[0].Text != "Noise" {
+			t.Fatal(err, duplicate)
+		}
+	})
+	t.Run("Dialogue", func(t *testing.T) {
+		var doc soundbox.Entry
+		if err := c.Do(ctx, "POST", "stories", soundbox.Body{"title": "Lines", "builder": "script"}, &doc); err != nil {
+			t.Fatal(err)
+		}
+		base := "stories/" + doc.ID + "/segments"
+		var line soundbox.Segment
+		if err := c.Do(ctx, "POST", base, soundbox.Body{"sound_id": left, "start_s": 2.5, "text": "Rain"}, &line); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Do(ctx, "PATCH", base+"/"+line.ID, soundbox.Body{"speaker": "Narrator", "gain_db": -2, "fade_out_s": .12}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Do(ctx, "POST", base+"/"+line.ID+"/split", soundbox.Body{"at_s": .7}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Do(ctx, "POST", base, soundbox.Body{"kind": "pause", "duration_s": .4, "start_s": 5}, nil); err != nil {
+			t.Fatal(err)
+		}
+		doc2, err := c.Studio(ctx, doc.ID)
+		if err != nil || len(doc2.Segments) != 3 || doc2.Segments[0].Duration != .7 || doc2.Segments[1].Start != 3.2 || doc2.Segments[2].Kind != "pause" {
+			t.Fatal(err, doc2)
+		}
+	})
+	t.Run("Loop", func(t *testing.T) {
+		points := soundbox.LoopPoints{Start: .25, End: 1.5}
+		path := filepath.Join(root, "preview.wav")
+		if err := renderLoop(ctx, ff, input, path, points, false); err != nil {
+			t.Fatal(err)
+		}
+		s, err := c.Upload(ctx, path, "Preview")
+		if err != nil || s.Duration < 1.24 || s.Duration > 1.26 {
+			t.Fatal(err, s)
+		}
+		s, err = processLibraryAudio(ctx, c, ff, root, soundbox.Sound{ID: left, Name: "Rain", Loop: &points}, "loop", "", "")
+		if err != nil || s.Duration < 1.19 || s.Duration > 1.21 {
+			t.Fatal(err, s)
+		}
+	})
+	t.Run("Presets", func(t *testing.T) {
+		presets, err := soundPresets(root)
+		if err != nil || len(presets) != 6 {
+			t.Fatal(err, presets)
+		}
+		for _, format := range []string{"wav", "ogg", "mp3", "opus"} {
+			v := presets[0]
+			v.Format, v.Rate = format, 48000
+			dir, err := exportSoundFiles(ctx, c, ff, root, v, []string{left, right})
+			if err != nil {
+				t.Fatal(format, err)
+			}
+			files, err := filepath.Glob(filepath.Join(dir, "*."+format))
+			if err != nil || len(files) != 2 {
+				t.Fatal(format, err, files)
+			}
+			for _, file := range files {
+				if err = jobs.Run(ctx, jobs.CommandContext(ctx, ff, "-v", "error", "-xerror", "-i", file, "-f", "null", "-"), nil); err != nil {
+					t.Fatal(file, err)
+				}
+			}
+			dest := dir + ".zip"
+			if err = zipSounds(dir, dest); err != nil {
+				t.Fatal(err)
+			}
+			z, err := zip.OpenReader(dest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(z.File) != 3 {
+				t.Fatal(len(z.File))
+			}
+			z.Close()
+		}
+		for _, op := range []string{"repair", "master"} {
+			s, err := processLibraryAudio(ctx, c, ff, root, soundbox.Sound{ID: left, Name: "Rain"}, op, "warm", "medium")
+			if err != nil || s.ID == "" || s.ID == left || s.Duration < 1.9 {
+				t.Fatal(op, s, err)
+			}
+		}
+	})
+	t.Run("Media", func(t *testing.T) {
+		a := draftApp(t)
+		a.dataRoot, a.probe = root, probe
+		a.studioPage = soundPage
+		d := a.soundDraft()
+		a.prepareTimeline(750, true)
+		p := &a.production
+		n := p.node(p.sequence)
+		clips := len(n.Clips)
+		p.pushNodeEdit("before generation")
+		var job soundbox.Job
+		job.Result.Sounds = []string{left, right, left}
+		job.Result.SoundID = right
+		var ids []string
+		apply, err := a.collectSounds(ctx, c, d, job, func(v []string) { ids = v })
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.quitAfterTask = true
+		apply()
+		if len(ids) != 2 || len(p.node(p.sequence).Clips) != clips || d.Selected != left {
+			t.Fatal(ids, d.Selected)
+		}
+		p.history(false)
+		p.history(true)
+		for _, id := range ids {
+			src := p.node(id)
+			if src == nil || src.SoundID == "" || p.assets[id].length < 1900 || !p.assets[id].audio {
+				t.Fatal("lost sound", id, src)
+			}
+		}
+	})
+	t.Run("Duck", func(t *testing.T) {
+		n := flowNode{Kind: "sequence", Inputs: []string{"src"}, Clips: []sequenceClip{
+			{Track: audioTrackID(1), Start: 400, Length: 1200},
+			{Track: audioTrackID(2), Length: 2000, Duck: true},
+		}}
+		v, ac := sequenceTrackCounts(&n)
+		ensureTrackStatesN(&n.Tracks, laneMedia+v+ac)
+		n.Tracks[laneMedia+v+1].GainDB = -4
+		var levels [2]float64
+		for i, muted := range []bool{true, false} {
+			n.Tracks[laneMedia+v].Muted = muted
+			id, err := renderTimelineStory(ctx, c, root, ff, probe, "Background", n, []string{input}, 2, false, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st, err := c.Studio(ctx, id)
+			if err != nil || len(st.Segments) != 1 {
+				t.Fatal(st, err)
+			}
+			job, err := c.Run(ctx, "stories/"+id+"/export?normalize=false", nil, nil)
+			if err != nil || len(job.Result.Sounds) != 1 {
+				t.Fatal(job, err)
+			}
+			path := filepath.Join(root, id+".wav")
+			if err := c.Export(ctx, job.Result.Sounds[0], path); err != nil {
+				t.Fatal(err)
+			}
+			// Compare identical samples between the attack and release ramps.
+			level, err := media.MeasureLoudness(ctx, ff, path, 700, 600)
+			if err != nil || !level.IsFinite() {
+				t.Fatal(level, err)
+			}
+			levels[i] = level.IntegratedLUFS
+			stem := filepath.Join(root, id+"-stem.wav")
+			if err := c.Export(ctx, st.Segments[0].Sound.ID, stem); err != nil {
+				t.Fatal(err)
+			}
+			dry, err := media.MeasureLoudness(ctx, ff, stem, 700, 600)
+			if err != nil || !dry.IsFinite() || math.Abs(level.IntegratedLUFS-dry.IntegratedLUFS+4) > .3 {
+				t.Fatalf("track gain: dry %+v, mix %+v, %v", dry, level, err)
+			}
+		}
+		delta := levels[1] - levels[0]
+		t.Logf("A2 level change with audible A1 = %.1f dB", delta)
+		if math.Abs(delta-20*math.Log10(media.DefaultDuckLevel)) > .3 {
+			t.Fatalf("A2 level change with audible A1 = %.1f dB, levels %v", delta, levels)
+		}
+	})
+	t.Run("Rack", func(t *testing.T) {
+		var chain []soundbox.Device
+		for _, name := range []string{"gate", "autotune", "eq", "compressor", "distortion", "delay", "reverb", "limiter"} {
+			dev := newRackDevice(name)
+			dev.Bypassed = name == "autotune"
+			chain = append(chain, dev)
+		}
+		take := &midiTake{Instrument: "keys", Notes: []midiNote{{Pitch: 60, Velocity: .5, Duration: .25}}, BPM: 115, Role: "dry", TakeID: "take-1", Prompt: "keys", Strength: .6}
+		n := flowNode{Kind: "sequence", Inputs: []string{"src"}, Clips: []sequenceClip{{Track: 2, Length: 1200, Start: 200, In: 110, FadeIn: 40, FadeOut: 70}, {Track: 3, Length: 800, Start: 800}}}
+		v, ac := sequenceTrackCounts(&n)
+		ensureTrackStatesN(&n.Tracks, laneMedia+v+ac)
+		n.Tracks[laneMedia+v] = sequenceTrackState{Name: "Rain", GainDB: -3, Rack: rackJSON(chain)}
+		for _, save := range []bool{true, false} {
+			id, err := renderTimelineStory(ctx, c, root, ff, probe, "Mix", n, []string{input}, 0, save, map[int]*midiTake{0: take})
+			if err != nil {
+				t.Fatal(save, err)
+			}
+			st, err := c.Studio(ctx, id)
+			if err != nil || len(st.Segments) != 2 || len(st.Tracks) < 2 {
+				t.Fatal(st, err)
+			}
+			i := slices.IndexFunc(st.Tracks, func(track soundbox.Track) bool { return track.Name == "Rain" })
+			if i < 0 || len(st.Tracks[i].Devices) != 8 || !st.Tracks[i].Devices[1].Bypassed || st.Tracks[i].Gain != -3 {
+				t.Fatal(st.Tracks)
+			}
+			if save {
+				s := st.Segments[0]
+				m := midiFromSegment(s.Midi)
+				if s.Start != .2 || s.Trim != .11 || s.FadeOut != .07 || s.FadeIn != .04 || m == nil || m.Prompt != take.Prompt || m.TakeID != take.TakeID || !slices.Equal(m.Notes, take.Notes) {
+					t.Fatal(s, m)
+				}
+			}
+			j, err := c.Run(ctx, "stories/"+id+"/export", nil, nil)
+			if err != nil || len(j.Result.Sounds) != 1 {
+				t.Fatal(j, err)
+			}
+			var audio soundbox.Sound
+			if err := c.Do(ctx, "GET", "sounds/"+j.Result.Sounds[0], nil, &audio); err != nil || audio.Duration < 1.58 {
+				t.Fatal(audio, err)
+			}
+		}
+	})
 }

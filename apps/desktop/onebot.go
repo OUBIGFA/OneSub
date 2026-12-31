@@ -150,7 +150,7 @@ func (c *oneBotChanges) count() int {
 var oneBotTracks = []string{"original", "translation"}
 
 // The workspace names in the context of a request.
-var oneBotWorkspaces = []string{"translate (subtitle workbench)", "cut (timeline editor)", "voice (dubbing)", "nodes (workflow graph)", "deliver (export)", "sound (Mirli audio studio)"}
+var oneBotWorkspaces = []string{"translate (subtitle workbench)", "cut (timeline editor)", "voice (dubbing)", "nodes (workflow graph)", "deliver (export)", "sound (Soundbox audio studio)"}
 
 func (a *NativeApp) toggleOneBot() {
 	if a.playerFullscreen {
@@ -264,7 +264,7 @@ func (a *NativeApp) oneBotContext() string {
 	} else {
 		b.WriteString("No subtitles are open.\n")
 	}
-	if a.studioPage == 1 {
+	if a.timelineWorkspace() {
 		p := &a.production
 		if p.node(p.sequence) != nil {
 			fmt.Fprintf(&b, "Timeline: %s seconds long, %d clips, playhead at %s seconds, %d caption lines.\n", durationSeconds(p.end()), len(p.clips), durationSeconds(p.playhead), len(a.timelineCaptions()))
@@ -1582,7 +1582,7 @@ func (a *NativeApp) oneBotTools() []weft.Option {
 		)
 	}
 	tools = append(tools, a.oneBotPlanAndCanvasTools(ui, a.oneBot.mode)...)
-	if a.studioPage == 1 {
+	if a.timelineWorkspace() {
 		tools = append(tools, a.oneBotTimelineTools(ui, noNonCanvasEdit)...)
 	}
 	return tools

@@ -535,7 +535,7 @@ func (a *NativeApp) openRunReview(targets []string, title string) {
 func (a *NativeApp) executeProduction(execute bool) {
 	p := &a.production
 	targets := p.graph.Targets
-	if a.studioPage == 1 {
+	if a.timelineWorkspace() {
 		targets = []string{p.sequence}
 	}
 	if a.studioPage == 2 {

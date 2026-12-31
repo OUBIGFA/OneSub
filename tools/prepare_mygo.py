@@ -12,7 +12,7 @@ import stat
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = "github.com/egoist/mygo@v1.0.0-beta.19.0.20261231131836-9c3150977914"
+MODULE = "github.com/egoist/mygo@v1.0.0-beta.19.0.20261231140630-837df398098c"
 BASE_HASHES = {
     "cmd/mygo/nsis.go": "66950f0bc6e906c99bf7973c3423f60eca76561996c821c4bb9c85bfef15519b",
     "cmd/mygo/nsis_test.go": "62fb54311de3151811b6712ebd7ccee20caafb792f50e7b724a34865d6c03d2a",
@@ -22,7 +22,7 @@ BASE_HASHES = {
     "ui/overlay.go": "8e086461ae4eebf5ecb55e3a2bc5b9d06b5f4cb11c0efd61af5afd8b30b3275f",
     "ui/scrollstate.go": "ab8ef1a02799f5ef2b3239ab07ba3c1b454349edc9775d70e3bce8126c46d6ac",
     "ui/table.go": "b7f3fcd2cfccd54c9ab0a2b98a36da6d248e98ea27cc68e98ded9905bbfdac63",
-    "ui/tester.go": "b9bcc17e7028197c904719ae9fcc54dc9e9141d355463c391c0af501e0e829cd",
+    "ui/tester.go": "12617ec6e2e76a2640f6d4feaba592b624d42a4180b0379d15b6b73d76507dc6",
     "ui/tooltip.go": "42677ed0dc3881d68144b597b955583f888bfb92c522ab9d723a4cdce97e27d7",
     "ui/transition.go": "2ff7a9fa51e92ab26884277f15b21ab05d70977668fad3839e5fba564be5be86",
     "ui/virtual.go": "da74d37a5711fb71133b0df1b25b91811ee0b7a7e7752407ddebe97553e58f69",

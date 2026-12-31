@@ -6,13 +6,13 @@
   "windowsAcceptanceRequired": false,
   "authenticode": "The installer is unsigned; its SHA-256 and signed update archive are disclosed separately.",
   "mygo": {
-    "version": "v1.0.0-beta.19.0.20261231131836-9c3150977914",
+    "version": "v1.0.0-beta.19.0.20261231140630-837df398098c",
     "repository": "https://github.com/egoist/mygo",
-    "revision": "9c315097791440e877b5e0153e07f0d09b495955",
-    "download": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261231131836-9c3150977914.zip",
-    "archiveBytes": 18894866,
-    "archiveSha256": "ae04c2a9b57ca8c2f422afb1abf9e254facde529aa98d4398803fb5d715b0aea",
-    "moduleSum": "h1:pHzsVpnDA/5YeRkW49AMXpPLOic2K4DuBVv+Im1Gd+g=",
+    "revision": "837df398098c7f5c7f13f08b01d6b8aa4a52ced9",
+    "download": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261231140630-837df398098c.zip",
+    "archiveBytes": 18902682,
+    "archiveSha256": "be814e09eea1a9a08313911b39e3d850e1eb280140992e4ebd5b1048e1754887",
+    "moduleSum": "h1:7uG2hGrRiL6yRbqA+jkF8HjQ/VEAAtYgGxp36Lpnz4w=",
     "goModSum": "h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=",
     "spdx": "MIT",
     "license": "third_party/licenses/mygo.txt",
@@ -20,7 +20,7 @@
     "usage": "Native desktop controls, layout, themes, menus, system video playback and audio output",
     "modifications": "Native row and cell event hooks, picker visibility, initial hover styling, captured pointer release outside the window and NSIS license page, see third_party/patches/mygo/README.md",
     "checkedAt": "2026-12-31",
-    "latestMainRevision": "9c315097791440e877b5e0153e07f0d09b495955"
+    "latestMainRevision": "837df398098c7f5c7f13f08b01d6b8aa4a52ced9"
   },
   "mcpGoSdk": {
     "module": "github.com/modelcontextprotocol/go-sdk",
@@ -290,9 +290,19 @@
     "spdx": "MIT",
     "license": "third_party/licenses/mirli.txt",
     "licenseSha256": "391c2ced35cdfb66f3c0bd58a58407a2ed93f58558a9e6c23e2b9e54e0cc680c",
-    "usage": "Optional local Mirli audio studio, sound effects, music, speech, voice conversion, stem separation, multitrack stories and audiobooks",
-    "runtime": "Downloaded on demand to the user's data directory; never bundled in the OneSub installer",
+    "usage": "Built-in Soundbox audio engine for the native sound and editing workspaces",
+    "runtime": "Bundled Windows x64 server and Node.js, no external installation. Model weights, sampled instruments and inference engines are downloaded on demand.",
     "api": "HTTP API and MCP at the loopback address, with MIRLI_API_TOKEN and SOUNDBOX_API_TOKEN compatibility",
-    "checkedAt": "2026-12-31"
+    "checkedAt": "2026-12-31",
+    "node": {
+      "version": "22.23.3",
+      "sha256": "9c9245166b4a8e182e0b797da9c20136117ff24368eaff1fec8343a123c8db0e",
+      "url": "https://raw.githubusercontent.com/nodejs/node/v22.23.3/LICENSE",
+      "licenseSha256": "c738ae413cf561f174e34f6961f8ca458aae2369a73640dda6234c629b98bcc4"
+    },
+    "serverSha256": "3d42f332101318de17d85261fbc340a0f2a1ac20f7c1df8f29942bd182f93f63",
+    "adaptation": "tools/prepare_soundbox.py adds per-request normalize=false for rendered uploads and timeline mix exports. Upstream defaults remain unchanged.",
+    "bundleBytes": 214965044,
+    "bundleSha256": "e819bd54cd238aa82e364037ca7a87db3cb4d522f89dab7b93c5243274231ac2"
   }
 }

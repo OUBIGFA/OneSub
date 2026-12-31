@@ -258,8 +258,8 @@ func (a *NativeApp) openProject(path string) {
 				p.selectNode(graph.Targets[0])
 			}
 			a.hydrateTimelineUndo()
-			if a.studioPage == soundPage && a.win != nil {
-				a.soundConnect(false)
+			if a.audioTools() && a.win != nil {
+				a.refreshSounds()
 			}
 			a.refreshCheckpoints()
 			if a.liveIPC != nil {

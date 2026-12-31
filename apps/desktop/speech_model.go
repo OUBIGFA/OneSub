@@ -148,7 +148,7 @@ func (n flowNode) validateSpeechModel() error {
 	default:
 		if id, ok := strings.CutPrefix(n.Model, "mirli:"); ok {
 			if !flowID.MatchString(id) {
-				return fmt.Errorf("unknown Mirli speech model %q", n.Model)
+				return fmt.Errorf("unknown Soundbox speech model %q", n.Model)
 			}
 			break
 		}

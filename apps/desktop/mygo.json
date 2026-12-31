@@ -16,6 +16,7 @@
   "resources": [
     "../../build/output/subtitle-core",
     "../../build/output/media-tools",
+    "../../build/output/soundbox",
     "../../build/output/fonts",
     "../../build/output/onesub",
     "../../build/output/sherpa-onnx",

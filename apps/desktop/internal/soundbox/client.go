@@ -24,7 +24,7 @@ type localTransport struct{}
 
 func (localTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.URL.Hostname() != "127.0.0.1" {
-		return nil, errors.New("Mirli requires a loopback address")
+		return nil, errors.New("Soundbox requires a loopback address")
 	}
 	token := os.Getenv("MIRLI_API_TOKEN")
 	if token == "" {
@@ -44,6 +44,7 @@ type Health struct {
 	Queue                   int `json:"queue_length"`
 }
 type Model struct {
+	RequiresReference                                              bool `json:"requires_voice_reference"`
 	ID, Name, Category, Task, Status, Provider, Description, Error string
 	Enabled, Verified, Metered                                     bool
 	License                                                        struct{ Name, Commercial, URL, Note string }
@@ -57,6 +58,10 @@ type Model struct {
 		Duration float64 `json:"duration_s"`
 	}
 	ActiveJob string `json:"active_job_id"`
+}
+type LoopPoints struct {
+	Start float64 `json:"start_s"`
+	End   float64 `json:"end_s"`
 }
 type Sound struct {
 	ID, Name, Model, Prompt, Lyrics string
@@ -72,26 +77,70 @@ type Sound struct {
 		LUFS    *float64
 		Peak    *float64 `json:"true_peak_db"`
 	}
-	Loop *struct {
-		Start float64 `json:"start_s"`
-		End   float64 `json:"end_s"`
-	} `json:"loop_points"`
-	Parent string `json:"parent_id"`
+	Loop   *LoopPoints `json:"loop_points"`
+	Parent string      `json:"parent_id"`
 }
 type Page struct {
 	Items []Sound
 	Total int
 }
+type Sample struct {
+	ID   string
+	Text string `json:"reference_text"`
+}
 type Entry struct {
+	Notes   string
+	Samples []Sample
+	Path    string
+	StoryID string `json:"story_id"`
+	VoiceID string `json:"voice_id"`
+	Error   string
+
 	ID, Name, Title, Kind, Builder, Status string
 	Model                                  string `json:"model_id"`
 }
+type Device struct {
+	ID       string             `json:"id,omitempty"`
+	Kind     string             `json:"kind"`
+	Bypassed bool               `json:"bypassed"`
+	Params   map[string]float64 `json:"params"`
+}
 type Track struct {
+	Name          string
+	Devices       []Device
 	Index         int     `json:"track_index"`
 	Gain          float64 `json:"gain_db"`
 	Muted, Soloed bool
 }
+type MidiNote struct {
+	Pitch    int     `json:"note"`
+	Start    float64 `json:"start_s"`
+	Duration float64 `json:"duration_s"`
+	Velocity float64 `json:"velocity"`
+}
+type MidiCover struct {
+	Prompt   string  `json:"prompt"`
+	Strength float64 `json:"strength"`
+}
+type Midi struct {
+	Notes      []MidiNote `json:"notes"`
+	BPM        float64    `json:"bpm,omitempty"`
+	Instrument string     `json:"instrument"`
+	Cover      *MidiCover `json:"cover,omitempty"`
+	Role       string     `json:"role"`
+	TakeID     string     `json:"take_id"`
+}
+
 type Segment struct {
+	Midi                    *Midi
+	Trim                    float64 `json:"trim_start_s"`
+	FadeIn                  float64 `json:"fade_in_s"`
+	FadeOut                 float64 `json:"fade_out_s"`
+	Gain                    float64 `json:"gain_db"`
+	Muted                   bool
+	Voice                   string `json:"voice_id"`
+	Speaker, Kind, Language string
+
 	ID, Text string
 	Track    int     `json:"track_index"`
 	Start    float64 `json:"start_s"`
@@ -121,7 +170,8 @@ type Job struct {
 	Progress                                float64
 	Result                                  struct {
 		Sounds  []string
-		SoundID string `json:"sound_id"`
+		SoundID string   `json:"sound_id"`
+		Sources []string `json:"sources"`
 		Text    string
 	}
 }
@@ -133,6 +183,9 @@ func (c Client) request(ctx context.Context, method, path string, in any) (*http
 	if r, ok := in.(io.Reader); ok {
 		body = r
 		typ = "audio/wav"
+		if strings.Contains(path, "audiobooks/import/parse") {
+			typ = "application/octet-stream"
+		}
 	} else if in != nil {
 		b, err := json.Marshal(in)
 		if err != nil {
@@ -159,7 +212,7 @@ func (c Client) request(ctx context.Context, method, path string, in any) (*http
 		if json.Unmarshal(b, &detail) != nil || detail.Detail == "" {
 			detail.Detail = string(b)
 		}
-		return nil, fmt.Errorf("Mirli %s: %s", res.Status, detail.Detail)
+		return nil, fmt.Errorf("Soundbox %s: %s", res.Status, detail.Detail)
 	}
 	return res, nil
 }
@@ -181,7 +234,7 @@ func (c Client) Health(ctx context.Context) (Health, error) {
 	var h Health
 	err := c.Do(ctx, "GET", "health", nil, &h)
 	if err == nil && (h.Status != "ok" || h.Version == "") {
-		err = errors.New("Invalid Mirli health response")
+		err = errors.New("Invalid Soundbox health response")
 	}
 	return h, err
 }
@@ -238,7 +291,7 @@ func (c Client) Run(ctx context.Context, path string, body any, progress func(Jo
 }
 func (c Client) Wait(ctx context.Context, id string, progress func(Job)) (j Job, err error) {
 	if id == "" {
-		return j, errors.New("Missing Mirli job ID")
+		return j, errors.New("Missing Soundbox job ID")
 	}
 	path := "jobs/" + url.PathEscape(id)
 	defer func() {
@@ -262,12 +315,12 @@ func (c Client) Wait(ctx context.Context, id string, progress func(Job)) (j Job,
 		case "done":
 			return j, nil
 		case "error":
-			return j, fmt.Errorf("Mirli %s: %s", id, j.Error)
+			return j, fmt.Errorf("Soundbox %s: %s", id, j.Error)
 		case "cancelled":
 			return j, context.Canceled
 		case "queued", "running":
 		default:
-			return j, fmt.Errorf("Mirli %s: %q", id, j.Status)
+			return j, fmt.Errorf("Soundbox %s: %q", id, j.Status)
 		}
 		select {
 		case <-ctx.Done():
@@ -278,40 +331,61 @@ func (c Client) Wait(ctx context.Context, id string, progress func(Job)) (j Job,
 }
 
 func (c Client) Upload(ctx context.Context, path, name string) (Sound, error) {
+	return c.upload(ctx, path, name, "")
+}
+
+// UploadRendered keeps relative track levels and explicit mastering targets.
+func (c Client) UploadRendered(ctx context.Context, path, name string) (Sound, error) {
+	return c.upload(ctx, path, name, "&normalize=false")
+}
+
+func (c Client) upload(ctx context.Context, path, name, options string) (Sound, error) {
 	var s Sound
 	f, err := os.Open(path)
 	if err != nil {
 		return s, err
 	}
 	defer f.Close()
-	err = c.Do(ctx, "POST", "sounds/upload?source=import&name="+url.QueryEscape(name), f, &s)
+	err = c.Do(ctx, "POST", "sounds/upload?source=import&name="+url.QueryEscape(name)+options, f, &s)
 	return s, err
 }
 
 // Export publishes a complete WAV without replacing an existing file.
-// Use an independent copy: later edits or trash in Mirli must not break a cut.
+// Use an independent copy: later edits or trash in Soundbox must not break a cut.
 func (c Client) Export(ctx context.Context, id, path string) error {
 	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Ext(path), ".wav") || id == "" {
 		return errors.New("Expected a sound ID and absolute WAV path")
 	}
-	res, err := c.request(ctx, "GET", "/files/"+url.PathEscape(id)+".wav", nil)
+	return c.download(ctx, "/files/"+url.PathEscape(id)+".wav", path, true)
+}
+
+func (c Client) SaveDocument(ctx context.Context, endpoint, path string) error {
+	return c.download(ctx, "/api/"+endpoint, path, false)
+}
+
+func (c Client) download(ctx context.Context, endpoint, path string, wav bool) error {
+	res, err := c.request(ctx, "GET", endpoint, nil)
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
-	var header [12]byte
-	if _, err = io.ReadFull(res.Body, header[:]); err != nil {
-		return err
-	}
-	if string(header[:4]) != "RIFF" || string(header[8:]) != "WAVE" {
-		return errors.New("Invalid Mirli WAV")
+	var source io.Reader = res.Body
+	if wav {
+		var header [12]byte
+		if _, err = io.ReadFull(res.Body, header[:]); err != nil {
+			return err
+		}
+		if string(header[:4]) != "RIFF" || string(header[8:]) != "WAVE" {
+			return errors.New("Invalid Soundbox WAV")
+		}
+		source = io.MultiReader(bytes.NewReader(header[:]), res.Body)
 	}
 	f, err := os.CreateTemp(filepath.Dir(path), ".onesub-audio-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	_, err = io.Copy(f, io.MultiReader(bytes.NewReader(header[:]), res.Body))
+	_, err = io.Copy(f, source)
 	if err == nil {
 		err = f.Sync()
 	}
@@ -322,4 +396,25 @@ func (c Client) Export(ctx context.Context, id, path string) error {
 		return err
 	}
 	return os.Link(f.Name(), path)
+}
+
+type Instrument struct {
+	ID, Label, Family string
+	Installed         bool
+}
+
+func (c Client) InstrumentSample(ctx context.Context, id, path string) ([]byte, error) {
+	if !filepath.IsLocal(path) {
+		return nil, errors.New("Invalid sample path")
+	}
+	parts := strings.Split(filepath.ToSlash(path), "/")
+	for i := range parts {
+		parts[i] = url.PathEscape(parts[i])
+	}
+	res, err := c.request(ctx, "GET", "/api/instruments/"+url.PathEscape(id)+"/files/"+strings.Join(parts, "/"), nil)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	return io.ReadAll(res.Body)
 }

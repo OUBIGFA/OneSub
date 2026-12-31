@@ -369,7 +369,8 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 			Icon: "languages", Disabled: a.proofreading, Run: func() { a.changeSubtitleTab(1) }, Hotkey: "mod+2",
 		},
 
-		{ID: "open-soundbox", Group: locales.CommandPaletteGroupView(), Label: locales.StudioSound(), Keywords: "soundbox mirli music sfx studio 音效 音乐 有声书", Icon: "music", Run: func() { a.studioPage = soundPage; a.workspaceChanged() }},
+		{ID: "open-soundbox", Group: locales.CommandPaletteGroupView(), Label: locales.StudioSound(), Keywords: "soundbox mirli music sfx studio 音效 音乐", Icon: "music", Run: func() { a.studioPage = soundPage; a.workspaceChanged() }},
+		{ID: "open-audiobooks", Group: locales.CommandPaletteGroupView(), Label: locales.SfxBooks(), Keywords: "soundbox audiobooks voice 有声书 配音", Icon: "audio-lines", Run: func() { a.soundDraft().VoiceMode = "books"; a.studioPage = 2; a.workspaceChanged() }},
 		// Settings & View
 		{
 			ID: "settings", Group: locales.CommandPaletteGroupSettings(), Label: locales.ActionSettings(),
@@ -430,7 +431,7 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 			},
 		},
 	}
-	if a.studioPage == 1 {
+	if a.timelineWorkspace() {
 		p := &a.production
 		chosenIdx, hasChosen := p.edit.Chosen()
 		hasChosen = hasChosen && chosenIdx < len(p.clips) && !isCaption(p.clips[chosenIdx]) && !p.isLaneLocked(p.clips[chosenIdx].Track)

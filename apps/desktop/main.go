@@ -109,6 +109,7 @@ func main() {
 	// The title bar, the menus and the native view follow the saved appearance.
 	mygo.Theme.SetSource(mygo.ThemeSource(prefs.Appearance))
 	a := &NativeApp{resources: resources, dataRoot: data, settings: prefs, settingsError: prefsErr != nil, worker: subtitle.Client{Executable: filepath.Join(resources, "subtitle-core", "OneSub.SubtitleCore.exe"), Scratch: scratch}, probe: filepath.Join(resources, "media-tools", "ffprobe.exe"), ffmpeg: filepath.Join(resources, "media-tools", "ffmpeg.exe"), splitX: float32(prefs.PlayerWidth), splitY: float32(prefs.TopHeight), editorSplit: float32(prefs.EditorWidth), subtitleSplit: float32(prefs.SubtitleHeight), selected: -1, paused: true, activeCue: -1, locateCue: -1, modelStates: map[string]string{}, exportFormat: "srt"}
+	a.sound.engine.Resources = resources
 	// Arm the guard before restoring queues or other startup state. A crash in
 	// those paths must leave evidence for the next launch even when no window
 	// has been created yet.

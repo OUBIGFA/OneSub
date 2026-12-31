@@ -16,6 +16,7 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/security"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/settings"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/soundbox"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/styles"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/translator"
@@ -26,6 +27,7 @@ import (
 // programs and the user's data folder. The window and the MCP server share
 // it, so both make the same files the same way.
 type toolset struct {
+	audioEngine                 *soundbox.Engine
 	resources, dataRoot, ffmpeg string
 	worker                      subtitle.Client
 	styles                      styles.Client
@@ -33,7 +35,7 @@ type toolset struct {
 }
 
 func (a *NativeApp) toolset() toolset {
-	return toolset{resources: a.resources, dataRoot: a.dataRoot, ffmpeg: a.ffmpeg, worker: a.worker, styles: a.styleClient}
+	return toolset{resources: a.resources, dataRoot: a.dataRoot, ffmpeg: a.ffmpeg, worker: a.worker, styles: a.styleClient, audioEngine: &a.sound.engine}
 }
 
 // modelPath is where a model's files are: the folder the user chose, or

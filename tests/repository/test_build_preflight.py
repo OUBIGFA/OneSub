@@ -122,6 +122,9 @@ class BuildPreflightTests(unittest.TestCase):
             "for name in ('ffmpeg', 'ffprobe'): shutil.copyfile(Path('bin') / (name + '.exe'), out / (name + '.exe'))\n",
             encoding="utf-8",
         )
+        (self.root / "tools/prepare_soundbox.py").write_text(
+            "from pathlib import Path\nPath('build/output/soundbox-prepared').touch()\n", encoding="utf-8"
+        )
         (self.root / "tools/prepare_fonts.py").write_text("", encoding="utf-8")
         media = []
         for name in ("ffmpeg", "ffprobe"):
@@ -140,6 +143,7 @@ class BuildPreflightTests(unittest.TestCase):
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("fixture-stop-after-build-info", result.stderr)
+        self.assertTrue((self.root / "build/output/soundbox-prepared").is_file())
         receipt = json.loads((self.root / "build/output/build-info.json").read_text("utf-8"))
         self.assertEqual(receipt["version"], "0.1.0")
         self.assertEqual(receipt["updateVersion"], "0.1.0.20261114000001")

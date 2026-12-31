@@ -127,7 +127,7 @@ func TestStudioMonitorTabsCentered(t *testing.T) {
 }
 
 func TestTimelineHoverSpaceSwitchesToTimelineAndPlays(t *testing.T) {
-	ff, red, _ := programSources(t)
+	ff, red, blue := programSources(t)
 	probe := os.Getenv("ONESUB_FFPROBE")
 	if probe == "" {
 		t.Skip("requires media tools")
@@ -175,6 +175,33 @@ func TestTimelineHoverSpaceSwitchesToTimelineAndPlays(t *testing.T) {
 	tt.Frame()
 	if a.production.program.Playing() {
 		t.Fatal("second Space on timeline did not pause playback")
+	}
+
+	// Soundbox keeps its library shortcut even when the edit has a program.
+	a.studioPage = soundPage
+	a.sound.health.Version = "0.11.1"
+	a.sound.selected.ID = "rain"
+	a.soundDraft().Selected = "rain"
+	a.showStudioMedia("mirli:rain", blue, info)
+	publishTestEdit(tt)
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: 80, Y: 140})
+	tt.Frame()
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	if a.production.monitorPlayer == nil || !a.production.monitorPlayer.Playing() || a.production.program.Playing() {
+		t.Fatal("Space in the sound library should audition the selected take")
+	}
+	ruler, ok = tt.Find("Playhead")
+	if !ok {
+		t.Fatal("missing shared timeline in sound workspace")
+	}
+	tt.MoveTo(ui.Point{X: ruler.X + 120, Y: ruler.Y + 60})
+	tt.Frame()
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	if !a.production.program.Playing() || a.production.monitorMode != 0 {
+		t.Fatal("Space over the shared timeline should play the edit")
 	}
 }
 

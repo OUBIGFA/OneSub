@@ -38,6 +38,10 @@ type sequenceMarker struct {
 
 // sequenceTrackState records per-lane visibility, mute, lock and custom height.
 type sequenceTrackState struct {
+	Name   string  `json:"name,omitempty"`
+	GainDB float64 `json:"gain_db,omitempty"`
+	Rack   string  `json:"soundbox_rack,omitempty"`
+
 	Hidden bool    `json:"hidden,omitempty"`
 	Muted  bool    `json:"muted,omitempty"`
 	Solo   bool    `json:"solo,omitempty"`
@@ -62,7 +66,7 @@ var (
 
 const (
 	maxVideoTracks = 12
-	maxAudioTracks = 12
+	maxAudioTracks = 35
 )
 
 // Track ID layout keeps legacy IDs intact (0=V2, 1=V1, 2=A1, 3=A2) while
@@ -228,7 +232,8 @@ func effectiveSpeed(s float64) float64 {
 }
 
 // CapCut-style piecewise logarithmic speed slider mapping over [0.1x, 100x]:
-//   0.00 -> 0.1x, 0.35 -> 1.0x, 0.65 -> 4.0x, 0.85 -> 10.0x, 1.00 -> 100.0x
+//
+//	0.00 -> 0.1x, 0.35 -> 1.0x, 0.65 -> 4.0x, 0.85 -> 10.0x, 1.00 -> 100.0x
 func speedToSlider(speed float64) float64 {
 	s := effectiveSpeed(speed)
 	switch {

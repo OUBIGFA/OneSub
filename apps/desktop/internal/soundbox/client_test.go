@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -37,25 +36,24 @@ func TestModelCatalogPreservesLiveStateAndOptionalModels(t *testing.T) {
 	}
 }
 
-// Explicit opt-in. The directory must contain the pinned Windows downloads.
+// Run against the same archive shipped by the installer.
 func TestPreparedRuntime(t *testing.T) {
-	root := os.Getenv("ONESUB_TEST_MIRLI_ROOT")
-	if root == "" || !filepath.IsAbs(root) || !downloads.FilesPresent(filepath.Join(runtimeDir(root), "downloads")) {
-		t.Skip("requires isolated runtime cache")
+	resources := os.Getenv("ONESUB_SOUNDBOX_RESOURCES")
+	if resources == "" {
+		t.Skip("requires packaged soundbox")
 	}
+	root := t.TempDir()
 	t.Setenv("MIRLI_DATA_DIR", t.TempDir())
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
-	if err := Prepare(ctx, root, nil); err != nil {
-		t.Fatal(err)
-	}
+
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	client := Client{listener.Addr().(*net.TCPAddr).Port}
 	listener.Close()
-	var engine Engine
+	engine := Engine{Resources: resources}
 	defer engine.Close()
 	h, err := engine.Connect(ctx, root, client)
 	if err != nil || h.Version != Version {

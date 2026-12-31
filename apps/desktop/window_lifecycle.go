@@ -54,6 +54,7 @@ func (a *NativeApp) requestExit() {
 		a.previewCancel()
 	}
 	a.closePlayer()
+	a.sound.midi.stopInputs()
 	a.sound.engine.Close()
 	a.production.closeProjectPreview()
 	if a.liveIPC != nil {

@@ -201,8 +201,11 @@ func (s mcpServer) speechTrack(ctx context.Context, n flowNode, lines []subtitle
 		}
 		mirliID, mirli := strings.CutPrefix(n.Model, "mirli:")
 		if mirli {
-			var engine soundbox.Engine
-			defer engine.Close()
+			engine := s.tools.audioEngine
+			if engine == nil {
+				engine = &soundbox.Engine{Resources: s.tools.resources}
+				defer engine.Close()
+			}
 			c := soundbox.Local()
 			if _, err := engine.Connect(ctx, s.tools.dataRoot, c); err != nil {
 				return nil, 0, err
@@ -212,7 +215,7 @@ func (s mcpServer) speechTrack(ctx context.Context, n flowNode, lines []subtitle
 				return nil, 0, err
 			}
 			if !localMirliVoice(m) {
-				return nil, 0, fmt.Errorf("Mirli: %s requires an installed local speech model", mirliID)
+				return nil, 0, fmt.Errorf("Soundbox: %s requires an installed local speech model", mirliID)
 			}
 		}
 		comfy := comfySpeech{dataRoot: s.tools.dataRoot}

@@ -57,7 +57,7 @@ func runMCP(resources, dataRoot, ffmpeg string) error {
 	if err != nil {
 		return err
 	}
-	bridge := soundBridge{client: soundbox.Local(), root: dataRoot}
+	bridge := soundBridge{engine: soundbox.Engine{Resources: resources}, client: soundbox.Local(), root: dataRoot}
 	defer bridge.engine.Close()
 	bridge.register(server, ffmpeg)
 	bridge.discover(server)
