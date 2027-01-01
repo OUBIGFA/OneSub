@@ -37,7 +37,6 @@ func (a *NativeApp) anyModalOpen() bool {
 		a.production.runReview.open ||
 		a.prompter.open ||
 		a.settingsOpen ||
-		a.modelOpen ||
 		a.modelRecycle != "" ||
 		a.routePrompt != nil ||
 		a.storage.confirm != "" ||
@@ -206,10 +205,9 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 			Run: func() { a.workflowTab = 1; a.translate() },
 		},
 		{
-			ID: "manage-models", Group: locales.CommandPaletteGroupWorkflow(), Label: locales.WorkflowModels(),
-			Detail: "", Keywords: "model download qwen cohere sherpa 模型 下载 管理",
-			Icon: "settings", Disabled: a.busy,
-			Run: func() { a.settingsOpen, a.settingsTab = true, 1 },
+			ID: "manage-models", Group: locales.CommandPaletteGroupSettings(), Label: locales.ModelManageTitle(),
+			Detail: "", Keywords: "model download qwen cohere sherpa soundbox mirli comfyui 模型 下载 管理 音效 配音",
+			Icon: "settings", Run: a.openWorkspaceModels,
 		},
 
 		// Edit & Review
@@ -392,7 +390,7 @@ func (a *NativeApp) paletteCommands() []paletteCommand {
 		},
 		{
 			ID: "settings-translation", Group: locales.CommandPaletteGroupSettings(), Label: locales.SettingsTranslation(),
-			Detail: "", Keywords: "api openai deepseek provider service model 翻译 服务 模型",
+			Detail: "", Keywords: "api openai deepseek provider service model 翻译 供应商 模型服务",
 			Icon: "languages",
 			Run:  func() { a.reloadTranslationProfiles(); a.settingsOpen, a.settingsTab = true, 2 },
 		},

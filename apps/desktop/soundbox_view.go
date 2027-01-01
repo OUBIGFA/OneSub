@@ -24,13 +24,13 @@ func soundOptions(ids, labels string) []option {
 }
 
 func soundModes() []option {
-	return []option{{"sfx", l.StudioSound()}, {"music", l.SfxMusic()}, {"sep", l.SfxSep()}, {"asr", l.SfxAsr()}, {"edit", l.SfxEdit()}, {"mixer", l.SfxMixer()}, {"clip", l.SfxPanelClip()}, {"midi", l.SfxMidi()}, {"studio", l.SfxStudio()}, {"export", l.SfxExportPreset()}, {"models", l.SfxModels()}, {"jobs", l.SfxJobs()}, {"trash", l.SfxTrash()}}
+	return []option{{"sfx", l.StudioSound()}, {"music", l.SfxMusic()}, {"sep", l.SfxSep()}, {"asr", l.SfxAsr()}, {"edit", l.SfxEdit()}, {"mixer", l.SfxMixer()}, {"clip", l.SfxPanelClip()}, {"midi", l.SfxMidi()}, {"studio", l.SfxStudio()}, {"export", l.SfxExportPreset()}, {"jobs", l.SfxJobs()}, {"trash", l.SfxTrash()}}
 }
 func dubModes() []option {
-	return []option{{"", l.SfxDubLines()}, {"tts", l.SfxSpeech()}, {"vc", l.SfxConvert()}, {"voices", l.SfxVoices()}, {"dialogue", l.SfxDialogue()}, {"books", l.SfxBooks()}, {"models", l.SfxModels()}, {"jobs", l.SfxJobs()}, {"trash", l.SfxTrash()}}
+	return []option{{"", l.SfxDubLines()}, {"tts", l.SfxSpeech()}, {"vc", l.SfxConvert()}, {"voices", l.SfxVoices()}, {"dialogue", l.SfxDialogue()}, {"books", l.SfxBooks()}, {"jobs", l.SfxJobs()}, {"trash", l.SfxTrash()}}
 }
 func (a *NativeApp) voiceTools() bool {
-	return a.studioPage == 2 && a.production.graph.Sound != nil && a.production.graph.Sound.VoiceMode != ""
+	return a.studioPage == 2 && a.production.graph.Sound != nil && a.production.graph.Sound.VoiceMode != "" && a.production.graph.Sound.VoiceMode != "models"
 }
 func (a *NativeApp) audioTools() bool { return a.studioPage == soundPage || a.voiceTools() }
 func (a *NativeApp) dubSwitcher() {
@@ -149,8 +149,6 @@ func (a *NativeApp) soundWorkspace(look studio) {
 					a.soundActivity(d, mode)
 				case mode == "voices":
 					a.soundVoiceView(d)
-				case mode == "models":
-					a.soundModelsView()
 				default:
 					a.soundCreateView(d, mode)
 				}
@@ -294,16 +292,19 @@ func (p *soundPanel) modelOptions(mode string) []option {
 				continue
 			}
 		}
-		label := m.Name
-		if !m.Enabled {
-			label += " · " + l.SfxDisabled()
-		}
-		if m.Metered {
-			label += " · " + l.SfxMetered()
-		}
-		out = append(out, option{m.ID, label})
+		out = append(out, soundModelOption(m))
 	}
 	return out
+}
+func soundModelOption(m soundbox.Model) option {
+	label := m.Name
+	if !m.Enabled {
+		label += " · " + l.SfxDisabled()
+	}
+	if m.Metered {
+		label += " · " + l.SfxMetered()
+	}
+	return option{m.ID, label}
 }
 func (p *soundPanel) voiceOptions(model string, cloneOnly bool) []option {
 	opts := []option{{"", l.SfxDefault()}}
@@ -362,6 +363,9 @@ func (a *NativeApp) soundModelInfo(m soundbox.Model, manage bool) bool {
 	if m.Error != "" {
 		ui.Text(m.Error).Style(style.TextColor(style.Palette.Danger))
 	}
+	if !manage {
+		return m.Enabled && (m.Status == "installed" || m.Status == "loaded")
+	}
 	if !m.Enabled {
 		soundButton(l.SfxEnable(), p.busy(), func() { a.soundEnable(m.ID) })
 		return false
@@ -382,7 +386,7 @@ func (a *NativeApp) soundModelInfo(m soundbox.Model, manage bool) bool {
 	case "downloading", "error", "":
 		return false
 	}
-	if manage && m.Provider == "local" {
+	if m.Provider == "local" {
 		path := "models/" + url.PathEscape(m.ID)
 		soundRow(func() {
 			soundButton(l.SfxLoad(), p.busy() || m.Status == "loaded", func() { a.soundChange("POST", path+"/load", nil, nil) })
@@ -410,19 +414,6 @@ func (a *NativeApp) soundModelInfo(m soundbox.Model, manage bool) bool {
 	}
 	return true
 }
-func (a *NativeApp) soundModelsView() {
-	p := &a.sound
-	if p.manage == "" && len(p.models) > 0 {
-		p.manage = p.models[0].ID
-	}
-	soundChoice(l.SfxModel(), &p.manage, p.modelOptions(""))
-	m := p.model(p.manage)
-	a.soundModelInfo(m, true)
-	if m.Description != "" {
-		muted(m.Description)
-	}
-	a.soundPromptModels()
-}
 func (a *NativeApp) soundCreateView(d *soundDraft, mode string) {
 	p := &a.sound
 	f := d.modeForm(mode)
@@ -437,13 +428,7 @@ func (a *NativeApp) soundCreateView(d *soundDraft, mode string) {
 	}
 	if len(opts) == 0 {
 		muted(l.SfxNotReady())
-		soundButton(l.SfxModels(), false, func() {
-			if a.voiceTools() {
-				d.VoiceMode = "models"
-			} else {
-				d.Mode = "models"
-			}
-		})
+		soundButton(l.ModelManageTitle(), false, func() { a.openSoundModels(a.voiceTools(), "") })
 		return
 	}
 	stepHeading(2, l.SfxModel())
@@ -456,6 +441,9 @@ func (a *NativeApp) soundCreateView(d *soundDraft, mode string) {
 	}))
 	m := p.model(f.Model)
 	ready := a.soundModelInfo(m, false)
+	if !ready {
+		soundButton(l.ModelManageTitle(), false, func() { a.openSoundModels(a.voiceTools(), m.ID) })
+	}
 	disabled := !ready || p.busy()
 	switch mode {
 	case "sfx", "music":

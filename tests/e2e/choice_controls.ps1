@@ -73,7 +73,7 @@ function Test-ChoiceControls {
     }
     Start-Sleep -Milliseconds 350
     if((Read-Preferences).autoUpdate -eq $old){throw 'Automatic update switch was not saved'}
-    Select-Tab '设置分类' '翻译服务'
+    Select-Tab '设置分类' '供应商服务'
     Click-UI '切换模型'
     $model=Choose-EndItem 'settings-model-list-end'
     if((Read-Preferences).providerModel -ne $model){throw 'Settings model choice was not saved'}

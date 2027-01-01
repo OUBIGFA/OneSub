@@ -40,8 +40,8 @@ func (a *NativeApp) validateRecognition(prefs settings.Settings, scope string) b
 	}
 	if missing, ok := err.(*missingRouteModelError); ok {
 		a.routePrompt = missing
-	} else if err.Error() == locales.ErrModelsNeeded() {
-		a.settingsOpen, a.settingsTab = true, 1
+	} else if missing, ok := err.(*missingRecognitionModel); ok {
+		a.openRecognitionModels(missing.id)
 	} else if isCohereConfigError(err) {
 		a.maybeAutoExpandCohereSettings()
 	}

@@ -137,12 +137,17 @@ func (a *NativeApp) cancelAllModelDownloads() {
 }
 
 func (a *NativeApp) openActiveModelDownload() {
-	if !a.modelDownloadActive(a.modelSelection) {
+	id := a.modelSelection
+	if !a.modelDownloadActive(id) {
 		if active := a.activeModelDownloads(); len(active) > 0 {
-			a.modelSelection = active[0].modelID
+			id = active[0].modelID
 		}
 	}
-	a.modelOpen = true
+	if id == audiocppPins.Models[0].ID || id == audiocppRuntimePin().ID {
+		a.openSoundModels(true, "")
+		return
+	}
+	a.openRecognitionModels(id)
 }
 
 func (a *NativeApp) modelDownloadPathConflict(m models.Model, dir string) bool {

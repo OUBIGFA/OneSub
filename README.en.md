@@ -73,7 +73,7 @@ Download the file that ends in `-Setup.exe` from the [download page](https://git
 ### Export your first subtitles
 
 1. Drop a video or audio recording into the window. The file name and duration appear at the top.
-2. Open **Settings → Transcription and models**. Download a speech recognition model, such as **Cohere Transcribe 2.0 Nano**.
+2. Open **Settings → Model management → Subtitles**. Download a speech recognition model, such as **Cohere Transcribe 2.0 Nano**.
 3. Go to **Speech to text**. Set **Recognition mode** to **Choose model**. Select the model you downloaded and the spoken language.
 4. Click **Transcribe subtitles**. When transcription finishes, click a line to check the text against the audio.
 5. Press `Ctrl+E` to open **Export subtitles**. Select SRT, click **Export**, and choose where to save the file.
@@ -84,7 +84,7 @@ Download the file that ends in `-Setup.exe` from the [download page](https://git
 
 ### Translate subtitles and adjust timing
 
-Open **AI translation** and click the settings button next to **AI service**. Add your provider, enter your key, and select a model. Return to **AI translation** and select the target language. [Free service options (in Chinese)](https://blog.bigfa.cc.cd/posts/2026053112195521/)
+Open **Settings → Provider services**. Add your provider, enter your key, and select a model. Return to **AI translation** and select the target language. [Free service options (in Chinese)](https://blog.bigfa.cc.cd/posts/2026053112195521/)
 
 Choose how to handle timing before you click **Translate subtitles**.
 
@@ -114,7 +114,7 @@ Open **Media tools** to compress a video or extract its audio.
 
 Open **Media tools** and select **Stem Fission**. Choose vocals only, vocals and backing, or four tracks. Click **Export stems** to save each track as a WAV file. For multi-track exports, **Remove vocal reverb** also saves the reverb as a separate track.
 
-To transcribe only the vocals, open **Settings → Transcription and models**. Under **Vocal separation**, select **Stem Fission Small** or **Large**. Turn on **Separate vocals**. This option is off by default and also applies to the file queue. OneSub downloads the required files on first use. You can then use them offline.
+To transcribe only the vocals, open **Settings → Transcription**. Under **Vocal separation**, select **Stem Fission Small** or **Large**. Turn on **Separate vocals**. This option is off by default and also applies to the file queue. OneSub downloads the required files on first use. You can then use them offline.
 
 ### Find commands and review changes
 
@@ -125,9 +125,9 @@ To transcribe only the vocals, open **Settings → Transcription and models**. U
 ## Before you start
 
 - **Windows compatibility**　Use 64-bit Windows 10 or 11. Playback on Windows 10 depends on the installed media components. Windows may show a security prompt because the installer is unsigned.
-- **Offline use**　Connect to the internet to download a model. You can then transcribe, edit, and export offline. Cohere keeps filler words and repetitions by default. To remove them, open **Settings → Transcription and models**. Expand **Cohere Transcribe 2.0** and set **Transcript mode** to **Clean**. [Cohere model guide](https://docs.cohere.com/docs/transcribe)
+- **Offline use**　Connect to the internet to download a model. You can then transcribe, edit, and export offline. Cohere keeps filler words and repetitions by default. To remove them, open **Settings → Transcription**. Expand **Cohere Transcribe 2.0** and set **Transcript mode** to **Clean**. [Cohere model guide](https://docs.cohere.com/docs/transcribe)
 - **Data and fees**　Standard translation sends the current batch of source text to your provider. When you rebuild timing, the service also uses context from the entire subtitle file. Your provider may charge for usage.
-- **Voice cloning**　Get the speaker’s permission first. Follow the prompts to download the voice model.
+- **Voice cloning**　Get the speaker’s permission first. Download the voice model in **Settings → Model management → Dubbing & nodes**.
 - **Saving edits**　Click **Save** to update the subtitle file. Choose **Save as** to keep the original file. To resume editing or dubbing later, select **Project → Save project**.
 
 ## Credits and license

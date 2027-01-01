@@ -87,8 +87,7 @@ func (a *NativeApp) routePromptView() {
 			a.routePrompt = nil
 		}
 		if choice == 1 && targetID != "" {
-			a.modelSelection = targetID
-			a.modelOpen = true
+			a.openRecognitionModels(targetID)
 		}
 	}, &open, locales.RouteMissingModelTitle(), a.routePrompt.Message, locales.ActionClose(), locales.ModelGoDownload())
 }

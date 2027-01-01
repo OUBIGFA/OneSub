@@ -232,7 +232,7 @@ func TestNativeWorkbenchUsesDirectActionsAndSettings(t *testing.T) {
 	if !a.settingsOpen || !tt.HasText("关闭窗口") || !tt.HasText("最小化到托盘") || !tt.HasText("语言") || !tt.HasText("跟随系统") {
 		t.Fatal(tt.Texts())
 	}
-	if err := tt.Click("识别与模型"); err != nil {
+	if err := tt.Click(locales.SettingsRecognition()); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("语音识别") || !tt.HasText("时间轴对齐") || !tt.HasText("热词召回") || !tt.HasText("人声分离") {

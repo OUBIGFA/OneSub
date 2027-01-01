@@ -48,7 +48,7 @@ func TestWholeStudioPresentation(t *testing.T) {
 						captureRedesign(t, tt, fmt.Sprintf("studio-%s-%d-dark%t-%s", language, size[0], dark, name))
 					}
 					a.workflowTab, a.styleTab, a.recognitionMode = 0, 0, 0
-					a.settingsOpen, a.exportOpen, a.composeOpen, a.modelOpen = false, false, false, false
+					a.settingsOpen, a.exportOpen, a.composeOpen = false, false, false
 					capture("workbench")
 					a.workflowTab, a.styleTab = 1, 1
 					capture("translation-appearance")
@@ -73,10 +73,10 @@ func TestWholeStudioPresentation(t *testing.T) {
 					capture("export")
 					a.exportOpen, a.composeOpen = false, true
 					capture("compose")
-					a.composeOpen, a.modelOpen = false, true
-					a.modelSelection = a.settings.AsrModel
+					a.composeOpen = false
+					a.openRecognitionModels(a.settings.AsrModel)
 					capture("model-files")
-					a.modelOpen = false
+					a.settingsOpen = false
 				}
 			}
 		})

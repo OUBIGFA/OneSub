@@ -59,8 +59,8 @@ func TestAllFormDialogsExposeCompleteContents(t *testing.T) {
 									view, title, action = a.presetDialogView, locales.PresetSaveNew(), locales.PresetSaveConfirm()
 									fields = []string{locales.PresetNameLabel()}
 								case "model":
-									a.modelOpen, a.modelSelection = true, a.settings.AsrModel
-									view, action = a.modelManagerView, locales.ModelDownload()
+									a.openRecognitionModels(a.settings.AsrModel)
+									view, action = a.settingsView, locales.ModelDownload()
 									fields = []string{locales.A11yModelFolder(), locales.ModelCatalog(), locales.A11yModelState()}
 								}
 								show := false

@@ -26,7 +26,7 @@ func TestSelectedTagsResizeInTheCurrentFrame(t *testing.T) {
 					case "export":
 						labels = []string{"SRT", "VTT", "ASS", "SSA", "TXT"}
 					case "settings":
-						labels = []string{locales.SettingsGeneral(), locales.SettingsRecognition(), locales.SettingsTranslation()}
+						labels = []string{locales.SettingsGeneral(), locales.SettingsRecognition(), locales.ModelManageTitle()}
 					}
 					selected, width := 0, float32(330)*scale
 					tt := settled(t, func() {

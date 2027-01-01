@@ -215,7 +215,7 @@ func (a *NativeApp) recognizeTab() {
 			})
 		})
 		if len(a.downloadedAsrModels()) == 0 {
-			lobeButton(locales.WorkflowOpenModels()).Disabled(a.workbenchBusy()).OnClick(viewAction(func() { a.settingsOpen, a.settingsTab = true, 1 }))
+			lobeButton(locales.WorkflowOpenModels()).OnClick(viewAction(func() { a.openRecognitionModels(a.settings.AsrModel) }))
 		}
 	})
 	separator()
@@ -230,8 +230,7 @@ func (a *NativeApp) recognizeTab() {
 	parameterGroup(locales.SpeakerTitle(), nil, func() {
 		a.speakerSettings(false)
 		if a.settings.Diarize {
-			speakerDownloading := a.modelDownloadActive("speaker-segmentation") || a.modelDownloadActive("speaker-embedding")
-			lobeButton(locales.SpeakerDownload()).Disabled(speakerDownloading).OnClick(viewAction(a.downloadSpeakerModels))
+			a.speakerModelLink()
 		}
 	})
 	// Correction and text cleanup change the recognized text after the

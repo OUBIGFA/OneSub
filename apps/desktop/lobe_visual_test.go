@@ -112,7 +112,7 @@ func TestLobeVisualAudit(t *testing.T) {
 						a.candidatesOpen = true
 						a.pending = &importing.Loaded{Selection: importing.Selection{Candidates: []importing.Candidate{{Path: "Example lesson.en.srt", Score: 96, Reason: "language"}, {Path: "Example lessons.vtt", Score: 88, Reason: "similar"}}}}
 					case "model":
-						a.modelOpen, a.modelSelection = true, a.settings.AsrModel
+						a.openRecognitionModels(a.settings.AsrModel)
 					case "review":
 						a = bulkTranslationReviewApp(t)
 					case "retranslation":
@@ -198,7 +198,7 @@ func checkDarkControls(t *testing.T, tt *ui.Tester, controls []ui.AccessInfo) {
 func checkSettingsLabelsLeftAligned(t *testing.T, tt *ui.Tester) {
 	t.Helper()
 	var left float32
-	for i, label := range []string{locales.SettingsGeneral(), locales.SettingsRecognition(), locales.SettingsLanguageRoutes(), locales.SettingsTranslation(), locales.SettingsTranslationRules(), locales.SettingsMcp(), locales.SettingsStorage(), locales.SettingsAbout()} {
+	for i, label := range []string{locales.SettingsGeneral(), locales.SettingsRecognition(), locales.SettingsLanguageRoutes(), locales.ModelManageTitle(), locales.SettingsTranslation(), locales.SettingsTranslationRules(), locales.SettingsMcp(), locales.SettingsStorage(), locales.SettingsAbout()} {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Errorf("missing settings destination %s", label)

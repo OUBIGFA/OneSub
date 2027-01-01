@@ -56,7 +56,7 @@ func TestSoundboxWorkspace(t *testing.T) {
 							t.Errorf("%s %d %q %q %v split %v", lang, width, d.Mode, label, r, p.split)
 						}
 					}
-					if mode.ID == "models" || mode.ID == "export" || mode.ID == "midi" || mode.ID == "mixer" || mode.ID == "sfx" || mode.ID == "studio" || mode.ID == "music" || mode.ID == "edit" {
+					if mode.ID == "export" || mode.ID == "midi" || mode.ID == "mixer" || mode.ID == "sfx" || mode.ID == "studio" || mode.ID == "music" || mode.ID == "edit" {
 						captureRedesign(t, tt, fmt.Sprintf("%s-%s-%d", mode.ID, lang, width))
 					}
 				}

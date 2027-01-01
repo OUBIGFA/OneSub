@@ -49,7 +49,6 @@ func (a *NativeApp) readPromptModels() {
 func (a *NativeApp) soundPromptModels() {
 	p := &a.sound.assistant
 	busy := a.sound.busy()
-	stepHeading(2, l.SfxAssistant())
 	soundButton(l.SfxAssistantCheck(), busy, a.readPromptModels)
 	if len(p.Catalog) == 0 {
 		return

@@ -46,7 +46,14 @@ function Find-UI($name){
 }
 function Wait-UI($name){for($i=0;$i -lt 200;$i++){$item=Find-UI $name;if($item){return $item};Start-Sleep -Milliseconds 100};throw "Control not found: $name"}
 function Click-UI($name){$item=Wait-UI $name;$item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke();Start-Sleep -Milliseconds 300}
-function Select-Tab($name){$item=Wait-UI $name;$item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select();Start-Sleep -Milliseconds 200}
+function Select-Tab($name,$container){
+ if($container){
+  $condition=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,$name)
+  $item=(Wait-UI $container).FindFirst([System.Windows.Automation.TreeScope]::Descendants,$condition)
+ }else{$item=Wait-UI $name}
+ $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+ Start-Sleep -Milliseconds 200
+}
 function Input-UI($name){
  [void](Wait-UI $name)
  $root=[System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
@@ -128,8 +135,9 @@ try {
  if((Wait-UI '设置内容').Current.BoundingRectangle -ne $initial){throw 'MCP page resized settings'}
  if(Find-UI '关闭窗口'){throw 'General settings remained on the MCP page'}
  & $ScreenshotTool $p.Id (Join-Path $workPath 'settings-mcp.png') | Out-Host
- foreach($tab in @('识别与模型','翻译服务','翻译规则','常规')){
-  Select-Tab $tab;$next=(Wait-UI '设置内容').Current.BoundingRectangle
+ foreach($tab in @('语音识别','模型管理','供应商服务','翻译规则','常规')){
+  Select-Tab $tab '设置分类'
+  $next=(Wait-UI '设置内容').Current.BoundingRectangle
   if($next -ne $initial){throw "Settings changed size: $tab"}
   if($tab -eq '翻译规则'){[void](Wait-UI '自定义术语')}
  }

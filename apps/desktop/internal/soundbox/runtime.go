@@ -133,8 +133,16 @@ func (e *Engine) Connect(ctx context.Context, root string, c Client) (Health, er
 	if e.Resources != "" {
 		cmd.Env = append(os.Environ(), "PATH="+filepath.Join(e.Resources, "media-tools")+string(os.PathListSeparator)+os.Getenv("PATH"))
 	}
-	e.stop = stop
-	go func() { done <- jobs.Run(lifetime, cmd, nil) }()
+	// Cancel starts shutdown. Wait until the bundled server releases its
+	// port, database and native modules before reusing or closing the profile.
+	e.stop = func() {
+		stop()
+		<-done
+	}
+	go func() {
+		defer close(done)
+		done <- jobs.Run(lifetime, cmd, nil)
+	}()
 	wait, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	tick := time.NewTicker(200 * time.Millisecond)

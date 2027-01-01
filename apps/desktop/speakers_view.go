@@ -111,6 +111,19 @@ func (a *NativeApp) analyzeCurrentSpeakers() {
 	})
 }
 
+func (a *NativeApp) speakerModelLink() {
+	for _, id := range []string{"speaker-segmentation", "speaker-embedding"} {
+		model, _ := models.ByID(id)
+		if !model.FilesPresent(a.modelPath(id)) {
+			lobeButton(locales.ModelManageTitle()).OnClick(viewAction(func() {
+				a.speakers.open = false
+				a.openRecognitionModels(id)
+			}))
+			return
+		}
+	}
+}
+
 func (a *NativeApp) downloadSpeakerModels() {
 	for _, id := range []string{"speaker-segmentation", "speaker-embedding"} {
 		model, err := models.ByID(id)
@@ -132,7 +145,7 @@ func (a *NativeApp) speakersView() {
 		a.speakerSettings(true)
 		ui.Row().Style(s.Gap(em(12)), s.Wrap(true)).Children(func() {
 			speakerDownloading := a.modelDownloadActive("speaker-segmentation") || a.modelDownloadActive("speaker-embedding")
-			lobeButton(locales.SpeakerDownload()).Disabled(speakerDownloading).OnClick(viewAction(a.downloadSpeakerModels))
+			a.speakerModelLink()
 			lobeButton(locales.SpeakerAnnotate()).Disabled(a.workbenchBusy() || speakerDownloading || a.snapshot == nil || a.snapshot.Manifest.MediaPath == "").OnClick(viewAction(a.analyzeCurrentSpeakers))
 		})
 		// Both states participate in layout so completion does not move controls.

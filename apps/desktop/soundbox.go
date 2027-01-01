@@ -77,7 +77,12 @@ func (a *NativeApp) soundDraft() *soundDraft {
 	if g.Sound == nil {
 		g.Sound = &soundDraft{Mode: "sfx", Builder: "music"}
 	}
+	if g.Sound.VoiceMode == "models" {
+		g.Sound.VoiceMode = ""
+	}
 	switch g.Sound.Mode {
+	case "models":
+		g.Sound.Mode = "sfx"
 	case "tts", "books", "vc", "voices":
 		g.Sound.VoiceMode = g.Sound.Mode
 		g.Sound.Mode = "sfx"

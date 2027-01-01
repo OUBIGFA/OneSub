@@ -68,6 +68,10 @@ func TestPreparedRuntime(t *testing.T) {
 	}
 	for _, m := range models {
 		if m.ID == "audiocpp-kokoro" && m.Enabled && m.Task == "tts" {
+			engine.Close()
+			if _, err := client.Health(ctx); err == nil {
+				t.Fatal("the owned server still responds after Close")
+			}
 			return
 		}
 	}

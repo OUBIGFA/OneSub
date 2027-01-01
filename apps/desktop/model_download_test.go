@@ -85,8 +85,7 @@ func TestModelDownloadsShowProgressRunConcurrentlyAndSurviveClosingManager(t *te
 		Files: []models.File{{Name: "model.safetensors", Size: int64(len(payloadB)), SHA256: hex.EncodeToString(hashB[:]), URL: server.URL + "/b"}},
 	}
 
-	a.modelOpen = true
-	a.modelSelection = modelA.ID
+	a.openRecognitionModels(modelA.ID)
 	a.downloadModel(modelA)
 	a.downloadModel(modelB)
 
@@ -120,11 +119,10 @@ func TestModelDownloadsShowProgressRunConcurrentlyAndSurviveClosingManager(t *te
 	}
 
 	tt := settled(t, a.view, 1280, 800)
-	insideRedesign(t, tt, locales.ModelManageTitle(), locales.ModelDownloadingCount(2), locales.A11yModelDownloadProgress(), locales.ModelCancelDownload())
+	insideRedesign(t, tt, locales.A11ySettingsContent(), locales.ModelDownloadingCount(2), locales.A11yModelDownloadProgress(), locales.ModelCancelDownload())
 	captureRedesign(t, tt, "model-downloading")
 
 	// Closing the model manager and settings must keep both downloads running and show progress in the status bar.
-	a.modelOpen = false
 	a.settingsOpen = false
 	publishTestEdit(tt)
 	tt.Frame()
@@ -137,10 +135,10 @@ func TestModelDownloadsShowProgressRunConcurrentlyAndSurviveClosingManager(t *te
 	if err := tt.Click(locales.StatusModelDownloads(2)); err != nil {
 		t.Fatal(err)
 	}
-	if !a.modelOpen {
+	if !a.settingsOpen || a.settingsTab != recognitionModelsTab {
 		t.Fatal("clicking status bar download progress did not reopen model manager")
 	}
-	a.modelOpen = false
+	a.settingsOpen = false
 	publishTestEdit(tt)
 	tt.Frame()
 

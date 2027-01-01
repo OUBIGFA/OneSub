@@ -27,6 +27,9 @@ func TestStudioComfySettings(t *testing.T) {
 	a.dataRoot = t.TempDir()
 	a.settingsOpen = true
 	tt := settled(t, a.view, 1360, 640)
+	if err := tt.Click(locales.ModelManageTitle()); err != nil {
+		t.Fatal(err)
+	}
 	if err := tt.Click("ComfyUI"); err != nil {
 		t.Fatal(err)
 	}

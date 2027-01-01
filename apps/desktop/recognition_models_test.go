@@ -35,7 +35,7 @@ func TestManualRecognitionHidesUndownloadedModels(t *testing.T) {
 			}
 			a.settingsOpen, a.settingsTab = true, 1
 			tt = settled(t, a.view, 1400, 800)
-			if !tt.HasText("Qwen3-ASR 0.6B") || !tt.HasText(locales.ModelManage()) {
+			if !tt.HasText("Qwen3-ASR 0.6B") || !tt.HasText(locales.ModelManageTitle()) {
 				t.Fatal("model management lost the download catalog", tt.Texts())
 			}
 		})
@@ -184,7 +184,7 @@ func TestLanguageRoutesWithoutDownloadsKeepManagementAvailable(t *testing.T) {
 					t.Fatal("undownloaded language model selector is active", group, err)
 				}
 			}
-			if err := tt.Click(locales.A11yManageModel(locales.ModelKindLid())); err != nil || !a.modelOpen {
+			if err := tt.Click(locales.ModelManageTitle()); err != nil || !a.settingsOpen || a.settingsTab != recognitionModelsTab {
 				t.Fatal("download management is unavailable", err)
 			}
 			for _, model := range models.Catalog() {

@@ -37,7 +37,7 @@ func (a *NativeApp) asrDownloaded(id string) bool {
 func (a *NativeApp) selectedAsrDownloaded() bool { return a.asrDownloaded(a.settings.AsrModel) }
 
 // Keep the complete catalog in the Lobe selector, with missing models disabled.
-// Their separate download manager remains available without changing selection.
+// The settings catalog downloads models without changing the selection.
 func (a *NativeApp) settingsAsrSelect() ui.Element {
 	items := []pickerOption{}
 	for _, model := range models.Catalog() {

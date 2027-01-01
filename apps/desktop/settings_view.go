@@ -97,13 +97,9 @@ func (a *NativeApp) settingsView() {
 	vw := c.Size().Get().Width
 	vh := c.Size().Get().Height
 
-	// Pages keep their numbers; models by language (5) follows recognition.
-	labels := []string{locales.SettingsGeneral(), locales.SettingsRecognition(), locales.SettingsTranslation(), locales.SettingsTranslationRules(), locales.SettingsMcp(), locales.SettingsLanguageRoutes(), locales.SettingsAbout(), locales.SettingsStorage()}
-	// One distinct icon per category, so the sidebar can be scanned by shape.
-	pageIcons := []string{"sliders-horizontal", "audio-lines", "languages", "scroll-text", "server", "route", "info", "folder-open"}
-	labels = append(labels, "ComfyUI", locales.OneBotTitle())
-	pageIcons = append(pageIcons, "settings", "")
-	order := []int{0, 1, 5, 2, 3, oneBotTab, comfyTab, 4, 7, 6}
+	labels := map[int]string{0: locales.SettingsGeneral(), 1: locales.SettingsRecognition(), recognitionModelsTab: locales.ModelManageTitle(), 2: locales.SettingsTranslation(), 3: locales.SettingsTranslationRules(), 4: locales.SettingsMcp(), 5: locales.SettingsLanguageRoutes(), 6: locales.SettingsAbout(), 7: locales.SettingsStorage(), oneBotTab: locales.OneBotTitle()}
+	pageIcons := map[int]string{0: "sliders-horizontal", 1: "audio-lines", recognitionModelsTab: "download", 2: "languages", 3: "scroll-text", 4: "server", 5: "route", 6: "info", 7: "folder-open"}
+	order := []int{0, recognitionModelsTab, 2, 1, 5, 3, oneBotTab, 4, 7, 6}
 	// The window follows the screen: about three quarters of the app
 	// window, within a readable minimum and a maximum that keeps rows short.
 	dialogWidth := min(max(vw*0.74, em(860)), em(1320), vw-em(48))
@@ -118,7 +114,7 @@ func (a *NativeApp) settingsView() {
 				if tab == oneBotTab {
 					tabs[i].Icon = lucide.Sparkles()
 				}
-				if tab == a.settingsTab {
+				if tab == a.settingsTab || tab == recognitionModelsTab && isModelSettings(a.settingsTab) {
 					selected = i
 				}
 			}
@@ -135,6 +131,13 @@ func (a *NativeApp) settingsView() {
 				settingsTabs(&selected, tabs).
 					Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(em(2), em(10), em(16), em(10))).
 					Label(locales.A11ySettingsTabs()).OnChange(viewAction(func() {
+					if a.settingsTab == 2 {
+						a.commitProviderModelInput()
+					}
+					if order[selected] == recognitionModelsTab {
+						a.openWorkspaceModels()
+						return
+					}
 					a.settingsTab = order[selected]
 					if a.settingsTab == 7 {
 						a.refreshStorage()
@@ -151,7 +154,11 @@ func (a *NativeApp) settingsView() {
 				ui.ScrollView().Key(a.settingsTab).Style(s.Grow(1), s.MinHeight(0)).Label(locales.A11ySettingsContent()).Children(func() {
 					ui.Column().Style(s.MinWidth(0), s.Padding(em(4), em(28), em(24), em(28)), s.Align(s.Center)).Children(func() {
 						ui.Column().Style(s.Width(s.Percent(100)), s.MaxWidth(em(settingsColumn)), s.MinWidth(0), s.Gap(em(sectionGap))).Children(func() {
-							a.settingsContent(a.settingsTab)
+							if isModelSettings(a.settingsTab) {
+								a.modelSettings(dialogHeight - em(40+4+24))
+							} else {
+								a.settingsContent(a.settingsTab)
+							}
 						})
 					})
 				})
@@ -244,8 +251,6 @@ func (a *NativeApp) settingsContent(tab int) {
 		a.aboutSettingsView()
 	case 7:
 		a.storageSettingsView()
-	case comfyTab:
-		a.comfySettings()
 	case oneBotTab:
 		a.oneBotSettings()
 	case 5:
@@ -472,7 +477,7 @@ func modelSummary(id string) string {
 }
 
 // Kind and IDs are consumed from OneSub's catalog; auxiliary models cannot be
-// selected as the ASR engine or forced aligner. Management stays beside the use.
+// selected as the ASR engine or forced aligner. File operations live in Model management.
 func (a *NativeApp) recognitionModelField(title, kind string, id *string) {
 	path := a.modelPath(*id)
 	ready := false
@@ -496,14 +501,11 @@ func (a *NativeApp) recognitionModelField(title, kind string, id *string) {
 		stateText, tone = locales.ModelDownloaded(), pillAccent
 	}
 	ui.Column().Style(s.MinWidth(0), s.Gap(em(4))).Children(func() {
-		ui.Row().Style(s.MinWidth(0), s.Gap(em(8)), s.Align(s.Center)).Children(func() {
-			ui.Row().Style(s.Gap(em(4)), s.Align(s.Center), s.Grow(1), s.MinWidth(0)).Children(func() {
-				ui.Text(title).Style(s.FontSize(em(bodySize)), s.FontWeight(600), s.SingleLine(true), s.MinWidth(0))
-				if summary != "" {
-					infoHint(tip)
-				}
-			})
-			lobeButton(locales.ModelManage()).Label(locales.A11yManageModel(title)).Style(s.NoShrink(true)).OnClick(viewAction(func() { a.modelSelection = *id; a.modelOpen = true }))
+		ui.Row().Style(s.Gap(em(4)), s.Align(s.Center), s.MinWidth(0)).Children(func() {
+			ui.Text(title).Style(s.FontSize(em(bodySize)), s.FontWeight(600), s.SingleLine(true), s.MinWidth(0))
+			if summary != "" {
+				infoHint(tip)
+			}
 		})
 		ui.Row().Style(s.Gap(em(8)), s.MinWidth(0), s.Align(s.Center)).Children(func() {
 			if kind == "asr" {
@@ -702,15 +704,12 @@ func modelFileState(dir string, file models.File) string {
 	return "missing"
 }
 
-func (a *NativeApp) modelManagerView() {
+func (a *NativeApp) recognitionModelCatalog(height float32) {
 	c := ui.Current()
-	if !a.modelOpen {
-		return
-	}
 	model, err := models.ByID(a.modelSelection)
 	if err != nil {
-		confirmationDialog(nil, &a.modelOpen, locales.ModelFiles(), err.Error(), locales.ActionClose())
-		return
+		model, _ = models.ByID(models.FallbackModel)
+		a.modelSelection = model.ID
 	}
 	groups := modelSeriesGroups()
 	present := map[string]bool{}
@@ -739,29 +738,19 @@ func (a *NativeApp) modelManagerView() {
 	modelActive := dl.active()
 	look := studioColors()
 
-	fixedDialog(&a.modelOpen, locales.ModelManageTitle(), 960, 600, func() {
-		ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Gap(em(20)), s.Align(s.Stretch)).Children(func() {
+	ui.Column().Style(s.Height(height), s.MinWidth(0), s.Gap(em(12))).Children(func() {
+		ui.Row().Style(s.Gap(em(8)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			designHeading(locales.ModelCatalog(), headingSize, 2).Style(s.Grow(1))
+			if count := a.activeModelDownloadCount(); count > 0 {
+				metaPill(locales.ModelDownloadingCount(count), pillAccent)
+			}
+			metaPill(locales.ModelDownloadedCount(downloadedTotal, totalCount), pillNeutral)
+		})
+		ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Gap(em(16)), s.Align(s.Stretch)).Children(func() {
 			// Left pane: recessed grouped series catalog with readiness indicators and sizes.
-			ui.Column().Style(s.Grow(40), s.Basis(0), s.MinWidth(0), s.MinHeight(0), s.Background(look.well), s.Radius(em(10)), s.Overflow(s.Clip)).Role(ui.RoleGroup).Label(locales.ModelCatalog()).Children(func() {
-				ui.Row().Style(s.Padding(em(12), em(16)), s.Gap(em(8)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-					ui.Text(locales.ModelCatalog()).Style(s.FontSize(em(bodySize)), s.FontWeight(600), s.Grow(1), s.NoShrink(true), s.NoWrap(true))
-					activeCount := a.activeModelDownloadCount()
-					if activeCount > 0 {
-						metaPill(locales.ModelDownloadingCount(activeCount), pillAccent)
-					}
-					headerTone := pillNeutral
-					if downloadedTotal > 0 {
-						headerTone = pillSuccess
-					}
-					downloadedLabel := locales.ModelDownloadedCount(downloadedTotal, totalCount)
-					if activeCount > 0 {
-						metaPill(fmt.Sprintf("%d / %d", downloadedTotal, totalCount), headerTone).Label(downloadedLabel).Tooltip(downloadedLabel)
-					} else {
-						metaPill(downloadedLabel, headerTone)
-					}
-				})
-				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-					ui.Column().Style(s.Padding(0, scrollbarLane(), em(8), em(8)), s.Gap(em(16))).Children(func() {
+			ui.Column().Style(s.Grow(42), s.Basis(0), s.MinWidth(0), s.MinHeight(0), s.Background(look.well), s.Radius(em(10)), s.Overflow(s.Clip)).Role(ui.RoleGroup).Label(locales.ModelCatalog()).Children(func() {
+				ui.ScrollView().Key("model-catalog").Style(s.Grow(1), s.MinHeight(0)).TrackScroll(a.modelCatalogScroll.raw()).Children(func() {
+					ui.Column().Style(s.Padding(em(8), scrollbarLane(), em(8), em(8)), s.Gap(em(16))).Children(func() {
 						for _, g := range groups {
 							groupDownloaded := 0
 							for _, candidate := range g.Models {
@@ -781,8 +770,13 @@ func (a *NativeApp) modelManagerView() {
 									candDL := a.modelDownload(candidate.ID)
 									downloading := candDL.active()
 									row := ui.ButtonBase().Key(candidate.ID).Label(candidate.Label).
-										Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(em(8)), s.Padding(em(8), em(12)), s.Radius(em(6)), s.Cursor(s.CursorPointer))
+										Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(em(8)), s.Padding(em(8), em(10)), s.Radius(em(6)), s.Cursor(s.CursorPointer))
 									if selected {
+										if a.revealModel {
+											// MyGo queues this once for layout. Later frames follow the user's scroll.
+											row.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center, NearestContainer: true})
+											a.revealModel = false
+										}
 										row.Style(s.Background(look.rowSelected))
 									} else {
 										row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
@@ -808,7 +802,7 @@ func (a *NativeApp) modelManagerView() {
 												name.Style(s.TextColor(s.Palette.TextMuted))
 											}
 											if role := modelRoleTag(candidate); role != "" {
-												muted(role).Style(s.FontSize(em(captionSize)), s.SingleLine(true))
+												muted(role).Style(s.FontSize(em(captionSize)), s.Wrap(true))
 											}
 										})
 										switch {
@@ -839,7 +833,7 @@ func (a *NativeApp) modelManagerView() {
 			// then colored tags, where the state, the kind and the plain facts
 			// each have their own color, then where it is kept, then its few
 			// files at their natural height.
-			ui.Column().Style(s.Grow(60), s.Basis(0), s.MinWidth(0), s.MinHeight(0), s.Gap(em(20)), s.Padding(em(4), 0)).Children(func() {
+			ui.Column().Style(s.Grow(58), s.Basis(0), s.MinWidth(0), s.MinHeight(0), s.Gap(em(14)), s.Padding(em(4), 0)).Children(func() {
 				state := a.modelStates[model.ID]
 				stateTone := pillNeutral
 				stateTooltip := ""
@@ -957,22 +951,26 @@ func (a *NativeApp) modelManagerView() {
 				})
 			})
 		})
-	}, func() {
-		lobeButton(locales.ModelDelete()).Style(s.TextColor(s.Palette.Danger)).Disabled(a.busy || modelActive || assetErr != nil || len(assets) == 0).OnClick(viewAction(func() { a.modelRecycle = model.ID }))
-		lobeButton(locales.ModelVerify()).Disabled(a.busy || modelActive).OnClick(viewAction(func() { a.verifyModel(model) }))
-		ui.Spacer()
-		downloadWidth, _ := textExtent(0, ui.Span{Text: locales.ModelDownload()})
-		readyWidth, _ := textExtent(0, ui.Span{Text: locales.ModelDownloaded()})
-		cancelWidth, _ := textExtent(0, ui.Span{Text: locales.ModelCancelDownload()})
-		width := max(downloadWidth, readyWidth, cancelWidth) + em(iconSize) + c.Theme().Space(8.5) + 2
-		switch {
-		case modelActive:
-			lobeButton(locales.ModelCancelDownload()).Style(s.Width(width)).OnClick(viewAction(func() { a.cancelModelDownload(model.ID) }))
-		case downloaded:
-			iconButton(locales.ModelDownloaded(), "download").Style(s.Width(width)).Label(locales.ModelDownload()).Description(locales.ModelDownloaded()).Disabled(true)
-		default:
-			primaryIconButton(locales.ModelDownload(), "download").Style(s.Width(width)).OnClick(viewAction(func() { a.downloadModel(model) }))
-		}
+		ui.Row().Style(s.Gap(em(8)), s.NoShrink(true), s.Align(s.Center)).Children(func() {
+			lobeButton(locales.ModelDelete()).Style(s.TextColor(s.Palette.Danger)).Disabled(a.busy || modelActive || assetErr != nil || len(assets) == 0).OnClick(viewAction(func() { a.modelRecycle = model.ID }))
+			lobeButton(locales.ModelVerify()).Disabled(a.busy || modelActive).OnClick(viewAction(func() { a.verifyModel(model) }))
+			ui.Spacer()
+			if model.Kind == "diarization" {
+				lobeButton(locales.SpeakerDownload()).Disabled(a.modelDownloadActive("speaker-segmentation") || a.modelDownloadActive("speaker-embedding")).OnClick(viewAction(a.downloadSpeakerModels))
+			}
+			downloadWidth, _ := textExtent(0, ui.Span{Text: locales.ModelDownload()})
+			readyWidth, _ := textExtent(0, ui.Span{Text: locales.ModelDownloaded()})
+			cancelWidth, _ := textExtent(0, ui.Span{Text: locales.ModelCancelDownload()})
+			width := max(downloadWidth, readyWidth, cancelWidth) + em(iconSize) + c.Theme().Space(8.5) + 2
+			switch {
+			case modelActive:
+				lobeButton(locales.ModelCancelDownload()).Style(s.Width(width)).OnClick(viewAction(func() { a.cancelModelDownload(model.ID) }))
+			case downloaded:
+				iconButton(locales.ModelDownloaded(), "download").Style(s.Width(width)).Label(locales.ModelDownload()).Description(locales.ModelDownloaded()).Disabled(true)
+			default:
+				primaryIconButton(locales.ModelDownload(), "download").Style(s.Width(width)).OnClick(viewAction(func() { a.downloadModel(model) }))
+			}
+		})
 	})
 }
 

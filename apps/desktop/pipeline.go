@@ -47,6 +47,14 @@ func (t toolset) modelPath(prefs settings.Settings, id string) string {
 	return filepath.Join(t.dataRoot, "models", id)
 }
 
+// Keep the missing model's identity separate from the localized error so
+// the workbench can open the exact catalog entry for a manual selection.
+type missingRecognitionModel struct {
+	id, message string
+}
+
+func (e *missingRecognitionModel) Error() string { return e.message }
+
 // recognitionModels checks that the chosen models' folders exist. A
 // sherpa-onnx model times its own tokens, so it has no aligner.
 func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models.Model, err error) {
@@ -61,7 +69,7 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 			return asr, aligner, errors.New(locales.ErrVocalSeparationEngine())
 		}
 		if _, statErr := os.Stat(t.modelPath(prefs, asr.ID)); statErr != nil {
-			return asr, aligner, errors.New(locales.ErrAsrModelNeeded())
+			return asr, aligner, &missingRecognitionModel{asr.ID, locales.ErrAsrModelNeeded()}
 		}
 		if asr.Cohere() && prefs.CohereRealign {
 			aligner, err = models.ByID("omniASR-CTC-300M-v2-hf")
@@ -69,7 +77,7 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 				return
 			}
 			if _, statErr := os.Stat(t.modelPath(prefs, aligner.ID)); statErr != nil {
-				return asr, aligner, errors.New(locales.ErrRouteModelMissing(aligner.Label))
+				return asr, aligner, &missingRecognitionModel{aligner.ID, locales.ErrRouteModelMissing(aligner.Label)}
 			}
 		}
 	} else {
@@ -84,7 +92,7 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 		}
 		for _, m := range []models.Model{asr, aligner} {
 			if _, statErr := os.Stat(t.modelPath(prefs, m.ID)); statErr != nil {
-				return asr, aligner, errors.New(locales.ErrModelsNeeded())
+				return asr, aligner, &missingRecognitionModel{m.ID, locales.ErrModelsNeeded()}
 			}
 		}
 	}
@@ -95,7 +103,7 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 			return asr, aligner, errors.New(locales.ErrHotwordsUnsupported())
 		}
 		if info, statErr := os.Stat(t.modelPath(prefs, "SenseVoiceSmall")); statErr != nil || !info.IsDir() {
-			return asr, aligner, errors.New(locales.ErrRouteModelMissing("SenseVoiceSmall"))
+			return asr, aligner, &missingRecognitionModel{"SenseVoiceSmall", locales.ErrRouteModelMissing("SenseVoiceSmall")}
 		}
 	}
 	return asr, aligner, nil

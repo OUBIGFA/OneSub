@@ -135,7 +135,6 @@ func (a *NativeApp) workbench() {
 		}
 	})
 	a.settingsView()
-	a.modelManagerView()
 	a.modelRecycleView()
 	a.routePromptView()
 	a.storageConfirmView()

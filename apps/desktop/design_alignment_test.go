@@ -111,7 +111,7 @@ func TestDesignAlignment(t *testing.T) {
 							t.Fatal(err)
 						}
 					}
-					if app.settings.Diarize != enabled || view.HasText(locales.SpeakerCount()) != enabled || view.HasText(locales.SpeakerDownload()) != enabled || app.settings.SpeakerCount != 3 || !view.HasText(locales.SpeakerShow()) {
+					if app.settings.Diarize != enabled || view.HasText(locales.SpeakerCount()) != enabled || view.HasText(locales.SpeakerDownload()) || view.HasText(locales.ModelManageTitle()) != enabled || app.settings.SpeakerCount != 3 || !view.HasText(locales.SpeakerShow()) {
 						t.Fatalf("unexpected analysis or output options, enabled=%t", enabled)
 					}
 				}

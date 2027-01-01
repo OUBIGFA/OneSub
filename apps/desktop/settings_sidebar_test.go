@@ -22,10 +22,10 @@ func TestSettingsSidebarKeepsAccentAcrossBlankClicks(t *testing.T) {
 						a.settingsOpen = true
 						tt := settled(t, a.view, int(float32(width)*scale), int(640*scale))
 						tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
-						labels := []string{locales.SettingsGeneral(), locales.SettingsRecognition(), locales.SettingsTranslation(), locales.SettingsTranslationRules(), locales.SettingsMcp(), locales.SettingsLanguageRoutes(), locales.SettingsAbout(), locales.SettingsStorage()}
+						labels := map[int]string{0: locales.SettingsGeneral(), 1: locales.SettingsRecognition(), 2: locales.SettingsTranslation(), 3: locales.SettingsTranslationRules(), 4: locales.SettingsMcp(), 5: locales.SettingsLanguageRoutes(), 6: locales.SettingsAbout(), 7: locales.SettingsStorage(), recognitionModelsTab: locales.ModelManageTitle()}
 						for _, dark := range []bool{false, true} {
 							tt.SetDark(dark)
-							for _, tab := range []int{0, 1, 5, 2, 3, 4, 7, 6} {
+							for _, tab := range []int{0, recognitionModelsTab, 2, 1, 5, 3, 4, 7, 6} {
 								if err := tt.Click(labels[tab]); err != nil {
 									t.Fatal(err)
 								}

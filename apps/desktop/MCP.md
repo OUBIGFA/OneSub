@@ -142,7 +142,7 @@ Qwen 的 `language` 留空自动识别，也可指定 `zh`、`en`、`ja`、`ko`�
 {"id":"narration","kind":"speak","model":"qwen3-tts-1.7b","voice":"Vivian","language":"zh","style":"温和自然","text":"清晨，花在阳光下慢慢展开。"}
 ```
 
-**ComfyUI**：在「设置 → ComfyUI」选择「复用本机安装」或「连接已有服务」。填写或浏览安装目录，核对 `main.py` 和 Python 路径。模型目录应包含 `TTS` 子目录。只添加可信的自定义节点目录。点击「检测引擎」检查节点，点击「保存配置」供桌面和 MCP 使用，再试听一句验证推理。
+**ComfyUI**：在「设置 → 模型管理 → ComfyUI」选择「复用本机安装」或「连接已有服务」。填写或浏览安装目录，核对 `main.py` 和 Python 路径。模型目录应包含 `TTS` 子目录。只添加可信的自定义节点目录。点击「检测引擎」检查节点，点击「保存配置」供桌面和 MCP 使用，再试听一句验证推理。
 
 未配置时默认连接 `http://127.0.0.1:8188`。`ONESUB_COMFY_URL` 会覆盖已保存的连接设置，仅支持本机回环 IP。Qwen 需要 `AILab_Qwen3TTSCustomVoice_Advanced` 和原生 `SaveAudio`。模型选择和工作流预演不启动服务。共享服务取消时，OneSub 停止等待，不打断其他客户端，服务端可能继续处理。
 
@@ -150,7 +150,7 @@ Qwen 的 `language` 留空自动识别，也可指定 `zh`、`en`、`ja`、`ko`�
 
 **其他社区模型**：在 ComfyUI 中安装可信的本机节点和权重，先试运行，再导出 API 格式 JSON。把文本输入的完整值改为 `{{text}}`，按需使用 `{{voice}}`、`{{language}}` 和 `{{style}}`。只保留一个保存到输出目录的音频结果。将文件放到用户数据目录 `models/comfy-tts/名称.json`，名称使用 1 至 64 个英文字母、数字、下划线或连字符。重开 OneSub 后可从配音模型列表选择。不支持普通画布 JSON 或标记为 API 的在线节点。第三方自定义节点可能自行联网，请先检查其行为。
 
-**声音克隆**：参考音色保存在用户数据目录 `voices/`，由桌面配音页添加并确认声音授权，`get_capabilities` 的 `cloned_voices` 列出可用值。dots.tts 的运行时与权重在配音页按需下载到 `models/audiocpp-0.9.8-vulkan`（无 Vulkan 加载器时为 `audiocpp-0.9.8-cpu`）和 `models/dots-tts-soar-q8_0`，每次合成前核对大小与 SHA-256。
+**声音克隆**：参考音色保存在用户数据目录 `voices/`，由桌面配音页添加并确认声音授权，`get_capabilities` 的 `cloned_voices` 列出可用值。在「设置 → 模型管理 → 配音与节点」按需下载 dots.tts 的运行时与权重，文件分别保存到 `models/audiocpp-0.9.8-vulkan`（无 Vulkan 加载器时为 `audiocpp-0.9.8-cpu`）和 `models/dots-tts-soar-q8_0`，每次合成前核对大小与 SHA-256。
 
 **audio.cpp 其他模型**：audio.cpp 支持 OmniVoice、Qwen3 TTS、Higgs Audio v3、IndexTTS2、Fish Audio S2 Pro 等家族。下载对应 GGUF 后，在 `models/audiocpp-tts/名称.json` 写入 `{"family":"omnivoice","model":"OmniVoice/omnivoice-q8_0.gguf","options":{}}`，`model` 可为绝对路径或相对该目录的路径，`options` 是 audio.cpp 的请求选项。重开 OneSub 后可从配音模型列表选择。权重许可按各模型自行核对。
 

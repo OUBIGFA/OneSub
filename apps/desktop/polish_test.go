@@ -80,7 +80,7 @@ func TestSettingsHeightIsStableAcrossTabs(t *testing.T) {
 	if !ok {
 		t.Fatal(tt.Texts())
 	}
-	for _, tab := range []string{locales.SettingsRecognition(), locales.SettingsTranslation(), locales.SettingsGeneral()} {
+	for _, tab := range []string{locales.SettingsRecognition(), locales.ModelManageTitle(), locales.SettingsGeneral()} {
 		if err := tt.Click(tab); err != nil {
 			t.Fatal(err)
 		}

@@ -122,13 +122,7 @@ func isCohereConfigError(err error) bool {
 		return false
 	}
 	msg := err.Error()
-	if msg == locales.CohereCudaNeeded() || strings.HasPrefix(msg, locales.CohereCudaFailed()) {
-		return true
-	}
-	if aligner, e := models.ByID("omniASR-CTC-300M-v2-hf"); e == nil && msg == locales.ErrRouteModelMissing(aligner.Label) {
-		return true
-	}
-	return false
+	return msg == locales.CohereCudaNeeded() || strings.HasPrefix(msg, locales.CohereCudaFailed())
 }
 
 func (t toolset) cohereCPU() string { return filepath.Join(t.resources, "transcribe", "cpu-vulkan") }

@@ -31,13 +31,16 @@ func TestSettingsAsrDisablesMissingModelsAndKeepsManagementCatalog(t *testing.T)
 				t.Fatal("missing model became the active ASR choice", a.settings.AsrModel, err)
 			}
 			tt.Key(0, ui.KeyEscape)
-			if err := tt.Click(locales.A11yManageModel(locales.ModelKindAsr())); err != nil {
+			if err := tt.Click(locales.ModelManageTitle()); err != nil {
 				t.Fatal(err)
 			}
 			for _, series := range []string{locales.ModelSeriesQwenAsr(), locales.ModelSeriesParakeet(), locales.ModelSeriesSherpaAsr(), locales.ModelSeriesAligner(), locales.ModelSeriesAux()} {
 				if !tt.HasText(series) {
 					t.Fatal("model manager lost series header", series, tt.Texts())
 				}
+			}
+			if err := tt.ScrollIntoView("Qwen3-ASR 1.7B"); err != nil {
+				t.Fatal(err)
 			}
 			if err := tt.Click("Qwen3-ASR 1.7B"); err != nil {
 				t.Fatal("manager could not select a download target", err)
@@ -63,10 +66,10 @@ func TestDownloadedModelManagerStatesAndFixedLayout(t *testing.T) {
 				inLocale(t, language, func() {
 					a := nativeForTest(t)
 					a.settings.ModelPaths[models.FallbackModel] = filepath.Join(root, models.FallbackModel)
-					a.modelSelection, a.modelOpen = models.FallbackModel, true
+					a.openRecognitionModels(models.FallbackModel)
 					tt := settled(t, a.view, int(900*scale), int(640*scale))
 					tt.SetPreferences(ui.Preferences{TextScale: scale, ReduceMotion: true})
-					insideRedesign(t, tt, locales.ModelManageTitle(), "SenseVoiceSmall INT8", locales.ModelCatalog(), locales.A11yModelChooseFolder(), locales.ModelVerify(), locales.ModelDelete(), locales.ModelDownload(), locales.ActionClose())
+					insideRedesign(t, tt, locales.SettingsTitle(), "SenseVoiceSmall INT8", locales.ModelCatalog(), locales.A11yModelChooseFolder(), locales.ModelVerify(), locales.ModelDelete(), locales.ModelDownload(), locales.ActionClose())
 					if !tt.HasText(locales.ModelDownloaded()) {
 						t.Fatal("completed model has no downloaded button state", tt.Texts())
 					}
@@ -96,8 +99,8 @@ func TestModelProgressKeepsFileList(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {
 			a := nativeForTest(t)
-			a.modelOpen, a.modelSelection = true, "Qwen3-ASR-0.6B-hf"
-			tt := settled(t, func() { applyStudioTheme(); a.modelManagerView() }, 900, 640)
+			a.openRecognitionModels("Qwen3-ASR-0.6B-hf")
+			tt := settled(t, func() { applyStudioTheme(); a.settingsView() }, 900, 640)
 			before, visible := tt.Find(locales.ModelFiles())
 			next, found := tt.AccessByRole(ui.RoleButton, "Qwen3-ASR 1.7B")
 			dl := &modelDownloadState{modelID: a.modelSelection, label: "Qwen3-ASR 0.6B", file: "model.safetensors", stage: models.StageDownload, total: 1580000000, done: 830000000, speedBPS: 10240000}
@@ -134,14 +137,14 @@ func TestModelManagerShowsStructuredDetailsAndInlineFolder(t *testing.T) {
 				for _, dark := range []bool{false, true} {
 					t.Run(fmt.Sprintf("%s/%d/dark%t", language, size[0], dark), func(t *testing.T) {
 						a := nativeForTest(t)
-						a.modelOpen, a.modelSelection = true, "Qwen3-ASR-0.6B-hf"
+						a.openRecognitionModels("Qwen3-ASR-0.6B-hf")
 						tt := settled(t, func() {
 							applyStudioTheme()
-							a.modelManagerView()
+							a.settingsView()
 						}, size[0], size[1])
 						tt.SetDark(dark)
 						tt.Frame()
-						insideRedesign(t, tt, locales.ModelManageTitle(), locales.ModelCatalog(), locales.ModelFiles(), "1.58 GB", locales.ModelLangShortQwen(), locales.A11yModelFolder(), locales.A11yModelChooseFolder(), locales.ModelDownload(), locales.ActionClose())
+						insideRedesign(t, tt, locales.SettingsTitle(), locales.ModelCatalog(), locales.ModelFiles(), "1.58 GB", locales.ModelLangShortQwen(), locales.A11yModelFolder(), locales.A11yModelChooseFolder(), locales.ModelDownload(), locales.ActionClose())
 						var folder ui.Rect
 						var okFolder bool
 						// The folder is the path row of that name, taller than
@@ -158,6 +161,9 @@ func TestModelManagerShowsStructuredDetailsAndInlineFolder(t *testing.T) {
 						}
 						if !tt.HasText("model.safetensors") || !tt.HasText(locales.ModelLangShortQwen()) {
 							t.Fatalf("model details missing file readiness or languages: %v", tt.Texts())
+						}
+						if err := tt.ScrollIntoView("Qwen3-ASR 1.7B"); err != nil {
+							t.Fatal(err)
 						}
 						if err := tt.Click("Qwen3-ASR 1.7B"); err != nil {
 							t.Fatal(err)

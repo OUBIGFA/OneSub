@@ -886,11 +886,6 @@ func (a *NativeApp) speechControls(n *flowNode) {
 	}
 	ui.Row().Style(style.Align(style.Center), style.Gap(em(8))).Children(func() {
 		muted(locales.StudioSpeechModel())
-		toolIcon(locales.SfxModels()+" · Soundbox", "music").Disabled(a.sound.busy()).OnClick(viewAction(func() {
-			a.soundDraft().VoiceMode = "models"
-			a.studioPage = 2
-			a.workspaceChanged()
-		}))
 		ui.Box().Style(style.Grow(1))
 		if strings.HasPrefix(model, "comfy:") || model == qwenLarge || model == qwenSmall {
 			toolIcon("ComfyUI", "settings").OnClick(viewAction(func() {
@@ -913,18 +908,7 @@ func (a *NativeApp) speechControls(n *flowNode) {
 		n.Voice, n.Style, n.Language = "", "", ""
 	}))
 	if model == dotsModel && !a.speechModels.files[dotsModel] {
-		missing := dotsDownloads(a.dataRoot)
-		var size int64
-		downloading := false
-		for _, m := range missing {
-			size += m.Size()
-			downloading = downloading || a.modelDownloadActive(m.ID)
-		}
-		lobeButton(locales.StudioDownloadModel()).Tooltip(locales.StudioDownloadModelHint(formatModelSize(size))).Disabled(downloading || len(missing) == 0).OnClick(viewAction(func() {
-			for _, m := range missing {
-				a.downloadModel(m)
-			}
-		}))
+		lobeButton(locales.ModelManageTitle()).OnClick(viewAction(func() { a.openSoundModels(true, "") }))
 	}
 	designField(locales.StudioSpeaker(), func() ui.Element {
 		return a.voiceField(model, &n.Voice, locales.StudioSpeaker())

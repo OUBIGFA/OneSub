@@ -75,6 +75,7 @@ type NativeApp struct {
 	recognitionMode                      int // 0 current media, 1 file queue; both use settings
 	translationMode                      int // 0 current subtitles, 1 subtitle file queue
 	workflowScroll, styleScroll          lazyScroll
+	modelCatalogScroll                   lazyScroll
 	list                                 rowNavigation
 	subtitleGuide                        subtitleLengthGuide
 	correctionPromptHeight               float32
@@ -126,7 +127,7 @@ type NativeApp struct {
 	uiDispatch                           func(func()) // optional test hook when win == nil
 	downloadedAsr                        []option     // complete local ASR files; nil refreshes once
 	modelSelection                       string
-	modelOpen                            bool
+	revealModel                          bool
 	modelRecycle                         string                  // model ID awaiting a native recycle confirmation
 	routePrompt                          *missingRouteModelError // smart-routing missing model modal prompt
 	exportOpen                           bool

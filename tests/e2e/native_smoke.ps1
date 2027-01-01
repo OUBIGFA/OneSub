@@ -684,9 +684,12 @@ try {
     Click-UI '设置'
     & $ScreenshotTool $p.Id (Join-Path $workPath 'settings.png')
     if(Find-UI '设置分类'){
-        foreach($tab in @('识别与模型','语言与模型','翻译规则','MCP 服务','关于','翻译服务')){
+        foreach($tab in @('语音识别','语言路由','翻译规则','MCP 服务','关于','模型管理','供应商服务')){
             Select-Tab '设置分类' $tab
-            if($tab -eq '翻译服务' -and ((Find-UI '并发批数') -or (Find-UI '每批字幕数'))){throw 'Task scheduling is still in service settings'}
+            if($tab -eq '供应商服务'){
+                if(Find-UI '工作区与服务'){throw 'Provider settings must be independent of model management'}
+                if((Find-UI '并发批数') -or (Find-UI '每批字幕数')){throw 'Task scheduling is still in service settings'}
+            }
             if($tab -eq '关于') {
                 $check=Find-UI '检查更新'
                 $version=Find-UI '版本 0.1.2'

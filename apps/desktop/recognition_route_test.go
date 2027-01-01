@@ -89,8 +89,8 @@ func TestRouteMissingModelDialogOpensModelManager(t *testing.T) {
 			if err := tt.Click(locales.ModelGoDownload()); err != nil {
 				t.Fatal(err)
 			}
-			if a.routePrompt != nil || !a.modelOpen || a.modelSelection != "omniASR-CTC-300M-v2-hf" {
-				t.Fatalf("go to download did not open model manager on CTC: prompt=%v open=%t sel=%q", a.routePrompt, a.modelOpen, a.modelSelection)
+			if a.routePrompt != nil || !a.settingsOpen || a.settingsTab != recognitionModelsTab || a.modelSelection != "omniASR-CTC-300M-v2-hf" {
+				t.Fatalf("go to download did not open model manager on CTC: prompt=%v open=%t sel=%q", a.routePrompt, a.settingsOpen, a.modelSelection)
 			}
 		})
 	}
