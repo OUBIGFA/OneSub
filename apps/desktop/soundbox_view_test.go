@@ -82,7 +82,120 @@ func TestSoundboxWorkspace(t *testing.T) {
 	}
 }
 
+func TestSoundboxStatusLayout(t *testing.T) {
+	for _, lang := range []string{"zh-Hans", "en"} {
+		inLocale(t, lang, func() {
+			for _, width := range []int{900, minimumWindowWidth, 1440} {
+				a := draftApp(t)
+				a.studioPage = 2
+				p, d := &a.sound, a.soundDraft()
+				p.health = soundbox.Health{Version: "0.11.1"}
+				p.models = []soundbox.Model{{ID: "sfx", Name: "Foley", Category: "sfx", Enabled: true, Status: "installed", Provider: "local"}}
+				tt := newViewTester(t, a.view, float32(width), 720)
+				tt.SetDark(width > minimumWindowWidth)
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				frame := func() { publishTestEdit(tt); tt.Frame() }
+				bounds := func(label string) ui.Rect {
+					t.Helper()
+					r, ok := tt.Find(label)
+					if !ok || r.W <= 0 || r.H <= 0 || r.X < 0 || r.X+r.W > float32(width)+1 {
+						t.Fatalf("%s %d invalid bounds for %q: %v", lang, width, label, r)
+					}
+					return r
+				}
+				tt.Frame()
+				switcher := bounds(locales.SfxDubTools())
+				for _, page := range []int{2, soundPage} {
+					a.studioPage, d.VoiceMode, d.Mode = page, "voices", "sfx"
+					p.selected = soundbox.Sound{ID: "previous-project"}
+					p.message, p.failure, a.errorText = "", "", ""
+					frame()
+					anchor := locales.SfxVoiceImport()
+					if page == soundPage {
+						anchor = locales.SfxPrompt()
+					}
+					body, refresh := bounds(anchor), bounds(locales.SfxRefresh())
+					settings, tabs := bounds(locales.ActionSettings()), bounds(locales.StudioWorkspace())
+					check := func(name, action, message string) {
+						t.Helper()
+						frame()
+						captureRedesign(t, tt, fmt.Sprintf("status-%d-%s-%d-%s", page, lang, width, name))
+						if page == 2 && bounds(locales.SfxDubTools()) != switcher {
+							t.Errorf("%s: voice switcher moved from %v to %v", name, switcher, bounds(locales.SfxDubTools()))
+						}
+						if bounds(anchor) != body || bounds(action) != refresh || bounds(locales.ActionSettings()) != settings || bounds(locales.StudioWorkspace()) != tabs {
+							t.Errorf("%s %d %s: task changed panel, toolbar or workspace geometry", lang, width, name)
+						}
+						if _, ok := tt.Find(locales.SfxPreview()); ok {
+							t.Error("stale selection exposed preview")
+						}
+						if message != "" {
+							r := bounds(message)
+							if r.Y < 720-statusBarSize || r.X+r.W > tabs.X || r.W < 16 {
+								t.Errorf("%s: status %v overlaps workspace controls %v", name, r, tabs)
+							}
+						}
+					}
+					cancelled := false
+					p.cancel, p.message = func() { cancelled = true }, locales.SfxConnect()
+					check("checking", locales.SfxStop(), p.message)
+					p.progress, p.message = .5, strings.Repeat("Processing audio ", 6)
+					a.errorText = strings.Repeat("Export failed ", 6)
+					check("working", locales.SfxStop(), p.message)
+					bounds(locales.StatusOwnerError() + a.errorText)
+					if err := tt.Click(locales.SfxStop()); err != nil || !cancelled {
+						t.Fatalf("stop: %v, cancelled %t", err, cancelled)
+					}
+					p.cancel, p.message, a.errorText, p.failure = nil, "", "", "Soundbox unavailable"
+					check("failure", locales.SfxRefresh(), p.failure)
+					p.failure, p.message = "", "Soundbox 0.11.1 · CUDA"
+					check("ready", locales.SfxRefresh(), p.message)
+					if tt.HasText("Soundbox unavailable") {
+						t.Error("failure remained after recovery")
+					}
+					p.message = ""
+					check("idle", locales.SfxRefresh(), "")
+				}
+			}
+		})
+	}
+}
+
 func TestSoundboxTimeline(t *testing.T) {
+	t.Run("PendingSelection", func(t *testing.T) {
+		a := draftApp(t)
+		a.studioPage = soundPage
+		p, d := &a.sound, a.soundDraft()
+		p.health.Version = "0.11.1"
+		p.export.presets = []soundPreset{{ID: "wav", Name: "WAV", Format: "wav", Rate: 44100, Bits: 16, Channels: "mono"}}
+		p.selectTake(d, soundbox.Sound{ID: "old", Name: "Old take", Duration: 2})
+		d.Selected, d.Mode = "new", "edit"
+		tt := newViewTester(t, a.view, 1280, 960)
+		tt.Frame()
+		for _, action := range []string{locales.SfxPreview(), locales.SfxEdit(), locales.SfxToTrack(), locales.SfxLoopSet()} {
+			if _, ok := tt.AccessByRole(ui.RoleButton, action); ok {
+				t.Errorf("previous sound still offers %q", action)
+			}
+		}
+		a.setSoundLoop(d, &soundbox.LoopPoints{Start: 0, End: 1})
+		if d.Selected != "new" || len(d.Loops) != 0 {
+			t.Fatal("loop command restored the previous selection")
+		}
+		d.Mode = "export"
+		for _, loaded := range []bool{false, true} {
+			if loaded {
+				p.selectTake(d, soundbox.Sound{ID: "new", Name: "New take", Duration: 4})
+			}
+			publishTestEdit(tt)
+			tt.Frame()
+			if action, ok := tt.AccessNamed(locales.SfxExportOne()); !ok || action.Disabled == loaded {
+				t.Errorf("export availability does not match loaded selection: loaded=%t, found=%t, disabled=%t", loaded, ok, action.Disabled)
+			}
+			if _, ok := tt.Find(locales.SfxPreview()); ok != loaded {
+				t.Errorf("preview availability does not match loaded selection: %t", loaded)
+			}
+		}
+	})
 	t.Run("LegacyVoiceDraft", func(t *testing.T) {
 		for _, mode := range []string{"tts", "vc", "voices", "books"} {
 			a := draftApp(t)

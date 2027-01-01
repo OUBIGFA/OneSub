@@ -11,6 +11,7 @@ import (
 	l "github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/lobehub/lobe-mygo/pkg/lucide"
 )
 
 func soundOptions(ids, labels string) []option {
@@ -34,22 +35,12 @@ func (a *NativeApp) voiceTools() bool {
 func (a *NativeApp) audioTools() bool { return a.studioPage == soundPage || a.voiceTools() }
 func (a *NativeApp) dubSwitcher() {
 	d := a.soundDraft()
-	idSelect(&d.VoiceMode, dubModes()).Label(l.SfxDubTools()).Style(style.Width(em(162))).OnChange(viewAction(func() {
+	idSelect(&d.VoiceMode, dubModes()).Label(l.SfxDubTools()).Style(style.Width(em(162)), style.NoShrink(true)).OnChange(viewAction(func() {
 		a.production.closeMonitor()
 		if d.VoiceMode != "" && a.win != nil {
 			a.refreshSounds()
 		}
 	}))
-}
-func (a *NativeApp) soundAction() {
-	if a.sound.busy() {
-		toolIcon(l.SfxStop(), "pause").OnClick(viewAction(a.sound.cancel))
-	}
-	if a.voiceTools() {
-		a.dubSwitcher()
-		return
-	}
-	a.productionAction()
 }
 
 func soundRow(body func()) {
@@ -111,32 +102,27 @@ func (a *NativeApp) soundWorkspace(look studio) {
 		})
 	}, func() {
 		studioPane(look, func() {
-			ui.Column().Style(style.Padding(em(12), em(16)), style.Gap(em(8)), style.NoShrink(true)).Children(func() {
-				ui.Row().Style(style.Align(style.Center), style.Gap(em(10))).Children(func() {
-					if voice {
-						for _, v := range dubModes() {
-							if mode == v.ID {
-								stepHeading(1, v.Label)
-							}
+			ui.Row().Style(style.Padding(em(12), em(16)), style.Gap(em(10)), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+				if voice {
+					for _, v := range dubModes() {
+						if mode == v.ID {
+							stepHeading(1, v.Label)
 						}
-						ui.Box().Style(style.Grow(1))
-					} else {
-						stepHeading(1, l.SfxMode())
-						idSelect(&d.Mode, soundModes()).Label(l.SfxMode()).Style(style.Grow(1), style.MinWidth(0)).OnChange(viewAction(func() {
-							if d.Mode != "midi" {
-								p.midi.stopInputs()
-							}
-						}))
 					}
-					toolIcon(l.SfxRefresh(), "rotate-cw").Disabled(p.busy()).OnClick(viewAction(a.refreshSounds))
-				})
-				if p.failure != "" {
-					ui.Text(p.failure).Style(style.TextColor(style.Palette.Danger), style.MinWidth(0), style.SingleLine(true)).Tooltip(p.failure)
-				} else if p.message != "" && p.ready() || p.busy() {
-					elidedText(p.message).Style(style.TextColor(style.Palette.TextMuted))
+				} else {
+					stepHeading(1, l.SfxMode())
+					idSelect(&d.Mode, soundModes()).Label(l.SfxMode()).Style(style.Grow(1), style.MinWidth(0)).OnChange(viewAction(func() {
+						if d.Mode != "midi" {
+							p.midi.stopInputs()
+						}
+					}))
 				}
+				// Refresh and stop share one control. Background checks must not
+				// add an action to the window toolbar or a row above the form.
 				if p.busy() {
-					lobeProgress(p.progress).Style(style.Width(style.Fill))
+					svgToolIcon(l.SfxStop(), lucide.Square(), em(26)).OnClick(viewAction(p.cancel))
+				} else {
+					toolIcon(l.SfxRefresh(), "rotate-cw").OnClick(viewAction(a.refreshSounds))
 				}
 			})
 			studioScroll(func() {
@@ -149,7 +135,7 @@ func (a *NativeApp) soundWorkspace(look studio) {
 					if p.busy() {
 						muted(l.SfxSetupHint())
 					} else {
-						soundButton(l.SfxRefresh(), false, a.refreshSounds)
+						muted(l.SfxStopped())
 					}
 				case mode == "export":
 					a.soundExportView()
@@ -250,7 +236,7 @@ func (a *NativeApp) soundLibraryView(look studio, d *soundDraft) {
 				toolIcon(l.SfxNext(), "chevron-right").Disabled(busy || p.offset+50 >= p.library.Total).OnClick(viewAction(func() { p.offset += 50; a.soundLibrary(false) }))
 			})
 		}
-		s := p.selected
+		s := a.selectedSound()
 		if s.ID == "" {
 			return
 		}
@@ -269,7 +255,7 @@ func (a *NativeApp) soundLibraryView(look studio, d *soundDraft) {
 		}
 		soundRow(func() {
 			glyph := "play"
-			if player := a.production.monitorPlayer; player != nil && player.Playing() {
+			if player := a.production.monitorPlayer; player != nil && a.production.monitorID == "mirli:"+s.ID && player.Playing() {
 				glyph = "pause"
 			}
 			toolIcon(l.SfxPreview(), glyph).Disabled(busy).OnClick(viewAction(a.soundPreview))
@@ -507,7 +493,7 @@ func (a *NativeApp) soundCreateView(d *soundDraft, mode string) {
 			}
 		}
 		if len(edits) > 1 {
-			idSelect(&f.Edit, edits).Label(l.SfxOp()).OnChange(viewAction(func() { f.Loop = false; f.Strength = 0.5; f.End = p.selected.Duration }))
+			idSelect(&f.Edit, edits).Label(l.SfxOp()).OnChange(viewAction(func() { f.Loop = false; f.Strength = 0.5; f.End = a.selectedSound().Duration }))
 		}
 		if f.Edit != "" && d.Selected == "" {
 			muted(l.SfxChoose())

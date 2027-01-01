@@ -5,11 +5,11 @@ go 1.27.4
 require (
 	github.com/agnivade/levenshtein v1.2.1
 	github.com/ebitengine/purego v0.11.1
-	github.com/egoist/mygo v1.0.0-beta.19.0.20261231140630-837df398098c
+	github.com/egoist/mygo v1.0.0-beta.20.0.20270101032317-3892a0ef1175
 	github.com/go-text/typesetting v0.3.5
 	github.com/google/uuid v1.6.0
 	github.com/jdkato/prose/v3 v3.2.3
-	github.com/lobehub/lobe-mygo v0.0.0-20261204063053-301314e86855
+	github.com/lobehub/lobe-mygo v0.0.0-20261231173702-2efac322abfd
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/openai/openai-go v1.12.0
 	github.com/vinta/pangu/v4 v4.0.0

@@ -1,7 +1,7 @@
 # Lobe MyGo 原生组件集成
 
 上游：[lobehub/lobe-mygo](https://github.com/lobehub/lobe-mygo)，MIT。
-2026-12-28 核查主分支并锁定修订 `301314e8685532d0a8b8225930d120a20a6dd504`。
+2027-01-01 核查主分支并锁定修订 `2efac322abfd2044de7ce12956b19079e9ec0390`。
 模块版本、源码 ZIP、原文件与许可证 SHA-256 见
 [清单](../../manifests/lobe-mygo.json)。
 

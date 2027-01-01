@@ -400,55 +400,63 @@ func (a *NativeApp) selectCohereCUDA(key string) {
 
 func (a *NativeApp) cohereCUDAView() {
 	s := a.cudaScan.status
+	scanning := s == nil || a.cudaScan.pending
 	if s == nil {
 		a.refreshCohereCUDA()
-		muted(locales.CohereCudaScanning()).Style(style.FontSize(em(captionSize)))
-		return
+		s = &cohereCUDAStatus{}
 	}
-	if len(s.Candidates) > 1 {
-		options := make([]option, len(s.Candidates))
-		for i, cand := range s.Candidates {
-			options[i] = option{ID: cand.Key, Label: cand.Label}
-		}
-		chosen := s.SelectedKey
-		if chosen == "" && s.Files.Complete() {
-			chosen = s.Files.Key()
-		}
-		designField(locales.CohereCudaLibrary(), func() ui.Element {
-			return idSelect(&chosen, options).Label(locales.CohereCudaLibrary()).
-				Tooltip(strings.TrimSpace(strings.Join(s.Files.Paths(), "\n"))).
-				Disabled(a.busy || a.cudaScan.pending).
-				OnChange(viewAction(func() { a.selectCohereCUDA(chosen) }))
-		})
-	}
-	if active := s.activeLabel(); active != "" {
+	// The selector shares the status row, including on first discovery.
+	ui.Row().Style(style.Align(style.Center), style.MinHeight(em(28)), style.Gap(em(8)), style.MinWidth(0), style.FontSize(em(captionSize)), style.TextColor(style.Palette.TextMuted)).Children(func() {
+		active := s.activeLabel()
 		label := locales.CohereCudaFound(active)
 		if s.Ready {
 			label = locales.CohereCudaReuse(active)
 		}
-		muted(label).Tooltip(strings.TrimSpace(strings.Join(s.Files.Paths(), "\n"))).Style(style.FontSize(em(captionSize)))
-	}
-	if a.cudaScan.pending {
-		muted(locales.CohereCudaScanning()).Style(style.FontSize(em(captionSize)))
-	}
-	if s.Problem != "" {
-		muted(locales.CohereCudaFailed()).Tooltip(s.Problem).Style(style.FontSize(em(captionSize)))
-	}
-	if message := a.modelStates[cudaStateKey]; message != "" {
-		muted(message)
-	} else if s.Download > 0 {
-		muted(locales.CohereCudaSize(formatModelSize(s.Download))).Style(style.FontSize(em(captionSize)))
-	}
+		paths := strings.TrimSpace(strings.Join(s.Files.Paths(), "\n"))
+		if len(s.Candidates) > 1 {
+			options := make([]option, len(s.Candidates))
+			for i, cand := range s.Candidates {
+				options[i] = option{ID: cand.Key, Label: cand.Label}
+			}
+			chosen := s.SelectedKey
+			if chosen == "" && s.Files.Complete() {
+				chosen = s.Files.Key()
+			}
+			idSelectWithProps(&chosen, options, pickerOptions{
+				Placeholder: locales.CohereCudaLibrary(),
+				RenderLabel: func(o pickerOption, inMenu bool) {
+					if !inMenu {
+						o.Label = label
+					}
+					elidedText(o.Label).Style(style.Grow(1))
+				},
+			}).Label(locales.CohereCudaLibrary()).Tooltip(paths).
+				Style(style.Width(em(256)), style.NoShrink(true), style.TextColor(style.Palette.Text)).Disabled(a.busy || scanning).
+				OnChange(viewAction(func() { a.selectCohereCUDA(chosen) }))
+		} else if active != "" {
+			elidedText(label).Tooltip(paths)
+		}
+		if scanning {
+			ui.Text(locales.CohereCudaScanning()).Style(style.NoShrink(true), style.NoWrap(true))
+		} else if s.Problem != "" {
+			elidedText(locales.CohereCudaFailed()).Tooltip(s.Problem)
+		}
+		if message := a.modelStates[cudaStateKey]; message != "" {
+			elidedText(message)
+		} else if s.Download > 0 {
+			elidedText(locales.CohereCudaSize(formatModelSize(s.Download)))
+		}
+	})
 	ui.Row().Style(style.Wrap(true), style.Gap(em(8))).Children(func() {
-		if !s.Ready && (s.Download > 0 || s.Problem == "") {
+		lobeButton(locales.CohereCudaRescan()).Disabled(a.busy || scanning).OnClick(viewAction(a.refreshCohereCUDA))
+		lobeButton(locales.CohereCudaFolder()).Disabled(a.busy || scanning).OnClick(viewAction(a.pickCohereCUDAFolder))
+		if a.cudaScan.status != nil && !s.Ready && (s.Download > 0 || s.Problem == "") {
 			label := locales.CohereCudaDownload()
 			if s.Download == 0 {
 				label = locales.CohereCudaRepair()
 			}
 			lobeButton(label).Disabled(a.busy || a.cudaScan.pending).OnClick(viewAction(a.prepareCohereCUDA))
 		}
-		lobeButton(locales.CohereCudaRescan()).Disabled(a.busy || a.cudaScan.pending).OnClick(viewAction(a.refreshCohereCUDA))
-		lobeButton(locales.CohereCudaFolder()).Disabled(a.busy || a.cudaScan.pending).OnClick(viewAction(a.pickCohereCUDAFolder))
 	})
 }
 

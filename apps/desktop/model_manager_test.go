@@ -92,6 +92,41 @@ func TestDownloadedModelManagerStatesAndFixedLayout(t *testing.T) {
 	}
 }
 
+func TestModelProgressKeepsFileList(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		inLocale(t, language, func() {
+			a := nativeForTest(t)
+			a.modelOpen, a.modelSelection = true, "Qwen3-ASR-0.6B-hf"
+			tt := settled(t, func() { applyStudioTheme(); a.modelManagerView() }, 900, 640)
+			before, visible := tt.Find(locales.ModelFiles())
+			next, found := tt.AccessByRole(ui.RoleButton, "Qwen3-ASR 1.7B")
+			dl := &modelDownloadState{modelID: a.modelSelection, label: "Qwen3-ASR 0.6B", file: "model.safetensors", stage: models.StageDownload, total: 1580000000, done: 830000000, speedBPS: 10240000}
+			a.modelDownloads = map[string]*modelDownloadState{a.modelSelection: dl}
+			for _, phase := range []modelDownloadPhase{modelDownloadRunning, modelDownloadVerifying, modelDownloadFailed, modelDownloadCancelled, modelDownloadIdle} {
+				dl.phase = phase
+				if phase == modelDownloadVerifying {
+					dl.stage = models.StageVerify
+				}
+				if phase == modelDownloadFailed {
+					dl.err = "The download was interrupted"
+				}
+				publishTestEdit(tt)
+				tt.Frame()
+				captureRedesign(t, tt, fmt.Sprintf("model-progress-%s-%d", language, phase))
+				if r, ok := tt.Find(locales.ModelFiles()); !visible || !ok || r != before {
+					t.Errorf("%s phase %d moved file list %v to %v", language, phase, before, r)
+				}
+				if row, ok := tt.AccessByRole(ui.RoleButton, "Qwen3-ASR 1.7B"); !found || !ok || row.Bounds != next.Bounds {
+					t.Errorf("%s phase %d moved next model %v to %v", language, phase, next.Bounds, row.Bounds)
+				}
+				if _, ok := tt.Find(locales.A11yModelDownloadProgress()); ok != dl.active() || tt.HasText(dl.err) && dl.err != "" && phase != modelDownloadFailed {
+					t.Errorf("wrong model status in phase %d", phase)
+				}
+			}
+		})
+	}
+}
+
 func TestModelManagerShowsStructuredDetailsAndInlineFolder(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		inLocale(t, language, func() {

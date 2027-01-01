@@ -119,6 +119,17 @@ type soundPanel struct {
 
 func (p *soundPanel) busy() bool  { return p.cancel != nil }
 func (p *soundPanel) ready() bool { return p.health.Version != "" }
+
+// A timeline clip or a new result can select an ID before refresh loads
+// its details. Never offer actions on the previous sound in that interval.
+func (a *NativeApp) selectedSound() soundbox.Sound {
+	d := a.production.graph.Sound
+	if d == nil || d.Selected != a.sound.selected.ID {
+		return soundbox.Sound{}
+	}
+	return a.sound.selected
+}
+
 func (p *soundPanel) model(id string) soundbox.Model {
 	for _, m := range p.models {
 		if m.ID == id {
@@ -143,7 +154,7 @@ func (p *soundPanel) selectTake(d *soundDraft, s soundbox.Sound) {
 // Windows v0.11.1 ignores loop_points on PATCH. Keep them with the project.
 func (a *NativeApp) setSoundLoop(d *soundDraft, points *soundbox.LoopPoints) {
 	p := &a.sound
-	s := p.selected
+	s := a.selectedSound()
 	if s.ID == "" {
 		return
 	}
@@ -230,7 +241,12 @@ func (a *NativeApp) runSound(label string, work soundWork) {
 	}()
 }
 func (a *NativeApp) soundProgress(j soundbox.Job) {
-	a.dispatchUI(func() { a.sound.progress = j.Progress; a.sound.message = strings.TrimSpace(j.Phase + "  " + j.Message) })
+	a.dispatchUI(func() {
+		a.sound.progress = j.Progress
+		if message := strings.TrimSpace(j.Phase + "  " + j.Message); message != "" {
+			a.sound.message = message
+		}
+	})
 }
 func (a *NativeApp) refreshSounds() {
 	p := &a.sound
@@ -534,11 +550,12 @@ func (a *NativeApp) generateSound() {
 }
 
 func (a *NativeApp) soundPreview() {
-	if !a.audioTools() || !a.sound.ready() {
+	s := a.selectedSound()
+	if !a.audioTools() || !a.sound.ready() || s.ID == "" {
 		return
 	}
 	p := &a.production
-	if p.monitorPlayer != nil && p.monitorID == "mirli:"+a.sound.selected.ID {
+	if p.monitorPlayer != nil && p.monitorID == "mirli:"+s.ID {
 		p.toggleMonitor()
 		return
 	}
@@ -546,7 +563,7 @@ func (a *NativeApp) soundPreview() {
 }
 
 func (a *NativeApp) useSound(action string) {
-	a.useSoundAsset(action, a.sound.selected, true)
+	a.useSoundAsset(action, a.selectedSound(), true)
 }
 
 func (a *NativeApp) useSoundAsset(action string, s soundbox.Sound, follow bool) {
@@ -600,7 +617,7 @@ func (a *NativeApp) useSoundAsset(action string, s soundbox.Sound, follow bool) 
 		return func() {
 			switch action {
 			case "preview":
-				if !a.audioTools() || follow && a.sound.selected.ID != s.ID {
+				if !a.audioTools() || follow && a.selectedSound().ID != s.ID {
 					return
 				}
 				a.production.activateSource()

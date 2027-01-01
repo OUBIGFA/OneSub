@@ -52,7 +52,7 @@ if ($CoreOnly) {
             # Exact names avoid accidentally opting in a future native view
             # test with a similar prefix. The design checks use software rendering only.
             $applicationTests = @(
-                'SoundboxWorkspace', 'SoundboxTimeline', 'SoundboxRequest', 'SoundboxDubbing', 'SoundboxMidi', 'SoundboxLive',
+                'SoundboxWorkspace', 'SoundboxStatusLayout', 'SoundboxTimeline', 'SoundboxRequest', 'SoundboxDubbing', 'SoundboxMidi',
                 'BusinessPackagesDoNotImportViews', 'VideoEncodingChoices',
                 'SpeechRegionsKeepPartiallyConfirmedDialogue', 'SpeechRegionsConfirmUnpaddedCandidatesBeforeJoining', 'SpeechRegionsRecoverClippedSpeech',
                 'NativePlayerBuildExcludesWebView', 'NativePlayerControlsAndSubtitleSeek', 'NativePlayerRendersOpaqueVideoAndSubtitleLayer',
@@ -133,7 +133,7 @@ if ($CoreOnly) {
                 'InstallerReleaseFallbackOnlyUsesMissingFeed',
                 'OrderedUpdateVersionKeepsTheProductAndComparesBuilds',
                 'AutomaticCheckScheduleStopsOnActualExit',
-                'ModelDownloadsShowProgressRunConcurrentlyAndSurviveClosingManager',
+                'ModelDownloadsShowProgressRunConcurrentlyAndSurviveClosingManager', 'ModelProgressKeepsFileList',
                 'StemPreferencesAndEngines', 'StemControls', 'StemRejectsInvalidRequests',
                 'SettingsNetworkProxyUIAndPersistence',
                 'BundledStaticFontsRenderTrueSemiBoldWithoutSyntheticBold',
@@ -160,6 +160,13 @@ if ($CoreOnly) {
             )
             & go test . -tags=mygo_nowebview -timeout=5m -run ('^Test(' + ($applicationTests -join '|') + ')$')
             if ($LASTEXITCODE -ne 0) { throw 'Application unit tests failed' }
+            # The opt-in integration copies the bundled Node runtime into a
+            # fresh profile. Keep it in its own test run so the render suite
+            # cannot consume its four-minute preparation budget.
+            if (-not $TestName -and $env:ONESUB_TEST_MIRLI -eq '1') {
+                & go test . -tags=mygo_nowebview -timeout=5m -run '^TestSoundboxLive$'
+                if ($LASTEXITCODE -ne 0) { throw 'Bundled Soundbox integration failed' }
+            }
         }
     } finally { Pop-Location }
     return

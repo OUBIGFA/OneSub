@@ -231,7 +231,8 @@ func (a *NativeApp) soundExportView() {
 	})
 	stepHeading(3, l.ProjectSaveAs())
 	soundRow(func() {
-		soundButton(l.SfxExportOne(), p.busy() || p.selected.ID == "", func() { a.exportSoundSet([]string{p.selected.ID}) })
+		id := a.selectedSound().ID
+		soundButton(l.SfxExportOne(), p.busy() || id == "", func() { a.exportSoundSet([]string{id}) })
 		soundButton(l.SfxExportPage(), p.busy() || len(p.library.Items) == 0, func() {
 			var ids []string
 			for _, s := range p.library.Items {

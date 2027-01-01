@@ -64,6 +64,8 @@ github.com/egoist/mygo v1.0.0-beta.19.0.20261231131836-9c3150977914 h1:pHzsVpnDA
 github.com/egoist/mygo v1.0.0-beta.19.0.20261231131836-9c3150977914/go.mod h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=
 github.com/egoist/mygo v1.0.0-beta.19.0.20261231140630-837df398098c h1:7uG2hGrRiL6yRbqA+jkF8HjQ/VEAAtYgGxp36Lpnz4w=
 github.com/egoist/mygo v1.0.0-beta.19.0.20261231140630-837df398098c/go.mod h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=
+github.com/egoist/mygo v1.0.0-beta.20.0.20270101032317-3892a0ef1175 h1:OnjU8W8oCCQ7/ike1ZYp9wlF1yERlN7Qitg24KEqqjw=
+github.com/egoist/mygo v1.0.0-beta.20.0.20270101032317-3892a0ef1175/go.mod h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=
 github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=
 github.com/felixge/httpsnoop v1.1.0/go.mod h1:Zqxgdd+1Rkcz8euOqdr7lqgCRJztwr5hp9vDSi5UZCE=
 github.com/go-logr/logr v1.2.2/go.mod h1:jdQByPbusPIv2/zmleS9BjJVeZ6kBagPoEUsqbVz/1A=
@@ -107,6 +109,8 @@ github.com/klauspost/compress v1.20.5 h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXl
 github.com/klauspost/compress v1.20.5/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/lobehub/lobe-mygo v0.0.0-20261204063053-301314e86855 h1:XQ3b9dGbRJZHHO4AndcRmeagfg2QjeY4kZyS9WAf6k0=
 github.com/lobehub/lobe-mygo v0.0.0-20261204063053-301314e86855/go.mod h1:EyfI5LkiA1hClwCk7eGEyL8JvXg7MrQJqgo0KUEtwto=
+github.com/lobehub/lobe-mygo v0.0.0-20261231173702-2efac322abfd h1:pYqYTmTrJ0wTYEWoH8WDXICQvI/JrSrIII/djqpq/Js=
+github.com/lobehub/lobe-mygo v0.0.0-20261231173702-2efac322abfd/go.mod h1:EyfI5LkiA1hClwCk7eGEyL8JvXg7MrQJqgo0KUEtwto=
 github.com/mattn/go-isatty v0.0.24 h1:tGZZoVgT/KiqK1c8ocVLeDS8BSWMRd47J3Lbz7vsReI=
 github.com/mattn/go-isatty v0.0.24/go.mod h1:nMCL3Zebbrt45jsMDgnfIwz6ydEQApk5oEI3HqDio6A=
 github.com/modelcontextprotocol/go-sdk v1.9.1 h1:rNIV7/c0NLIZpknHmxmdQsl8APoJOUpH/L+vf0NChvI=

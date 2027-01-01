@@ -258,18 +258,37 @@ func TestCohereCUDAIsOptional(t *testing.T) {
 			if !view.HasText(locales.CohereCudaScanning()) || view.HasText(locales.CohereCudaDownload()) {
 				t.Fatal("download offered before discovery", view.Texts())
 			}
+			before, visible := view.Find(locales.CohereRealign())
+			rescan, canRescan := view.Find(locales.CohereCudaRescan())
+			checkLayout := func(name string) {
+				t.Helper()
+				publishTestEdit(view)
+				view.Frame()
+				after, ok := view.Find(locales.CohereRealign())
+				button, found := view.Find(locales.CohereCudaRescan())
+				if !visible || !ok || before != after || !canRescan || !found || rescan != button {
+					t.Errorf("%s: CUDA controls moved after %s: %v → %v, %v → %v", language, name, before, after, rescan, button)
+				}
+			}
 			a.cudaScan.status = &cohereCUDAStatus{Download: 12345}
-			view = recognitionSettingsForTest(t, a)
+			checkLayout("missing")
 			if _, found := view.AccessByRole(ui.RoleButton, locales.CohereCudaDownload()); !found {
 				t.Fatal(view.Texts())
 			}
 			captureRedesign(t, view, "cohere-cuda-missing-"+language)
 			a.cudaScan.status = &cohereCUDAStatus{Ready: true, Files: transcribe.CUDAFiles{Source: "LM Studio"}}
-			view = recognitionSettingsForTest(t, a)
+			checkLayout("ready")
 			if !view.HasText(locales.CohereCudaReuse("LM Studio")) || view.HasText(locales.CohereCudaDownload()) || !view.HasText(locales.CohereCudaFolder()) || view.HasText("CUDA 13") {
 				t.Fatal(view.Texts())
 			}
 			captureRedesign(t, view, "cohere-cuda-local-"+language)
+			a.cudaScan.status = &cohereCUDAStatus{Problem: "Unavailable"}
+			checkLayout("failure")
+			a.cudaScan.status = &cohereCUDAStatus{SelectedKey: "local", Ready: true, Candidates: []cohereCUDACandidate{{Key: "local", Label: "LM Studio"}, {Key: "toolkit", Label: "CUDA Toolkit"}}}
+			checkLayout("multiple libraries")
+			if view.HasText(locales.CohereCudaFailed()) || !view.HasText(locales.CohereCudaLibrary()) {
+				t.Fatal("CUDA selection did not recover", view.Texts())
+			}
 		})
 	}
 }
@@ -554,9 +573,19 @@ func TestCohereCUDAMultiLibrarySelection(t *testing.T) {
 			if !view.HasText(locales.CohereCudaLibrary()) || !view.HasText(locales.CohereCudaReuse("LM Studio")) || !view.HasText(locales.CohereCudaScanning()) {
 				t.Fatal("pending rescan hid existing CUDA status/selector", view.Texts())
 			}
+			before, visible := view.Find(locales.CohereRealign())
+			picker, hasPicker := view.Find(locales.CohereCudaLibrary())
+			captureRedesign(t, view, "cuda-rescan-"+language)
 			a.cudaScan.pending = false
 			publishTestEdit(view)
 			view.Frame()
+			if after, ok := view.Find(locales.CohereRealign()); !visible || !ok || before != after || view.HasText(locales.CohereCudaScanning()) {
+				t.Errorf("CUDA rescan changed alignment row: %v → %v", before, after)
+			}
+			if after, ok := view.Find(locales.CohereCudaLibrary()); !hasPicker || !ok || picker != after {
+				t.Errorf("CUDA rescan moved the picker: %v → %v", picker, after)
+			}
+			captureRedesign(t, view, "cuda-ready-"+language)
 			if err := view.Click(locales.CohereCudaLibrary()); err != nil {
 				t.Fatal(err)
 			}

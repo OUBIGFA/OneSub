@@ -6,21 +6,21 @@
   "windowsAcceptanceRequired": false,
   "authenticode": "The installer is unsigned; its SHA-256 and signed update archive are disclosed separately.",
   "mygo": {
-    "version": "v1.0.0-beta.19.0.20261231140630-837df398098c",
+    "version": "v1.0.0-beta.20.0.20270101032317-3892a0ef1175",
     "repository": "https://github.com/egoist/mygo",
-    "revision": "837df398098c7f5c7f13f08b01d6b8aa4a52ced9",
-    "download": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261231140630-837df398098c.zip",
-    "archiveBytes": 18902682,
-    "archiveSha256": "be814e09eea1a9a08313911b39e3d850e1eb280140992e4ebd5b1048e1754887",
-    "moduleSum": "h1:7uG2hGrRiL6yRbqA+jkF8HjQ/VEAAtYgGxp36Lpnz4w=",
+    "revision": "3892a0ef1175fa8e1d73d5760d1aee23eea0a0ea",
+    "download": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.20.0.20270101032317-3892a0ef1175.zip",
+    "archiveBytes": 18997248,
+    "archiveSha256": "d9cf353dc97d3073bfeaa9f557b5fdab84ac1ab08d161c8225067413b2722fb9",
+    "moduleSum": "h1:OnjU8W8oCCQ7/ike1ZYp9wlF1yERlN7Qitg24KEqqjw=",
     "goModSum": "h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=",
     "spdx": "MIT",
     "license": "third_party/licenses/mygo.txt",
     "licenseSha256": "f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4",
     "usage": "Native desktop controls, layout, themes, menus, system video playback and audio output",
     "modifications": "Native row and cell event hooks, picker visibility, initial hover styling, captured pointer release outside the window and NSIS license page, see third_party/patches/mygo/README.md",
-    "checkedAt": "2026-12-31",
-    "latestMainRevision": "837df398098c7f5c7f13f08b01d6b8aa4a52ced9"
+    "checkedAt": "2027-01-01",
+    "latestMainRevision": "3892a0ef1175fa8e1d73d5760d1aee23eea0a0ea"
   },
   "mcpGoSdk": {
     "module": "github.com/modelcontextprotocol/go-sdk",
@@ -210,12 +210,12 @@
   "fontRedistribution": "No system font files are copied into the installer. Native libass preview reads only the hash-verified SmartSub-resolved fonts.",
   "lobeMygo": {
     "module": "github.com/lobehub/lobe-mygo",
-    "version": "v0.0.0-20261204063053-301314e86855",
+    "version": "v0.0.0-20261231173702-2efac322abfd",
     "manifest": "third_party/manifests/lobe-mygo.json",
     "license": "third_party/licenses/lobe-mygo.txt",
     "spdx": "MIT",
     "usage": "Native workbench components and theme",
-    "checkedAt": "2026-12-30"
+    "checkedAt": "2027-01-01"
   },
   "goToolchain": {
     "version": "go1.27.4",

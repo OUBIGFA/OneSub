@@ -218,13 +218,13 @@
     {
       "group": "go",
       "noticeSha256": "972e42b5227a1a538de65f9473b6b238a1d637bcb1486caed9caf3841164fe23",
-      "archive": "go-github_com-lobehub-lobe-mygo-v0.0.0-20261204063053-301314e86855.zip",
+      "archive": "go-github_com-lobehub-lobe-mygo-v0.0.0-20261231173702-2efac322abfd.zip",
       "member": "LICENSE"
     },
     {
       "group": "go",
       "noticeSha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
-      "archive": "go-github_com-lobehub-lobe-mygo-v0.0.0-20261204063053-301314e86855.zip",
+      "archive": "go-github_com-lobehub-lobe-mygo-v0.0.0-20261231173702-2efac322abfd.zip",
       "member": "pkg/lucide/LICENSE"
     },
     {
@@ -5515,16 +5515,16 @@
     {
       "group": "mygo-current",
       "noticeSha256": "f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4",
-      "archive": "v1.0.0-beta.19.0.20261231140630-837df398098c.zip",
-      "member": "github.com/egoist/mygo@v1.0.0-beta.19.0.20261231140630-837df398098c/LICENSE",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261231140630-837df398098c.zip"
+      "archive": "v1.0.0-beta.20.0.20270101032317-3892a0ef1175.zip",
+      "member": "github.com/egoist/mygo@v1.0.0-beta.20.0.20270101032317-3892a0ef1175/LICENSE",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.20.0.20270101032317-3892a0ef1175.zip"
     },
     {
       "group": "mygo-current",
       "noticeSha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
-      "archive": "v1.0.0-beta.19.0.20261231140630-837df398098c.zip",
-      "member": "github.com/egoist/mygo@v1.0.0-beta.19.0.20261231140630-837df398098c/internal/shader/LICENSE",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261231140630-837df398098c.zip"
+      "archive": "v1.0.0-beta.20.0.20270101032317-3892a0ef1175.zip",
+      "member": "github.com/egoist/mygo@v1.0.0-beta.20.0.20270101032317-3892a0ef1175/internal/shader/LICENSE",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.20.0.20270101032317-3892a0ef1175.zip"
     },
     {
       "group": "go",

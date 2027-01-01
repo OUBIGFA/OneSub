@@ -250,7 +250,7 @@ func (a *NativeApp) workbench() {
 				switch {
 				case a.timelineWorkspace() && a.production.timelineHovered && a.visibleProgram() != nil:
 					a.playTimelineFromSpace()
-				case a.audioTools() && (a.visibleProgram() == nil || a.sound.tab == 0 && a.sound.selected.ID != ""):
+				case a.audioTools() && (a.visibleProgram() == nil || a.sound.tab == 0 && a.selectedSound().ID != ""):
 					a.soundPreview()
 				case a.showsProgram():
 					a.toggleProgram()
@@ -508,13 +508,14 @@ func (a *NativeApp) topBar(look studio) {
 	// the workspace changes the number of actions on the right.
 	compact := width < em(1280)
 	wide := width >= em(1680)
-	side := em(580)
+	side, actionGap := em(580), em(10)
 	if compact {
 		side = em(354)
 		if a.studioPage == 2 && !a.voiceTools() {
 			// Leave 40 DIP for the centered filename in addition to the
 			// toolbar's two outer insets and two gaps.
 			side = min((width-em(80))/2, em(418))
+			actionGap = em(6)
 		}
 	} else if wide {
 		side = em(704)
@@ -610,7 +611,7 @@ func (a *NativeApp) topBar(look studio) {
 				ui.Text(metaText).Style(style.Width(style.Fill), style.MinWidth(0), style.TextAlign(style.Center), style.Font(monoFont), style.FontFeatures("tnum"), style.FontSize(em(11)), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Tooltip(metaText)
 			}
 		})
-		ui.Row().Style(style.Width(side), style.NoShrink(true), style.Justify(style.End), style.Align(style.Center), style.Gap(em(10))).Children(func() {
+		ui.Row().Style(style.Width(side), style.NoShrink(true), style.Justify(style.End), style.Align(style.Center), style.Gap(actionGap)).Children(func() {
 			ui.Row().Style(style.Align(style.Center), style.Gap(em(4)), style.NoShrink(true)).Children(func() {
 				exportReason := locales.HintNeedsSubtitles()
 				mediaReason := locales.HintNeedsMedia()
@@ -662,15 +663,13 @@ func (a *NativeApp) topBar(look studio) {
 					Tooltip(tooltipWithShortcut(locales.ActionSettings(), "Ctrl+,")).OnClick(viewAction(func() { a.reloadTranslationProfiles(); a.settingsOpen = true }))
 			})
 			separator().Style(style.Height(em(18)), style.AlignSelf(style.Center), style.NoShrink(true))
-			if a.audioTools() {
-				a.soundAction()
-				return
-			}
 			if a.studioPage != 0 {
+				if !a.voiceTools() {
+					a.productionAction()
+				}
 				if a.studioPage == 2 {
 					a.dubSwitcher()
 				}
-				a.productionAction()
 				return
 			}
 			ui.Row().Style(style.Gap(em(8)), style.Align(style.Center), style.NoShrink(true)).Children(func() {
@@ -761,7 +760,11 @@ func (a *NativeApp) statusBar(look studio) {
 		a.workspaceBar()
 		left.Children(func() {
 			if a.hasStatusMessage() {
-				ui.Row().Style(style.Align(style.Center), style.Gap(em(8)), style.MinWidth(0)).Children(func() { a.statusMessages(compact) })
+				messages := ui.Row().Style(style.Align(style.Center), style.Gap(em(8)), style.MinWidth(0))
+				if a.audioTools() {
+					messages.Style(style.Width(style.Fill))
+				}
+				messages.Children(func() { a.statusMessages(compact) })
 			}
 			if a.studioPage == 0 {
 				a.moduleTimesView(timingRecognition, timingTranslation)
@@ -779,40 +782,71 @@ func (a *NativeApp) statusBar(look studio) {
 }
 
 func (a *NativeApp) hasStatusMessage() bool {
-	return a.errorText != "" || a.status != "" || !a.showsTranslationProgress() && a.cueReading(a.selected).Problem()
+	return a.errorText != "" || a.status != "" || a.soundStatusMessage() != "" || !a.showsTranslationProgress() && a.cueReading(a.selected).Problem()
 }
 
 func (a *NativeApp) statusMessages(compact bool) {
+	soundMessage := a.soundStatusMessage()
 	readingHint := false
 	if !a.showsTranslationProgress() {
 		if load := a.cueReading(a.selected); load.Problem() {
 			label, detail := a.readingLabel(a.activeDocument().Cues[a.selected], load)
 			ui.Row().Style(style.Gap(em(4)), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 				icon("triangle-alert").Style(style.TextColor(style.Palette.Danger)).Label(locales.A11yWarningIcon()).Tooltip(locales.StatusOwnerSubtitle() + detail)
-				if !compact {
+				if !compact && soundMessage == "" {
 					muted(locales.StatusOwnerSubtitle()+label).Style(style.TextColor(style.Palette.Danger), style.SingleLine(true), style.NoShrink(true)).Tooltip(locales.StatusOwnerSubtitle() + detail)
 				}
 			})
 			readingHint = true
 		}
 	}
-	if readingHint && (a.errorText != "" || a.status != "") {
-		separator().Style(style.Height(em(16)), style.AlignSelf(style.Center))
-	}
-	if a.errorText == "" && a.status == "" {
-		return
-	}
-	message, ink := locales.StatusOwnerStatus()+a.status, style.Palette.TextMuted
+	message, ink := "", style.Palette.TextMuted
 	if a.errorText != "" {
 		message, ink = locales.StatusOwnerError()+a.errorText, style.Palette.Danger
-		icon("triangle-alert").Style(style.TextColor(ink)).Label(locales.A11yWarningIcon()).Tooltip(message)
+	} else if a.status != "" {
+		message = locales.StatusOwnerStatus() + a.status
 	}
-	label := ui.Text(message).Style(style.SingleLine(true), style.TextColor(ink), style.Grow(1), style.MinWidth(0))
-	if strings.ContainsAny(message, "\r\n") {
-		label.Tooltip(message)
-	} else {
-		label.TooltipTruncated()
+	if readingHint && (message != "" || soundMessage != "") {
+		separator().Style(style.Height(em(16)), style.AlignSelf(style.Center))
 	}
+	if message != "" {
+		if a.errorText != "" {
+			icon("triangle-alert").Style(style.TextColor(ink)).Label(locales.A11yWarningIcon()).Tooltip(message)
+		}
+		label := elidedText(message).Style(style.TextColor(ink), style.Grow(1))
+		if soundMessage != "" {
+			label.Style(style.Basis(0))
+		}
+		if strings.ContainsAny(message, "\r\n") {
+			label.Tooltip(message)
+		}
+	}
+	if soundMessage == "" {
+		return
+	}
+	if message != "" {
+		separator().Style(style.Height(em(16)), style.AlignSelf(style.Center))
+	}
+	label := elidedText(soundMessage).Style(style.Grow(1), style.Basis(0), style.TextColor(style.Palette.TextMuted))
+	if a.sound.failure != "" {
+		label.Style(style.TextColor(style.Palette.Danger))
+	}
+	if strings.ContainsAny(soundMessage, "\r\n") {
+		label.Tooltip(soundMessage)
+	}
+	if a.sound.busy() && a.sound.progress > 0 {
+		lobeProgress(a.sound.progress).Style(style.Width(em(56)), style.NoShrink(true)).Label(locales.StatusOwnerTask())
+	}
+}
+
+func (a *NativeApp) soundStatusMessage() string {
+	if !a.audioTools() {
+		return ""
+	}
+	if a.sound.failure != "" {
+		return a.sound.failure
+	}
+	return a.sound.message
 }
 
 func (a *NativeApp) statusActions(compact bool, width float32) {

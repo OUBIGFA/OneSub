@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "checkedAt": "2026-12-31",
+  "checkedAt": "2027-01-01",
   "scope": "Fixed corresponding-source and build-recipe material for OneSub (MIT source + LGPL FFmpeg + DirectWrite libass + pure-Go styles/skillcheck).",
   "buildInputs": [
     {
       "file": "apps/desktop/go.mod",
-        "sha256": "621d37e418ab5795f1e0547c124d6a7d56ddb3bb6f51c18798d087d63e550903"
+      "sha256": "cb1444c8eb9a8671c3d480631c4e5b74bc5c87211cc478c837839e534456257b"
     },
     {
       "file": "apps/desktop/go.sum",
-        "sha256": "f0b902e348078be8d9b14fbeb5f8da35309d06b13306f61c056d406afa02327f"
+      "sha256": "0cca24be6bbdd07d1342e1db1bf2dc2cd59b7108d365de622d6411876ee283e2"
     },
     {
       "file": "third_party/manifests/media-runtime.json",
@@ -60,7 +60,7 @@
     {
       "path": "licenses/materials/mygo-current.txt",
       "file": "third_party/licenses/materials/mygo-current.txt",
-      "sha256": "7c5d219dace25afdd05a1026f61f4d6106cd157af25dfe688968ad029ddbb58e"
+      "sha256": "34412cc3d4f469fbff7d717a39a36aaeea376a9c977356f91aea3b8198d950a9"
     },
     {
       "path": "licenses/materials/onesub-cli-01.txt",
@@ -211,13 +211,13 @@
     },
     {
       "name": "github.com/lobehub/lobe-mygo",
-      "version": "v0.0.0-20261204063053-301314e86855",
+      "version": "v0.0.0-20261231173702-2efac322abfd",
       "repository": "https://github.com/lobehub/lobe-mygo",
       "source": {
-        "url": "https://proxy.golang.org/github.com/lobehub/lobe-mygo/@v/v0.0.0-20261204063053-301314e86855.zip",
-        "sha256": "d7aa749198d7975caf8f4f1c29ea2fbbeaa11b6c448b614e3984e445457d99c0"
+        "url": "https://proxy.golang.org/github.com/lobehub/lobe-mygo/@v/v0.0.0-20261231173702-2efac322abfd.zip",
+        "sha256": "f1bd96d97c88474a24db9494c2645ef8b1fac76170bb3bdae7f82d8194745bd9"
       },
-      "purl": "pkg:golang/github.com/lobehub/lobe-mygo@v0.0.0-20261204063053-301314e86855"
+      "purl": "pkg:golang/github.com/lobehub/lobe-mygo@v0.0.0-20261231173702-2efac322abfd"
     },
     {
       "name": "github.com/xingkaixin/mygo-native-ui",
@@ -4779,11 +4779,11 @@
     },
     {
       "name": "github.com/egoist/mygo",
-      "version": "v1.0.0-beta.19.0.20261231140630-837df398098c",
+      "version": "v1.0.0-beta.20.0.20270101032317-3892a0ef1175",
       "repository": "https://github.com/egoist/mygo",
       "source": {
-        "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261231140630-837df398098c.zip",
-        "sha256": "be814e09eea1a9a08313911b39e3d850e1eb280140992e4ebd5b1048e1754887"
+        "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.20.0.20270101032317-3892a0ef1175.zip",
+        "sha256": "d9cf353dc97d3073bfeaa9f557b5fdab84ac1ab08d161c8225067413b2722fb9"
       },
       "license": "MIT"
     },
@@ -7022,10 +7022,10 @@
       "group": "runtime"
     },
     {
-      "archive": "go-github_com-lobehub-lobe-mygo-v0.0.0-20261204063053-301314e86855.zip",
-      "file": ".local/gomodcache/cache/download/github.com/lobehub/lobe-mygo/@v/v0.0.0-20261204063053-301314e86855.zip",
-      "url": "https://proxy.golang.org/github.com/lobehub/lobe-mygo/@v/v0.0.0-20261204063053-301314e86855.zip",
-      "sha256": "d7aa749198d7975caf8f4f1c29ea2fbbeaa11b6c448b614e3984e445457d99c0",
+      "archive": "go-github_com-lobehub-lobe-mygo-v0.0.0-20261231173702-2efac322abfd.zip",
+      "file": ".local/gomodcache/cache/download/github.com/lobehub/lobe-mygo/@v/v0.0.0-20261231173702-2efac322abfd.zip",
+      "url": "https://proxy.golang.org/github.com/lobehub/lobe-mygo/@v/v0.0.0-20261231173702-2efac322abfd.zip",
+      "sha256": "f1bd96d97c88474a24db9494c2645ef8b1fac76170bb3bdae7f82d8194745bd9",
       "bytes": 7704021,
       "group": "runtime"
     },
@@ -13040,11 +13040,11 @@
       "group": "opencc-js-source"
     },
     {
-      "archive": "v1.0.0-beta.19.0.20261231140630-837df398098c.zip",
-      "file": ".local/gomodcache/cache/download/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261231140630-837df398098c.zip",
-      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.19.0.20261231140630-837df398098c.zip",
-      "sha256": "be814e09eea1a9a08313911b39e3d850e1eb280140992e4ebd5b1048e1754887",
-      "bytes": 18902682,
+      "archive": "v1.0.0-beta.20.0.20270101032317-3892a0ef1175.zip",
+      "file": ".local/gomodcache/cache/download/github.com/egoist/mygo/@v/v1.0.0-beta.20.0.20270101032317-3892a0ef1175.zip",
+      "url": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.20.0.20270101032317-3892a0ef1175.zip",
+      "sha256": "d9cf353dc97d3073bfeaa9f557b5fdab84ac1ab08d161c8225067413b2722fb9",
+      "bytes": 18997248,
       "group": "mygo-current"
     },
     {

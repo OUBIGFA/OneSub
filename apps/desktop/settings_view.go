@@ -744,15 +744,21 @@ func (a *NativeApp) modelManagerView() {
 			// Left pane: recessed grouped series catalog with readiness indicators and sizes.
 			ui.Column().Style(s.Grow(40), s.Basis(0), s.MinWidth(0), s.MinHeight(0), s.Background(look.well), s.Radius(em(10)), s.Overflow(s.Clip)).Role(ui.RoleGroup).Label(locales.ModelCatalog()).Children(func() {
 				ui.Row().Style(s.Padding(em(12), em(16)), s.Gap(em(8)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-					ui.Text(locales.ModelCatalog()).Style(s.FontSize(em(bodySize)), s.FontWeight(600), s.Grow(1), s.MinWidth(0))
-					if activeCount := a.activeModelDownloadCount(); activeCount > 0 {
+					ui.Text(locales.ModelCatalog()).Style(s.FontSize(em(bodySize)), s.FontWeight(600), s.Grow(1), s.NoShrink(true), s.NoWrap(true))
+					activeCount := a.activeModelDownloadCount()
+					if activeCount > 0 {
 						metaPill(locales.ModelDownloadingCount(activeCount), pillAccent)
 					}
 					headerTone := pillNeutral
 					if downloadedTotal > 0 {
 						headerTone = pillSuccess
 					}
-					metaPill(locales.ModelDownloadedCount(downloadedTotal, totalCount), headerTone)
+					downloadedLabel := locales.ModelDownloadedCount(downloadedTotal, totalCount)
+					if activeCount > 0 {
+						metaPill(fmt.Sprintf("%d / %d", downloadedTotal, totalCount), headerTone).Label(downloadedLabel).Tooltip(downloadedLabel)
+					} else {
+						metaPill(downloadedLabel, headerTone)
+					}
 				})
 				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 					ui.Column().Style(s.Padding(0, scrollbarLane(), em(8), em(8)), s.Gap(em(16))).Children(func() {
@@ -793,7 +799,8 @@ func (a *NativeApp) modelManagerView() {
 										default:
 											dot.Style(s.BorderWidth(1.5), s.BorderColor(s.Palette.Border))
 										}
-										ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(0)).Children(func() {
+										// A plain size and a 20 DIP status pill must occupy the same row.
+										ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(em(20)), s.Justify(s.Center), s.Gap(0)).Children(func() {
 											name := elidedText(candidate.Label).Style(s.FontSize(em(bodySize)))
 											if hasFiles || selected || downloading {
 												name.Style(s.FontWeight(600))
@@ -885,47 +892,31 @@ func (a *NativeApp) modelManagerView() {
 						lobeButton(locales.ModelChooseFolder()).Style(s.MinHeight(em(30)), s.Height(em(30)), s.Padding(0, em(12)), s.NoShrink(true)).Label(locales.A11yModelChooseFolder()).Disabled(a.busy || modelActive).OnClick(viewAction(func() { a.pickModelDir(model) }))
 					})
 				})
-				if dl != nil && (modelActive || dl.phase == modelDownloadFailed || dl.phase == modelDownloadCancelled) {
-					ui.Column().Style(s.Background(look.well), s.Radius(em(8)), s.Padding(em(10), em(12)), s.Gap(em(8)), s.NoShrink(true)).Children(func() {
-						switch {
-						case modelActive:
-							ui.Row().Style(s.Gap(em(8)), s.Align(s.Center)).Children(func() {
-								ui.Text(modelStageLabel(dl.stage)).Style(s.FontSize(em(captionSize)), s.FontWeight(500), s.NoShrink(true))
-								if dl.file != "" {
-									elidedText(dl.file).Style(s.Font(monoFont), s.FontSize(em(captionSize)), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0))
-								} else {
-									ui.Spacer()
-								}
-								if dl.total > 0 {
-									muted(formatModelSize(dl.done)+" / "+formatModelSize(dl.total)).Style(s.FontSize(em(captionSize)), s.FontFeatures("tnum"), s.NoWrap(true), s.NoShrink(true))
-								}
-								if dl.stage == models.StageDownload {
-									if speed := formatModelSpeed(dl.speedBPS); speed != "" {
-										muted(speed).Style(s.FontSize(em(captionSize)), s.FontFeatures("tnum"), s.NoWrap(true), s.NoShrink(true))
-									}
-								}
-								muted(locales.Percent(dl.percent())).Style(s.FontSize(em(captionSize)), s.FontFeatures("tnum"), s.NoWrap(true), s.NoShrink(true))
-							})
-							lobeProgress(dl.fraction()).Label(locales.A11yModelDownloadProgress())
-						case dl.phase == modelDownloadFailed:
-							ui.Row().Style(s.Gap(em(8)), s.Align(s.Center)).Children(func() {
-								icon("triangle-alert").Style(s.TextColor(s.Palette.Danger), s.NoShrink(true))
-								elidedText(dl.err).Style(s.FontSize(em(captionSize)), s.TextColor(s.Palette.Danger), s.Grow(1), s.MinWidth(0)).Tooltip(dl.err)
-							})
-						case dl.phase == modelDownloadCancelled:
-							ui.Row().Style(s.Gap(em(8)), s.Align(s.Center)).Children(func() {
-								icon("info").Style(s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-								muted(locales.ModelDownloadCancelled()).Style(s.FontSize(em(captionSize)), s.Grow(1), s.MinWidth(0))
-								if dl.done > 0 && dl.total > 0 {
-									muted(formatModelSize(dl.done)+" / "+formatModelSize(dl.total)).Style(s.FontSize(em(captionSize)), s.FontFeatures("tnum"), s.NoWrap(true), s.NoShrink(true))
-								}
-							})
-						}
-					})
-				}
 				ui.Column().Style(s.Shrink(1), s.MinHeight(0), s.Gap(em(8))).Children(func() {
-					ui.Row().Style(s.Gap(em(8)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-						ui.Text(locales.ModelFiles()).Style(s.FontSize(em(captionSize)), s.FontWeight(500), s.TextColor(s.Palette.TextMuted), s.Grow(1)).IgnoreInput(true)
+					// File progress shares the count row so a download never pushes
+					// the file list below the fold.
+					ui.Row().Style(s.Gap(em(8)), s.Align(s.Center), s.NoShrink(true), s.FontSize(em(captionSize)), s.TextColor(s.Palette.TextMuted)).Children(func() {
+						ui.Text(locales.ModelFiles()).Style(s.FontWeight(500), s.NoShrink(true)).IgnoreInput(true)
+						if modelActive {
+							lobeProgress(dl.fraction()).Style(s.Width(em(64)), s.NoShrink(true)).Label(locales.A11yModelDownloadProgress())
+						}
+						switch {
+						case dl != nil && dl.phase == modelDownloadFailed:
+							icon("triangle-alert").Style(s.TextColor(s.Palette.Danger), s.NoShrink(true))
+							elidedText(dl.err).Style(s.Grow(1), s.TextColor(s.Palette.Danger)).Tooltip(dl.err)
+						case modelActive || dl != nil && dl.phase == modelDownloadCancelled:
+							elidedText(dl.file).Style(s.Font(monoFont), s.Grow(1), s.Basis(0))
+							if dl.total > 0 {
+								muted(formatModelSize(dl.done)+" / "+formatModelSize(dl.total)).Style(s.FontSize(em(captionSize)), s.FontFeatures("tnum"), s.NoWrap(true), s.NoShrink(true))
+							}
+							if modelActive && dl.stage == models.StageDownload {
+								if speed := formatModelSpeed(dl.speedBPS); speed != "" {
+									muted(speed).Style(s.FontSize(em(captionSize)), s.FontFeatures("tnum"), s.NoWrap(true), s.NoShrink(true))
+								}
+							}
+						default:
+							ui.Spacer()
+						}
 						countTone := pillNeutral
 						if readyFiles == len(model.Files) && len(model.Files) > 0 {
 							countTone = pillSuccess

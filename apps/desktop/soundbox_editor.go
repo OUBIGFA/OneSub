@@ -20,7 +20,7 @@ import (
 
 func (a *NativeApp) soundEditView(d *soundDraft) {
 	p := &a.sound
-	s := p.selected
+	s := a.selectedSound()
 	if s.ID == "" {
 		muted(l.SfxChoose())
 		return

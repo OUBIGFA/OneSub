@@ -1,6 +1,10 @@
 # MyGo 原生 UI 与 Windows 层补丁
 
-上游：`egoist/mygo v1.0.0-beta.19.0.20261231140630-837df398098c`，修订 `837df398098c7f5c7f13f08b01d6b8aa4a52ced9`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
+上游：`egoist/mygo v1.0.0-beta.20.0.20270101032317-3892a0ef1175`，修订 `3892a0ef1175fa8e1d73d5760d1aee23eea0a0ea`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
+
+## 2027-01-01 主分支适配
+
+相对 `837df398098c`，上游增加控件高度设置、选区边界和视频解码错误分类，调整单行文本测量与滚轮跟随。补丁涉及的 `ui/scrollstate.go` 和 `ui/virtual.go` 新增滚轮方向判断，仍需保留待处理的程序滚动请求。`ui/tester.go` 新增滚动到控件的方法，仍需过滤不可见元素。其余补丁目标内容不变，保留现有六项补丁。
 
 ## 2026-12-31 主分支适配
 
