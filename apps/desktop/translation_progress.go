@@ -282,7 +282,7 @@ func (a *NativeApp) translationPreTableView(width, height float32, l *translatio
 
 	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(em(padY), em(padX)), s.Align(s.Center)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(em(520)), s.Gap(em(tierGap))).Label(locales.TranslationRunning()).Children(func() {
+			contentColumn().Style(s.Gap(em(tierGap))).Label(locales.TranslationRunning()).Children(func() {
 				// Tier 1: Hero Header Row
 				ui.Row().Style(s.Gap(em(12)), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Wrap(true)).Children(func() {
 					ui.Row().Style(s.Gap(em(12)), s.Align(s.Center), s.Grow(1), s.MinWidth(em(heroMinWidth))).Children(func() {

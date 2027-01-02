@@ -47,6 +47,7 @@ type NativeApp struct {
 	settings                             settings.Settings
 	settingsOpen                         bool
 	settingsTab                          int
+	settingsScrolls                      map[settingsScrollKey]*ui.ScrollState
 	comfy                                comfyForm
 	settingsError                        bool
 	storage                              storageState

@@ -192,7 +192,7 @@ func (a *NativeApp) comfySettings() {
 	}
 	// The sidebar names the page. The groups follow the setup in order:
 	// how ComfyUI runs, where it is, then what it may reuse.
-	settingsPage(func() {
+	a.settingsPage(func() {
 		// How ComfyUI runs decides which fields follow, so the choice heads
 		// the group of those fields.
 		ui.Column().Style(s.MinWidth(0), s.Gap(em(8))).Role(ui.RoleGroup).Label(locales.ComfyLocation()).Children(func() {

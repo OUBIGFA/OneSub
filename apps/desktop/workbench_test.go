@@ -20,6 +20,46 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestDialogPressSurvivesRefresh(t *testing.T) {
+	open, result := true, -1
+	message := "Ready"
+	tt := settled(t, func() {
+		applyStudioTheme()
+		confirmationDialog(func(choice int) { result = choice }, &open, "Review", message, "Back", "Apply")
+	}, 1100, 720)
+	button, ok := tt.Find("Apply")
+	if !ok {
+		t.Fatal("missing confirmation action")
+	}
+	press := func() {
+		tt.Press(button.Center(), 0)
+		testViews[tt].requestRefresh()
+		tt.Frame()
+	}
+	for _, end := range []struct {
+		label string
+		run   func()
+	}{
+		{"Backdrop", func() { tt.Release(ui.Point{X: 10, Y: 10}) }},
+		{"Outside", func() { tt.Release(ui.Point{X: -10, Y: -10}) }},
+		{"Cancelled", tt.CancelPress},
+		{"Focus lost", func() { tt.SetFocused(false); tt.SetFocused(true) }},
+	} {
+		message = end.label
+		press()
+		end.run()
+		tt.Frame()
+		if !open || result != -1 || !tt.HasText(message) {
+			t.Fatalf("%s: stale or activated dialog, result %d, text %v", message, result, tt.Texts())
+		}
+	}
+	press()
+	tt.Release(button.Center())
+	if open || result != 1 || tt.HasText("Apply") {
+		t.Fatal("refresh lost the confirmation click", open, result)
+	}
+}
+
 func TestWorkspacePickersSurviveRefresh(t *testing.T) {
 	for _, name := range []string{"font", "voice", "mode"} {
 		t.Run(name, func(t *testing.T) {

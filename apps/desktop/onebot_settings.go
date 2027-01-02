@@ -19,7 +19,7 @@ const oneBotTab = 9
 // oneBotSettings chooses OneBot's model service and model from the shared
 // model services, and how it works.
 func (a *NativeApp) oneBotSettings() {
-	settingsPage(func() {
+	a.settingsPage(func() {
 		settingsGroup(locales.OneBotSettingsModel(), func() {
 			settingsListSurface(func() {
 				settingsRow(locales.OneBotProvider(), func() ui.Element {

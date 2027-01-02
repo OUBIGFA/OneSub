@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,132 @@ import (
 	"github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestSettingsNavigationDuringProgress(t *testing.T) {
+	a := nativeForTest(t)
+	a.busy, a.recognitionRunning, a.translationRunning = true, true, true
+	a.settingsOpen = true
+	tt := settled(t, a.view, 1440, 900)
+	if err := tt.Click(locales.ModelManageTitle()); err != nil || a.settingsTab != recognitionModelsTab {
+		t.Fatal("open model management", err, a.settingsTab)
+	}
+	done := 0
+	clickDuringProgress := func(label string) {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatal("missing action", label)
+		}
+		tt.Press(r.Center(), 0)
+		done++
+		a.status = locales.TranslationProgress(done, 12)
+		a.refresh()
+		tt.Frame()
+		tt.Release(r.Center())
+		tt.Frame()
+	}
+	for _, page := range []struct {
+		label string
+		tab   int
+	}{
+		{locales.SettingsGeneral(), 0},
+		{locales.SettingsTranslation(), 2},
+		{locales.ModelManageTitle(), recognitionModelsTab},
+		{locales.StudioSound(), soundModelsTab},
+		{locales.SettingsRecognition(), 1},
+		{locales.OneBotTitle(), oneBotTab},
+	} {
+		clickDuringProgress(page.label)
+		if a.settingsTab != page.tab {
+			t.Fatalf("progress interrupted navigation to %s, still on %d", page.label, a.settingsTab)
+		}
+	}
+	area, _ := tt.Find(locales.A11ySettingsContent())
+	tt.Scroll(area.Center(), 0, 2000)
+	last, ok := tt.AccessByRole(ui.RoleHeading, locales.OneBotInstructions())
+	if !ok || last.Bounds.H <= 0 {
+		t.Fatal("could not reach the last settings group")
+	}
+	a.refresh()
+	tt.Frame()
+	if now, _ := tt.AccessByRole(ui.RoleHeading, last.Name); now.Bounds != last.Bounds {
+		t.Fatalf("progress moved the last settings group: %v to %v", last.Bounds, now.Bounds)
+	}
+	clickDuringProgress(locales.SettingsGeneral())
+	insideRedesign(t, tt, locales.A11ySettingsContent(), locales.SettingsInterface())
+	clickDuringProgress(locales.OneBotTitle())
+	if now, _ := tt.AccessByRole(ui.RoleHeading, last.Name); now.Bounds != last.Bounds {
+		t.Fatal("returning to settings lost the page's own scroll position")
+	}
+	clickDuringProgress(locales.ActionClose())
+	if a.settingsOpen || !a.recognitionRunning || !a.translationRunning {
+		t.Fatal("closing settings should leave both tasks running")
+	}
+}
+
+func TestCatalogViewport(t *testing.T) {
+	for _, width := range []int{900, 1360, 1440, 1920} {
+		a := modelApp(t)
+		a.openRecognitionModels("Qwen3-ASR-0.6B-hf")
+		tt := settled(t, func() { applyStudioTheme(); a.settingsView() }, width, max(640, width*5/8))
+		area, _ := tt.Find(locales.A11ySettingsContent())
+		column, _ := tt.Find(locales.ModelWorkspace())
+		if column.W < min(area.W-56, 1080)-1 || math.Abs(float64(column.Center().X-area.Center().X)) > 1 {
+			t.Errorf("column does not fill and center at %d: %v in %v", width, column, area)
+		}
+		checkScroll := func(header string, list ui.Rect) {
+			t.Helper()
+			before, ok := tt.Find(header)
+			if !ok {
+				t.Fatal("missing header", header)
+			}
+			captureRedesign(t, tt, fmt.Sprintf("viewport-%d-%d", a.settingsTab, width))
+			for _, at := range []ui.Point{list.Center(), before.Center(), {X: area.X + 4, Y: area.Center().Y}} {
+				tt.Scroll(at, 0, 2000)
+				if after, _ := tt.Find(header); before != after {
+					t.Fatalf("%s at %d: outer scroll moved header from %v to %v", header, width, before, after)
+				}
+			}
+		}
+		catalog, _ := tt.AccessByRole(ui.RoleGroup, locales.ModelCatalog())
+		checkScroll(locales.ModelWorkspace(), catalog.Bounds)
+		if a.modelCatalogScroll.Y() == 0 || a.modelCatalogScroll.Y() != a.modelCatalogScroll.MaxY() {
+			t.Fatal("model catalog did not reach the last item")
+		}
+		if err := tt.Click(locales.SettingsTranslation()); err != nil {
+			t.Fatal(err)
+		}
+		provider, ok := tt.Find(locales.A11yModelCatalog())
+		if !ok || provider.X != column.X || provider.W != column.W {
+			t.Fatal("misaligned catalog columns", provider, column)
+		}
+		checkScroll(locales.TranslationAddProvider(), provider)
+	}
+}
+
+func TestModelFileScrollDuringProgress(t *testing.T) {
+	a := nativeForTest(t)
+	model, err := models.ByID("Qwen3-ForcedAligner-Ultra")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.openRecognitionModels(model.ID)
+	tt := settled(t, a.view, 900, 640)
+	last := model.Files[len(model.Files)-1].Name
+	if err := tt.ScrollIntoView(last); err != nil {
+		t.Fatal(err)
+	}
+	before, ok := tt.Find(last)
+	if !ok || before.H == 0 {
+		t.Fatal("last model file is unreachable", last)
+	}
+	a.modelDownloads = map[string]*modelDownloadState{model.ID: {modelID: model.ID, phase: modelDownloadRunning, stage: models.StageDownload, done: 20, total: 100}}
+	a.refresh()
+	tt.Frame()
+	if after, ok := tt.Find(last); !ok || after != before {
+		t.Fatal("download progress reset the file list", before, after)
+	}
+}
 
 func TestModelSettingsWorkspaces(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {

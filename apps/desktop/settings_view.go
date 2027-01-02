@@ -28,20 +28,38 @@ func settingsGroup(title string, content func()) {
 
 // settingsSoleGroup is a page's only group: the sidebar already names it,
 // so it shows no heading of its own.
-func settingsSoleGroup(title string, content func()) {
-	ui.Column().Style(s.MinWidth(0), s.Gap(em(16))).Role(ui.RoleGroup).Label(title).Children(content)
+func (a *NativeApp) settingsSoleGroup(title string, content func()) {
+	a.settingsPage(func() {
+		ui.Column().Style(s.MinWidth(0), s.Gap(em(16))).Role(ui.RoleGroup).Label(title).Children(content)
+	})
 }
 
-// settingsPage stacks a page's groups. The settings shell gives every page
-// the same centred column, so pages do not set their own width.
-func settingsPage(groups func()) {
-	ui.Column().Style(s.MinWidth(0), s.Gap(em(groupGap))).Children(groups)
+// A progress update can remount the dialog. A new page or model must
+// never inherit the previous content's scroll position.
+type settingsScrollKey struct {
+	tab   int
+	model string
 }
 
-// settingsColumn is the widest every settings page's column grows: a short
-// line keeps each label within reach of its control, and the room beyond it
-// is shared equally on both sides.
-const settingsColumn = 680
+func (a *NativeApp) settingsScroll(model string) *ui.ScrollState {
+	if a.settingsScrolls == nil {
+		a.settingsScrolls = make(map[settingsScrollKey]*ui.ScrollState)
+	}
+	key := settingsScrollKey{a.settingsTab, model}
+	if a.settingsScrolls[key] == nil {
+		a.settingsScrolls[key] = ui.NewScrollState()
+	}
+	return a.settingsScrolls[key]
+}
+
+// Only an unbounded form needs a scroll view. Keep the control edges
+// aligned with the fixed pages by placing the bar in the shell's inset.
+func (a *NativeApp) settingsPage(groups func()) {
+	lane := scrollbarLane()
+	ui.ScrollView().TrackScroll(a.settingsScroll("")).Style(s.Grow(1), s.MinHeight(0), s.Margin(0, -lane, 0, 0)).Children(func() {
+		ui.Column().Style(s.MinWidth(0), s.Padding(0, lane, 0, 0), s.Gap(em(groupGap))).Children(groups)
+	})
+}
 
 // settingsSwitchRow is a boolean preference as the last row of a group: its
 // label on the label edge, a switch on the control edge.
@@ -86,6 +104,7 @@ func (a *NativeApp) settingsView() {
 	}
 	closeSettings := func() {
 		a.settingsOpen = false
+		a.settingsScrolls = nil
 		if a.comfy.cancel != nil {
 			a.comfy.cancel()
 		}
@@ -100,9 +119,7 @@ func (a *NativeApp) settingsView() {
 	labels := map[int]string{0: locales.SettingsGeneral(), 1: locales.SettingsRecognition(), recognitionModelsTab: locales.ModelManageTitle(), 2: locales.SettingsTranslation(), 3: locales.SettingsTranslationRules(), 4: locales.SettingsMcp(), 5: locales.SettingsLanguageRoutes(), 6: locales.SettingsAbout(), 7: locales.SettingsStorage(), oneBotTab: locales.OneBotTitle()}
 	pageIcons := map[int]string{0: "sliders-horizontal", 1: "audio-lines", recognitionModelsTab: "download", 2: "languages", 3: "scroll-text", 4: "server", 5: "route", 6: "info", 7: "folder-open"}
 	order := []int{0, recognitionModelsTab, 2, 1, 5, 3, oneBotTab, 4, 7, 6}
-	// The window follows the screen: about three quarters of the app
-	// window, within a readable minimum and a maximum that keeps rows short.
-	dialogWidth := min(max(vw*0.74, em(860)), em(1320), vw-em(48))
+	dialogWidth := min(max(vw*0.84, em(1040)), em(1440), vw-em(48))
 	dialogHeight := min(max(vh*0.8, em(560)), em(960), vh-em(48))
 	showModal(&a.settingsOpen, func(panel ui.Element) {
 		shell := panel.Style(s.Direction(s.Horizontal), s.Width(dialogWidth), s.MaxWidth(dialogWidth), s.Height(dialogHeight), s.Align(s.Stretch)).Label(locales.SettingsTitle())
@@ -151,15 +168,10 @@ func (a *NativeApp) settingsView() {
 				ui.Row().Style(s.Height(em(40)), s.Padding(em(14), em(14), 0, em(28)), s.Justify(s.End), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 					dialogCloseButton(closeSettings)
 				})
-				ui.ScrollView().Key(a.settingsTab).Style(s.Grow(1), s.MinHeight(0)).Label(locales.A11ySettingsContent()).Children(func() {
-					ui.Column().Style(s.MinWidth(0), s.Padding(em(4), em(28), em(24), em(28)), s.Align(s.Center)).Children(func() {
-						ui.Column().Style(s.Width(s.Percent(100)), s.MaxWidth(em(settingsColumn)), s.MinWidth(0), s.Gap(em(sectionGap))).Children(func() {
-							if isModelSettings(a.settingsTab) {
-								a.modelSettings(dialogHeight - em(40+4+24))
-							} else {
-								a.settingsContent(a.settingsTab)
-							}
-						})
+				ui.Column().Key(a.settingsTab).Role(ui.RoleGroup).Label(locales.A11ySettingsContent()).
+					Style(s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Padding(em(4), em(28), em(24), em(28)), s.Align(s.Center)).Children(func() {
+					contentColumn().Style(s.Grow(1), s.MinHeight(0), s.Gap(em(sectionGap))).Children(func() {
+						a.settingsContent(a.settingsTab)
 					})
 				})
 			})
@@ -180,7 +192,7 @@ func interfaceLanguages() []option {
 func (a *NativeApp) settingsContent(tab int) {
 	switch tab {
 	case 0:
-		settingsPage(func() {
+		a.settingsPage(func() {
 			settingsGroup(locales.SettingsInterface(), func() {
 				behavior := "exit"
 				if a.settings.CloseToTray {
@@ -221,7 +233,7 @@ func (a *NativeApp) settingsContent(tab int) {
 			a.networkProxySettingsView()
 		})
 	case 1:
-		settingsPage(func() {
+		a.settingsPage(func() {
 			settingsGroup(locales.SettingsModels(), func() {
 				settingsSurface(func() {
 					a.recognitionModelField(locales.ModelKindAsr(), "asr", &a.settings.AsrModel)
@@ -248,16 +260,16 @@ func (a *NativeApp) settingsContent(tab int) {
 	case 4:
 		a.mcpSettingsView()
 	case 6:
-		a.aboutSettingsView()
+		a.settingsPage(a.aboutSettingsView)
 	case 7:
-		a.storageSettingsView()
+		a.settingsPage(a.storageSettingsView)
 	case oneBotTab:
 		a.oneBotSettings()
 	case 5:
 		// The detector and the model of each language group used by smart
 		// routing. One full-width group keeps model names usable at the
 		// smallest window.
-		settingsSoleGroup(locales.SettingsLanguageRoutes(), func() {
+		a.settingsSoleGroup(locales.SettingsLanguageRoutes(), func() {
 			ui.Column().Style(s.MinWidth(0), s.Gap(em(groupGap))).Children(func() {
 				lid := models.LanguageDetector
 				settingsSurface(func() {
@@ -272,6 +284,10 @@ func (a *NativeApp) settingsContent(tab int) {
 				})
 			})
 		})
+	default:
+		if isModelSettings(tab) {
+			a.modelSettings()
+		}
 	}
 }
 
@@ -363,7 +379,7 @@ func (a *NativeApp) networkProxySettingsView() {
 // MCP is a dedicated settings destination, not a disclosure nested under
 // General. Its copyable client configuration is immediately visible.
 func (a *NativeApp) mcpSettingsView() {
-	settingsSoleGroup(locales.SettingsMcp(), func() {
+	a.settingsSoleGroup(locales.SettingsMcp(), func() {
 		config := mcpConfig()
 		settingsSurface(func() {
 			ui.Row().Style(s.Gap(em(8)), s.Wrap(true), s.Align(s.Center)).Children(func() {
@@ -704,7 +720,7 @@ func modelFileState(dir string, file models.File) string {
 	return "missing"
 }
 
-func (a *NativeApp) recognitionModelCatalog(height float32) {
+func (a *NativeApp) recognitionModelCatalog() {
 	c := ui.Current()
 	model, err := models.ByID(a.modelSelection)
 	if err != nil {
@@ -738,7 +754,7 @@ func (a *NativeApp) recognitionModelCatalog(height float32) {
 	modelActive := dl.active()
 	look := studioColors()
 
-	ui.Column().Style(s.Height(height), s.MinWidth(0), s.Gap(em(12))).Children(func() {
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Gap(em(12))).Children(func() {
 		ui.Row().Style(s.Gap(em(8)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			designHeading(locales.ModelCatalog(), headingSize, 2).Style(s.Grow(1))
 			if count := a.activeModelDownloadCount(); count > 0 {
@@ -919,7 +935,7 @@ func (a *NativeApp) recognitionModelCatalog(height float32) {
 						metaPill(fmt.Sprintf("%d / %d", readyFiles, len(model.Files)), countTone)
 					})
 					ui.Column().Style(s.Shrink(1), s.MinHeight(0), s.Background(look.well), s.Radius(em(8)), s.Overflow(s.Clip)).Children(func() {
-						ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0)).Children(func() {
+						ui.ScrollView().TrackScroll(a.settingsScroll(model.ID)).Style(s.Shrink(1), s.MinHeight(0)).Children(func() {
 							ui.Column().Style(s.Padding(em(2), scrollbarLane(), em(2), em(12))).Children(func() {
 								for i, file := range model.Files {
 									if i > 0 {

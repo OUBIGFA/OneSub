@@ -33,8 +33,8 @@ type translationCandidate struct {
 // selection, and connection details for setup. Neither is squeezed beside the
 // other. The fixed settings shell remains unchanged when switching views.
 func (a *NativeApp) translationSettingsView() {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(em(16))).Children(func() {
-		ui.Row().Style(s.Gap(em(12)), s.Align(s.Center)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(em(16))).Children(func() {
+		ui.Row().Style(s.Gap(em(12)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			a.providerSelect().Style(s.Grow(1), s.MinWidth(0))
 			lobeButton(locales.TranslationAddProvider()).OnClick(viewAction(func() { a.addProvider(); a.providerSettingsTab = 1 }))
 			lobeQuietButton(locales.TranslationDeleteProvider()).Disabled(a.settings.Provider() == nil).OnClick(viewAction(func() { a.providerDelete = true }))
@@ -57,22 +57,11 @@ func (a *NativeApp) translationSettingsView() {
 			}
 			metaPill(notice, tone).Tooltip(a.modelsError)
 		})
-		// Both subpages determine the shared settings size before painting.
-		ui.Box().Style(s.Columns(s.Repeat(1, s.Fr(1))), s.Grow(1)).Children(func() {
-			for tab := 0; tab < 2; tab++ {
-				page := ui.Column().Key(tab).Style(s.ColumnStart(1), s.RowStart(1))
-				if tab != a.providerSettingsTab {
-					page.Style(s.Invisible(true))
-				}
-				page.Children(func() {
-					if tab == 1 {
-						a.providerConnectionFields()
-					} else {
-						a.providerModelFields()
-					}
-				})
-			}
-		})
+		if a.providerSettingsTab == 1 {
+			a.settingsPage(a.providerConnectionFields)
+		} else {
+			a.providerModelFields()
+		}
 	})
 }
 
@@ -231,7 +220,7 @@ func (a *NativeApp) toggleProviderKey() {
 // Language rules are independent of service credentials. Giving them their own
 // settings page leaves room to actually edit a glossary without crowding keys.
 func (a *NativeApp) translationRulesView() {
-	settingsSoleGroup(locales.SettingsTranslationRules(), func() {
+	a.settingsSoleGroup(locales.SettingsTranslationRules(), func() {
 		settingsSurface(func() {
 			designFieldError(locales.TranslationStyle(), a.profilesError, func() ui.Element {
 				var sel ui.Element

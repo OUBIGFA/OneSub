@@ -68,6 +68,12 @@ func applyStudioTheme() studio {
 // em scales a design size in DIPs with the theme's text size.
 func em(size float32) float32 { c := ui.Current(); return size * c.Theme().FontSize / bodySize }
 
+// A centred working column uses the panel's available width before adding
+// equal margins on very wide screens. Its parent supplies the edge insets.
+func contentColumn() ui.Element {
+	return ui.Column().Style(style.Width(style.Percent(100)), style.MaxWidth(em(1080)), style.MinWidth(0))
+}
+
 // appearances are the app's light/dark choices; dark is the default, as in
 // video editors, where the picture is judged against a dark surround.
 func appearances() []option {
@@ -997,23 +1003,27 @@ func parameterGrid(minimum float32, maximum int, cells ...func()) ui.Element {
 	})
 }
 
-// resizableArea is a list or panel of a height the user drags with the
-// grip under it, as a resizable table in a settings page: long content
-// gets room instead of a fixed small box. changed is called as the
-// height changes, to keep it.
+// Give the list the space left by its siblings. A saved height can use
+// less, but must shrink with the viewport without losing the preference.
 func resizableArea(height *float32, minimum float32, changed func(), body func()) {
-	*height = max(minimum, *height)
-	ui.Column().Style(style.NoShrink(true), style.Gap(0)).Children(func() {
-		area := ui.Column().Style(style.Height(*height), style.NoShrink(true), style.MinHeight(0)).Children(body)
+	slot := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinHeight(0))
+	available := slot.Size()
+	gripHeight := em(10)
+	slot.Children(func() {
+		area := ui.Column().Style(style.Height(style.Fill), style.Shrink(1), style.MinHeight(0))
+		if *height > 0 {
+			area.Style(style.Height(max(minimum, *height)))
+		}
+		area.Children(body)
 		// The edge is the handle, as the panels' grooves: the resize cursor
 		// and a hairline while hovered, no grip icon.
-		grip := ui.Box().Style(style.Width(style.Fill), style.Height(em(10)), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorResizeNS)).Label(locales.A11yResizeList()).Focusable()
+		grip := ui.Box().Style(style.Width(style.Fill), style.Height(gripHeight), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorResizeNS)).Label(locales.A11yResizeList()).Focusable()
 		line := style.Transparent
 		over := ui.NewSignal(false)
 		grip.OnHover(over.Set)
 		lineActive := style.Palette.TextMuted.Alpha(0.5)
 		resizeGrip(grip, area, false, nil, func(h float32) float32 {
-			*height = max(minimum, h)
+			*height = max(minimum, min(h, available.Peek().Height-gripHeight))
 			changed()
 			return *height
 		})

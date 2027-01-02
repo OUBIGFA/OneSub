@@ -57,7 +57,7 @@ func (a *NativeApp) openSoundModels(voice bool, id string) {
 	}
 }
 
-func (a *NativeApp) modelSettings(height float32) {
+func (a *NativeApp) modelSettings() {
 	selected := slices.Index(modelSettingsTabs, a.settingsTab)
 	segmentedFill(&selected, locales.StudioTranslate(), locales.StudioSound(), locales.ModelVoiceNodes(), "ComfyUI").
 		Label(locales.ModelWorkspace()).Style(s.Height(em(modelTabsHeight)), s.NoShrink(true)).OnChange(viewAction(func() {
@@ -72,7 +72,7 @@ func (a *NativeApp) modelSettings(height float32) {
 	}))
 	switch a.settingsTab {
 	case recognitionModelsTab:
-		a.recognitionModelCatalog(height - em(modelTabsHeight+sectionGap))
+		a.recognitionModelCatalog()
 	case soundModelsTab, voiceModelsTab:
 		a.soundModelsView(a.settingsTab == voiceModelsTab)
 	case comfyTab:
@@ -117,7 +117,7 @@ func voiceModel(m soundbox.Model) bool {
 
 func (a *NativeApp) soundModelsView(voice bool) {
 	p := &a.sound
-	settingsPage(func() {
+	a.settingsPage(func() {
 		if voice {
 			a.cloningModelSettings()
 		}

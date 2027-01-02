@@ -405,17 +405,7 @@ func (a *NativeApp) providerModelsView() {
 	models := slices.DeleteFunc(items, func(info translator.ModelInfo) bool {
 		return !strings.Contains(strings.ToLower(info.ID), strings.ToLower(strings.TrimSpace(a.modelQuery)))
 	})
-	// A provider lists dozens of models. The list fills the settings page
-	// under the fixed rows, computed from the window in this frame, and its
-	// grip lets the user drag it taller or shorter; that height is kept.
-	// Fetching or filtering models never changes the page's size.
-	vh := c.Size().Get().Height
-	dialogHeight := min(max(vh*0.8, em(560)), em(960), vh-em(48))
-	fill := max(em(200), dialogHeight-em(340))
 	height := float32(a.settings.ModelListHeight)
-	if height <= 0 {
-		height = fill
-	}
 	resizableArea(&height, em(160), func() {
 		a.settings.ModelListHeight = float64(height)
 		a.prefsSaveDue = c.Now().Add(400 * time.Millisecond)

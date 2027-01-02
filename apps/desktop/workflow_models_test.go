@@ -181,6 +181,19 @@ func TestModelListResizesWhilePressed(t *testing.T) {
 	if during.H < list.H-33 || during.H > list.H-31 || after.H != during.H {
 		t.Fatalf("model list height before, during and after drag: %.1f, %.1f, %.1f", list.H, during.H, after.H)
 	}
+	// A remembered height from a taller window must yield to the controls
+	// below the list, then return when the available height is restored.
+	tt.Resize(900, 640)
+	short, _ := tt.Find(locales.A11yModelCatalog())
+	limits, _ := tt.Find(locales.TranslationMaxInput())
+	insideRedesign(t, tt, locales.A11ySettingsContent(), locales.A11yResizeList(), locales.TranslationMaxInput(), locales.TranslationContextWindow())
+	if short.H >= after.H || short.Y+short.H >= limits.Y {
+		t.Fatal("saved height overran the model limits", short, limits)
+	}
+	tt.Resize(1360, 900)
+	if restored, _ := tt.Find(locales.A11yModelCatalog()); restored != after {
+		t.Fatal("resize discarded the user's list height", after, restored)
+	}
 }
 
 func TestPopulatedModelLibraryGeometry(t *testing.T) {

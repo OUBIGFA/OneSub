@@ -41,6 +41,7 @@ type viewState struct {
 	refreshFrame   *ui.FrameLoop
 	owner          *viewState
 	dragHolds      int
+	pointerHeld    bool
 	pendingRefresh bool
 	cancelDelayed  func()
 	reviewTexts    map[string]string
@@ -92,6 +93,28 @@ func (state *viewState) setDragHold(down bool) {
 	}
 	if state.dragHolds == 0 && state.pendingRefresh {
 		state.requestRefresh()
+	}
+}
+
+// Overlays have their own input roots. Share the hold across them so a
+// release over the backdrop or outside the window also ends the press.
+func (state *viewState) holdPointer(down bool) {
+	if state.pointerHeld == down {
+		return
+	}
+	state.pointerHeld = down
+	state.setDragHold(down)
+}
+
+func (state *viewState) observePointer(ev ui.InputEvent) {
+	if ev.Button != 0 {
+		return
+	}
+	switch ev.Kind {
+	case ui.InputPointerDown:
+		state.holdPointer(true)
+	case ui.InputPointerUp:
+		state.holdPointer(false)
 	}
 }
 
@@ -189,31 +212,10 @@ func (state *viewState) mount(render func()) {
 		return false
 	})
 	holdViewWhile(c.PopoverMenuOpen)
-	pointerHeld := false
-	releasePointer := func() {
-		if !pointerHeld {
-			return
-		}
-		pointerHeld = false
-		state.setDragHold(false)
-	}
-	c.Root().ObserveInput(func(ev ui.InputEvent) {
-		if ev.Button != 0 {
-			return
-		}
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if !pointerHeld {
-				pointerHeld = true
-				state.setDragHold(true)
-			}
-		case ui.InputPointerUp:
-			releasePointer()
-		}
-	})
+	c.Root().ObserveInput(state.observePointer)
 	ui.Watch(c.WindowActive().Get, func(active, _ bool) {
 		if !active {
-			releasePointer()
+			state.holdPointer(false)
 		}
 	})
 	ui.OnCleanup(func() {
@@ -221,7 +223,7 @@ func (state *viewState) mount(render func()) {
 			state.cancelDelayed()
 			state.cancelDelayed = nil
 		}
-		releasePointer()
+		state.holdPointer(false)
 		delete(workbenches, c)
 	})
 	size := c.Size()
@@ -292,7 +294,12 @@ func showModal(open *bool, render func(ui.Element), dismiss ...func()) {
 			}
 		}
 	})
-	ui.Dialog(shown, func(panel ui.Element) {
+	ui.DialogBase(shown, func(backdrop, panel ui.Element) {
+		backdrop.Style(s.Padding(24), s.Background(s.RGBA(0, 0, 0, 0.4)))
+		if state := workbenches[ui.Current()]; state != nil {
+			backdrop.ObserveInput(state.observePointer)
+			ui.OnCleanup(func() { state.holdPointer(false) })
+		}
 		// Only the shell paints the panel. Clip edge-to-edge children to the
 		// same outline so a sidebar or action row cannot square off a corner.
 		panel.Style(s.Padding(0), s.Gap(0), s.Shadow(s.BoxShadow{}),
