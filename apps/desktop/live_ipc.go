@@ -596,6 +596,8 @@ func (a *NativeApp) handleNativeCheckpoint(in checkpointRequest) (checkpointResp
 			a.syncProgram()
 			return checkpointResponse{}, err
 		}
+		a.sound.clearProject()
+		a.refreshWorkspaceSounds()
 		a.syncProgram()
 		a.refreshCheckpoints()
 		return checkpointResponse{Action: "restore", Checkpoint: &cp, Revision: p.revision}, nil

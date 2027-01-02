@@ -41,7 +41,7 @@ func (a *NativeApp) openRecognitionModels(id string) {
 		id = a.settings.AsrModel
 	}
 	a.settingsOpen, a.settingsTab, a.modelSelection = true, recognitionModelsTab, id
-	a.revealModel = true
+	a.modelCatalogFontSize = 0
 }
 
 func (a *NativeApp) openSoundModels(voice bool, id string) {
@@ -81,7 +81,7 @@ func (a *NativeApp) modelSettings(height float32) {
 }
 
 // Opening settings must work before the first visit to Sounds. Read only
-// the engine and model catalog, without selecting a take or reloading a book.
+// the engine, models and voices without selecting a take or reloading a book.
 func (a *NativeApp) refreshSoundModels() {
 	p, root := &a.sound, a.dataRoot
 	a.runSound(locales.SfxConnect(), func(ctx context.Context, c soundbox.Client) (func(), error) {
@@ -95,9 +95,16 @@ func (a *NativeApp) refreshSoundModels() {
 		if err != nil {
 			return nil, err
 		}
+		var voices []soundbox.Entry
+		if err := c.Do(ctx, "GET", "voices", nil, &voices); err != nil {
+			return nil, err
+		}
 		return func() {
-			p.health, p.models = health, items
+			p.health, p.models, p.voices = health, items, voices
 			p.message = fmt.Sprintf("Soundbox %s · %s", health.Version, strings.ToUpper(health.Device))
+			if a.audioTools() && !a.settingsOpen && !a.quitAfterTask {
+				a.refreshSounds()
+			}
 		}, nil
 	})
 }

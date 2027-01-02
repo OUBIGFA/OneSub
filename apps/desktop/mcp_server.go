@@ -53,23 +53,22 @@ type mcpServer struct {
 // runMCP serves until the client closes stdin.
 func runMCP(resources, dataRoot, ffmpeg string) error {
 	log.SetOutput(os.Stderr)
-	server, err := newMCPServer(resources, dataRoot, ffmpeg)
+	s, err := newHeadless(resources, dataRoot, ffmpeg)
 	if err != nil {
 		return err
 	}
 	bridge := soundBridge{engine: soundbox.Engine{Resources: resources}, client: soundbox.Local(), root: dataRoot}
 	defer bridge.engine.Close()
+	s.tools.audioEngine = &bridge.engine
+	server := s.server()
 	bridge.register(server, ffmpeg)
-	bridge.discover(server)
+	if _, err := bridge.loadCatalog(server); err != nil {
+		log.Printf("Soundbox: %v (use soundbox_connect to refresh tools)", err)
+	}
 	return server.Run(context.Background(), &mcp.StdioTransport{})
 }
 
-// newMCPServer is the server with OneSub's tools, for any transport.
-func newMCPServer(resources, dataRoot, ffmpeg string) (*mcp.Server, error) {
-	s, err := newHeadless(resources, dataRoot, ffmpeg)
-	if err != nil {
-		return nil, err
-	}
+func (s mcpServer) server() *mcp.Server {
 	version := BuildNumber
 	if product := mygo.App.Version(); product != "" {
 		version = product + "+" + BuildNumber
@@ -99,7 +98,7 @@ func newMCPServer(resources, dataRoot, ffmpeg string) (*mcp.Server, error) {
 	mcp.AddTool(server, &mcp.Tool{Name: "project_workflow", Description: "Read or append workflow revisions in a closed local project. Saves never execute nodes or grant future translation permission.", Annotations: &mcp.ToolAnnotations{Title: "Project workflow", DestructiveHint: &no, OpenWorldHint: &no}}, s.projectWorkflow)
 	s.addTimelineMCP(server)
 	mcp.AddTool(server, &mcp.Tool{Name: "run_workflow", Description: "Preview or run a graph. media/subtitles(path); transcribe(media); translate(subtitles, paid); edit(media..., spans); autocut(media, subtitles) keeps speech; project(subtitles, edit or autocut) remaps source 0; speak(text); dub(subtitles); mix(audio or media...); soundtrack(video, audio) replaces sound; compose(video, subtitles). Use explicit targets.", Annotations: &mcp.ToolAnnotations{Title: "Run studio workflow", DestructiveHint: &no, OpenWorldHint: &yes}}, s.runWorkflow)
-	return server, nil
+	return server
 }
 
 // newHeadless is OneSub's tools without a window, as MCP and the command

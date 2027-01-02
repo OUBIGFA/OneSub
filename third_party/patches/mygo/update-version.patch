@@ -1,0 +1,25 @@
+diff --git a/cmd/mygo/updates.go b/cmd/mygo/updates.go
+--- a/cmd/mygo/updates.go
++++ b/cmd/mygo/updates.go
+@@ -328,7 +328,11 @@
+ 	name := c.slug() + "-" + c.Version + "-" + target + ".tar.gz"
+ 	archive := filepath.Join(stage, name)
+ 	executables := archiveExecutables(c, target, entries)
+-	size, sig, sig2, sigs, err := writeSigned(archive, key, update.File{App: c.Identifier, Kind: "archive", Target: target, Version: c.Version}, func(w io.Writer) error {
++	updateVersion := c.Version
++	if build := os.Getenv("ONESUB_UPDATE_BUILD"); target == "windows-amd64" && build != "" {
++		updateVersion += "." + build
++	}
++	size, sig, sig2, sigs, err := writeSigned(archive, key, update.File{App: c.Identifier, Kind: "archive", Target: target, Version: updateVersion}, func(w io.Writer) error {
+ 		return update.WriteArchive(w, stage, entries, executables...)
+ 	})
+ 	if err != nil {
+@@ -338,7 +342,7 @@
+ 		return []string{archive}, nil
+ 	}
+ 	m := update.Manifest{
+-		Version:    c.Version,
++		Version:    updateVersion,
+ 		Notes:      notes,
+ 		Changelog:  history,
+ 		Date:       time.Now().UTC().Format(time.RFC3339),

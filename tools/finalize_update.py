@@ -1,9 +1,4 @@
-"""Give MyGo-signed archives a monotonic build identity and exact release URL.
-
-MyGo generates and signs the archive. Only its unsigned feed metadata changes:
-the numeric fourth version component and the immutable release URL. Product
-version, installer identity, signed archive bytes and signature stay intact.
-"""
+"""Validate the signed build identity and set the archive's release URL."""
 
 import argparse
 import base64
@@ -31,20 +26,20 @@ def finalize_update(config_path: Path, package: Path, build: str, output: Path, 
     archive = package / archive_name
     manifest = json.loads((package / MANIFEST_NAME).read_text(encoding="utf-8"))
     expected_url = f"https://github.com/{repository}/releases/download/v{version}/{archive_name}"
-    if manifest["version"] != version or manifest["url"] != expected_url:
+    if manifest["version"] != f"{version}.{build}" or manifest["url"] != expected_url:
         raise ValueError("Signed archive manifest does not match the product configuration")
     if manifest.get("deltas"):
         # Same-product-version local builds do not use MyGo's product-version
         # deltas. Preserve the verified full archive rather than a wrong base.
         raise ValueError("Internal-build updates require full archives without deltas")
-    signature = base64.b64decode(manifest["signature"], validate=True)
-    if len(signature) != 64:
-        raise ValueError("MyGo did not produce an Ed25519-signed update")
+    for field in ("signature", "signature2"):
+        signature = base64.b64decode(manifest.get(field, ""), validate=True)
+        if len(signature) != 64:
+            raise ValueError(f"MyGo did not produce a valid {field} field")
     size = archive.stat().st_size
     if size <= 0 or size != manifest["size"]:
         raise ValueError("Signed update archive size differs from its manifest")
 
-    manifest["version"] = f"{version}.{build}"
     tag = release_tag if release_tag is not None else f"build-{build}"
     manifest["url"] = f"https://github.com/{repository}/releases/download/{tag}/{archive_name}"
     with archive.open("rb") as file:

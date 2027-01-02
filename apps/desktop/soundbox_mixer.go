@@ -255,6 +255,21 @@ func renderTimelineStory(ctx context.Context, c soundbox.Client, root, ff, probe
 	var story soundbox.Entry
 	var idx int
 	clips := flattenCompoundClips(n.Clips)
+	// A compound can outlive the extra audio lanes it was created from.
+	for _, cl := range clips {
+		k := audioTrackOrder(cl.Track)
+		ac = max(ac, k)
+		// Reject edits the studio cannot represent before creating a project
+		// or importing any earlier tracks into the sound library.
+		if save && k > 0 && !cl.Disabled {
+			gain := effectiveGain(cl.Gain)
+			edited := cl.Reverse || effectiveSpeed(cl.Speed) != 1 || cl.Duck || cl.Denoise || cl.EQ != "" || cl.VoiceEnhance || len(cl.Keyframes) > 0
+			outOfRange := gain > 0 && (gain < .01 || gain > math.Pow(10, 24.0/20))
+			if edited || outOfRange || cl.Length > 600000 {
+				return "", errors.New(l.SfxBounceFirst())
+			}
+		}
+	}
 	infos := make([]media.Info, len(paths))
 	dir, err := os.MkdirTemp(root, "sound-mix-")
 	if err != nil {
@@ -344,9 +359,6 @@ func renderTimelineStory(ctx context.Context, c soundbox.Client, root, ff, probe
 			continue
 		}
 		for _, cl := range parts {
-			if cl.Reverse || effectiveSpeed(cl.Speed) != 1 || cl.Duck || cl.Denoise || cl.EQ != "" || cl.VoiceEnhance || len(cl.Keyframes) > 0 || cl.Length > 600000 {
-				return "", errors.New(l.SfxBounceFirst())
-			}
 			if uploaded[cl.Source] == "" {
 				s, err := importSoundWith(ctx, ff, root, paths[cl.Source], c.UploadRendered)
 				if err != nil {
@@ -354,7 +366,14 @@ func renderTimelineStory(ctx context.Context, c soundbox.Client, root, ff, probe
 				}
 				uploaded[cl.Source] = s.ID
 			}
-			b := soundbox.Body{"sound_id": uploaded[cl.Source], "track_index": track, "start_s": float64(cl.Start) / 1000, "duration_s": float64(cl.Length) / 1000, "trim_start_s": float64(cl.In) / 1000, "fade_in_s": float64(cl.FadeIn) / 1000, "fade_out_s": float64(cl.FadeOut) / 1000, "muted": cl.Muted, "gain_db": clampF(20*math.Log10(effectiveGain(cl.Gain)), -40, 24)}
+			gain := effectiveGain(cl.Gain)
+			b := soundbox.Body{
+				"sound_id": uploaded[cl.Source], "track_index": track,
+				"start_s": float64(cl.Start) / 1000, "duration_s": float64(cl.Length) / 1000,
+				"trim_start_s": float64(cl.In) / 1000,
+				"fade_in_s":    float64(cl.FadeIn) / 1000, "fade_out_s": float64(cl.FadeOut) / 1000,
+				"muted": cl.Muted || gain == 0, "gain_db": clampF(20*math.Log10(gain), -40, 24),
+			}
 			if take := midi[cl.Source]; take != nil {
 				b["midi"] = take.segment()
 			}

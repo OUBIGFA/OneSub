@@ -12,20 +12,21 @@ import stat
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = "github.com/egoist/mygo@v1.0.0-beta.20.0.20270101063255-00553af0621d"
+MODULE = "github.com/egoist/mygo@v1.0.0-beta.20.0.20270102013335-c4017a62169e"
 BASE_HASHES = {
     "cmd/mygo/nsis.go": "66950f0bc6e906c99bf7973c3423f60eca76561996c821c4bb9c85bfef15519b",
     "cmd/mygo/nsis_test.go": "62fb54311de3151811b6712ebd7ccee20caafb792f50e7b724a34865d6c03d2a",
+    "cmd/mygo/updates.go": "29708311a3df358a451e656f01d0e2ba4bbf4b91db41f4a09c2e0d3c40e0d251",
     "ui/inputmore.go": "f3153c42b68925e9a96f64f7e68b5e86944efe84ac86bb558101b2cfcc82386d",
-    "ui/list.go": "3602804c4dfee211ca1b5bd75d335b1eeaa532c3baf78d0d3ed2816ffb7d8091",
-    "ui/node.go": "2a05c953521784ddc9a405fadd71568508639336421dfadb99fbfc239995aaff",
-    "ui/overlay.go": "8e086461ae4eebf5ecb55e3a2bc5b9d06b5f4cb11c0efd61af5afd8b30b3275f",
+    "ui/list.go": "97df72e8bf88f1e7bce76a678c2a2fca0896f43c37d6dcc060a5cba67d48d3fa",
+    "ui/node.go": "68268078a61fa4faa0e57c14f64469b296820f9a168c5ec85202e21e11a51968",
+    "ui/overlay.go": "5bb1148a6abd2cb92217b4a566ba816497688ae52b4f47803dac5e575b1294c0",
     "ui/scrollstate.go": "249ba4b45006b448dcc3b30fa3d4ff309cac5cc2459039fe23a2b9205de61766",
     "ui/table.go": "b7f3fcd2cfccd54c9ab0a2b98a36da6d248e98ea27cc68e98ded9905bbfdac63",
     "ui/tester.go": "e0b54a5fba109add27777acd07ad394ca0092ad1c8978aa72326535967d789f7",
     "ui/tooltip.go": "42677ed0dc3881d68144b597b955583f888bfb92c522ab9d723a4cdce97e27d7",
-    "ui/transition.go": "2ff7a9fa51e92ab26884277f15b21ab05d70977668fad3839e5fba564be5be86",
-    "ui/virtual.go": "6e14bf3e6957446b79b53c322ba1c7b6ede1b3f1d4a687a991528acf198287e1",
+    "ui/transition.go": "19279b96d1889f050c6ea2ff1ea1e877dbee731ba750471e5bc1a3cb2df889a2",
+    "ui/virtual.go": "f15b7c6cd6108dcc4e9e5c0d1c15f683f9f59891068f65d4877dd6e4429177db",
 }
 
 
@@ -111,7 +112,8 @@ def prepare():
     source = ROOT / ".local/gomodcache" / MODULE
     patches = [ROOT / "third_party/patches/mygo" / name for name in
                ("ui-row-click.patch", "ui-table-elements.patch", "ui-pointer-release.patch",
-                "ui-popup-state.patch", "ui-initial-hover.patch", "installer-license.patch")]
+                "ui-popup-state.patch", "ui-initial-hover.patch", "installer-license.patch",
+                "update-version.patch")]
     relative = ".local/mygo-menu-source-" + MODULE.rsplit("@", 1)[1]
     output = ROOT / relative
     for name, expected in BASE_HASHES.items():

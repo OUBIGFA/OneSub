@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -40,6 +41,12 @@ func TestSoundboxDubbing(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/health":
 			fmt.Fprint(w, `{"status":"ok","version":"0.11.1"}`)
+		case "/api/models":
+			fmt.Fprint(w, `[{"id":"voice","task":"tts","provider":"local","status":"installed"}]`)
+		case "/api/models/audiocpp/catalog":
+			fmt.Fprint(w, `[]`)
+		case "/api/voices":
+			fmt.Fprint(w, `[{"id":"reader","name":"Reader","kind":"clone"}]`)
 		case "/api/models/voice":
 			fmt.Fprint(w, `{"id":"voice","task":"tts","provider":"local","status":"installed"}`)
 		case "/api/models/remote":
@@ -64,6 +71,25 @@ func TestSoundboxDubbing(t *testing.T) {
 	}))
 	defer server.Close()
 	t.Setenv("MIRLI_DESKTOP_PORT", strconv.Itoa(server.Listener.Addr().(*net.TCPAddr).Port))
+	t.Run("ModelSettings", func(t *testing.T) {
+		a := nativeForTest(t)
+		uiQueue := make(chan func(), 1)
+		a.uiDispatch = func(fn func()) { uiQueue <- fn }
+		a.refreshSoundModels()
+		select {
+		case apply := <-uiQueue:
+			apply()
+		case <-time.After(5 * time.Second):
+			t.Fatal("model catalog did not return")
+		}
+		if a.production.graph.Targets != nil || a.production.graph.Sound != nil {
+			t.Fatal("reading model settings initialized a project")
+		}
+		voices := a.sound.voiceOptions("voice", false)
+		if !localMirliVoice(a.sound.model("voice")) || len(voices) != 2 || voices[1].ID != "reader" {
+			t.Fatal(voices, a.sound.failure)
+		}
+	})
 	s := mcpServer{tools: toolset{dataRoot: root, ffmpeg: ff}}
 	n := flowNode{ID: "line", Kind: "dub", Model: "mirli:voice", Voices: map[string]string{"5": "reader"}}
 	lines := []subtitle.Cue{{Position: 5, StartMs: 100, EndMs: 900, Text: "Listen"}}
@@ -99,7 +125,7 @@ func TestSoundboxLive(t *testing.T) {
 	b := soundBridge{engine: soundbox.Engine{Resources: os.Getenv("ONESUB_SOUNDBOX_RESOURCES")}, root: root, client: soundbox.Local()}
 	defer b.engine.Close()
 	b.register(s, ff)
-	names, err := b.refresh(ctx, s)
+	names, err := b.loadCatalog(s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +153,15 @@ func TestSoundboxLive(t *testing.T) {
 			t.Fatal(err)
 		}
 		registered[tool.Name] = tool
+	}
+	if _, err := os.Stat(filepath.Join(root, "runtimes")); !os.IsNotExist(err) {
+		t.Fatal("listing tools should not extract the engine", err)
+	}
+	for _, name := range []string{"list_languages", "mirli.list_models"} {
+		result, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: map[string]any{}})
+		if err != nil || result.IsError {
+			t.Fatal(name, result, err)
+		}
 	}
 	upstream, err := b.session(ctx)
 	if err != nil {
@@ -297,6 +332,28 @@ func TestSoundboxLive(t *testing.T) {
 	if !seen["audiocpp-kokoro"] || !seen["audiocpp-htdemucs-sep"] {
 		t.Fatal("missing optional voices or separation")
 	}
+	t.Run("ParagraphModelOverride", func(t *testing.T) {
+		var b bookEditor
+		if err := b.load(ctx, c, book.ID, chapter.ID); err != nil || len(b.lines) == 0 {
+			t.Fatal(err)
+		}
+		const id = "audiocpp-kokoro"
+		if err := c.Enable(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		var model soundbox.Model
+		if err := c.Do(ctx, "GET", "models/"+id, nil, &model); err != nil || model.Task != "tts" || model.Provider != "local" || localMirliVoice(model) {
+			t.Fatal("expected an uninstalled local speech model", model, err)
+		}
+		path := "audiobooks/" + book.ID + "/paragraphs/" + b.lines[0].ID
+		if err := c.Do(ctx, "PATCH", path, soundbox.Body{"model_id": id}, nil); err != nil {
+			t.Fatal(err)
+		}
+		err := c.Do(ctx, "POST", path+"/generate", nil, nil)
+		if err == nil || !strings.Contains(err.Error(), "installed, unmetered local speech model") {
+			t.Fatal("paragraph override bypassed model check", err)
+		}
+	})
 	output := filepath.Join(root, "copy.wav")
 	call("soundbox_export", map[string]any{"sound_id": mix.ID, "output_path": output})
 	if err := c.Export(ctx, take.ID, output); err == nil {
@@ -526,6 +583,8 @@ func testSoundboxEditor(t *testing.T, ctx context.Context, c soundbox.Client, ro
 		v, ac := sequenceTrackCounts(&n)
 		ensureTrackStatesN(&n.Tracks, laneMedia+v+ac)
 		n.Tracks[laneMedia+v] = sequenceTrackState{Name: "Rain", GainDB: -3, Rack: rackJSON(chain)}
+		zero := 0.0
+		n.Clips[0].Gain = &zero
 		for _, save := range []bool{true, false} {
 			id, err := renderTimelineStory(ctx, c, root, ff, probe, "Mix", n, []string{input}, 0, save, map[int]*midiTake{0: take})
 			if err != nil {
@@ -541,6 +600,9 @@ func testSoundboxEditor(t *testing.T, ctx context.Context, c soundbox.Client, ro
 			}
 			if save {
 				s := st.Segments[0]
+				if !s.Muted {
+					t.Errorf("zero-gain clip became audible at %g dB", s.Gain)
+				}
 				m := midiFromSegment(s.Midi)
 				if s.Start != .2 || s.Trim != .11 || s.FadeOut != .07 || s.FadeIn != .04 || m == nil || m.Prompt != take.Prompt || m.TakeID != take.TakeID || !slices.Equal(m.Notes, take.Notes) {
 					t.Fatal(s, m)

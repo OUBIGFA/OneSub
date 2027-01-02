@@ -8,7 +8,9 @@ OneBot 复用 [FreeFolio](https://github.com/OUBIGFA/FreeFolio/tree/febfeaa5f8dc
 
 本机配音通过独立进程调用 FreeFolio 的 MOSS 工作进程、Apache-2.0 的 audio.cpp v0.9.8 命令行（声音克隆默认使用 Apache-2.0 的 dots.tts SOAR 权重），或使用 ComfyUI 的本机 API。OneSub 不分发这些程序、插件、Python 依赖或权重；audio.cpp 运行时与 dots.tts 权重由用户按固定版本和 SHA-256 下载。来源、许可与验证版本见 [本机配音清单](manifests/studio-speech.json)。
 
-OneSub 内置 [Soundbox v0.11.1](https://github.com/mirli-ai/soundbox/releases/tag/v0.11.1) 的 Windows 音频服务和随附的 Node.js 22.23.3。上游产品已更名为 Mirli，仓库仍名为 Soundbox。构建时校验官方 Windows 安装文件，提取服务、依赖和运行环境，排除网页界面与独立桌面程序。首次使用时在本机解包，沿用原声音库。模型权重、采样乐器和推理运行环境按需下载。原生界面通过本机回环地址调用服务，保留上游 MCP 工具名称及旧工程标识。[构建脚本](../tools/prepare_soundbox.py) 为声音导入和混音导出增加单次请求选项。时间线混音与已处理的声音保留原有音量，普通导入仍使用默认响度设置。来源、体积、许可和 SHA-256 见[运行时清单](manifests/runtimes.json)。Soundbox 的 MIT 许可见 [mirli.txt](licenses/mirli.txt)，Node.js 及其第三方声明随程序放在 `soundbox/node-LICENSE.txt`。
+OneSub 内置 [Soundbox v0.11.1](https://github.com/mirli-ai/soundbox/releases/tag/v0.11.1) 的 Windows 音频服务和随附的 Node.js 22.23.3。上游产品已更名为 Mirli，仓库仍名为 Soundbox。构建时校验官方 Windows 安装文件，提取服务、依赖和运行环境，排除网页界面与独立桌面程序。首次使用时在本机解包，沿用原声音库。模型权重、采样乐器和推理运行环境按需下载。原生界面通过本机回环地址调用服务，保留上游 MCP 工具名称及旧工程标识。
+
+[构建脚本](../tools/prepare_soundbox.py) 从内置服务生成 MCP 工具清单，并适配音量和有声书生成。时间线混音、MIDI 和已处理的声音保留原有音量，普通导入使用默认响度设置。有声书生成前检查每个角色和旁白实际使用的模型，仅允许已安装的本地非计费语音模型。来源、体积、许可和 SHA-256 见[运行时清单](manifests/runtimes.json)。Soundbox 的 MIT 许可见 [mirli.txt](licenses/mirli.txt)，Node.js 及其第三方声明随程序放在 `soundbox/node-LICENSE.txt`。
 
 Cohere Transcribe 2.0 与 Nano 使用 MIT 的 transcribe.cpp v0.6.0 原生 C API，提供 CPU、Vulkan 与 CUDA；模型权重按 Apache-2.0 固定修订下载，不随包分发。原生时间戳与默认关闭的可选 CTC 重新对齐分开，CJK 字节词时间修复、Windows 运行库及 CUDA 再分发登记见 [集成说明](patches/transcribe-cpp/README.md)。
 
@@ -32,7 +34,7 @@ TXT 文稿导出直接调用固定 libse 的 `HtmlUtil.RemoveHtmlTags`、`HtmlUt
 
 翻译模型连接测试参考 [Cherry Studio 的模型检查](https://github.com/CherryHQ/cherry-studio/blob/563c1e8a8e4a1f5fc6f51fa4abbad5f9399e51d3/src/main/ai/AiService.ts)与[逐模型结果处理](https://github.com/CherryHQ/cherry-studio/blob/563c1e8a8e4a1f5fc6f51fa4abbad5f9399e51d3/src/renderer/pages/settings/ProviderSettings/ModelList/checkModelsHealth.ts)。实现直接复用 OneSub 既有 `translator.service.send`、Chat Completions／Responses 解析与凭据读取，不复制 Cherry Studio 代码或增加运行时依赖。测试只发送固定短句，等待完整非空文本，总时限 15 秒，不重试或重定向，不创建字幕或对话历史；结果与响应时间显示在原生 Lobe MyGo 模型表格中。
 
-2027-01-01 锁定 MyGo 主分支开发版 `v1.0.0-beta.20.0.20270101063255-00553af0621d`，原生界面使用 MyGo 1.0 接口。Lobe MyGo 更新至 `v0.0.0-20261231173702-2efac322abfd`。2026-12-31 媒体运行时切换为 FFmpeg-Builds 定时发布 `autobuild-2026-12-31-12-43` 的 `ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1.zip`（LGPL-3.0，无 GPL/nonfree 编码器）搭配本地 Windows DirectWrite 编译的 `libass-9.dll` 0.17.5 与 `fribidi-0.dll`。源码 ZIP 与许可校验见 [运行时清单](manifests/runtimes.json)，有限补丁与行为边界见 [补丁登记](patches/mygo/README.md)。
+2027-01-02 锁定 MyGo 主分支开发版 `v1.0.0-beta.20.0.20270102013335-c4017a62169e`，原生界面使用 MyGo 1.0 接口。Lobe MyGo 更新至 `v0.0.0-20261231173702-2efac322abfd`。2026-12-31 媒体运行时切换为 FFmpeg-Builds 定时发布 `autobuild-2026-12-31-12-43` 的 `ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1.zip`（LGPL-3.0，无 GPL/nonfree 编码器）搭配本地 Windows DirectWrite 编译的 `libass-9.dll` 0.17.5 与 `fribidi-0.dll`。源码 ZIP 与许可校验见 [运行时清单](manifests/runtimes.json)，有限补丁与行为边界见 [补丁登记](patches/mygo/README.md)。
 
 MyGo 的签名更新直接复用 `mygo.Updater.Check`／`Update.Install`，包括 HTTPS／系统代理、Ed25519 校验、解包与替换／回滚。签名清单返回 404 时，应用通过 MyGo 同一系统代理读取 GitHub 最新正式发布，按产品版本识别安装器，并提供浏览器下载入口；安装器须手动安装，不进入自动安装路径。没有引入另一套下载器或安装器。设置“关于”与任务协调由应用原生 UI 承担，产品版本以 `apps/desktop/mygo.json` 为准，用数值第四段区分内部构建。归档与签名由 MyGo 构建器生成，只调整清单中的内部构建号与不可变 Release URL，见 [构建与更新说明](../build/README.md)。新增 GitHub 和“关于”图标继续直接复用同一固定 Lucide 修订，原字节、大小和哈希见 [图标清单](manifests/lucide.json)。
 

@@ -70,12 +70,6 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 	if n != nil {
 		tracks = n.Tracks
 	}
-	trackGain := func(track, lane int) float64 {
-		if isAudioTrackID(track) && lane >= 0 && lane < len(tracks) {
-			return tracks[lane].GainDB
-		}
-		return 0
-	}
 	addAdjustment := func(extra *sequenceClip, track int, start, length time.Duration) {
 		var adj sequenceAdjust
 		if extra.Adjust != nil {
@@ -145,7 +139,7 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 					in:           time.Duration(ec.In) * time.Millisecond,
 					length:       time.Duration(ec.Length) * time.Millisecond,
 					gain:         effectiveGain(ec.Gain),
-					trackGainDB:  trackGain(ec.Track, eLane),
+					trackGainDB:  trackGainDB(tracks, ec.Track, eLane),
 					muted:        eMuted,
 					speed:        effectiveSpeed(ec.Speed),
 					speedCurve:   ec.SpeedCurve,
@@ -218,7 +212,7 @@ func (p *productionState) programSources() ([]programClip, int, int) {
 			in:           c.In,
 			length:       c.Length,
 			gain:         c.Gain,
-			trackGainDB:  trackGain(track, c.Track),
+			trackGainDB:  trackGainDB(tracks, track, c.Track),
 			muted:        muted,
 			speed:        effectiveSpeed(c.Speed),
 			speedCurve:   c.SpeedCurve,

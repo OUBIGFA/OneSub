@@ -54,6 +54,7 @@
   "sfxExportPage": "导出本页声音",
   "sfxSaveZIP": "另存为 ZIP",
   "sfxBookSave": "保存",
+  "sfxBookSaveModel": "先保存所选模型，再生成有声书",
   "sfxBookFile": "文件",
   "sfxBookPaste": "粘贴书稿",
   "sfxBookLink": "网页地址",

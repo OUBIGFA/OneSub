@@ -670,7 +670,7 @@ func (a *NativeApp) applyStudioReplacement(id string, m *studioAsset) {
 	}
 	a.clearError("replace-media", "proxy:"+id)
 	p.pushNodeEdit(locales.StudioReplaceMedia())
-	n.Path = m.path
+	n.setSourcePath(m.path)
 	p.assets[id] = m
 	seq.Clips = clips
 	p.restoreTimeline(seq)
@@ -680,6 +680,13 @@ func (a *NativeApp) applyStudioReplacement(id string, m *studioAsset) {
 		a.showStudioMedia(id, m.path, m.info)
 	}
 	a.syncProgram()
+}
+
+func (n *flowNode) setSourcePath(path string) {
+	if !samePath(n.Path, path) {
+		n.SoundID, n.Midi = "", nil
+	}
+	n.Path = path
 }
 
 func fitReplacement(clips []sequenceClip, input int, m *studioAsset) bool {

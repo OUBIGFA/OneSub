@@ -462,7 +462,7 @@ func (a *NativeApp) renderMidi(t midiTake, mode string) {
 				}
 			}, nil
 		}
-		s, err := c.Upload(ctx, wav, "MIDI · "+t.Instrument)
+		s, err := c.UploadRendered(ctx, wav, "MIDI · "+t.Instrument)
 		if err != nil {
 			return nil, err
 		}
@@ -497,16 +497,14 @@ func (a *NativeApp) renderMidi(t midiTake, mode string) {
 
 			if mode == "replace" {
 				if i, src := a.selectedMidi(); src != nil && src.Midi != nil && oldID != "" && clipExtra(&p.clips[i]).ID == oldID {
-					cl := &p.clips[i]
-					cl.Input = len(n.Inputs)
+					input := len(n.Inputs)
 					n.Inputs = append(n.Inputs, ids[0])
-					cl.In = 0
-					cl.Source = time.Duration(p.assets[ids[0]].length) * time.Millisecond
-					cl.Length = cl.Source
-					p.commitSequence()
-				} else {
-					a.sound.failure = l.SfxChanged()
+					if p.replaceClipSource(i, input) {
+						return
+					}
+					n.Inputs = n.Inputs[:input]
 				}
+				a.sound.failure = l.SfxChanged()
 				return
 			}
 			v, ac := p.trackCounts()

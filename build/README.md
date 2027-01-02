@@ -75,8 +75,9 @@ static-library coverage explicit. Generating a SBOM does not approve a Release.
 The build-only Syft version and verified archive/binary hashes are recorded in
 `third_party/manifests/sbom-tool.json`; keep it in the ignored toolchain cache.
 
-`tools/finalize_update.py` preserves MyGo's archive and signature. It assigns
-feed version `<version>.<build>`. For a release build, pass the product
+MyGo signs the archive and its full update version `<version>.<build>`.
+`tools/finalize_update.py` checks this version and both signature fields before
+setting the download URL. For a release build, pass the product
 version to `-ReleaseTag` to select its immutable release URL. Without `-ReleaseTag`, the channel is
 `local-test` and the URL uses `build-<build>`. The build records the staged
 Git tree and rejects unstaged, untracked or changed release source.

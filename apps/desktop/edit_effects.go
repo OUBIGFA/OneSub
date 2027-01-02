@@ -94,11 +94,11 @@ func audioTrackID(order int) int {
 }
 
 func isVideoTrackID(trackID int) bool {
-	return trackID == 0 || trackID == 1 || (trackID >= 100 && trackID < 100+maxVideoTracks)
+	return videoTrackOrder(trackID) > 0
 }
 
 func isAudioTrackID(trackID int) bool {
-	return trackID == 2 || trackID == 3 || (trackID >= 200 && trackID < 200+maxAudioTracks)
+	return audioTrackOrder(trackID) > 0
 }
 
 func videoTrackOrder(trackID int) int {
@@ -107,7 +107,7 @@ func videoTrackOrder(trackID int) int {
 		return 1
 	case trackID == 0:
 		return 2
-	case trackID >= 100 && trackID < 100+maxVideoTracks:
+	case trackID >= 100 && trackID <= videoTrackID(maxVideoTracks):
 		return 3 + (trackID - 100)
 	default:
 		return 0
@@ -120,7 +120,7 @@ func audioTrackOrder(trackID int) int {
 		return 1
 	case trackID == 3:
 		return 2
-	case trackID >= 200 && trackID < 200+maxAudioTracks:
+	case trackID >= 200 && trackID <= audioTrackID(maxAudioTracks):
 		return 3 + (trackID - 200)
 	default:
 		return 0
@@ -1407,6 +1407,13 @@ func trackHidden(tracks []sequenceTrackState, lane int) bool {
 
 func trackMuted(tracks []sequenceTrackState, lane int) bool {
 	return lane >= 0 && lane < len(tracks) && tracks[lane].Muted
+}
+
+func trackGainDB(tracks []sequenceTrackState, track, lane int) float64 {
+	if isAudioTrackID(track) && lane >= 0 && lane < len(tracks) {
+		return tracks[lane].GainDB
+	}
+	return 0
 }
 
 func trackLocked(tracks []sequenceTrackState, lane int) bool {

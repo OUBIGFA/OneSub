@@ -37,13 +37,10 @@ func TestStemPreferencesAndEngines(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := toolset{dataRoot: t.TempDir()}
+	prefs.ModelPaths[prefs.Aligner] = stageDummyModel(t, prefs.Aligner)
 	for _, id := range []string{"sherpa-sense-voice-small-int8", "cohere-transcribe-2.0-nano-q8_0", "Qwen3-ASR-0.6B-hf"} {
 		prefs.AsrModel, prefs.Language = id, "en"
-		for _, key := range []string{id, prefs.Aligner} {
-			if err = os.MkdirAll(tools.modelPath(prefs, key), 0700); err != nil {
-				t.Fatal(err)
-			}
-		}
+		prefs.ModelPaths[id] = stageDummyModel(t, id)
 		if _, _, err = tools.recognitionModels(prefs); err != nil {
 			t.Fatal(id, err)
 		}
@@ -105,6 +102,17 @@ func TestStemRejectsInvalidRequests(t *testing.T) {
 	_, _, err = server.transcribe(t.Context(), nil, transcribeIn{MediaPath: source, Model: models.FallbackModel, Language: "en", VocalModel: models.StemSmall})
 	if err == nil || err.Error() != locales.ErrAsrModelNeeded() {
 		t.Fatal("missing recognizer was not reported before separation", err)
+	}
+	dir := filepath.Join(server.tools.dataRoot, "models", models.FallbackModel)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "model.int8.onnx"), []byte("incomplete"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = server.transcribe(t.Context(), nil, transcribeIn{MediaPath: source, Model: models.FallbackModel, Language: "en", VocalModel: models.StemSmall})
+	if err == nil || err.Error() != locales.ErrAsrModelNeeded() {
+		t.Fatal("incomplete recognizer was not reported before separation", err)
 	}
 	for _, in := range []separateAudioIn{{Output: "unknown"}, {Model: models.Demucs}, {Device: "vulkan"}, {Quality: "low"}} {
 		in.MediaPath, in.OutputDir = source, parent

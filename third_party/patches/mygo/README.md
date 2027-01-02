@@ -1,6 +1,12 @@
 # MyGo 原生 UI 与 Windows 层补丁
 
-上游：`egoist/mygo v1.0.0-beta.20.0.20270101063255-00553af0621d`，修订 `00553af0621d3296733929a2945fec28e6560567`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
+上游：`egoist/mygo v1.0.0-beta.20.0.20270102013335-c4017a62169e`，修订 `c4017a62169eeccdc1c0568f20228a8b96cfc0af`，MIT，许可见 [mygo.txt](../../licenses/mygo.txt)，模块、源码 ZIP 与许可校验见 [运行时清单](../../manifests/runtimes.json)。MyGo 1.0 提供窗口、原生控件、布局、菜单和媒体显示。
+
+## 2027-01-02 主分支适配
+
+[更新版本补丁](update-version.patch) 让 MyGo 在签署 Windows x64 完整更新包时使用产品版本和 `ONESUB_UPDATE_BUILD` 组成的四段版本号。更新器按清单里的版本号验证 `signature2`，因此打包后只改下载地址。安装器和归档文件名继续使用产品版本。
+
+相对 `00553af0621d`，上游调整列表选中与焦点同步、虚拟列表高度缓存、局部主题和指针取消处理。复核了 `ui/list.go`、`ui/virtual.go`、`ui/node.go`、`ui/overlay.go` 和 `ui/transition.go`。仍需重复按行、程序滚动优先、弹层展开状态和首次悬停处理。其余补丁目标文件与许可原文一致，沿用六项补丁。
 
 ## 2027-01-01 主分支适配
 

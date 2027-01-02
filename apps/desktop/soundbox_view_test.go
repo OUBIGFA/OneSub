@@ -50,6 +50,13 @@ func TestSoundboxWorkspace(t *testing.T) {
 					if !ok || r.X < 300 || r.X+r.W > float32(width) {
 						t.Fatalf("%s %s tool bounds: %v", lang, d.Mode, r)
 					}
+					if mode.ID == "mixer" {
+						gain, hasGain := tt.AccessByRole(ui.RoleTextField, locales.SfxGain())
+						mute, hasMute := tt.AccessByRole(ui.RoleSwitch, locales.SfxMute())
+						if !hasGain || !hasMute || gain.Bounds.H <= 0 || gain.Bounds.Y+gain.Bounds.H > mute.Bounds.Y {
+							t.Errorf("%s %d mixer gain %v overlaps mute %v", lang, width, gain.Bounds, mute.Bounds)
+						}
+					}
 					for _, label := range []string{locales.SfxToTrack(), locales.SfxExport(), locales.SfxToBin(), locales.SfxPreview()} {
 						r, ok = tt.Find(label)
 						if !ok || r.X < 4 || r.Y+r.H > 760-statusBarSize || r.X+r.W > p.split-3 {
@@ -162,6 +169,82 @@ func TestSoundboxStatusLayout(t *testing.T) {
 }
 
 func TestSoundboxTimeline(t *testing.T) {
+	t.Run("ReadActiveCues", func(t *testing.T) {
+		a := draftApp(t)
+		a.studioPage, a.subtitleTab = 2, 1
+		d := a.soundDraft()
+		d.VoiceMode, d.Script = "tts", "Keep the script"
+		a.sound.health.Version = soundbox.Version
+		a.sound.models = []soundbox.Model{{ID: "reader", Task: "tts", Provider: "local", Enabled: true, Status: "installed"}}
+		tt := settled(t, a.view, 1280, 900)
+		if action, ok := tt.AccessNamed(locales.SfxFromCues()); !ok || !action.Disabled {
+			t.Fatal("an empty working tab must not replace the script")
+		}
+		a.changeSubtitleTab(0)
+		a.snapshot.SourceDocument.Cues[0].ReadOnly = true
+		publishTestEdit(tt)
+		tt.Frame()
+		if err := tt.Click(locales.SfxFromCues()); err != nil || d.Script != "第二句" {
+			t.Fatal("expected only spoken dialogue from the active tab", err, d.Script)
+		}
+	})
+	t.Run("ReplaceSource", func(t *testing.T) {
+		a := draftApp(t)
+		info := media.Info{Streams: []media.Stream{{CodecType: "audio", Channels: 2}}}
+		info.Format.Duration = "1"
+		a.placeSoundID("take", "Piano", "piano.wav", info, true)
+		p := &a.production
+		id := p.assetID
+		p.setSoundMidi(id, &midiTake{Instrument: "keys"})
+		a.applyStudioReplacement(id, newStudioAsset("piano.wav", info))
+		if n := p.node(id); n.SoundID != "take" || n.Midi == nil {
+			t.Fatal("reselecting the same source lost its notes")
+		}
+		a.applyStudioReplacement(id, newStudioAsset("drums.wav", info))
+		if n := p.node(id); n.SoundID != "" || n.Midi != nil {
+			t.Fatal("replacement retained the wrong library take")
+		}
+		p.history(false)
+		if n := p.node(id); n.Path != "piano.wav" || n.SoundID != "take" || n.Midi == nil {
+			t.Fatal("undo lost the original MIDI take")
+		}
+		p.history(true)
+		if n := p.node(id); n.Path != "drums.wav" || n.SoundID != "" || n.Midi != nil {
+			t.Fatal("redo restored stale take metadata")
+		}
+	})
+	t.Run("TrackLimits", func(t *testing.T) {
+		clips := []sequenceClip{{Track: videoTrackID(maxVideoTracks), Length: 1000}, {Track: audioTrackID(maxAudioTracks), Length: 1000}}
+		if err := validateSequence(clips, "V"); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []int{videoTrackID(maxVideoTracks + 1), audioTrackID(maxAudioTracks + 1)} {
+			clips[1].Track = id
+			if err := validateSequence(clips, "V"); err == nil {
+				t.Errorf("accepted track %d beyond the timeline limit", id)
+			}
+		}
+	})
+	t.Run("CompoundWithoutLaneState", func(t *testing.T) {
+		// Older compounds can contain a higher audio lane than the parent declares.
+		child := sequenceClip{Track: audioTrackID(3), Length: 1000}
+		n := flowNode{Clips: []sequenceClip{{Source: -1, Track: 1, Length: 1000, Compound: encodeCompoundChildren([]sequenceClip{child})}}}
+		var graph strings.Builder
+		writeSequenceMix(&graph, n, flattenCompoundClips(n.Clips), []media.Info{{}}, 1000, 0, func(int, int64, int64, bool) int { return 0 })
+		if !strings.Contains(graph.String(), "amix=inputs=2") {
+			t.Fatalf("compound audio missing from mix: %s", graph.String())
+		}
+	})
+	t.Run("CheckBeforeImport", func(t *testing.T) {
+		quiet := .005
+		for _, cl := range []sequenceClip{{Track: 3, Speed: 2}, {Track: 3, Gain: &quiet}} {
+			n := flowNode{Clips: []sequenceClip{{Track: 2, Length: 500}, cl}}
+			_, err := renderTimelineStory(t.Context(), soundbox.Client{}, t.TempDir(), "", "", "", n, nil, 0, true, nil)
+			if err == nil || err.Error() != locales.SfxBounceFirst() {
+				t.Fatalf("invalid second track must fail before reading the first: %v", err)
+			}
+		}
+	})
 	t.Run("PendingSelection", func(t *testing.T) {
 		a := draftApp(t)
 		a.studioPage = soundPage
@@ -343,6 +426,30 @@ func TestSoundboxRequest(t *testing.T) {
 }
 
 func TestSoundboxMidi(t *testing.T) {
+	t.Run("ReplaceBetweenCuts", func(t *testing.T) {
+		a := draftApp(t)
+		info := media.Info{Streams: []media.Stream{{CodecType: "audio", Channels: 2}}}
+		info.Format.Duration = "1"
+		a.placeSoundID("keys", "Keys", "keys.wav", info, true)
+		p := &a.production
+		p.place(p.assetID, 2, time.Second)
+		p.setClipSpeed(0, 2)
+		info.Format.Duration = "4"
+		id := a.addSoundMedia("long", "Long take", "long.wav", info)
+		n := p.node(p.sequence)
+		n.Inputs = append(n.Inputs, id)
+		before := n.Clips[0].Source
+		if !p.replaceClipSource(0, len(n.Inputs)-1) {
+			t.Fatal("could not replace the MIDI clip")
+		}
+		if n.Clips[0].Length != 500 || n.Clips[1].Start != 1000 || p.clips[0].Source != 4*time.Second || p.clips[0].Name != "Long take" {
+			t.Fatal("replacement changed the edit or kept stale source metadata", n.Clips, p.clips[0])
+		}
+		p.history(false)
+		if n.Clips[0].Source != before {
+			t.Fatal("undo did not restore the previous take")
+		}
+	})
 	raw := []byte("MThd\x00\x00\x00\x06\x00\x00\x00\x01\x00\x60MTrk\x00\x00\x00\x0b\x00\x90\x3c\x7f\x60\x3c\x00\x00\xff\x2f\x00")
 	notes, bpm, err := readMidi(raw)
 	if err != nil || bpm != 120 || len(notes) != 1 || notes[0].Duration != .5 || notes[0].Pitch != 60 {

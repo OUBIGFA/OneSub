@@ -15,6 +15,10 @@
 | `inspect_media` | 查询时长、音视频流、字幕流和画面比例 |
 | `transcribe_media` | 使用本地模型生成 SRT、VTT 或 ASS |
 | `separate_audio` | 用 Stem Fission 提取人声或分轨，返回各轨 WAV 文件的绝对路径 |
+| `soundbox_import` | 从 `media_path` 指定的本机文件导入第一条音轨，返回 `sound_id` |
+| `soundbox_export` | 将 `sound_id` 对应的声音另存为 WAV 文件，`output_path` 需指定新文件的绝对路径 |
+| `mirli.*` | 生成音效、音乐与语音，管理声音、音色、多轨工程和有声书 |
+| `soundbox_connect` | 连接内置音频引擎，刷新并返回 `mirli.*` 工具清单 |
 | `annotate_speakers` | 分析本地音频，为已有字幕标注说话人 |
 | `translate_subtitles` | 使用已配置的服务翻译字幕，并检查输出 |
 | `read_subtitles` | 分页读取字幕文字、时间、保护状态和文件 SHA-256 |
@@ -26,6 +30,8 @@
 | `project_workflow` | 读取或保存已关闭工程的工作流修订 |
 | `read_timeline` | 读取已关闭工程的多轨时间线、稳定片段 ID 和当前工作流修订 |
 | `edit_timeline` | 按工作流修订号原子修改片段、标题、标记和时间线设置，不执行节点 |
+
+首次列出工具时，OneSub 读取内置清单。首次调用音效工具时，OneSub 在本机准备并启动引擎。用 `mirli.list_models` 查看模型状态，用 `mirli.list_sounds` 查找声音 ID。
 
 ## 分离人声
 

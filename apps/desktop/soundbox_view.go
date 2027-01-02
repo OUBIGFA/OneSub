@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/soundbox"
+	"github.com/OUBIGFA/OneSub/apps/desktop/internal/subtitle"
 	l "github.com/OUBIGFA/OneSub/apps/desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -60,7 +62,7 @@ func soundText(label string, value *string, placeholder string, multi bool) {
 func soundNumber(label string, v *float64, min, max, step float64, changed ...func()) {
 	designField(label, func() ui.Element {
 		return lobeNumberInput(v, min, max, step, false, changed...).Label(label).Style(style.Width(style.Fill))
-	}).Style(style.Grow(1), style.Basis(0), style.MinWidth(em(124)))
+	}).Style(style.Grow(1), style.MinWidth(em(124)))
 }
 func soundChoice(label string, v *string, opts []option) ui.Element {
 	return designField(label, func() ui.Element { return idSelect(v, opts, l.SfxBlank()).Label(label).Style(style.Width(style.Fill)) })
@@ -518,10 +520,14 @@ func (a *NativeApp) soundCreateView(d *soundDraft, mode string) {
 		soundChoice(l.SfxVoice(), &d.Voice, p.voiceOptions(m.ID, mode == "vc"))
 		if mode == "tts" {
 			soundText(l.SfxScript(), &d.Script, "", true)
-			soundButton(l.SfxFromCues(), !a.hasSubtitleTracks(), func() {
+			cues := a.activeDocument().Cues
+			readable := func(cue subtitle.Cue) bool { return !cue.ReadOnly && strings.TrimSpace(cue.Text) != "" }
+			soundButton(l.SfxFromCues(), !slices.ContainsFunc(cues, readable), func() {
 				lines := []string{}
-				for _, cue := range a.activeDocument().Cues {
-					lines = append(lines, strings.ReplaceAll(cue.Text, "\n", " "))
+				for _, cue := range cues {
+					if readable(cue) {
+						lines = append(lines, strings.ReplaceAll(cue.Text, "\n", " "))
+					}
 				}
 				d.Script = strings.Join(lines, "\n")
 			})

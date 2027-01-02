@@ -257,14 +257,14 @@ func TestBatchQueueSharesTheRecognitionPage(t *testing.T) {
 	}
 }
 
-func stageDummyDetector(t *testing.T, a *NativeApp) {
+func stageDummyModel(t *testing.T, id string) string {
 	t.Helper()
-	detector, err := models.ByID(models.LanguageDetector)
+	model, err := models.ByID(id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	for _, f := range detector.Files {
+	for _, f := range model.Files {
 		full := filepath.Join(dir, filepath.FromSlash(f.Name))
 		if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
 			t.Fatal(err)
@@ -281,11 +281,16 @@ func stageDummyDetector(t *testing.T, a *NativeApp) {
 			t.Fatal(err)
 		}
 	}
+	return dir
+}
+
+func stageDummyDetector(t *testing.T, a *NativeApp) {
+	t.Helper()
 	a.settings.RecognitionMode = recognitionRouted
 	if a.settings.ModelPaths == nil {
 		a.settings.ModelPaths = map[string]string{}
 	}
-	a.settings.ModelPaths[detector.ID] = dir
+	a.settings.ModelPaths[models.LanguageDetector] = stageDummyModel(t, models.LanguageDetector)
 }
 
 // One-click batch recognition + translation checks translation setup upfront,

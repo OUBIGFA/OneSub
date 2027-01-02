@@ -135,7 +135,7 @@ func TestQueueErrorsStayWithTheirOperation(t *testing.T) {
 func TestValidationErrorRechecksAfterCorrections(t *testing.T) {
 	a := nativeForTest(t)
 	a.settings.RecognitionMode, a.settings.AsrModel, a.settings.Language = recognitionManual, models.FallbackModel, languageAuto
-	a.settings.ModelPaths = map[string]string{models.FallbackModel: a.dataRoot}
+	a.settings.ModelPaths = map[string]string{models.FallbackModel: stageDummyModel(t, models.FallbackModel)}
 	a.settings.VocalModel = "htdemucs_ft"
 	a.settings.VocalSeparation, a.settings.CorrectRecognition = true, true
 	a.batchItems = []batchItem{{Source: "test.mp4", Status: batchWaiting}}

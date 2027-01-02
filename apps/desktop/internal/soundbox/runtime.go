@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,12 +20,24 @@ import (
 )
 
 const Version = "0.11.1"
-const bundleHash = "e819bd54cd238aa82e364037ca7a87db3cb4d522f89dab7b93c5243274231ac2"
+const bundleHash = "ee2bb7be12bcd17d7b4c7fd05d6fabbe753540394bd249595f7a2ee75a4cfc06"
 
 var engine = models.Model{Files: []models.File{
 	{Name: "node.exe", Size: 86973768, SHA256: "9c9245166b4a8e182e0b797da9c20136117ff24368eaff1fec8343a123c8db0e"},
 	{Name: "app/server/dist/cli.js", Size: 22352, SHA256: "3d42f332101318de17d85261fbc340a0f2a1ac20f7c1df8f29942bd182f93f63"},
 }}
+
+// Prepared lets the voice desk discover existing models without unpacking
+// the engine for people who use only the other speech providers.
+func Prepared(root string) bool {
+	entries, _ := os.ReadDir(filepath.Join(root, "runtimes"))
+	for _, entry := range entries {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), "soundbox-") {
+			return true
+		}
+	}
+	return false
+}
 
 // Publish only a fully extracted release. Preserve old installations and
 // user libraries. The versioned engine directory contains no user data.
@@ -34,7 +47,7 @@ func prepare(ctx context.Context, resources, root string) (string, error) {
 		return dir, models.Verify(ctx, engine, dir)
 	}
 	source := filepath.Join(resources, "soundbox")
-	bundle := models.Model{Files: []models.File{{Name: "engine.zip", Size: 214965044, SHA256: bundleHash}}}
+	bundle := models.Model{Files: []models.File{{Name: "engine.zip", Size: 214965471, SHA256: bundleHash}}}
 	if err := models.Verify(ctx, bundle, source); err != nil {
 		return "", fmt.Errorf("Soundbox: %w", err)
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"path/filepath"
 	"slices"
 	"time"
 
@@ -119,7 +118,7 @@ func clampRollDelta(left timeline.Clip, leftLimit time.Duration, right timeline.
 	}
 	// Also ensure expanding right clip leftward does not exceed rightLimit.
 	if !rightFree {
-		maxRightSpan := time.Duration(math.Floor(float64(max(0, rightLimit))/right.Rate()))
+		maxRightSpan := time.Duration(math.Floor(float64(max(0, rightLimit)) / right.Rate()))
 		if right.Length-maxMoveLeft > maxRightSpan {
 			maxMoveLeft = right.Length - maxRightSpan
 		}
@@ -243,8 +242,9 @@ func (p *productionState) replaceClipSource(i int, newInput int) bool {
 	}
 	c := &p.clips[i]
 	c.Input = newInput
-	c.Name = filepath.Base(m.path)
 	srcDur := time.Duration(m.length) * time.Millisecond
+	c.Source = srcDur
+	c.Name = p.assetName(p.node(p.sequence).Inputs[newInput])
 	if !c.Freeze {
 		span := time.Duration(sourceSpanMs(c.Length.Milliseconds(), c.Rate(), false)) * time.Millisecond
 		if c.In >= srcDur {
@@ -255,7 +255,9 @@ func (p *productionState) replaceClipSource(i int, newInput int) bool {
 				c.In = srcDur - span
 			} else {
 				c.In = 0
-				c.Length = max(minClipLength, time.Duration(math.Floor(float64(srcDur)/c.Rate())))
+				c.Length = max(time.Millisecond, time.Duration(math.Floor(float64(srcDur)/c.Rate())))
+				c.FadeIn = min(c.FadeIn, c.Length)
+				c.FadeOut = min(c.FadeOut, c.Length)
 			}
 		}
 	}

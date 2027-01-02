@@ -54,6 +54,7 @@
   "sfxExportPage": "Export this page",
   "sfxSaveZIP": "Save ZIP",
   "sfxBookSave": "Save",
+  "sfxBookSaveModel": "Save the selected model before generating speech",
   "sfxBookFile": "File",
   "sfxBookPaste": "Paste text",
   "sfxBookLink": "Web address",

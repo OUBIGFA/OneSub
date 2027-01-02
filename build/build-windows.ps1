@@ -71,8 +71,11 @@ try {
     $package = Join-Path $root "_temp/build-output/packages/$BuildNumber"
     if (Test-Path $package) { throw 'Use a new internal build number; package directories are immutable' }
     $previousUpdateKey = $providedUpdateKey
+    $previousUpdateBuild = $env:ONESUB_UPDATE_BUILD
     Push-Location apps/desktop
     try {
+        # MyGo signs the version as well as the archive digest.
+        $env:ONESUB_UPDATE_BUILD = $BuildNumber
         # Read the ignored secret only for MyGo's signing process, never for
         # dependency installers, generated resources, logs or the application.
         if ($previousUpdateKey) { $env:MYGO_UPDATER_PRIVATE_KEY = $previousUpdateKey }
@@ -81,6 +84,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'MyGo Windows build failed' }
     } finally {
         $env:MYGO_UPDATER_PRIVATE_KEY = $null
+        $env:ONESUB_UPDATE_BUILD = $previousUpdateBuild
         Pop-Location
     }
     $out=Join-Path $root 'dist/release'

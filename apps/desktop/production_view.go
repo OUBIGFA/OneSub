@@ -229,17 +229,20 @@ func (a *NativeApp) initProduction() {
 }
 
 // studioPath edits a node's source file, typed or picked.
-func (a *NativeApp) studioPath(path *string) {
+func (a *NativeApp) studioPath(n *flowNode) {
 	label, choose := locales.StudioSource(), locales.StudioPick()
+	path := n.Path
 	ui.Row().Style(mygostyle.Gap(em(8)), mygostyle.Align(mygostyle.Center)).Children(func() {
-		lobeTextInput(path).Label(label).Placeholder(label).Style(mygostyle.MinWidth(0), mygostyle.Grow(1)).Disabled(a.nodeActionBusy())
+		lobeTextInput(&path).Label(label).Placeholder(label).Style(mygostyle.MinWidth(0), mygostyle.Grow(1)).Disabled(a.nodeActionBusy()).OnChange(viewAction(func() {
+			n.setSourcePath(path)
+		}))
 		toolIcon(choose, "folder-open").Disabled(a.nodeActionBusy()).OnClick(viewAction(func() {
 			a.runEdit(choose, func(context.Context) (func(), error) {
 				paths, err := a.openDialog(mygo.OpenDialogOptions{Parent: a.win, Title: choose})
 				if err != nil || len(paths) == 0 {
 					return nil, err
 				}
-				return func() { *path = paths[0] }, nil
+				return func() { n.setSourcePath(paths[0]) }, nil
 			})
 		}))
 	})
@@ -388,7 +391,7 @@ func (a *NativeApp) nodeInspector(n *flowNode, opts []option) {
 		designField(locales.StudioCoverImageModel(), func() ui.Element {
 			return idSelect(&n.Model, a.keptModelOptions(effProv, n.Model), locales.TranslationModelPlaceholder()).Label(locales.StudioCoverImageModel()).Disabled(busy).OnChange(viewAction(markStale))
 		})
-		a.studioPath(&n.Path)
+		a.studioPath(n)
 	case "sequence":
 		muted(fmt.Sprintf("%s   %d", locales.StudioClip(), len(n.Clips)))
 		for i, id := range n.Inputs {
@@ -413,7 +416,7 @@ func (a *NativeApp) nodeInspector(n *flowNode, opts []option) {
 		}))
 		return
 	case "media", "subtitles":
-		a.studioPath(&n.Path)
+		a.studioPath(n)
 		if n.Kind == "subtitles" {
 			lobeButton(locales.StudioTrack()).Disabled(busy || len(a.activeDocument().Cues) == 0).OnClick(viewAction(func() { n.Path = ""; markStale() }))
 			if n.Path == "" {
@@ -803,8 +806,10 @@ func (a *NativeApp) workflowFile(action string) {
 			a.clearProxyError()
 			a.clearError("timeline-preview", "monitor", "replace-media", "checkpoint", "compound")
 			*p = productionState{graph: in, selected: in.Targets[0], kind: "media", revision: rev}
+			a.sound.clearProject()
 			p.selectNode(in.Targets[0])
 			a.studioPage = 3
+			a.refreshWorkspaceSounds()
 		}, nil
 	})
 }

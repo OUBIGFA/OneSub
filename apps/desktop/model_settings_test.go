@@ -168,13 +168,18 @@ func TestModelSettingsMissingRecognitionFiles(t *testing.T) {
 	}
 	check(p.AsrModel)
 	p.ModelPaths[p.AsrModel] = t.TempDir()
+	check(p.AsrModel)
+	p.ModelPaths[p.AsrModel] = stageDummyModel(t, p.AsrModel)
 	check(p.Aligner)
-	p.ModelPaths[p.Aligner] = t.TempDir()
+	p.ModelPaths[p.Aligner] = stageDummyModel(t, p.Aligner)
+	p.VocalSeparation, p.VocalModel = true, "htdemucs_ft"
+	check(p.VocalModel)
+	p.VocalSeparation = false
 	p.Hotwords = "OneSub"
 	check("SenseVoiceSmall")
 	p.Hotwords, p.AsrModel, p.CohereRealign = "", "cohere-transcribe-2.0-nano-q8_0", true
 	check(p.AsrModel)
-	p.ModelPaths[p.AsrModel] = t.TempDir()
+	p.ModelPaths[p.AsrModel] = stageDummyModel(t, p.AsrModel)
 	check("omniASR-CTC-300M-v2-hf")
 }
 
@@ -210,5 +215,12 @@ func TestModelSettingsRevealSelection(t *testing.T) {
 	row, ok = tt.AccessByRole(ui.RoleButton, m.Label)
 	if !ok || row.Bounds.H < row.UnclippedBounds.H-1 || row.Bounds.H == 0 {
 		t.Fatal("reopening the active download did not reveal it", row.Bounds, row.UnclippedBounds)
+	}
+	tt.Resize(1800, 1280)
+	tt.SetPreferences(ui.Preferences{TextScale: 2, ReduceMotion: true})
+	tt.Frame()
+	row, ok = tt.AccessByRole(ui.RoleButton, m.Label)
+	if !ok || row.Bounds.H < row.UnclippedBounds.H-1 || row.Bounds.H == 0 {
+		t.Fatal("text scale change hid the selected model", row.Bounds, row.UnclippedBounds)
 	}
 }

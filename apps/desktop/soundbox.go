@@ -187,8 +187,8 @@ func (p *soundPanel) clearProject() {
 	p.export = soundExportPanel{presets: p.export.presets}
 	p.book = bookEditor{}
 	p.midi = midiEditor{}
-	p.voiceID = ""
-	p.clipID = ""
+	p.voiceID, p.voiceName, p.voiceNotes, p.voiceModel, p.sampleID, p.sampleText = "", "", "", "", "", ""
+	p.clipID, p.segment = "", soundbox.Segment{}
 	p.assistant.suggestion = ""
 	p.assistant.form = nil
 	p.name, p.tags, p.failure, p.message = "", "", "", ""
@@ -215,7 +215,8 @@ func (a *NativeApp) runSound(label string, work soundWork) {
 	if p.busy() {
 		return
 	}
-	d := a.soundDraft()
+	// Model management also runs before there is a project or a timeline.
+	d := a.production.graph.Sound
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel, p.failure, p.message, p.progress = cancel, "", label, 0
 	go func() {
@@ -224,7 +225,7 @@ func (a *NativeApp) runSound(label string, work soundWork) {
 		a.dispatchUI(func() {
 			p.cancel = nil
 			p.message = ""
-			if d == a.production.graph.Sound {
+			if d == nil || d == a.production.graph.Sound {
 				if apply != nil {
 					apply()
 				}
@@ -253,9 +254,24 @@ func (a *NativeApp) soundProgress(j soundbox.Job) {
 		}
 	})
 }
+func (a *NativeApp) refreshWorkspaceSounds() {
+	if a.win == nil || a.quitAfterTask {
+		return
+	}
+	if a.audioTools() {
+		a.refreshSounds()
+	} else if (a.studioPage == 2 || a.studioPage == 3) && !a.sound.ready() && soundbox.Prepared(a.dataRoot) {
+		a.refreshSoundModels()
+	}
+}
+
 func (a *NativeApp) refreshSounds() {
 	p := &a.sound
 	if p.busy() {
+		return
+	}
+	if !a.audioTools() {
+		a.refreshSoundModels()
 		return
 	}
 	root := a.dataRoot

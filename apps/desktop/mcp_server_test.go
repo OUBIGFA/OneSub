@@ -19,6 +19,14 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+func newMCPServer(resources, dataRoot, ffmpeg string) (*mcp.Server, error) {
+	s, err := newHeadless(resources, dataRoot, ffmpeg)
+	if err != nil {
+		return nil, err
+	}
+	return s.server(), nil
+}
+
 // The official MCP client exercises the real recognition pipeline. Manual
 // FP32 works without the detector; auto reads the saved language mapping and
 // uses FP32 instead of the deliberately unavailable manual model. Only the

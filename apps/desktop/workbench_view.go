@@ -741,8 +741,8 @@ func (a *NativeApp) workspaceChanged() {
 	}
 	if !a.commitEdit(true) {
 		a.studioPage = 0
-	} else if a.audioTools() && a.win != nil {
-		a.refreshSounds()
+	} else {
+		a.refreshWorkspaceSounds()
 	}
 }
 

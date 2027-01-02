@@ -938,8 +938,8 @@ func writeSequenceMix(f *strings.Builder, n flowNode, clips []sequenceClip, info
 				achain = append(achain, fmt.Sprintf("volume='%s':eval=frame", expr))
 			}
 		}
-		if stem == 0 && lane < len(n.Tracks) && n.Tracks[lane].GainDB != 0 {
-			achain = append(achain, fmt.Sprintf("volume=%fdB", clampF(n.Tracks[lane].GainDB, -40, 24)))
+		if db := trackGainDB(n.Tracks, c.Track, lane); stem == 0 && db != 0 {
+			achain = append(achain, fmt.Sprintf("volume=%fdB", clampF(db, -40, 24)))
 		}
 		achain = append(achain, fmt.Sprintf("adelay=%d:all=1", c.Start))
 		fmt.Fprintf(f, "[%d:a:0]%s[a%d];\n", aInIdx, strings.Join(achain, ","), i)

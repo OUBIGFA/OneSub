@@ -55,8 +55,8 @@ type missingRecognitionModel struct {
 
 func (e *missingRecognitionModel) Error() string { return e.message }
 
-// recognitionModels checks that the chosen models' folders exist. A
-// sherpa-onnx model times its own tokens, so it has no aligner.
+// Use the same size checks as the model picker before starting a download
+// or extracting audio. Inference still verifies the contents of each file.
 func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models.Model, err error) {
 	if asr, err = models.ByID(prefs.AsrModel); err != nil {
 		return
@@ -68,7 +68,7 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 		case prefs.VocalSeparation && prefs.VocalModel == models.Demucs:
 			return asr, aligner, errors.New(locales.ErrVocalSeparationEngine())
 		}
-		if _, statErr := os.Stat(t.modelPath(prefs, asr.ID)); statErr != nil {
+		if !asr.FilesPresent(t.modelPath(prefs, asr.ID)) {
 			return asr, aligner, &missingRecognitionModel{asr.ID, locales.ErrAsrModelNeeded()}
 		}
 		if asr.Cohere() && prefs.CohereRealign {
@@ -76,7 +76,7 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 			if err != nil {
 				return
 			}
-			if _, statErr := os.Stat(t.modelPath(prefs, aligner.ID)); statErr != nil {
+			if !aligner.FilesPresent(t.modelPath(prefs, aligner.ID)) {
 				return asr, aligner, &missingRecognitionModel{aligner.ID, locales.ErrRouteModelMissing(aligner.Label)}
 			}
 		}
@@ -91,7 +91,7 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 			return asr, aligner, errors.New(locales.ErrLanguageUnsupported(aligner.Label))
 		}
 		for _, m := range []models.Model{asr, aligner} {
-			if _, statErr := os.Stat(t.modelPath(prefs, m.ID)); statErr != nil {
+			if !m.FilesPresent(t.modelPath(prefs, m.ID)) {
 				return asr, aligner, &missingRecognitionModel{m.ID, locales.ErrModelsNeeded()}
 			}
 		}
@@ -102,8 +102,21 @@ func (t toolset) recognitionModels(prefs settings.Settings) (asr, aligner models
 		if !asr.OneSub() || (prefs.Language != "zh" && prefs.Language != "en") {
 			return asr, aligner, errors.New(locales.ErrHotwordsUnsupported())
 		}
-		if info, statErr := os.Stat(t.modelPath(prefs, "SenseVoiceSmall")); statErr != nil || !info.IsDir() {
+		hotword, err := models.ByID("SenseVoiceSmall")
+		if err != nil {
+			return asr, aligner, err
+		}
+		if !hotword.FilesPresent(t.modelPath(prefs, hotword.ID)) {
 			return asr, aligner, &missingRecognitionModel{"SenseVoiceSmall", locales.ErrRouteModelMissing("SenseVoiceSmall")}
+		}
+	}
+	if prefs.VocalSeparation && prefs.VocalModel == models.Demucs {
+		demucs, err := models.ByID(models.Demucs)
+		if err != nil {
+			return asr, aligner, err
+		}
+		if !demucs.FilesPresent(t.modelPath(prefs, demucs.ID)) {
+			return asr, aligner, &missingRecognitionModel{demucs.ID, locales.ErrRouteModelMissing(demucs.Label)}
 		}
 	}
 	return asr, aligner, nil

@@ -125,7 +125,9 @@ def verified_declarations(package):
     components = []
     runtime = json.loads((ROOT / 'third_party/manifests/runtimes.json').read_text('utf-8'))
     sound = runtime['mirli']
-    for filename, expected in [('engine.zip', sound['bundleSha256']), ('node-LICENSE.txt', sound['node']['licenseSha256'])]:
+    for filename, expected in [('engine.zip', sound['bundleSha256']),
+                               ('mcp-tools.json', sound['mcpToolsSha256']),
+                               ('node-LICENSE.txt', sound['node']['licenseSha256'])]:
         with (package / 'soundbox' / filename).open('rb') as file:
             if hashlib.file_digest(file, 'sha256').hexdigest() != expected:
                 raise ValueError('Soundbox package changed: ' + filename)

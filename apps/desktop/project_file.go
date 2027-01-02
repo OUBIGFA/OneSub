@@ -258,9 +258,7 @@ func (a *NativeApp) openProject(path string) {
 				p.selectNode(graph.Targets[0])
 			}
 			a.hydrateTimelineUndo()
-			if a.audioTools() && a.win != nil {
-				a.refreshSounds()
-			}
+			a.refreshWorkspaceSounds()
 			a.refreshCheckpoints()
 			if a.liveIPC != nil {
 				a.liveIPC.UpdateProject(path, a.production.sequence)

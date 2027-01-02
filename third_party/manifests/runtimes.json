@@ -6,21 +6,21 @@
   "windowsAcceptanceRequired": false,
   "authenticode": "The installer is unsigned; its SHA-256 and signed update archive are disclosed separately.",
   "mygo": {
-    "version": "v1.0.0-beta.20.0.20270101063255-00553af0621d",
+    "version": "v1.0.0-beta.20.0.20270102013335-c4017a62169e",
     "repository": "https://github.com/egoist/mygo",
-    "revision": "00553af0621d3296733929a2945fec28e6560567",
-    "download": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.20.0.20270101063255-00553af0621d.zip",
-    "archiveBytes": 19066056,
-    "archiveSha256": "4fb0407b8ae42cb9a33325e43bd7e44495c1a2f281831e3f2e9b5fcfcbe3c5ce",
-    "moduleSum": "h1:0zaLVyvQLoAXXJRYCNh3bx4VVN8vgHBcf9a4ZCel2kA=",
+    "revision": "c4017a62169eeccdc1c0568f20228a8b96cfc0af",
+    "download": "https://proxy.golang.org/github.com/egoist/mygo/@v/v1.0.0-beta.20.0.20270102013335-c4017a62169e.zip",
+    "archiveBytes": 19192440,
+    "archiveSha256": "6c09a41d78154c4f98b188e2d9cb94b345fa34fd15324af975907ffbdcb4793c",
+    "moduleSum": "h1:fnrRuX/hgXA8TSeQKRVqkOq+KzaR+a8IcSbGTQTf8Os=",
     "goModSum": "h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=",
     "spdx": "MIT",
     "license": "third_party/licenses/mygo.txt",
     "licenseSha256": "f0b56f4ab53beb6e18c5e155219c2e2b6000b5475c0ae3ddb3af3894fd9349b4",
     "usage": "Native desktop controls, layout, themes, menus, system video playback and audio output",
-    "modifications": "Native row and cell event hooks, picker visibility, initial hover styling, captured pointer release outside the window and NSIS license page, see third_party/patches/mygo/README.md",
-    "checkedAt": "2027-01-01",
-    "latestMainRevision": "00553af0621d3296733929a2945fec28e6560567"
+    "modifications": "Native row and cell event hooks, picker visibility, initial hover styling, captured pointer release outside the window, NSIS license page and signed Windows update build version, see third_party/patches/mygo/README.md",
+    "checkedAt": "2027-01-02",
+    "latestMainRevision": "c4017a62169eeccdc1c0568f20228a8b96cfc0af"
   },
   "mcpGoSdk": {
     "module": "github.com/modelcontextprotocol/go-sdk",
@@ -293,7 +293,7 @@
     "usage": "Built-in Soundbox audio engine for the native sound and editing workspaces",
     "runtime": "Bundled Windows x64 server and Node.js, no external installation. Model weights, sampled instruments and inference engines are downloaded on demand.",
     "api": "HTTP API and MCP at the loopback address, with MIRLI_API_TOKEN and SOUNDBOX_API_TOKEN compatibility",
-    "checkedAt": "2026-12-31",
+    "checkedAt": "2027-01-02",
     "node": {
       "version": "22.23.3",
       "sha256": "9c9245166b4a8e182e0b797da9c20136117ff24368eaff1fec8343a123c8db0e",
@@ -301,8 +301,9 @@
       "licenseSha256": "c738ae413cf561f174e34f6961f8ca458aae2369a73640dda6234c629b98bcc4"
     },
     "serverSha256": "3d42f332101318de17d85261fbc340a0f2a1ac20f7c1df8f29942bd182f93f63",
-    "adaptation": "tools/prepare_soundbox.py adds per-request normalize=false for rendered uploads and timeline mix exports. Upstream defaults remain unchanged.",
-    "bundleBytes": 214965044,
-    "bundleSha256": "e819bd54cd238aa82e364037ca7a87db3cb4d522f89dab7b93c5243274231ac2"
+    "mcpToolsSha256": "00a72a4afb63a41baced2adcb2099339121e5e7fb98075ddb888ef52aa2d90fd",
+    "adaptation": "tools/prepare_soundbox.py adds per-request normalize=false for rendered uploads and timeline mix exports. Audiobook generation checks the resolved voices for installed, unmetered local speech models.",
+    "bundleBytes": 214965471,
+    "bundleSha256": "ee2bb7be12bcd17d7b4c7fd05d6fabbe753540394bd249595f7a2ee75a4cfc06"
   }
 }

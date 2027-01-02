@@ -141,6 +141,7 @@ type bookEditor struct {
 	source, link, classic, text  string
 	classics                     struct{ Works []soundbox.Entry }
 	ID, Title, Author            string
+	savedModel                   string
 	Settings                     struct {
 		Cast     string `json:"cast_mode"`
 		Dialogue bool   `json:"dialogue_only"`
@@ -169,6 +170,7 @@ func (b *bookEditor) load(ctx context.Context, c soundbox.Client, book, chapter 
 	if err := c.Do(ctx, "GET", path, nil, b); err != nil {
 		return err
 	}
+	b.savedModel = b.Settings.Model
 	for _, ch := range b.Chapters {
 		if ch.ID == chapter || b.chapter == "" {
 			b.chapter, b.chapterTitle = ch.ID, ch.Title
@@ -277,6 +279,7 @@ func (a *NativeApp) bookEditView(d *soundDraft, path string) {
 	soundText(l.SfxBook(), &b.Title, "", false)
 	soundText(l.SfxBookAuthor(), &b.Author, "", false)
 	soundChoice(l.SfxModel(), &b.Settings.Model, p.modelOptions("tts"))
+	canRead := b.Settings.Model == b.savedModel && localMirliVoice(p.model(b.savedModel))
 	soundChoice(l.SfxBookReader(), &b.Settings.Narrator, p.voiceOptions("", false))
 	multi := b.Settings.Cast == "multi"
 	inlineSwitch(&multi, l.SfxMultiCast()).OnChange(viewAction(func() {
@@ -294,6 +297,9 @@ func (a *NativeApp) bookEditView(d *soundDraft, path string) {
 	soundButton(l.SfxBookSave(), busy || strings.TrimSpace(b.Title) == "", func() {
 		a.soundChange("PATCH", path, soundbox.Body{"title": b.Title, "author": b.Author, "settings": soundbox.Body{"cast_mode": b.Settings.Cast, "dialogue_only": b.Settings.Dialogue, "pacing": b.Settings.Pacing, "model_id": optionalID(b.Settings.Model), "narrator_voice_id": optionalID(b.Settings.Narrator)}}, nil)
 	})
+	if b.Settings.Model != b.savedModel {
+		muted(l.SfxBookSaveModel())
+	}
 	soundButton(l.SfxBookVersion(), busy, func() { a.soundChange("POST", path+"/snapshots", soundbox.Body{"label": b.Title}, nil) })
 	if len(b.versions) > 0 {
 		var opts []option
@@ -362,7 +368,7 @@ func (a *NativeApp) bookEditView(d *soundDraft, path string) {
 			soundButton(l.SfxBookSave(), busy, func() {
 				a.soundChange("PATCH", target, soundbox.Body{"text": line.Text, "character_id": optionalID(line.Character), "locked": line.Locked}, nil)
 			})
-			soundButton(l.SfxBookSpeak(), busy || line.Locked || !localMirliVoice(p.model(b.Settings.Model)), func() { a.soundJob(target+"/generate", nil) })
+			soundButton(l.SfxBookSpeak(), busy || line.Locked || !canRead, func() { a.soundJob(target+"/generate", nil) })
 			if line.Sound != "" {
 				soundButton(l.SfxPreview(), busy, func() { a.previewLibraryID(line.Sound) })
 				soundButton(l.SfxBookTakes(), busy, func() {
@@ -451,7 +457,7 @@ func (a *NativeApp) bookEditView(d *soundDraft, path string) {
 	})
 	stepHeading(5, l.SfxRender())
 	soundRow(func() {
-		disabled := busy || !localMirliVoice(p.model(b.Settings.Model))
+		disabled := busy || !canRead
 		soundButton(l.SfxBookChapter(), disabled || b.chapter == "", func() {
 			a.soundChange("POST", path+"/render", soundbox.Body{"scope": soundbox.Body{"kind": "chapter", "chapter_id": b.chapter}}, nil)
 		})

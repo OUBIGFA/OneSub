@@ -1,8 +1,6 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/OUBIGFA/OneSub/apps/desktop/internal/models"
@@ -15,16 +13,12 @@ func TestRecognitionHotwordRequirements(t *testing.T) {
 	prefs := settings.Default()
 	prefs.Hotwords = "OneSub,字幕"
 	for _, id := range []string{prefs.AsrModel, prefs.Aligner, models.FallbackModel} {
-		if err := os.MkdirAll(tools.modelPath(prefs, id), 0700); err != nil {
-			t.Fatal(err)
-		}
+		prefs.ModelPaths[id] = stageDummyModel(t, id)
 	}
 	if _, _, err := tools.recognitionModels(prefs); err == nil || err.Error() != locales.ErrRouteModelMissing("SenseVoiceSmall") {
 		t.Fatalf("missing hotword model: %v", err)
 	}
-	if err := os.MkdirAll(filepath.Join(tools.dataRoot, "models", "SenseVoiceSmall"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	prefs.ModelPaths["SenseVoiceSmall"] = stageDummyModel(t, "SenseVoiceSmall")
 	for _, language := range []string{"zh", "en"} {
 		prefs.Language = language
 		if _, _, err := tools.recognitionModels(prefs); err != nil {

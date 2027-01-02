@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 
@@ -89,14 +90,20 @@ func TestSignedUpdateBuildOrderingAndVerification(t *testing.T) {
 	}
 	sum := sha256.Sum256(archive.Bytes())
 	signature := base64.StdEncoding.EncodeToString(ed25519.Sign(ed25519.PrivateKey(key), sum[:]))
+	// This isolated runner has no package identifier. The feed also binds
+	// the platform, archive kind and exact four-component build version.
+	signVersion := func(v string) string {
+		statement := fmt.Sprintf("mygo-update-file-2\napp \nkind archive\ntarget %s-%s\nversion %s\nfrom \nsha256 %x\n", runtime.GOOS, runtime.GOARCH, v, sum)
+		return base64.StdEncoding.EncodeToString(ed25519.Sign(ed25519.PrivateKey(key), []byte(statement)))
+	}
 	var mu sync.Mutex
-	version, sig, payload := "0.0.1.20261105000001", signature, bytes.Clone(archive.Bytes())
+	version, sig, payload := "0.0.1.20261105000001", signVersion("0.0.1"), bytes.Clone(archive.Bytes())
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
 		if r.URL.Path == "/update.json" {
-			json.NewEncoder(w).Encode(map[string]any{"version": version, "url": server.URL + "/app.tar.gz", "size": archive.Len(), "signature": sig})
+			json.NewEncoder(w).Encode(map[string]any{"version": version, "url": server.URL + "/app.tar.gz", "size": archive.Len(), "signature": signature, "signature2": sig})
 		} else {
 			w.Write(payload)
 		}
@@ -118,20 +125,20 @@ func TestSignedUpdateBuildOrderingAndVerification(t *testing.T) {
 		}
 	}
 	mu.Lock()
-	version, sig = "0.0.1.20261105000002", base64.StdEncoding.EncodeToString(make([]byte, ed25519.SignatureSize))
+	version = "0.0.1.20261105000002"
 	mu.Unlock()
 	up, err := mygo.Updater.Check(ctx)
 	if err != nil || up == nil || up.Version != version {
 		t.Fatal("a newer build of the same product was not found", up, err)
 	}
 	if err := up.Install(ctx, nil); err == nil {
-		t.Fatal("an invalid signature was installed")
+		t.Fatal("a signature for the product version was accepted for a different build")
 	}
 	if data, _ := os.ReadFile(proof); string(data) != "old build" {
 		t.Fatal("a rejected signature changed installed files")
 	}
 	mu.Lock()
-	sig = signature
+	sig = signVersion(version)
 	payload[0] ^= 1
 	mu.Unlock()
 	up, err = mygo.Updater.Check(ctx)

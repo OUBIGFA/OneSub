@@ -28,9 +28,16 @@ class UpdateArtifactTests(unittest.TestCase):
         self.archive_name = "onesub-0.0.1-windows-amd64.tar.gz"
         self.archive = b"archive bytes already signed by mygo build"
         (self.package / self.archive_name).write_bytes(self.archive)
-        # The finalizer preserves a signature. Cryptographic acceptance is
-        # exercised by the real MyGo updater tests, with actual Ed25519 keys.
-        self.manifest = {"version": "0.0.1", "date": "2026-11-05T00:00:00Z", "notes": "About and signed updates", "url": "https://github.com/OUBIGFA/OneSub/releases/download/v0.0.1/" + self.archive_name, "size": len(self.archive), "signature": base64.b64encode(bytes(64)).decode("ascii")}
+        # The updater tests exercise cryptographic acceptance with real keys.
+        self.manifest = {
+            "version": "0.0.1.20261105000001",
+            "date": "2026-11-05T00:00:00Z",
+            "notes": "About and signed updates",
+            "url": "https://github.com/OUBIGFA/OneSub/releases/download/v0.0.1/" + self.archive_name,
+            "size": len(self.archive),
+            "signature": base64.b64encode(bytes(64)).decode("ascii"),
+            "signature2": base64.b64encode(bytes(range(64))).decode("ascii"),
+        }
         self.save_manifest()
 
     def save_manifest(self):
@@ -44,7 +51,7 @@ class UpdateArtifactTests(unittest.TestCase):
         manifest = json.loads((self.output / "update-windows-amd64.json").read_text("utf-8"))
         self.assertEqual(manifest["version"], "0.0.1.20261105000001")
         self.assertEqual(manifest["url"], "https://github.com/OUBIGFA/OneSub/releases/download/build-20261105000001/" + self.archive_name)
-        for key in ("date", "notes", "size", "signature"):
+        for key in ("version", "date", "notes", "size", "signature", "signature2"):
             self.assertEqual(manifest[key], self.manifest[key])
         self.assertEqual((self.output / self.archive_name).read_bytes(), self.archive)
         digest = hashlib.sha256(self.archive).hexdigest()
@@ -56,6 +63,8 @@ class UpdateArtifactTests(unittest.TestCase):
     def test_replaces_only_fixed_update_artifacts_on_next_build(self):
         self.finalize()
         (self.output / "OneSub-0.0.1-Setup.exe").write_bytes(b"installer")
+        self.manifest["version"] = "0.0.1.20261105000002"
+        self.save_manifest()
         self.finalize("20261105000002")
         manifest = json.loads((self.output / "update-windows-amd64.json").read_text("utf-8"))
         self.assertEqual(manifest["version"], "0.0.1.20261105000002")
@@ -64,7 +73,13 @@ class UpdateArtifactTests(unittest.TestCase):
         self.assertEqual(len(list(self.output.iterdir())), 4)
 
     def test_rejects_mismatched_or_unsigned_generator_output(self):
-        for field, value in (("version", "0.0.2"), ("size", 0), ("size", len(self.archive) + 1), ("signature", ""), ("signature", "invalid"), ("url", "https://other.example/app.tar.gz"), ("deltas", [{"from": "0.0.1"}])):
+        for field, value in (
+            ("version", "0.0.1"), ("version", "0.0.1.20261105000002"), ("version", "0.0.2"),
+            ("size", 0), ("size", len(self.archive) + 1),
+            ("signature", ""), ("signature", "invalid"),
+            ("signature2", ""), ("signature2", "invalid"),
+            ("url", "https://other.example/app.tar.gz"), ("deltas", [{"from": "0.0.1"}]),
+        ):
             with self.subTest(field=field, value=value):
                 original = self.manifest.copy()
                 self.manifest[field] = value
@@ -84,7 +99,7 @@ class UpdateArtifactTests(unittest.TestCase):
         self.config.write_text(json.dumps({"version": "0.1.0", "updates": {"github": "OUBIGFA/OneSub", "deltas": 0}}), "utf-8")
         archive_name = "onesub-0.1.0-windows-amd64.tar.gz"
         (self.package / archive_name).write_bytes(self.archive)
-        self.manifest.update(version="0.1.0", url="https://github.com/OUBIGFA/OneSub/releases/download/v0.1.0/" + archive_name)
+        self.manifest.update(version="0.1.0.20261114000001", url="https://github.com/OUBIGFA/OneSub/releases/download/v0.1.0/" + archive_name)
         self.save_manifest()
         manifest = FINALIZER.finalize_update(self.config, self.package, "20261114000001", self.output, release_tag="0.1.0")
         self.assertEqual(manifest["version"], "0.1.0.20261114000001")

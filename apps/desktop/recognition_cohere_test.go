@@ -28,7 +28,7 @@ func TestCohereNeedsOnlyNativeModelByDefault(t *testing.T) {
 	prefs := settings.Default()
 	prefs.AsrModel = "cohere-transcribe-2.0-nano-q8_0"
 	prefs.Language = "auto"
-	prefs.ModelPaths[prefs.AsrModel] = t.TempDir()
+	prefs.ModelPaths[prefs.AsrModel] = stageDummyModel(t, prefs.AsrModel)
 	tools := toolset{dataRoot: t.TempDir()}
 	model, aligner, err := tools.recognitionModels(prefs)
 	if err != nil || !model.Cohere() || aligner.ID != "" {
@@ -38,7 +38,7 @@ func TestCohereNeedsOnlyNativeModelByDefault(t *testing.T) {
 	if _, _, err = tools.recognitionModels(prefs); err == nil {
 		t.Fatal("missing optional aligner accepted")
 	}
-	prefs.ModelPaths["omniASR-CTC-300M-v2-hf"] = t.TempDir()
+	prefs.ModelPaths["omniASR-CTC-300M-v2-hf"] = stageDummyModel(t, "omniASR-CTC-300M-v2-hf")
 	_, aligner, err = tools.recognitionModels(prefs)
 	if err != nil || aligner.ID != "omniASR-CTC-300M-v2-hf" {
 		t.Fatal(aligner, err)

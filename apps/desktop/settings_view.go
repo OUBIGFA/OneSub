@@ -772,10 +772,11 @@ func (a *NativeApp) recognitionModelCatalog(height float32) {
 									row := ui.ButtonBase().Key(candidate.ID).Label(candidate.Label).
 										Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(em(8)), s.Padding(em(8), em(10)), s.Radius(em(6)), s.Cursor(s.CursorPointer))
 									if selected {
-										if a.revealModel {
-											// MyGo queues this once for layout. Later frames follow the user's scroll.
+										if size := c.Theme().FontSize; a.modelCatalogFontSize != size {
+											// Reveal once on entry or a text scale change. Download
+											// progress must not override the user's scroll position.
 											row.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center, NearestContainer: true})
-											a.revealModel = false
+											a.modelCatalogFontSize = size
 										}
 										row.Style(s.Background(look.rowSelected))
 									} else {

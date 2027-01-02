@@ -127,7 +127,7 @@ type NativeApp struct {
 	uiDispatch                           func(func()) // optional test hook when win == nil
 	downloadedAsr                        []option     // complete local ASR files; nil refreshes once
 	modelSelection                       string
-	revealModel                          bool
+	modelCatalogFontSize                 float32
 	modelRecycle                         string                  // model ID awaiting a native recycle confirmation
 	routePrompt                          *missingRouteModelError // smart-routing missing model modal prompt
 	exportOpen                           bool

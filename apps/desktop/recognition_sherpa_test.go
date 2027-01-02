@@ -94,7 +94,7 @@ func TestSherpaModelChecksLanguageAndSeparation(t *testing.T) {
 	if _, _, err := tools.recognitionModels(prefs); err == nil {
 		t.Fatal("missing model accepted")
 	}
-	os.MkdirAll(tools.modelPath(prefs, prefs.AsrModel), 0700)
+	prefs.ModelPaths[prefs.AsrModel] = stageDummyModel(t, prefs.AsrModel)
 	if asr, _, err := tools.recognitionModels(prefs); err != nil || !asr.Sherpa() {
 		t.Fatal(asr, err)
 	}
